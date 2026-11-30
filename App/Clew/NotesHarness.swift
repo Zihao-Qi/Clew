@@ -127,31 +127,58 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(30))   // one more frame for the scroll
                 }
                 // A line wrapping moves nothing that is drawn, growing or shrinking (user,
-                // 2026-11-30: the box jumped when the text went to the next line).
+                // 2026-11-30: the box jumped when the text went to the next line). Sampled
+                // after each Core Animation commit (what reaches the screen), through
+                // typing past a wrap, ⇧Return, a paste, deleting a selection and undo.
                 do {
                     let start = panel.frame.height
-                    var tops = Set<CGFloat>(), boxTops = Set<CGFloat>(), tallest: CGFloat = 0
-                    @MainActor func look() async throws {
-                        for _ in 0..<4 {
-                            try await Task.sleep(for: .milliseconds(4))   // waited: each drawn frame
-                            if let t = box.firstLineTop {
-                                tops.insert((t.line * 2).rounded() / 2)
-                                boxTops.insert((t.box * 2).rounded() / 2)
-                            }
+                    var tops = Set<CGFloat>(), boxTops = Set<CGFloat>(), tallest: CGFloat = 0, commits = 0
+                    // After CA's own commit observer (order 2,000,000).
+                    let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue,
+                                                                      true, 2_000_001) { _, _ in
+                        MainActor.assumeIsolated {
+                            guard let t = box.firstLineTop else { return }
+                            commits += 1
+                            tops.insert((t.line * 2).rounded() / 2)
+                            boxTops.insert((t.box * 2).rounded() / 2)
                             tallest = max(tallest, panel.frame.height)
                         }
                     }
-                    for c in "Remember to call the bank about the lost card and ask them for a new one soon" {
+                    CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+                    @MainActor func settle() async throws {
+                        try await Task.sleep(for: .milliseconds(60))   // waited: several commits
+                    }
+                    for c in "Remember to call the bank about the lost card and ask them for a new one soon, please" {
                         key(String(c), code: 0)
-                        try await look()
+                        try await Task.sleep(for: .milliseconds(8))   // waited: a commit per key
                     }
-                    let grew = tallest > start + 10
-                    for _ in 0..<80 {
-                        key("\u{7f}", code: 51)
-                        try await look()
-                    }
+                    try await settle()
+                    let wrapped = tallest > start + 10
+                    key("\r", code: 36, shift: true)                  // 3 lines
+                    type("a new one")
+                    try await settle()
+                    let text = box.textViewForChecks
+                    text?.insertText("x\ny", replacementRange: text?.selectedRange() ?? NSRange())   // pasted: 4 lines
+                    try await settle()
+                    let four = panel.frame.height
+                    text?.selectAll(nil)                              // as ⌘A (no main menu here)
+                    key("\u{7f}", code: 51)                          // 4 → 1, a real key: undoable
+                    try await settle()
+                    let emptied = abs(panel.frame.height - start) < 1 && text?.string.isEmpty == true
+                    type("Call")                                      // typed again into the emptied field
+                    try await settle()
+                    let againAtTop = box.textAndField.map { $0.text.minY - $0.field.minY } ?? 99
+                    text?.selectAll(nil)
+                    key("\u{7f}", code: 51)
+                    try await settle()
+                    CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+                    let scrolled = box.scrolledBy.field ?? -1
+                    print("  wrap", wrapped, "four", four, "emptied", emptied, "again at top", againAtTop, "commits", commits,
+                          "tops", tops.sorted(), "box", boxTops.sorted(), "scroll", scrolled)
                     report("a line wrapping moves nothing: the first line and the box's top stay, growing and shrinking",
-                           grew && tops.count == 1 && boxTops.count == 1 && abs(panel.frame.height - start) < 1)
+                           wrapped && four > start + 40 && emptied && commits > 20
+                           && tops.count == 1 && boxTops.count == 1 && scrolled == 0)
+                    report("…and text typed into the emptied field sits at its top", abs(againAtTop) < 0.5)
                 }
                 let oneLine = panel.frame.height
                 type("Call the bank")

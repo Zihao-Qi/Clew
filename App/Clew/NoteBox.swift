@@ -63,6 +63,14 @@ final class NoteBox: NSObject, NSWindowDelegate {
     }
     #endif
     #if DEBUG
+    /// For the debug check: the box's text view, to paste, undo and delete a selection.
+    var textViewForChecks: NSTextView? {
+        func find(_ view: NSView) -> NoteTextView? {
+            if let text = view as? NoteTextView { return text }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return panel?.contentView.flatMap(find)
+    }
     /// For the debug check: the top of the first typed line on screen, and the box's top.
     var firstLineTop: (line: CGFloat, box: CGFloat)? {
         func find(_ view: NSView) -> NoteTextView? {
@@ -289,7 +297,20 @@ final class NoteBox: NSObject, NSWindowDelegate {
     /// staying, before SwiftUI lays out the text (fitToContent then checks it).
     func grow(by delta: CGFloat) {
         guard let panel, panel.isVisible, abs(delta) > 0.5 else { return }
-        resize(panel, to: panel.frame.height + delta)
+        var frame = panel.frame
+        let top = frame.maxY
+        frame.size.height += delta
+        frame.origin.y = top - frame.size.height
+        panel.setFrame(frame, display: false)
+        // SwiftUI lays the field out at its new height in this same turn. Left to AppKit,
+        // a frame was sometimes drawn first with the text off by half the change (review;
+        // seen once in three runs of the check without this line).
+        panel.contentView?.layoutSubtreeIfNeeded()
+        unscrollIfAllShows()
+    }
+
+    private func unscrollIfAllShows() {
+        if let scroll = Self.scrollView(in: panel?.contentView) { NoteEditorField.unscrollIfAllShows(scroll) }
     }
 
     /// The box is exactly as tall as its content, keeping its top where it is: no gap
@@ -305,6 +326,7 @@ final class NoteBox: NSObject, NSWindowDelegate {
         host.layoutSubtreeIfNeeded()
         let height = host.fittingSize.height
         if height > 0 { resize(panel, to: height) }
+        unscrollIfAllShows()
     }
 
     private func resize(_ panel: NSPanel, to height: CGFloat) {
@@ -330,6 +352,13 @@ final class NoteTextView: NSTextView {
         shiftHeld = event.modifierFlags.contains(.shift)
         defer { shiftHeld = false }
         super.keyDown(with: event)
+    }
+
+    /// All of it showing: nothing scrolled. The caret's rect reaches 1 pt above the text,
+    /// so AppKit scrolled −1 pt to show it and the text drew 1 pt low (review).
+    override func scrollRangeToVisible(_ range: NSRange) {
+        super.scrollRangeToVisible(range)
+        if let scroll = enclosingScrollView { NoteEditorField.unscrollIfAllShows(scroll) }
     }
 }
 
@@ -606,6 +635,21 @@ struct NoteEditorField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// With all the text showing, nothing stays scrolled, and the text view is never
+    /// shorter than its field (review: emptied, it was 21 pt in a 22 pt field, scrolled
+    /// −1 pt, and the next text drew 1 pt low).
+    @MainActor static func unscrollIfAllShows(_ scroll: NSScrollView) {
+        guard let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        guard document.frame.height <= clip.bounds.height + 0.5 else { return }
+        if document.frame.height < clip.bounds.height {
+            document.setFrameSize(NSSize(width: document.frame.width, height: clip.bounds.height))
+        }
+        guard clip.bounds.minY != 0 else { return }
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+    }
+
     func makeNSView(context: Context) -> NSScrollView {
         let start = NSRect(x: 0, y: 0, width: 412, height: 22)
         let scroll = NSScrollView(frame: start)
@@ -701,10 +745,10 @@ struct NoteEditorField: NSViewRepresentable {
             guard abs(next - height) > 0.5 else { return }
             let old = height
             height = next
+            view.enclosingScrollView?.invalidateIntrinsicContentSize()
             // Typing: the box grows first, so SwiftUI lays the taller text out in a box
             // already its size (old < 0: not measured yet, nothing to grow from).
             if now, old >= 0 { parent.onGrow(max(next, 22) - max(old, 22)) }   // as drawn: at least 22
-            view.enclosingScrollView?.invalidateIntrinsicContentSize()
             DispatchQueue.main.async { [parent] in parent.onHeight() }
         }
 
@@ -713,6 +757,7 @@ struct NoteEditorField: NSViewRepresentable {
             parent.text = view.string
             updatePlaceholder(view)
             measure(view, now: true)
+            if let scroll = view.enclosingScrollView { NoteEditorField.unscrollIfAllShows(scroll) }
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
