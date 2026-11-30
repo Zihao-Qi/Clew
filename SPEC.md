@@ -880,7 +880,7 @@ stopped daily use, not adding features.
     Accounts); Settings › Calendar lists them with checkboxes, and Clew remembers only
     the ones unticked, so a new calendar shows by default. Events are read live: never
     saved or exported, and never sent anywhere (*changed* 2026-11-26: What next? no
-    longer sends the minutes free; it chooses on this Mac). Clew writes to a calendar only when you change an
+    longer sends anything; it chooses on this Mac and reads no events). Clew writes to a calendar only when you change an
     event on the timeline (below).
     Access is asked only when "Show your calendar" on the timeline (or in Settings) is
     clicked; without it the timeline works with tasks alone. "Show your calendar" sits at
@@ -1280,9 +1280,10 @@ stopped daily use, not adding features.
   - **The button:** **Next** (*changed* 2026-11-25, *user*: it was ✨ beside the gear),
     in the bottom bar's left group after Add and Note, in their style: an icon
     (`signpost.right`) and the word; hover and VoiceOver: "What next?". It shows only
-    while no focus timer exists (none running, paused, at Time's up, or on a break)
-    and Today has at least 2 open tasks, **with or without AI** (*changed* 2026-11-26:
-    nothing is asked); being last in its group, its coming and going moves neither Add
+    while AI is ready with a model (see "Memory"; *user* 2026-11-26: the rules need no
+    AI, but the person never needs to know or think about that), no focus timer exists
+    (none running, paused, at Time's up, or on a break) and Today has at least 2 open
+    tasks; being last in its group, its coming and going moves neither Add
     nor Note. Pressing it while its panel shows closes the panel.
   - **The panel** sits just above the bottom bar, as wide as the list, on a faint
     card: the menu grows to fit it, so it covers nothing and no row moves (a panel
@@ -1297,7 +1298,10 @@ stopped daily use, not adding features.
   - **The rules** (*user* 2026-11-26: flat rules first; conditional ones only if the
     person's choices show the need). A task's **blocks** here are those of the task and
     of its open steps (a done step's block does not count), today, and only while the
-    timeline is on: with it off, no rule sees blocks, events or free time.
+    timeline is on: with it off, no rule sees blocks. No rule guesses how long a task
+    or step takes (*user* 2026-11-26: "10 minutes per step" is absurd for many tasks;
+    a free-time rule may come back once Clew knows real lengths), and no rule reads
+    calendar events.
     - **Planned for later** first takes out every task with no block under way whose
       next block starts more than the soon window (below) from now: the person chose
       when to do it, so no other rule picks it now (Gemini: an important task placed at
@@ -1317,19 +1321,10 @@ stopped daily use, not adding features.
          exclusive; `from` after `to` runs across midnight). Only a title the person
          typed (never a fetched or imported one, docs/AGENT.md §4). No hints by
          default.
-      6. **Fits the free time** (`fits`): it has open steps, and their size (open steps
-         × **10 minutes**) is at most the whole minutes free. **Free**: from now until
-         the next block of an open task (above; never a done step's) that has not
-         ended or, with
-         calendar events shown, the next timed event today, whichever is first (0
-         while one is under way; nothing left today: not known, so nothing fits).
-         All-day and declined events and unticked calendars' events do not count. A
-         task without steps has no size Clew could know, so it never "fits" (Gemini: a
-         guessed 15 minutes let an unchunked task claim to fit).
-      7. **In your list's order** (`listOrder`): every other task.
+      6. **In your list's order** (`listOrder`): every other task.
     - **Order:** by the rule's place (planned last); within a rule, `blockNow` by the
       start of its earliest block under way, `blockSoon` and planned by their next block's start
-      (earliest first), `fits` by size (smallest first), the others not at all; then
+      (earliest first), the others not at all; then
       Today's order (which is total). The first is the pick and the next two the others
       ("Or:"). With 2 open tasks there is one other. Every open task gets exactly one
       place, so with 2 or more there is always a pick and an other.
@@ -1340,31 +1335,26 @@ stopped daily use, not adding features.
     3. "2 of 4 steps done"
     4. "You marked it important"
     5. "A good time of day for it"
-    6. "Its 2 steps fit before 15:00" (one: "Its step fits before 15:00"; under the
-       default order a task here has no step done, as Started takes those; the time is
-       when the free time ends)
-    7. "On your list for today" (Gemini: "Next in your list" was false under "Or:")
+    6. "On your list for today" (Gemini: "Next in your list" was false under "Or:")
     - Planned for later: "On your timeline at 18:00"
   - **The rules as data:** the rules Clew uses are one value with this form:
 
     ```json
-    {"order": ["blockNow", "blockSoon", "started", "important", "hint", "fits"],
-     "soonMinutes": 15, "minutesPerStep": 10,
+    {"order": ["blockNow", "blockSoon", "started", "important", "hint"],
+     "soonMinutes": 15,
      "hints": [{"words": ["write", "draft"], "from": "06:00", "to": "12:00"}]}
     ```
 
     `listOrder` always comes after these and planned tasks after it, so neither is in
-    `order`. Accepted only when it has exactly these four keys and: `order` names
-    exactly these 6 rules, each once; `soonMinutes` 5–60 and `minutesPerStep` 5–30,
-    whole numbers; at most 10 hints, each with exactly the keys `words`, `from` and
+    `order`. Accepted only when it has exactly these three keys and: `order` names
+    exactly these 5 rules, each once; `soonMinutes` a whole number 5–60; at most 10 hints, each with exactly the keys `words`, `from` and
     `to`: 1–5 words, each 1–30 letters or digits only (so one word); `from` and `to`
     each exactly `HH:mm` (two digits, a colon, two digits) from `00:00` to `23:59`, not
     equal. Anything else is refused whole and the defaults stay. In this step only the
     defaults above are used and nothing changes them; the value exists so a later step
     can offer changes (the AI's, accepted by the person) and **Reset**; that step must
-    recheck the reasons for other orders (Fits after a step is done; Starting soon
-    before On the timeline now). Choosing is
-    pure: the time, the time zone, the tasks, the blocks, the events and the rules are
+    recheck the reasons for other orders (Starting soon before On the timeline now). Choosing is
+    pure: the time, the time zone, the tasks, the blocks and the rules are
     given to it (AGENTS.md rule 5).
   - **The answer:**
 
@@ -1404,7 +1394,7 @@ stopped daily use, not adding features.
     <reason>", then **Focus 25 minutes on <title>**, "Go to <title>" (moves VoiceOver
     to the row or block), each other "Choose <title>", and **Not now**. Esc closes it.
   - **Sent:** nothing, to anyone (*changed* 2026-11-26): no tasks, no notes, no
-    minutes free.
+    free time.
   - **Remembered** (see "Memory"; only while AI is ready, as all activity): ▶ Focus or
     the title on a pick is activity `nextChosen` (`"how": "focus"` or `"open"`;
     `"other": true` when the task chosen was not the first pick), with the task as
