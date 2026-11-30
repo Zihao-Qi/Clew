@@ -19,6 +19,13 @@ final class WhatNextPanelState {
 
     var isOpen: Bool { !picks.isEmpty }
 
+    /// The picks still open, as drawn: a task that just left never shows (nor an empty
+    /// card) before update(_:) takes it out.
+    func shown(_ model: AppModel) -> [WhatNext.Choice] {
+        let open = model.whatNextOpenIds
+        return picks.filter { open.contains($0.itemId) }
+    }
+
     /// Next: closes what shows (the person chose to), or chooses now.
     func toggle(_ model: AppModel, now: Date = Date()) {
         if isOpen { return closeByPerson(model) }
@@ -162,10 +169,7 @@ struct WhatNextPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Only tasks still open, so a task that just left never shows an old reason
-            // before update(_:) takes it out.
-            let open = model.whatNextOpenIds
-            let shown = ask.picks.filter { open.contains($0.itemId) }
+            let shown = ask.shown(model)
             if !shown.isEmpty { answer(shown) }
         }
         .buttonStyle(.borderless)

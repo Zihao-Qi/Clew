@@ -89,7 +89,7 @@ struct TodayListView: View {
         #endif
         let card = model.showsWeekCard ? weekCardHeight : 0
         // What next?'s panel takes room above the bar while it shows (review).
-        let panel = whatNext.isOpen ? nextPanelHeight : 0
+        let panel = whatNext.shown(model).isEmpty ? 0 : nextPanelHeight
         return max(160, screen - card - panel - (showsTimeline ? TimelineMetrics.height : 0) - 170)
     }
 
@@ -748,7 +748,7 @@ struct TodayListView: View {
 
             // What next?'s panel, just above the bottom bar: the menu grows to fit it, so it
             // covers nothing and no row moves (SPEC "What next?").
-            if whatNext.isOpen {
+            if !whatNext.shown(model).isEmpty {
                 WhatNextPanel(ask: whatNext, model: model)
                     .padding(.bottom, 6)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextPanelHeight = $0 }
