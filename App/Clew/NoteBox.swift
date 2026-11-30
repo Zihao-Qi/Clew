@@ -63,6 +63,27 @@ final class NoteBox: NSObject, NSWindowDelegate {
     }
     #endif
     #if DEBUG
+    /// For the debug check: the box's text view, to paste and delete a selection.
+    var textViewForChecks: NSTextView? {
+        func find(_ view: NSView) -> NoteTextView? {
+            if let text = view as? NoteTextView { return text }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return panel?.contentView.flatMap(find)
+    }
+    /// For the debug check: the top of the first typed line on screen, and the box's top.
+    var firstLineTop: (line: CGFloat, box: CGFloat)? {
+        func find(_ view: NSView) -> NoteTextView? {
+            if let text = view as? NoteTextView { return text }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        guard let panel, let host = panel.contentView, let view = find(host), let layout = view.layoutManager,
+              layout.numberOfGlyphs > 0 else { return nil }
+        var line = layout.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
+        line = line.offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        let inWindow = view.convert(line, to: nil)
+        return (panel.convertToScreen(inWindow).maxY, panel.frame.maxY)
+    }
     /// The debug check types into the box directly (the app is not in front there).
     var panelForChecks: NSPanel? { panel }
     #endif
@@ -272,6 +293,26 @@ final class NoteBox: NSObject, NSWindowDelegate {
                               width: size.width, height: size.height), display: false)
     }
 
+    /// Typing changed the field's height: the box changes by as much at once, its top
+    /// staying, before SwiftUI lays out the text (fitToContent then checks it).
+    func grow(by delta: CGFloat) {
+        guard let panel, panel.isVisible, abs(delta) > 0.5 else { return }
+        var frame = panel.frame
+        let top = frame.maxY
+        frame.size.height += delta
+        frame.origin.y = top - frame.size.height
+        panel.setFrame(frame, display: false)
+        // SwiftUI lays the field out at its new height in this same turn. Left to AppKit,
+        // a frame was sometimes drawn first with the text off by half the change (review;
+        // seen once in three runs of the check without this line).
+        panel.contentView?.layoutSubtreeIfNeeded()
+        unscrollIfAllShows()
+    }
+
+    private func unscrollIfAllShows() {
+        if let scroll = Self.scrollView(in: panel?.contentView) { NoteEditorField.unscrollIfAllShows(scroll) }
+    }
+
     /// The box is exactly as tall as its content, keeping its top where it is: no gap
     /// between the panel and what it draws (user, 2026-11-23: a line showed above it).
     /// The editor measured new text: the open box fits it (never a closed one, review).
@@ -285,6 +326,7 @@ final class NoteBox: NSObject, NSWindowDelegate {
         host.layoutSubtreeIfNeeded()
         let height = host.fittingSize.height
         if height > 0 { resize(panel, to: height) }
+        unscrollIfAllShows()
     }
 
     private func resize(_ panel: NSPanel, to height: CGFloat) {
@@ -293,7 +335,10 @@ final class NoteBox: NSObject, NSWindowDelegate {
         let top = frame.maxY
         frame.size.height = height
         frame.origin.y = top - height
-        panel.setFrame(frame, display: true)
+        // Laid out at the new size before anything is drawn (review: a reopened
+        // four-line draft drew its first frame with the text 34 pt too high).
+        panel.setFrame(frame, display: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
     }
 
     // A click elsewhere: the box closes and keeps the draft.
@@ -310,6 +355,13 @@ final class NoteTextView: NSTextView {
         shiftHeld = event.modifierFlags.contains(.shift)
         defer { shiftHeld = false }
         super.keyDown(with: event)
+    }
+
+    /// All of it showing: nothing scrolled. The caret's rect reaches 1 pt above the text,
+    /// so AppKit scrolled −1 pt to show it and the text drew 1 pt low (review).
+    override func scrollRangeToVisible(_ range: NSRange) {
+        super.scrollRangeToVisible(range)
+        if let scroll = enclosingScrollView { NoteEditorField.unscrollIfAllShows(scroll) }
     }
 }
 
@@ -369,7 +421,7 @@ struct NoteBoxView: View {
                             placeholder: String(localized: "A thought to keep…"),
                             focusRequest: state.focusRequest, maxLines: 4,
                             onSubmit: { box.save() }, onCancel: { box.close() },
-                            onHeight: { _ in box.fitToContent() })
+                            onHeight: { box.fitToContent() }, onGrow: { box.grow(by: $0) })
                 .debugFrame("noteText")
                 .accessibilityLabel(Text("Note"))
             if let context = state.context {
@@ -580,9 +632,26 @@ struct NoteEditorField: NSViewRepresentable {
     var maxLines = 4
     let onSubmit: () -> Void
     let onCancel: () -> Void
-    var onHeight: (CGFloat) -> Void = { _ in }
+    var onHeight: () -> Void = {}
+    /// Typing changed the field's height by this much: told at once, before any layout.
+    var onGrow: (CGFloat) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// With all the text showing, nothing stays scrolled, and the text view is never
+    /// shorter than its field (review: emptied, it was 21 pt in a 22 pt field, scrolled
+    /// −1 pt, and the next text drew 1 pt low).
+    @MainActor static func unscrollIfAllShows(_ scroll: NSScrollView) {
+        guard let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        guard document.frame.height <= clip.bounds.height + 0.5 else { return }
+        if document.frame.height < clip.bounds.height {
+            document.setFrameSize(NSSize(width: document.frame.width, height: clip.bounds.height))
+        }
+        guard clip.bounds.minY != 0 else { return }
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let start = NSRect(x: 0, y: 0, width: 412, height: 22)
@@ -666,23 +735,32 @@ struct NoteEditorField: NSViewRepresentable {
 
         func updatePlaceholder(_ view: NSTextView) { hint?.isHidden = !view.string.isEmpty }
 
-        func measure(_ view: NSTextView) {
+        /// `now`: typing changed the text, so the box grows (or shrinks) in this same
+        /// turn, before anything is drawn; otherwise (during SwiftUI's layout) a turn
+        /// later. Late, the taller text was drawn for a frame in the box's old height and
+        /// the first line jumped (user, 2026-11-30).
+        func measure(_ view: NSTextView, now: Bool = false) {
             guard let layout = view.layoutManager, let container = view.textContainer else { return }
             layout.ensureLayout(for: container)
             let line = layout.defaultLineHeight(for: view.font ?? .systemFont(ofSize: 15))
             let used = max(line, layout.usedRect(for: container).height)
             let next = min(used, line * CGFloat(parent.maxLines)).rounded(.up)
             guard abs(next - height) > 0.5 else { return }
+            let old = height
             height = next
-            DispatchQueue.main.async { [parent] in parent.onHeight(next) }
             view.enclosingScrollView?.invalidateIntrinsicContentSize()
+            // Typing: the box grows first, so SwiftUI lays the taller text out in a box
+            // already its size (old < 0: not measured yet, nothing to grow from).
+            if now, old >= 0 { parent.onGrow(max(next, 22) - max(old, 22)) }   // as drawn: at least 22
+            DispatchQueue.main.async { [parent] in parent.onHeight() }
         }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             parent.text = view.string
             updatePlaceholder(view)
-            measure(view)
+            measure(view, now: true)
+            if let scroll = view.enclosingScrollView { NoteEditorField.unscrollIfAllShows(scroll) }
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
