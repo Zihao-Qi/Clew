@@ -89,14 +89,14 @@ struct TodayListView: View {
         #endif
         let card = model.showsWeekCard ? weekCardHeight : 0
         // What next?'s panel takes room above the bar while it shows (review).
-        let panel = whatNext.isOpen ? nextPanelHeight : 0
+        let panel = whatNext.shown(model).isEmpty ? 0 : nextPanelHeight
         return max(160, screen - card - panel - (showsTimeline ? TimelineMetrics.height : 0) - 170)
     }
 
     /// Last week's card's height, for `rowsLimit`.
     @State private var weekCardHeight: CGFloat = 0
     /// What next? (SPEC "What next?"): its panel above the bottom bar.
-    private var whatNext: WhatNextAsk { model.whatNext }
+    private var whatNext: WhatNextPanelState { model.whatNext }
     @State private var nextPanelHeight: CGFloat = 0
     @AccessibilityFocusState private var voiceOverRow: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -748,7 +748,7 @@ struct TodayListView: View {
 
             // What next?'s panel, just above the bottom bar: the menu grows to fit it, so it
             // covers nothing and no row moves (SPEC "What next?").
-            if whatNext.isOpen {
+            if !whatNext.shown(model).isEmpty {
                 WhatNextPanel(ask: whatNext, model: model)
                     .padding(.bottom, 6)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextPanelHeight = $0 }
@@ -770,8 +770,8 @@ struct TodayListView: View {
                     .accessibilityLabel(Text("Write a note"))
                     .debugFrame("noteButton")
                 // What next? (SPEC "What next?"): last in the group, so it moves nothing.
-                // While its panel shows it stays to close it, but not once AI is gone.
-                if model.canAskWhatNext || (whatNext.isOpen && model.ai?.isReady == true) {
+                // While its panel shows it stays to close it.
+                if model.canShowNext || whatNext.isOpen {
                     Button { whatNext.toggle(model) } label: { BarLabel(title: Text("Next"), icon: "signpost.right") }
                         .help(Text("What next?"))
                         .accessibilityLabel(Text("What next?"))
@@ -1519,7 +1519,7 @@ struct RatingDots: View {
 /// What next?'s close paths and the reveal (SPEC "What next?"): the list changing and
 /// leaving it. The menu closing and the rollover are the model's (AppModel).
 private struct WhatNextHooks: View {
-    let ask: WhatNextAsk
+    let ask: WhatNextPanelState
     let model: AppModel
     let screen: Screen
     let reveal: () -> Void
@@ -1536,12 +1536,10 @@ private struct WhatNextHooks: View {
 
 /// What, when it changes, may close or shorten What next?'s panel.
 private struct WhatNextWatch: Equatable {
-    let ready: Bool
     let focus: Bool
     let open: Set<UUID>
 
     @MainActor init(_ model: AppModel) {
-        ready = model.ai?.canSuggestSteps == true
         focus = model.focus != nil
         open = model.whatNextOpenIds
     }

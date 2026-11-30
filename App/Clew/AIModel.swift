@@ -51,11 +51,11 @@ final class AIModel {
         set {
             let old = notesAccess
             withMutation(keyPath: \.notesAccess) { prefs.set(newValue.rawValue, forKey: Key.notesAccess) }
-            if old != newValue { onNotesAccessChange?(old, newValue) }
+            if old != newValue { onNotesAccessChange?() }
         }
     }
     /// Told when the Notes choice changes, so what it no longer allows ends at once.
-    @ObservationIgnored var onNotesAccessChange: ((NotesAccess, NotesAccess) -> Void)?
+    @ObservationIgnored var onNotesAccessChange: (() -> Void)?
     /// ✨ on a note: ready with a model and notes not off.
     var canSuggestFromNotes: Bool { canSuggestSteps && notesAccess != .off }
 
@@ -84,9 +84,6 @@ final class AIModel {
     /// Bumped whenever ready is lost or everything is forgotten: a running request's note
     /// change is then dropped.
     @ObservationIgnored private var jobGeneration = 0
-    /// Changes when ready is lost or everything is forgotten: what was kept for a ready
-    /// period (What next?'s answer) is then stale.
-    var generation: Int { jobGeneration }
     @ObservationIgnored private let store: SessionStore
     @ObservationIgnored private let transport: HTTPTransport
     @ObservationIgnored private let account: ChatGPTAccount
@@ -276,11 +273,6 @@ final class AIModel {
 
     func sortNotes(_ input: SortNotes.Input, job: SortNotes) async -> Result<[UUID: NoteSuggestion], JobFailure> {
         await run(job, input: input, timeout: .seconds(60))
-    }
-
-    /// What next? (SPEC "What next?"): picks from Today's open tasks. Never kept.
-    func whatNext(_ input: WhatNext.Input, job: WhatNext) async -> Result<[WhatNext.Pick], JobFailure> {
-        await run(job, input: input)
     }
 
     /// One job with the notes and recent activity; a failure that ends the sign-in or

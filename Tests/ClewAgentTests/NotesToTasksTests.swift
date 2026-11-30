@@ -130,21 +130,6 @@ import Testing
         if case .failure(let f) = items([task()]) { #expect(f.reasons.contains(.unknownId)) } else { Issue.record("no id") }
     }
 
-    // MARK: What next? with the person's notes
-
-    @Test func whatNextCarriesAtMostTwentyNotesCut() throws {
-        let candidates = [WhatNext.Candidate(itemId: UUID(), title: "Write the intro", typed: true, kind: .once),
-                          WhatNext.Candidate(itemId: UUID(), title: "Reply to Anna", typed: true, kind: .once)]
-        let none = WhatNext.input(candidates, at: t0, calendar: utc, freeMinutes: nil)
-        let plain = try JSONSerialization.jsonObject(with: JSONEncoder().encode(none.input)) as! [String: Any]
-        #expect(plain["notes"] == nil && !WhatNext(ids: none.ids).carriesNotes(none.input))
-        let long = String(repeating: "x", count: 300)
-        let many = [long] + (1..<25).map { "note \($0)" }
-        let with = WhatNext.input(candidates, at: t0, calendar: utc, freeMinutes: nil, notes: many)
-        #expect(with.input.notes.count == 20 && with.input.notes[0].count == 200 && with.input.notes[1] == "note 1")
-        #expect(WhatNext(ids: with.ids).carriesNotes(with.input))
-    }
-
     // MARK: Memory
 
     @Test func aRequestCarryingANoteSendsNoActivityAndKeepsNoNote() async throws {

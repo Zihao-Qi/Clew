@@ -204,7 +204,8 @@ Settings › AI, edits any, adds their own and deletes any.
   (Use AI off, signing out, which also turns Use AI off, OpenAI ending the sign-in,
   "not eligible", permission gone) clears what was recorded and drops the note change
   of any request still running; the notes stay. **Forget everything** drops it too.
-  ✨, every job's button and Next (which uses no job) appear only while ready.
+  ✨ and every job's button appear only while ready (Next uses no job and shows for
+  everyone).
 - **Activity events**, each with the weekday and the time of day (`HH:mm`, never a
   date): the person ticks a task or a step (imports' own ticks, such as a Watch Later
   scan, are not recorded); a rating (1–5); focus time ended (minutes); a step added
@@ -286,7 +287,7 @@ Settings › AI, edits any, adds their own and deletes any.
 ## 8. Settings › AI
 
 Nothing is sent until the person signs in. **One toggle, Use AI** (*user* 2026-11-22):
-on turns on every job, memory and the Next button, off turns them all off; there are no per-job
+on turns on every job and memory, off turns them all off; there are no per-job
 switches. Signing in turns it on. Under it, **Notes** says what may be read from the
 person's notes (*user* 2026-11-25: Off, the note you ask about, all your open notes);
 it is a privacy choice, not a job switch (SPEC "Notes to tasks"). **Continue with ChatGPT** (then the account's email,
@@ -385,7 +386,7 @@ first jobs have earned their place.
 - **2026-11-26 (*user*)**: What next? chooses by **fixed rules on this Mac**, not by a
   job: the instruction left the weighing to the model, so picks varied; rules are
   instant, free, send nothing and choose the same way each time. Flat rules first
-  (SPEC "What next?": five in order, then the list's order, then tasks planned for later; no rule guesses how long a task takes; one value with a checked form); Next shows only while AI is ready; later the AI may
+  (SPEC "What next?": five in order, then the list's order, then tasks planned for later; no rule guesses how long a task takes; one value with a checked form); Next shows for everyone, with or without AI (*user* 2026-11-30); later the AI may
   suggest changes to that value from the person's choices, shown for them to accept,
   and conditional orders (a restricted CP-net) only if the choices show the need.
   The What next? job, asking ahead and What next? reading notes are gone.

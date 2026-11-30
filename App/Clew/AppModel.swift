@@ -21,8 +21,8 @@ struct SystemTimeZone: TimeZoneSource {
 @MainActor @Observable
 final class AppModel {
     private(set) var today: TodayList? {
-        // The rollover drops What next?'s kept answer, on any screen (review).
-        didSet { if oldValue?.day != today?.day, oldValue != nil { whatNext.drop() } }
+        // The rollover closes What next?'s panel (SPEC "What next?": While it shows).
+        didSet { if oldValue?.day != today?.day, oldValue != nil { whatNext.close() } }
     }
     /// How much of each video on today's list was watched (0–1), from Watch Later.
     private(set) var watched: [UUID: Double] = [:]
@@ -108,22 +108,19 @@ final class AppModel {
     /// Today's calendar events laid out with the blocks (SPEC "Calendar events"), while
     /// calendar events are on and Clew may read Calendar.
     private(set) var calendarEvents: TimelineEvents?
-    /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
-    /// row its one block on the timeline, highlighted for about a second; `revealRequests`
-    /// asks the list (or the block) to scroll and to take VoiceOver.
-    /// Lowering the Notes choice from all drops What next?'s answer and request, which may
-    /// have read the notes (SPEC "Notes to tasks").
     func watchNotesAccess(_ ai: AIModel) {
-        ai.onNotesAccessChange = { [weak self] old, new in
-            if old == .all, new != .all { self?.whatNext.drop() }
+        ai.onNotesAccessChange = { [weak self] in
             self?.notesAccessChanges += 1
         }
     }
     /// Bumped when the Notes choice changes: the Notes page ends what it no longer allows.
     private(set) var notesAccessChanges = 0
 
-    /// What next?'s kept answer and panel, alive across openings of the menu.
-    let whatNext = WhatNextAsk()
+    /// What next?'s panel.
+    let whatNext = WhatNextPanelState()
+    /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
+    /// row its one block on the timeline, highlighted for about a second; `revealRequests`
+    /// asks the list (or the block) to scroll and to take VoiceOver.
     private(set) var highlightedRow: UUID?
     private(set) var highlightedBlock: UUID?
     private(set) var revealRequests = 0
@@ -432,8 +429,6 @@ final class AppModel {
         // The one refresh of an opening, on any screen: the menu shows today as it is
         // now (SPEC 2026-11-19). Blocks settle first, so a Sunday block that ended counts.
         refresh()
-        // What next? is asked ahead on the list, where Next is, so it shows at once.
-        if onList { whatNext.askAhead(self) }
         guard onList, let clew else { return }
         guard let due = try? clew.weekCardDue() else { return }
         let notes = ai.map { $0.isReady ? Memory.noticed($0.memory.notes) : [] } ?? []
@@ -462,7 +457,7 @@ final class AppModel {
     func menuClosed() {
         menuSessionOpen = false
         menuCloses += 1
-        whatNext.close()   // at once, so a late answer never lands in an open panel (review)
+        whatNext.close()
         renamingStep = nil
         closeWeekCard()
         // A refusal line never greets the next opening or the next day (SPEC 2026-11-17).
