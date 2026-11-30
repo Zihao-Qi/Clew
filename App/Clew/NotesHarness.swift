@@ -369,10 +369,11 @@ extension Snapshot {
                 let opening = CFRunLoopObserverCreateWithHandler(
                     nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_000_001) { _, _ in
                     MainActor.assumeIsolated {
-                        if box.isOpen, let t = box.firstLineTop {
+                        guard box.isOpen else { return }
+                        openBoxTops.insert((panel.frame.maxY * 2).rounded() / 2)   // every frame, text laid out or not
+                        if let t = box.firstLineTop {
                             openTops.insert(((t.line - t.box) * 2).rounded() / 2)
                             openLines.insert((t.line * 2).rounded() / 2)
-                            openBoxTops.insert((panel.frame.maxY * 2).rounded() / 2)
                         }
                     }
                 }
