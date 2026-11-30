@@ -162,7 +162,11 @@ struct WhatNextPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if ask.isOpen { answer(ask.picks) }
+            // Only tasks still open, so a task that just left never shows an old reason
+            // before update(_:) takes it out.
+            let open = model.whatNextOpenIds
+            let shown = ask.picks.filter { open.contains($0.itemId) }
+            if !shown.isEmpty { answer(shown) }
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)

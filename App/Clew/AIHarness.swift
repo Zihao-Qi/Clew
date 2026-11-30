@@ -272,9 +272,10 @@ extension Snapshot {
         report("no Next with one open task", !model.canShowNext)
         let one = WhatNextPanelState()
         one.toggle(model)
+        let oneOpened = one.isOpen
         one.closeByPerson(model)
         report("…and pressing it then opens nothing, and closing nothing records nothing",
-               !one.isOpen && ai.memory.activity.events.allSatisfy { $0.kind != .nextDismissed })
+               !oneOpened && ai.memory.activity.events.allSatisfy { $0.kind != .nextDismissed })
         let anna = try clew.addItem(NewItem(title: "Reply to Anna", shape: .today)).id
         let rent = try clew.addItem(NewItem(title: "Pay rent", shape: .today)).id
         try clew.setPriority(itemId: rent, true)
