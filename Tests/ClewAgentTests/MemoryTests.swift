@@ -266,4 +266,24 @@ import Testing
         #expect(Set(sentJSON(yes).keys) == ["kind", "weekday", "time", "note"])
         #expect(sentJSON(no)["note"] as? String == "Goes better before noon" && sentJSON(no)["kind"] as? String == "noteRejected")
     }
+
+    /// SPEC "What next?": Remembered.
+    @Test func chosenAndDismissedEventsCarryOnlyWhatTheSpecSays() throws {
+        let chosen = ActivityEvent.chosen(task: "Write the intro", typed: true, focus: true, other: true,
+                                          at: t0, calendar: utc)
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ActivityEvent.Sent(event: chosen)))
+            as! [String: Any]
+        #expect(sent["kind"] as? String == "nextChosen" && sent["how"] as? String == "focus")
+        #expect(sent["other"] as? Bool == true && sent["task"] as? String == "Write the intro")
+        let link = ActivityEvent.chosen(task: "A fetched page", typed: false, focus: false, other: false,
+                                        at: t0, calendar: utc)
+        let linkSent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ActivityEvent.Sent(event: link)))
+            as! [String: Any]
+        #expect(linkSent["task"] == nil && linkSent["link"] as? Bool == true)
+        #expect(linkSent["how"] as? String == "open" && linkSent["other"] == nil)
+        let dismissed = ActivityEvent.dismissedNext(at: t0, calendar: utc)
+        let gone = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ActivityEvent.Sent(event: dismissed)))
+            as! [String: Any]
+        #expect(Set(gone.keys) == ["kind", "weekday", "time"])
+    }
 }

@@ -18,9 +18,6 @@ final class RecordedAI: HTTPTransport, @unchecked Sendable {
     func reply(_ status: Int, _ lines: [String]) { lock.withLock { replies.append((status, lines)) } }
     /// Drops replies no request took (a cancelled one may never ask).
     func clearReplies() { lock.withLock { replies.removeAll() } }
-    static func picks(_ picks: [(String, String)], note: [String: Any]? = nil) -> [String] {
-        answer(["picks": picks.map { ["id": $0.0, "reason": $0.1] }, "note": note ?? NSNull()])
-    }
     static func steps(_ steps: [String], note: [String: Any]? = nil) -> [String] {
         answer(["steps": steps, "note": note ?? NSNull()])
     }
@@ -261,8 +258,8 @@ extension Snapshot {
         }
     }
 
-    /// What next? (SPEC "What next?"): when ✨ shows, what is sent, the answer's states
-    /// and choices, what closes it, and what is remembered.
+    /// What next? (SPEC "What next?", by rules): when Next shows, what a press chooses,
+    /// the answer's choices, what closes it, and what is remembered. Nothing is sent.
     @MainActor static func whatNextChecks(_ report: (String, Bool) -> Void) async throws {
         let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
         try clew.closeCalendarPrompt()
@@ -272,339 +269,101 @@ extension Snapshot {
         let transport = RecordedAI()
         let ai = testAI(MemorySession.signedIn(), transport, "next")
         model.useAI(ai)
-        await ai.refreshModels()
-        report("no ✨ with one open task", !model.canAskWhatNext)
+        report("no Next with one open task", !model.canShowNext)
         let anna = try clew.addItem(NewItem(title: "Reply to Anna", shape: .today)).id
         let rent = try clew.addItem(NewItem(title: "Pay rent", shape: .today)).id
+        try clew.setPriority(itemId: rent, true)
         model.refresh()
-        report("✨ with two or more open tasks", model.canAskWhatNext)
+        report("Next with two or more open tasks, AI ready though no model is picked yet",
+               model.canShowNext && ai.isReady && !ai.canSuggestSteps)
+        await ai.refreshModels()
         ai.useAI = false
-        report("no ✨ when AI is not ready", !model.canAskWhatNext)
+        report("no Next when AI is not ready", !model.canShowNext)
         ai.useAI = true
         try clew.startFocus(itemId: intro, minutes: 25)
         try clew.pauseFocus()
         model.refresh()
-        report("no ✨ while a focus timer exists, even paused", !model.canAskWhatNext)
+        report("no Next while a focus timer exists, even paused", !model.canShowNext)
         try clew.stopFocus()
         model.refresh()
 
-        // Asking, the answer, choosing another, ▶ Focus.
-        func asked() -> [String] { (transport.lastInput["tasks"] as? [[String: Any]])?.compactMap { $0["title"] as? String } ?? [] }
-        let ask = WhatNextAsk()
-        func until(_ done: @escaping () -> Bool) async throws {
-            for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
-        }
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t2", "Quick, and it clears your head"), ("t1", "Mornings suit writing"),
-                                               ("t3", "Two minutes")]))
-        ai.record(.taskTicked, task: "Earlier", typed: true)
+        // A press chooses at once by the rules; nothing is sent.
+        let ask = WhatNextPanelState()
+        let sentBefore = transport.asked
         ask.toggle(model)
-        report("✨ asks: Choosing…", ask.state == .asking)
-        try await until { ask.state != .asking }
-        report("sends Today's open tasks with short ids", asked() == ["Write the intro", "Reply to Anna", "Pay rent"]
-               && (transport.lastInput["tasks"] as? [[String: Any]])?.first?["id"] as? String == "t1")
-        report("…and the record, all typed", ((transport.lastInput["memory"] as? [String: Any])?["activity"] as? [Any])?.count == 1)
-        guard case .shown(let picks, let first) = ask.state else { report("the answer shows", false); return }
-        report("the pick and two others, in order", picks.map(\.itemId) == [anna, intro, rent] && first == anna)
-        ask.choose(rent)
-        if case .shown(let now, _) = ask.state {
-            report("another becomes the pick, the old pick takes its place", now.map(\.itemId) == [rent, intro, anna])
-        }
+        report("Next chooses at once: the important task, then the list's order",
+               ask.picks.map(\.itemId) == [rent, intro, anna] && ask.first == rent)
+        report("…with the rule's reason", ask.picks.map { model.whatNextReason($0) }
+               == ["You marked it important", "On your list for today", "On your list for today"])
+        report("…and nothing is sent", transport.asked == sentBefore)
+        ask.choose(anna)
+        report("another becomes the pick, the old pick takes its place", ask.picks.map(\.itemId) == [anna, intro, rent])
         ai.memory.clearActivity()
         ask.focus(model)
         report("▶ Focus 25 min starts a focus on the pick and closes",
-               model.focus?.itemId == rent && model.focus?.length == 25 * 60 && ask.state == .idle)
+               model.focus?.itemId == anna && model.focus?.length == 25 * 60 && !ask.isOpen)
         let chosen = ai.memory.activity.events.last
         report("…remembered: nextChosen, focus, not the first pick",
-               chosen?.kind == .nextChosen && chosen?.how == "focus" && chosen?.other == true && chosen?.task == "Pay rent")
-        report("no ✨ once the focus runs", !model.canAskWhatNext)
+               chosen?.kind == .nextChosen && chosen?.how == "focus" && chosen?.other == true && chosen?.task == "Reply to Anna")
+        report("no Next once the focus runs", !model.canShowNext)
         try clew.stopFocus()
         model.refresh()
 
-        // The title goes to the task; Not now; Cancel.
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "Mornings suit writing"), ("t2", "Quick")]))
+        // The title goes to the task; Not now; Next again.
         ask.toggle(model)
-        try await until { ask.state != .asking }
         ai.memory.clearActivity()
         ask.goTo(model)
         let opened = ai.memory.activity.events.last
         report("the title closes it and goes to the task, highlighted",
-               ask.state == .idle && model.revealing == intro && model.highlightedRow == intro
-               && model.highlightedBlock == nil)
+               !ask.isOpen && model.revealing == rent && model.highlightedRow == rent && model.highlightedBlock == nil)
         report("…remembered: open, the first pick", opened?.kind == .nextChosen && opened?.how == "open" && opened?.other == nil)
-        try await Task.sleep(for: .milliseconds(1200))
+        try await Task.sleep(for: .milliseconds(1200))   // waited: the highlight's own second
         report("the highlight goes after about a second", model.highlightedRow == nil)
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A"), ("t2", "B")]))
         ask.toggle(model)
-        try await until { ask.state != .asking }
-        ai.memory.clearActivity()
-        ask.choose(anna)
-        ask.goTo(model)
-        report("the title of another chosen task: remembered as not the first pick",
-               model.revealing == anna && ai.memory.activity.events.last?.other == true
-               && ai.memory.activity.events.last?.how == "open")
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "Mornings suit writing"), ("t2", "Quick")]))
-        ask.toggle(model)
-        try await until { ask.state != .asking }
         ai.memory.clearActivity()
         ask.closeByPerson(model)
         report("Not now closes it and is remembered as dismissed",
-               ask.state == .idle && ai.memory.activity.events.map(\.kind) == [.nextDismissed])
+               !ask.isOpen && ai.memory.activity.events.map(\.kind) == [.nextDismissed])
+        ask.toggle(model)
         ai.memory.clearActivity()
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "Late")]))
         ask.toggle(model)
-        ask.closeByPerson(model)
-        let recordedOnCancel = !ai.memory.activity.events.isEmpty   // before the request carries anything off
-        try await Task.sleep(for: .milliseconds(300))
-        report("Cancel: nothing appears later, nothing remembered", ask.state == .idle && !recordedOnCancel)
+        report("Next on an answer closes it, remembered as dismissed",
+               !ask.isOpen && ai.memory.activity.events.map(\.kind) == [.nextDismissed])
 
-        // While it shows: tasks leaving, focus starting, ready lost.
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A"), ("t2", "B")]))
+        // While it shows: tasks leaving, focus starting, ready lost, the menu closing.
         ask.toggle(model)
-        try await until { ask.state != .asking }
-        if let row = model.row(intro) { model.tap(row) }
-        ask.update(model)
-        if case .shown(let left, _) = ask.state {
-            report("a ticked pick leaves; the next becomes the pick", left.map(\.itemId) == [anna])
-        } else { report("a ticked pick leaves; the next becomes the pick", false) }
-        if let row = model.row(anna) { model.tap(row) }
-        ask.update(model)
-        report("none left: it closes", ask.state == .idle)
-        if let row = model.row(intro) { model.tap(row) }
-        if let row = model.row(anna) { model.tap(row) }
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A"), ("t2", "B")]))
-        ask.toggle(model)
-        try await until { ask.state != .asking }
-        try clew.startFocus(itemId: rent, minutes: 10)
-        model.refresh()
-        ask.update(model)
-        report("a focus starting elsewhere closes it", ask.state == .idle)
-        try clew.stopFocus()
-        model.refresh()
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A"), ("t2", "B")]))
-        ask.toggle(model)
-        try await until { ask.state != .asking }
-        ai.useAI = false
-        ask.update(model)
-        report("losing ready closes it", ask.state == .idle)
-        ai.useAI = true
-
-        // Ticked while asking; open tasks below 2 while asking.
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ask.toggle(model)
-        if let row = model.row(intro) { model.tap(row) }
-        try await until { ask.state != .asking }
-        report("a task ticked while asking leaves: none left closes quietly", ask.state == .idle)
-        if let row = model.row(intro) { model.tap(row) }
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ask.toggle(model)
-        if let row = model.row(anna) { model.tap(row) }
         if let row = model.row(rent) { model.tap(row) }
         ask.update(model)
-        report("open tasks dropping below 2 while asking close it", ask.state == .idle)
-        for id in [anna, rent] { if let row = model.row(id) { model.tap(row) } }
-
-        // Failures.
-        ask.drop()
-        transport.reply(200, RecordedAI.picks([("t9", "Not a task")]))
-        ask.toggle(model)
-        try await until { ask.state == .asking }
-        try await until { ask.state != .asking }
-        report("nothing that passes: Couldn't choose", ask.state == .failed)
-        let failedAt = Date()
-        for _ in 0..<80 where ask.state == .failed { try await Task.sleep(for: .milliseconds(100)) }
-        let shownFor = Date().timeIntervalSince(failedAt)
-        report("…for 5 seconds, then it closes", ask.state == .idle && shownFor >= 4.8)
-        ask.drop()
-        transport.reply(429, [#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#])
-        ask.toggle(model)
-        try await until { ask.state != .asking }
-        report("usage limit", ask.state == .usageLimit)
-        ask.closeByPerson(model)
-        ask.drop()
-        transport.reply(200, [#"data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_invalid_user"}}}"#])
-        ask.toggle(model)
-        try await until { ask.state != .asking }
+        report("a ticked pick leaves; the next becomes the pick; not chosen again",
+               ask.picks.map(\.itemId) == [intro, anna])
+        if let row = model.row(intro) { model.tap(row) }
         ask.update(model)
-        report("an ended sign-in: its message stays though ready is lost", ask.state == .signInEnded && !ai.useAI)
-
-        // Asked ahead when the menu opens; the kept answer shows at once (SPEC "What next?").
-        ask.drop()
-        for id in [intro, anna, rent] where model.row(id)?.isDone == true { if let row = model.row(id) { model.tap(row) } }
-        let aheadAI = testAI(MemorySession.signedIn(), transport, "next-ahead")   // the last one was signed out
-        model.useAI(aheadAI)
-        await aheadAI.refreshModels()
-        let ahead = model.whatNext
-        ahead.drop()
-        let before = transport.asked
-        transport.reply(200, RecordedAI.picks([("t1", "Mornings suit writing"), ("t2", "Quick")]))
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        try await until { !ahead.isAsking }
-        report("opening the menu asks once in the background", transport.asked == before + 1 && ahead.state == .idle)
-        ahead.toggle(model)
-        report("Next shows the kept answer at once", {
-            if case .shown(let p, _) = ahead.state { return p.first?.itemId == intro } else { return false } }())
-        ahead.close()
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        report("nothing new: nothing is sent again", transport.asked == before + 1 && !ahead.isAsking)
-        if let row = model.row(intro) { model.tap(row) }
-        ahead.toggle(model)
-        report("a task ticked with the menu open: the kept answer shows without it, nothing sent", {
-            if case .shown(let p, _) = ahead.state { return p.map(\.itemId) == [anna] } else { return false } }()
-            && transport.asked == before + 1)
-        ahead.close()
-        transport.reply(200, RecordedAI.picks([("t1", "Quick")]))
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        try await until { !ahead.isAsking }
-        report("something new at the next opening: asked again", transport.asked == before + 2)
-        if let row = model.row(intro) { model.tap(row) }
-        transport.reply(200, RecordedAI.picks([("t1", "Later")]))
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        let afterTick = transport.asked
-        ahead.askAhead(model, now: Date().addingTimeInterval(2 * 3600 + 60))
-        try await until { !ahead.isAsking }
-        report("an answer 2 hours old is asked again", transport.asked == afterTick + 1)
-        ahead.drop()
-        transport.reply(429, [#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#])
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        let quiet = ahead.state == .idle
-        let asked429 = transport.asked
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        let notAgain = transport.asked == asked429 && !ahead.isAsking
-        ahead.toggle(model)
-        report("a background usage limit is silent, then shows when Next is pressed",
-               quiet && ahead.state == .usageLimit && transport.asked == asked429)
-        report("…and nothing more is asked ahead until then", notAgain)
-        ahead.close()
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ahead.toggle(model)   // the failure was shown once: Next asks again
-        try await until { ahead.state == .asking }
-        try await until { ahead.state != .asking }
-        ahead.close()
-        aheadAI.useAI = false
-        ahead.update(model)
-        report("losing ready drops the kept answer at once", ahead.kept == nil)
-        ahead.askAhead(model)   // ready is lost: nothing asked
-        aheadAI.useAI = true
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        aheadAI.useAI = false   // lost again, but nothing tells the panel this time
-        aheadAI.useAI = true
-        let droppedAsked = transport.asked
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        try await until { !ahead.isAsking }
-        report("losing ready drops the kept answer: asked again at the next opening", transport.asked == droppedAsked + 1)
-        try clew.startFocus(itemId: rent, minutes: 10)
+        report("fewer than 2 open tasks does not close it while a shown task is open",
+               ask.picks.map(\.itemId) == [anna] && !model.canShowNext)
+        ai.memory.clearActivity()
+        if let row = model.row(anna) { model.tap(row) }
+        ask.update(model)
+        report("none left: it closes quietly", !ask.isOpen && ai.memory.activity.events.allSatisfy { $0.kind != .nextDismissed })
+        for id in [rent, intro, anna] { if let row = model.row(id) { model.tap(row) } }
+        ask.toggle(model)
+        try clew.startFocus(itemId: anna, minutes: 10)
         model.refresh()
-        ahead.drop()
-        let focusAsked = transport.asked
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        report("nothing asked ahead while a focus timer exists", transport.asked == focusAsked && !ahead.isAsking)
+        ask.update(model)
+        report("a focus starting elsewhere closes it", !ask.isOpen)
         try clew.stopFocus()
         model.refresh()
-        // Only on the list, where Next is.
-        ahead.drop()
-        let offList = transport.asked
+        ask.toggle(model)
+        ai.memory.clearActivity()
+        ai.useAI = false
+        ask.update(model)
+        report("losing ready closes it, nothing remembered", !ask.isOpen && ai.memory.activity.events.isEmpty)
+        ai.useAI = true
+        model.whatNext.toggle(model)
+        let wasOpen = model.whatNext.isOpen
         model.menuClosed()
-        model.menuOpened(onList: false)
-        report("nothing asked ahead when the menu opens on another page", transport.asked == offList && !ahead.isAsking)
-        // Closing the menu closes the panel at once.
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ahead.toggle(model)
-        try await until { ahead.state != .asking }
-        model.menuClosed()
-        report("closing the menu closes the panel at once", ahead.state == .idle)
-        // All the kept picks closed (two tasks still open): Next asks now.
-        if let row = model.row(intro) { model.tap(row) }
-        let allClosed = transport.asked
-        transport.reply(200, RecordedAI.picks([("t1", "C")]))
-        ahead.toggle(model)
-        let waiting = ahead.state == .asking
-        try await until { transport.asked > allClosed }
-        report("every kept pick closed: Next asks now", waiting && transport.asked == allClosed + 1)
-        try await until { ahead.state != .asking }
-        ahead.close()
-        if let row = model.row(intro) { model.tap(row) }
-        // Other background failures are silent; Next then asks now.
-        ahead.drop()
-        transport.reply(200, RecordedAI.picks([("t9", "Not a task")]))
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        let silent = ahead.state == .idle
-        let afterBad = transport.asked
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ahead.toggle(model)
-        let askingNow = ahead.state == .asking
-        try await until { transport.asked > afterBad }
-        report("a background failure is silent; Next asks now", silent && askingNow && transport.asked == afterBad + 1)
-        try await until { ahead.state != .asking }
-        ahead.close()
-        // Forget everything: a waiting panel is never left on Choosing…, and the kept answer goes.
-        ahead.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        ahead.toggle(model)
-        aheadAI.forgetEverything()
-        try await until { ahead.state == .asking && ahead.isAsking }
-        try await until { !ahead.isAsking }
-        try await Task.sleep(for: .milliseconds(100))
-        report("Forget everything while asking: the panel closes, nothing kept", ahead.state == .idle && ahead.kept == nil)
-        // A request from before Forget everything is not waited for: Next asks anew.
-        ahead.drop()
-        transport.reply(200, RecordedAI.picks([("t1", "Old")]))
-        transport.reply(200, RecordedAI.picks([("t1", "New")]))
-        ahead.toggle(model)
-        aheadAI.forgetEverything()
-        ahead.close()
-        ahead.toggle(model)
-        try await until { ahead.state != .asking }
-        report("after Forget everything, Next asks anew instead of waiting for the old answer", {
-            if case .shown = ahead.state { return true } else { return false } }())
-        ahead.close()
-        transport.clearReplies()
-        // A usage limit met in the background goes with losing ready, like the kept answer.
-        ahead.drop()
-        transport.reply(429, [#"{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}"#])
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        let limited = ahead.usageLimited
-        aheadAI.useAI = false   // nothing tells the panel (the list may not be showing)
-        aheadAI.useAI = true
-        let afterLimit = transport.asked
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        model.menuClosed()
-        model.menuOpened(onList: true)
-        try await until { !ahead.isAsking }
-        report("a background usage limit goes with the ready period: asked ahead again after it",
-               limited && transport.asked == afterLimit + 1)
-        // A sign-in ended in the background: Next goes; nothing lingers for the next sign-in.
-        ahead.drop()
-        transport.reply(200, [#"data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_invalid_user"}}}"#])
-        ahead.askAhead(model)
-        try await until { !ahead.isAsking }
-        ahead.update(model)
-        report("a sign-in ended in the background: Next goes, nothing kept or waiting",
-               !model.canAskWhatNext && ahead.state == .idle && ahead.kept == nil && !ahead.usageLimited)
+        report("closing the menu closes the panel", wasOpen && !model.whatNext.isOpen)
 
-        // The rollover drops the kept answer (a clock of its own).
+        // The rollover closes it (a clock of its own).
         final class Movable: Clock, @unchecked Sendable {
             var date = Date()
             func now() -> Date { date }
@@ -615,54 +374,41 @@ extension Snapshot {
         try days.setTimelineShown(false)
         for title in ["Write the intro", "Reply to Anna"] { _ = try days.addItem(NewItem(title: title, shape: .today)) }
         let daysModel = AppModel(clew: days, notify: false)
-        let t3 = RecordedAI()
-        let ai3 = testAI(MemorySession.signedIn(), t3, "next-days")
-        daysModel.useAI(ai3)
-        await ai3.refreshModels()
-        t3.reply(200, RecordedAI.picks([("t1", "A")]))
-        daysModel.whatNext.askAhead(daysModel)
-        try await until { !daysModel.whatNext.isAsking }
-        let hadKept = daysModel.whatNext.kept != nil
+        daysModel.useAI(testAI(MemorySession.signedIn(), RecordedAI(), "next-days"))
+        daysModel.refresh()
+        daysModel.whatNext.toggle(daysModel)
+        let shown = daysModel.whatNext.isOpen
         clock.date = clock.date.addingTimeInterval(86_400)
         daysModel.refresh()
-        report("the rollover drops the kept answer", hadKept && daysModel.whatNext.kept == nil)
+        report("the rollover closes it", shown && !daysModel.whatNext.isOpen)
 
-        // A fetched title: sent marked untrusted, and then no record is sent.
+        // A fetched title: remembered as a link, never its title.
         let other = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
         try other.closeCalendarPrompt()
         try other.setTimelineShown(false)
+        let page = try other.addItem(NewItem(title: "A page", titleOrigin: .fetched, url: URL(string: "https://example.com/a"),
+                                             shape: .today)).id
         _ = try other.addItem(NewItem(title: "Write the intro", shape: .today))
-        _ = try other.addItem(NewItem(title: "A page", titleOrigin: .fetched, url: URL(string: "https://example.com/a"),
-                                      shape: .today))
         let otherModel = AppModel(clew: other, notify: false)
-        let t2 = RecordedAI()
-        let ai2 = testAI(MemorySession.signedIn(), t2, "next-fetched")
+        let ai2 = testAI(MemorySession.signedIn(), RecordedAI(), "next-fetched")
         otherModel.useAI(ai2)
-        await ai2.refreshModels()
-        ai2.record(.taskTicked, task: "Earlier", typed: true)
-        let ask2 = WhatNextAsk()
-        t2.reply(200, RecordedAI.picks([("t2", "A")]))
+        otherModel.refresh()
+        report("a fetched title is not typed for the rules",
+               otherModel.whatNextCandidates().first { $0.itemId == page }?.typed == false
+               && otherModel.whatNextCandidates().contains { $0.typed })
+        let ask2 = WhatNextPanelState()
         ask2.toggle(otherModel)
-        try await until { ask2.state != .asking }
-        let sent = t2.lastInput["tasks"] as? [[String: Any]]
-        report("a fetched title is sent marked untrusted, and no record goes with it",
-               sent?.last?["untrusted"] as? Bool == true && sent?.first?["untrusted"] == nil
-               && ((t2.lastInput["memory"] as? [String: Any])?["activity"] as? [Any])?.isEmpty == true
-               && ai2.memory.activity.events.count == 1)
         ask2.goTo(otherModel)
         let fetched = ai2.memory.activity.events.last
         report("choosing a fetched task remembers it as a link, never its title",
                fetched?.kind == .nextChosen && fetched?.task == nil && fetched?.link == true)
-        ask2.drop()
-        t2.reply(200, RecordedAI.picks([("t2", "A")]))
         ask2.toggle(otherModel)
-        try await until { ask2.state != .asking }
         ask2.focus(otherModel)
         let focused = ai2.memory.activity.events.last
         report("…with ▶ Focus too", focused?.how == "focus" && focused?.task == nil && focused?.link == true)
         try other.stopFocus()
 
-        // ▶ Focus only where its timer can show. A clock of its own: today at noon.
+        // Steps, blocks and ▶ Focus. A clock of its own: today at noon.
         final class Noon: Clock, @unchecked Sendable {
             let date: Date
             init() {
@@ -682,7 +428,16 @@ extension Snapshot {
         try steps.placeOnTimeline(itemId: own, start: start, minutes: 30)
         let ended = try steps.addItem(NewItem(title: "Water the plants", shape: .today)).id
         let earlier = try steps.placeOnTimeline(itemId: ended, start: noon.date.addingTimeInterval(-3 * 3600), minutes: 30)
+        let soon = try steps.addItem(NewItem(title: "Call the bank", shape: .today)).id
+        try steps.placeOnTimeline(itemId: soon, start: noon.date.addingTimeInterval(15 * 60), minutes: 15)   // the soon window's edge
+        let paper = try steps.addItem(NewItem(title: "Write the report", shape: .today)).id
+        let outline = try steps.addStep(taskId: paper, title: "Outline").id
+        let sources = try steps.addStep(taskId: paper, title: "Sources").id
+        _ = try steps.addStep(taskId: paper, title: "Draft")
+        let two = noon.date.addingTimeInterval(2 * 3600)
+        try steps.placeStepOnTimeline(stepId: outline, start: two, minutes: 30)
         let stepsModel = AppModel(clew: steps, notify: false)
+        stepsModel.useAI(testAI(MemorySession.signedIn(), RecordedAI(), "next-steps"))
         stepsModel.refresh()
         report("no ▶ Focus for a task off the list only through its steps' blocks",
                !stepsModel.whatNextCanFocus(talk) && stepsModel.whatNextCanFocus(own))
@@ -692,9 +447,29 @@ extension Snapshot {
         report("going to a task on the timeline highlights that one block, not a row",
                stepsModel.highlightedRow == nil && stepsModel.highlightedBlock != nil
                && stepsModel.timeline?.blocks.first { $0.id == stepsModel.highlightedBlock }?.block.stepId == notes)
-        let request = stepsModel.whatNextRequest(now: noon.date)
-        report("a placed task's block start and the free minutes are sent",
-               request.input.tasks.first?.block == WhatNext.hhmm(start, .current) && request.input.freeMinutes == 60)
+        func candidate(_ id: UUID) -> WhatNext.Candidate? { stepsModel.whatNextCandidates(now: noon.date).first { $0.itemId == id } }
+        report("an open step's block counts for its task",
+               candidate(talk)?.blocks == [WhatNext.Block(start: start, end: start.addingTimeInterval(1800))])
+        let order = WhatNext.choose(stepsModel.whatNextCandidates(now: noon.date), now: noon.date, calendar: .current)
+        report("starting soon first, planned for later last, by their next block, then the list",
+               order.map(\.itemId) == [soon, talk, own, paper])
+        let at = start.formatted(date: .omitted, time: .shortened)
+        report("…with their reasons", order.map { stepsModel.whatNextReason($0) } == [
+            "On your timeline at \(noon.date.addingTimeInterval(900).formatted(date: .omitted, time: .shortened))",
+            "On your timeline at \(at)", "On your timeline at \(at)",
+            "On your timeline at \(two.formatted(date: .omitted, time: .shortened))"])
+        _ = try steps.tickStep(id: sources)
+        stepsModel.refresh()
+        report("a step done: its count is in the reason, read when shown",
+               stepsModel.whatNextReason(WhatNext.Choice(itemId: paper, reason: .stepsDone(done: 0, of: 3)))
+               == "1 of 3 steps done" && candidate(paper)?.stepsDone == 1 && candidate(paper)?.steps == 3)
+        _ = try steps.tickStep(id: outline)
+        stepsModel.refresh()
+        let stillPlaced = stepsModel.timeline?.blocks.contains { $0.block.stepId == outline } == true
+        report("a done step's block does not count", stillPlaced && candidate(paper)?.blocks.isEmpty == true)
+        try steps.setTimelineShown(false)
+        stepsModel.refresh()
+        report("with the timeline off, no rule sees blocks", candidate(own)?.blocks.isEmpty == true)
     }
 
     /// Notes to tasks (SPEC "Notes to tasks"): the Notes choice, ✨ on a note, the
@@ -878,29 +653,6 @@ extension Snapshot {
         ask.doneEditing()
         report("Sort's answer does not land under a note being edited",
                ask.shown[order2[0]] == nil && ask.shown[order2[1]] == .suggestion(.thought))
-        // What next?'s kept answer is for these notes too, with All.
-        let keyBefore = model.whatNextKey()
-        try clew.editNote(id: quote, text: "“Small steps.”")
-        model.refresh()
-        let keyAfter = model.whatNextKey()
-        ai.notesAccess = .one
-        let keyOne = model.whatNextKey()
-        try clew.editNote(id: quote, text: "“Small steps, again.”")
-        model.refresh()
-        report("with All, a changed note changes What next?'s key; with one note it does not",
-               keyBefore != keyAfter && keyOne == model.whatNextKey())
-        ai.notesAccess = .all
-
-        // What next? reads notes only with All; lowering drops its kept answer.
-        let withNotes = model.whatNextRequest()
-        report("What next? carries the open notes with All", withNotes.input.notes.count == model.openNotes.count)
-        transport.reply(200, RecordedAI.picks([("t1", "A")]))
-        model.whatNext.askAhead(model)
-        try await until { !model.whatNext.isAsking }
-        let hadKept = model.whatNext.kept != nil
-        ai.notesAccess = .one
-        report("lowered from All: What next?'s kept answer goes, and it sends no notes",
-               hadKept && model.whatNext.kept == nil && model.whatNextRequest().input.notes.isEmpty)
         // Lowering stops Sort; Off drops everything.
         ai.notesAccess = .all
         transport.reply(200, RecordedAI.answer(["notes": [task("X", id: "q1")]]))
@@ -1020,20 +772,13 @@ extension Snapshot {
                 let anna = try clew.addItem(NewItem(title: "Reply to Anna", shape: .today)).id
                 let rent = try clew.addItem(NewItem(title: "Pay rent before the weekend", shape: .today)).id
                 model.refresh()
-                let nextStates: [(String, WhatNextAsk.State)] = [
-                    ("shown", .shown(picks: [WhatNext.Pick(itemId: talk, reason: "Short steps, and mornings suit writing"),
-                                             WhatNext.Pick(itemId: anna, reason: "Two minutes"),
-                                             WhatNext.Pick(itemId: rent, reason: "Before the weekend")], first: talk)),
-                    ("asking", .asking), ("failed", .failed), ("limit", .usageLimit), ("ended", .signInEnded),
-                ]
-                for (name, state) in nextStates {
-                    model.whatNext.showForRender(state)
-                    for (look, appearance) in looks {
-                        render(RootView(model: model, screen: .list), appearance: appearance,
-                               to: dir.appendingPathComponent("ai-next-\(name)-\(look).png"))
-                    }
+                model.whatNext.showForRender([WhatNext.Choice(itemId: talk, reason: .onTimelineNow),
+                                              WhatNext.Choice(itemId: anna, reason: .onList),
+                                              WhatNext.Choice(itemId: rent, reason: .onList)])
+                for (look, appearance) in looks {
+                    render(RootView(model: model, screen: .list), appearance: appearance,
+                           to: dir.appendingPathComponent("ai-next-shown-\(look).png"))
                 }
-                WhatNextAsk.preset = nil
                 model.whatNext.close()
                 // Notes to tasks (SPEC "Notes to tasks"): the Notes page with a suggestion, a
                 // thought and a failure; Sort while it runs and its usage limit.

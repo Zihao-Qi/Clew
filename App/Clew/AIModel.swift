@@ -84,9 +84,6 @@ final class AIModel {
     /// Bumped whenever ready is lost or everything is forgotten: a running request's note
     /// change is then dropped.
     @ObservationIgnored private var jobGeneration = 0
-    /// Changes when ready is lost or everything is forgotten: what was kept for a ready
-    /// period (What next?'s answer) is then stale.
-    var generation: Int { jobGeneration }
     @ObservationIgnored private let store: SessionStore
     @ObservationIgnored private let transport: HTTPTransport
     @ObservationIgnored private let account: ChatGPTAccount
@@ -276,11 +273,6 @@ final class AIModel {
 
     func sortNotes(_ input: SortNotes.Input, job: SortNotes) async -> Result<[UUID: NoteSuggestion], JobFailure> {
         await run(job, input: input, timeout: .seconds(60))
-    }
-
-    /// What next? (SPEC "What next?"): picks from Today's open tasks. Never kept.
-    func whatNext(_ input: WhatNext.Input, job: WhatNext) async -> Result<[WhatNext.Pick], JobFailure> {
-        await run(job, input: input)
     }
 
     /// One job with the notes and recent activity; a failure that ends the sign-in or
