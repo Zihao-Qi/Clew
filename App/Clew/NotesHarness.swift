@@ -126,6 +126,33 @@ extension Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(30))   // one more frame for the scroll
                 }
+                // A line wrapping moves nothing that is drawn, growing or shrinking (user,
+                // 2026-11-30: the box jumped when the text went to the next line).
+                do {
+                    let start = panel.frame.height
+                    var tops = Set<CGFloat>(), boxTops = Set<CGFloat>(), tallest: CGFloat = 0
+                    @MainActor func look() async throws {
+                        for _ in 0..<4 {
+                            try await Task.sleep(for: .milliseconds(4))   // waited: each drawn frame
+                            if let t = box.firstLineTop {
+                                tops.insert((t.line * 2).rounded() / 2)
+                                boxTops.insert((t.box * 2).rounded() / 2)
+                            }
+                            tallest = max(tallest, panel.frame.height)
+                        }
+                    }
+                    for c in "Remember to call the bank about the lost card and ask them for a new one soon" {
+                        key(String(c), code: 0)
+                        try await look()
+                    }
+                    let grew = tallest > start + 10
+                    for _ in 0..<80 {
+                        key("\u{7f}", code: 51)
+                        try await look()
+                    }
+                    report("a line wrapping moves nothing: the first line and the box's top stay, growing and shrinking",
+                           grew && tops.count == 1 && boxTops.count == 1 && abs(panel.frame.height - start) < 1)
+                }
                 let oneLine = panel.frame.height
                 type("Call the bank")
                 try await Task.sleep(for: .milliseconds(150))

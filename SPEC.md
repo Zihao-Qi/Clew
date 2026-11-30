@@ -1529,7 +1529,9 @@ stopped daily use, not adding features.
     above every app and on every Space, drawn with the menu's own glass, with one text
     field already focused (placeholder "A thought to keep…") and, when there is a task
     (below), a quiet second line "During: Write the intro". It wraps and grows
-    to 4 lines (then scrolls), at most 1,000 characters. **Return** saves; **⇧Return**
+    to 4 lines (then scrolls), at most 1,000 characters; growing or shrinking, its top and
+    the text already typed stay exactly where they are (*user* 2026-11-30: it jumped when
+    the text went to the next line). **Return** saves; **⇧Return**
     starts a new line. Return with nothing but spaces and line breaks does nothing. **Esc** closes it;
     so does clicking anywhere else. Either way what was typed is kept as a **draft**
     (in this Mac's preferences, so it survives quitting) and is back in the field the
