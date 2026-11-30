@@ -770,8 +770,8 @@ struct TodayListView: View {
                     .accessibilityLabel(Text("Write a note"))
                     .debugFrame("noteButton")
                 // What next? (SPEC "What next?"): last in the group, so it moves nothing.
-                // While its panel shows it stays to close it, but not once AI is gone.
-                if model.canShowNext || (whatNext.isOpen && model.ai?.isReady == true) {
+                // While its panel shows it stays to close it.
+                if model.canShowNext || whatNext.isOpen {
                     Button { whatNext.toggle(model) } label: { BarLabel(title: Text("Next"), icon: "signpost.right") }
                         .help(Text("What next?"))
                         .accessibilityLabel(Text("What next?"))
@@ -1536,12 +1536,10 @@ private struct WhatNextHooks: View {
 
 /// What, when it changes, may close or shorten What next?'s panel.
 private struct WhatNextWatch: Equatable {
-    let ready: Bool
     let focus: Bool
     let open: Set<UUID>
 
     @MainActor init(_ model: AppModel) {
-        ready = model.ai?.isReady == true
         focus = model.focus != nil
         open = model.whatNextOpenIds
     }

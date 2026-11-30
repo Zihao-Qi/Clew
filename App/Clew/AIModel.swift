@@ -51,11 +51,11 @@ final class AIModel {
         set {
             let old = notesAccess
             withMutation(keyPath: \.notesAccess) { prefs.set(newValue.rawValue, forKey: Key.notesAccess) }
-            if old != newValue { onNotesAccessChange?(old, newValue) }
+            if old != newValue { onNotesAccessChange?() }
         }
     }
     /// Told when the Notes choice changes, so what it no longer allows ends at once.
-    @ObservationIgnored var onNotesAccessChange: ((NotesAccess, NotesAccess) -> Void)?
+    @ObservationIgnored var onNotesAccessChange: (() -> Void)?
     /// ✨ on a note: ready with a model and notes not off.
     var canSuggestFromNotes: Bool { canSuggestSteps && notesAccess != .off }
 

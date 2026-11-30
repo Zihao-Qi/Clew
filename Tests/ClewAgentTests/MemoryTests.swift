@@ -284,6 +284,6 @@ import Testing
         let dismissed = ActivityEvent.dismissedNext(at: t0, calendar: utc)
         let gone = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ActivityEvent.Sent(event: dismissed)))
             as! [String: Any]
-        #expect(Set(gone.keys) == ["kind", "weekday", "time"])
+        #expect(Set(gone.keys) == ["kind", "weekday", "time"] && gone["kind"] as? String == "nextDismissed")
     }
 }

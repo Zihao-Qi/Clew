@@ -270,16 +270,26 @@ extension Snapshot {
         let ai = testAI(MemorySession.signedIn(), transport, "next")
         model.useAI(ai)
         report("no Next with one open task", !model.canShowNext)
+        let one = WhatNextPanelState()
+        one.toggle(model)
+        one.closeByPerson(model)
+        report("…and pressing it then opens nothing, and closing nothing records nothing",
+               !one.isOpen && ai.memory.activity.events.allSatisfy { $0.kind != .nextDismissed })
         let anna = try clew.addItem(NewItem(title: "Reply to Anna", shape: .today)).id
         let rent = try clew.addItem(NewItem(title: "Pay rent", shape: .today)).id
         try clew.setPriority(itemId: rent, true)
         model.refresh()
-        report("Next with two or more open tasks, AI ready though no model is picked yet",
-               model.canShowNext && ai.isReady && !ai.canSuggestSteps)
+        report("Next with two or more open tasks", model.canShowNext)
         await ai.refreshModels()
         ai.useAI = false
-        report("no Next when AI is not ready", !model.canShowNext)
+        report("Next with Use AI off too", model.canShowNext)
         ai.useAI = true
+        let signedOut = AppModel(clew: clew, notify: false)
+        signedOut.useAI(testAI(MemorySession(nil), RecordedAI(), "next-signed-out"))
+        signedOut.refresh()
+        let outAsk = WhatNextPanelState()
+        outAsk.toggle(signedOut)
+        report("signed out: Next shows and chooses", signedOut.canShowNext && outAsk.picks.count == 3)
         try clew.startFocus(itemId: intro, minutes: 25)
         try clew.pauseFocus()
         model.refresh()
@@ -295,6 +305,12 @@ extension Snapshot {
                ask.picks.map(\.itemId) == [rent, intro, anna] && ask.first == rent)
         report("…with the rule's reason", ask.picks.map { model.whatNextReason($0) }
                == ["You marked it important", "On your list for today", "On your list for today"])
+        try clew.setPriority(itemId: rent, false)
+        model.refresh()
+        report("a reason that stops being true is worked out again; the order stays",
+               model.whatNextReason(ask.picks[0]) == "On your list for today" && ask.picks.first?.itemId == rent)
+        try clew.setPriority(itemId: rent, true)
+        model.refresh()
         report("…and nothing is sent", transport.asked == sentBefore)
         ask.choose(anna)
         report("another becomes the pick, the old pick takes its place", ask.picks.map(\.itemId) == [anna, intro, rent])
@@ -353,10 +369,12 @@ extension Snapshot {
         try clew.stopFocus()
         model.refresh()
         ask.toggle(model)
-        ai.memory.clearActivity()
         ai.useAI = false
         ask.update(model)
-        report("losing ready closes it, nothing remembered", !ask.isOpen && ai.memory.activity.events.isEmpty)
+        let keptOpen = ask.isOpen
+        ask.goTo(model)
+        report("Use AI off leaves it open; choosing then is not remembered",
+               keptOpen && ai.memory.activity.events.isEmpty)
         ai.useAI = true
         model.whatNext.toggle(model)
         let wasOpen = model.whatNext.isOpen
@@ -447,26 +465,37 @@ extension Snapshot {
         report("going to a task on the timeline highlights that one block, not a row",
                stepsModel.highlightedRow == nil && stepsModel.highlightedBlock != nil
                && stepsModel.timeline?.blocks.first { $0.id == stepsModel.highlightedBlock }?.block.stepId == notes)
-        func candidate(_ id: UUID) -> WhatNext.Candidate? { stepsModel.whatNextCandidates(now: noon.date).first { $0.itemId == id } }
+        func candidate(_ id: UUID) -> WhatNext.Candidate? { stepsModel.whatNextCandidates().first { $0.itemId == id } }
         report("an open step's block counts for its task",
                candidate(talk)?.blocks == [WhatNext.Block(start: start, end: start.addingTimeInterval(1800))])
-        let order = WhatNext.choose(stepsModel.whatNextCandidates(now: noon.date), now: noon.date, calendar: .current)
+        let order = WhatNext.choose(stepsModel.whatNextCandidates(), now: noon.date, calendar: .current)
         report("starting soon first, planned for later last, by their next block, then the list",
                order.map(\.itemId) == [soon, talk, own, paper])
         let at = start.formatted(date: .omitted, time: .shortened)
-        report("…with their reasons", order.map { stepsModel.whatNextReason($0) } == [
+        report("…with their reasons", order.map { stepsModel.whatNextReason($0, now: noon.date) } == [
             "On your timeline at \(noon.date.addingTimeInterval(900).formatted(date: .omitted, time: .shortened))",
             "On your timeline at \(at)", "On your timeline at \(at)",
             "On your timeline at \(two.formatted(date: .omitted, time: .shortened))"])
         _ = try steps.tickStep(id: sources)
         stepsModel.refresh()
-        report("a step done: its count is in the reason, read when shown",
-               stepsModel.whatNextReason(WhatNext.Choice(itemId: paper, reason: .stepsDone(done: 0, of: 3)))
-               == "1 of 3 steps done" && candidate(paper)?.stepsDone == 1 && candidate(paper)?.steps == 3)
+        report("a step done: counted", candidate(paper)?.stepsDone == 1 && candidate(paper)?.steps == 3)
         _ = try steps.tickStep(id: outline)
         stepsModel.refresh()
         let stillPlaced = stepsModel.timeline?.blocks.contains { $0.block.stepId == outline } == true
-        report("a done step's block does not count", stillPlaced && candidate(paper)?.blocks.isEmpty == true)
+        report("a done step's block does not count: no longer planned, started",
+               stillPlaced && candidate(paper)?.blocks.isEmpty == true
+               && stepsModel.whatNextReason(WhatNext.Choice(itemId: paper, reason: .onList), now: noon.date)
+               == "2 of 3 steps done")
+        // A goal on Today: marked as a goal, open until its total is reached.
+        let goal = try steps.addItem(NewItem(title: "Run", shape: .goal(target: 2))).id
+        try steps.moveToToday(itemId: goal)
+        stepsModel.refresh()
+        let goalOpen = candidate(goal)?.isGoal == true
+        if let row = stepsModel.row(goal) { stepsModel.tap(row) }
+        let afterOne = candidate(goal) != nil
+        if let row = stepsModel.row(goal) { stepsModel.tap(row) }
+        report("a goal is marked a goal, open after a +1, gone once reached",
+               goalOpen && afterOne && candidate(goal) == nil)
         try steps.setTimelineShown(false)
         stepsModel.refresh()
         report("with the timeline off, no rule sees blocks", candidate(own)?.blocks.isEmpty == true)

@@ -72,6 +72,12 @@ import Testing
         let b = task("B", blocks: [block(200, 230)])
         let c = task("C", blocks: [block(200, 260)])
         #expect(order([a, b, c]) == ["B", "C", "A"])
+        // Its next block is its earliest one to come, wherever it sits in the list.
+        let d = task("D", blocks: [block(400, 430), block(100, 130), block(250, 280)])
+        #expect(order([a, d]) == ["D", "A"])
+        #expect(reasons([d]) == [.onTimelineAt(min(100))])
+        let soonAndLater = task("Soon and later", blocks: [block(300, 330), block(10, 20)])
+        #expect(reasons([soonAndLater]) == [.onTimelineAt(min(10))])
     }
 
     @Test func aBlockUnderWayIsFromItsStartUntilJustBeforeItsEnd() {
@@ -117,6 +123,12 @@ import Testing
         #expect(order(s, at: min(13 * 60 + 30), rules: night) == ["Sleep early", "Plain"])   // 23:30
         #expect(order(s, at: min(15 * 60 + 30), rules: night) == ["Sleep early", "Plain"])   // 01:30
         #expect(order(s, at: min(2 * 60), rules: night) == ["Plain", "Sleep early"])         // 12:00
+        #expect(order(s, at: min(12 * 60), rules: night) == ["Sleep early", "Plain"])        // 22:00: inclusive
+        #expect(order(s, at: min(16 * 60), rules: night) == ["Plain", "Sleep early"])        // 02:00: exclusive
+        #expect(order(s, at: min(16 * 60 - 1), rules: night) == ["Sleep early", "Plain"])    // 01:59
+        // Digits make words too: "q4" is a word of "Plan Q4-budget", not of "Q42".
+        let q4 = try #require(rules(#"{"order":["blockNow","blockSoon","started","important","hint"],"soonMinutes":15,"hints":[{"words":["q4"],"from":"06:00","to":"12:00"}]}"#))
+        #expect(order([task("Q42"), task("Plan Q4-budget")], rules: q4) == ["Plan Q4-budget", "Q42"])
     }
 
     @Test func otherRulesChangeTheOrderAndTheSoonWindow() throws {
@@ -160,6 +172,7 @@ import Testing
         ]
         for (n, r) in refused.enumerated() { #expect(r == nil, "case \(n)") }
         #expect(with("15", "5")?.soonMinutes == 5 && with("15", "60")?.soonMinutes == 60)
+        #expect(with("15", "20.0")?.soonMinutes == 20)   // a whole number, however written
         #expect(hint(Array(repeating: #"{"words":["a"],"from":"23:59","to":"00:00"}"#, count: 10).joined(separator: ","))?.hints.count == 10)
         #expect(hint(#"{"words":["a","b","c","d","e"],"from":"06:00","to":"12:00"}"#) != nil)
         #expect(hint(#"{"words":[""# + String(repeating: "a", count: 30) + #""],"from":"06:00","to":"12:00"}"#) != nil)

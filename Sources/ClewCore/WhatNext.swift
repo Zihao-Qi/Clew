@@ -58,11 +58,12 @@ public enum WhatNext {
             return Rules(order: order, soonMinutes: soon, hints: hints)
         }
 
-        /// A JSON number that is a whole number, never a fraction. (true and false read
-        /// as 1 and 0, which the range refuses.)
+        /// A JSON number that is a whole number, never a fraction (portable: no
+        /// CoreFoundation, so Linux CI builds it). true and false read as 1 and 0, which
+        /// the range refuses.
         private static func wholeNumber(_ value: Any?) -> Int? {
-            guard let number = value as? NSNumber, !CFNumberIsFloatType(number) else { return nil }
-            return number.intValue
+            guard let number = value as? NSNumber else { return nil }
+            return Int(exactly: number.doubleValue)
         }
 
         /// Exactly `HH:mm`, from 00:00 to 23:59, as minutes since midnight.

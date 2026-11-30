@@ -23,7 +23,7 @@ final class WhatNextPanelState {
     func toggle(_ model: AppModel, now: Date = Date()) {
         if isOpen { return closeByPerson(model) }
         guard model.canShowNext else { return }
-        let chosen = WhatNext.choose(model.whatNextCandidates(now: now), now: now, calendar: .current)
+        let chosen = WhatNext.choose(model.whatNextCandidates(), now: now, calendar: .current)
         picks = Array(chosen.prefix(3))
         first = picks.first?.itemId
     }
@@ -68,7 +68,7 @@ final class WhatNextPanelState {
     /// chosen again: tasks only leave.
     func update(_ model: AppModel) {
         guard isOpen else { return }
-        guard model.ai?.isReady == true, model.focus == nil else { return close() }
+        guard model.focus == nil else { return close() }
         let open = model.whatNextOpenIds
         let left = picks.filter { open.contains($0.itemId) }
         if left.isEmpty { close() } else if left != picks { picks = left }
@@ -84,14 +84,15 @@ extension AppModel {
 
     var whatNextOpenIds: Set<UUID> { Set(whatNextOpenRows.map(\.id)) }
 
-    /// Next shows: AI ready (no model needed), no focus timer at all, at least 2 open tasks.
+    /// Next shows for everyone, with or without AI: no focus timer at all, at least 2
+    /// open tasks.
     var canShowNext: Bool {
-        ai?.isReady == true && focus == nil && whatNextOpenRows.count >= 2
+        focus == nil && whatNextOpenRows.count >= 2
     }
 
     /// The open tasks as the rules see them. Blocks: the task's own and its open steps',
     /// today, only while the timeline is on.
-    func whatNextCandidates(now: Date = Date()) -> [WhatNext.Candidate] {
+    func whatNextCandidates() -> [WhatNext.Candidate] {
         let blocks = timelineShown ? (timeline?.blocks ?? []) : []
         return whatNextOpenRows.map { row in
             let steps = allSteps(of: row.id)
@@ -106,19 +107,25 @@ extension AppModel {
         }
     }
 
-    /// A pick's reason as shown (SPEC "What next?": Reasons). A started task's count is
-    /// read now, so a step ticked while the panel shows keeps it true.
-    func whatNextReason(_ choice: WhatNext.Choice) -> String {
-        switch choice.reason {
+    /// A shown task's reason, worked out again from the list as it is now (its rule, not
+    /// its place: the order is never chosen again), so it stays true while the panel
+    /// shows (SPEC "What next?": Reasons).
+    func whatNextReason(_ choice: WhatNext.Choice, now: Date = Date()) -> String {
+        let reason = WhatNext.choose(whatNextCandidates(), now: now, calendar: .current)
+            .first { $0.itemId == choice.itemId }?.reason
+        return whatNextText(reason ?? choice.reason)
+    }
+
+    /// A reason's words (SPEC "What next?": Reasons).
+    func whatNextText(_ reason: WhatNext.Reason) -> String {
+        switch reason {
         case .onTimelineNow:
             return String(localized: "It's on your timeline now")
         case .onTimelineAt(let start):
             let time = start.formatted(date: .omitted, time: .shortened)
             return String(localized: "On your timeline at \(time)")
         case .stepsDone(let done, let of):
-            let steps = allSteps(of: choice.itemId)
-            let now = steps.isEmpty ? (done, of) : (steps.filter(\.isDone).count, steps.count)
-            return String(localized: "\(now.0) of \(now.1) steps done")
+            return String(localized: "\(done) of \(of) steps done")
         case .important:
             return String(localized: "You marked it important")
         case .goodTime:

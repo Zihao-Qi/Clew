@@ -108,11 +108,8 @@ final class AppModel {
     /// Today's calendar events laid out with the blocks (SPEC "Calendar events"), while
     /// calendar events are on and Clew may read Calendar.
     private(set) var calendarEvents: TimelineEvents?
-    /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
-    /// row its one block on the timeline, highlighted for about a second; `revealRequests`
-    /// asks the list (or the block) to scroll and to take VoiceOver.
     func watchNotesAccess(_ ai: AIModel) {
-        ai.onNotesAccessChange = { [weak self] _, _ in
+        ai.onNotesAccessChange = { [weak self] in
             self?.notesAccessChanges += 1
         }
     }
@@ -121,6 +118,9 @@ final class AppModel {
 
     /// What next?'s panel.
     let whatNext = WhatNextPanelState()
+    /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
+    /// row its one block on the timeline, highlighted for about a second; `revealRequests`
+    /// asks the list (or the block) to scroll and to take VoiceOver.
     private(set) var highlightedRow: UUID?
     private(set) var highlightedBlock: UUID?
     private(set) var revealRequests = 0

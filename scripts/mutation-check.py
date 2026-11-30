@@ -1047,7 +1047,7 @@ M = [
  ("WN22 extra keys", C+"WhatNext.swift", "Set(top.keys) == [\"order\", \"soonMinutes\", \"hints\"],", "Set(top.keys).isSuperset(of: [\"order\", \"soonMinutes\", \"hints\"]),", "ClewCoreTests.WhatNextTests"),
  ("WN23 rule twice", C+"WhatNext.swift", "                  Set(names).count == names.count\n", "                  true\n", "ClewCoreTests.WhatNextTests"),
  ("WN24 soon 61", C+"WhatNext.swift", "(5...60).contains(soon)", "(5...61).contains(soon)", "ClewCoreTests.WhatNextTests"),
- ("WN25 soon fraction", C+"WhatNext.swift", "guard let number = value as? NSNumber, !CFNumberIsFloatType(number) else { return nil }", "guard let number = value as? NSNumber else { return nil }", "ClewCoreTests.WhatNextTests"),
+ ("WN25 soon fraction", C+"WhatNext.swift", "return Int(exactly: number.doubleValue)", "return number.intValue", "ClewCoreTests.WhatNextTests"),
  ("WN27 eleven hints", C+"WhatNext.swift", "rawHints.count <= 10", "rawHints.count <= 11", "ClewCoreTests.WhatNextTests"),
  ("WN28 hint extra key", C+"WhatNext.swift", "Set(hint.keys) == [\"words\", \"from\", \"to\"],", "Set(hint.keys).isSuperset(of: [\"words\", \"from\", \"to\"]),", "ClewCoreTests.WhatNextTests"),
  ("WN29 six words", C+"WhatNext.swift", "(1...5).contains(words.count)", "(1...6).contains(words.count)", "ClewCoreTests.WhatNextTests"),
@@ -1058,6 +1058,10 @@ M = [
  ("WN34 minute 60", C+"WhatNext.swift", "guard hour < 24, minute < 60 else { return nil }", "guard hour < 24, minute <= 60 else { return nil }", "ClewCoreTests.WhatNextTests"),
  ("WN35 no digit check", C+"WhatNext.swift", "digits.allSatisfy({ (\"0\"...\"9\").contains(c[$0]) })", "true", "ClewCoreTests.WhatNextTests"),
  ("WN36 hint words not folded", C+"WhatNext.swift", "hints.append(Hint(words: words.map(WhatNext.folded), from: from, to: to))", "hints.append(Hint(words: words, from: from, to: to))", "ClewCoreTests.WhatNextTests"),
+ ("WN37 next by the latest", C+"WhatNext.swift", "let next = task.blocks.filter { $0.start > now }.map(\\.start).min()", "let next = task.blocks.filter { $0.start > now }.map(\\.start).max()", "ClewCoreTests.WhatNextTests"),
+ ("WN38 midnight from exclusive", C+"WhatNext.swift", "(minute >= h.from || minute < h.to)", "(minute > h.from || minute < h.to)", "ClewCoreTests.WhatNextTests"),
+ ("WN39 midnight to inclusive", C+"WhatNext.swift", "(minute >= h.from || minute < h.to)", "(minute >= h.from || minute <= h.to)", "ClewCoreTests.WhatNextTests"),
+ ("WN40 digits split words", C+"WhatNext.swift", "static func isWordCharacter(_ c: Character) -> Bool { c.isLetter || c.isNumber }", "static func isWordCharacter(_ c: Character) -> Bool { c.isLetter }", "ClewCoreTests.WhatNextTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
