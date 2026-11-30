@@ -471,6 +471,10 @@ extension Snapshot {
         let order = WhatNext.choose(stepsModel.whatNextCandidates(), now: noon.date, calendar: .current)
         report("starting soon first, planned for later last, by their next block, then the list",
                order.map(\.itemId) == [soon, talk, own, paper])
+        let pressed = WhatNextPanelState()
+        pressed.toggle(stepsModel, now: noon.date)
+        report("Next picks by the rules, not the list's order: starting soon, though lower in the list",
+               pressed.picks.map(\.itemId) == [soon, talk, own])
         let at = start.formatted(date: .omitted, time: .shortened)
         report("…with their reasons", order.map { stepsModel.whatNextReason($0, now: noon.date) } == [
             "On your timeline at \(noon.date.addingTimeInterval(900).formatted(date: .omitted, time: .shortened))",
