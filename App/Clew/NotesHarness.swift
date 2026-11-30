@@ -455,6 +455,44 @@ extension Snapshot {
                 report("the banner takes exactly the box's frame", box.bannerFrame == boxFrame)
                 box.closeBanner()
 
+                // Settled, "✓ Saved / Back to" sits in the middle of the banner, top to bottom,
+                // whatever the box's height (user, 2026-11-30): one line with and without a
+                // task, four lines, and a Back to that wraps to two lines.
+                let longTitle = try clew.addItem(NewItem(title: "Prepare the quarterly planning review with the design team and partners",
+                                                         shape: .today)).id
+                let centring: [(String, UUID?, [String])] = [
+                    ("one line with a task", intro, ["Call the bank"]), ("one line, no task", nil, ["Call the bank"]),
+                    ("four lines with a task", intro, ["one", "two", "three", "four"]),
+                    ("Back to on two lines", longTitle, ["Call the bank"]),
+                ]
+                for (name, task, lines) in centring {
+                    if let task { try clew.startFocus(itemId: task, minutes: 25) }
+                    model.refresh()
+                    box.open()
+                    try await Task.sleep(for: .milliseconds(300))
+                    for (i, line) in lines.enumerated() {
+                        if i > 0 { key("\r", code: 36, shift: true) }
+                        type(line)
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                    try await returnUntilSwept()
+                    for _ in 0..<60 where !(box.state.settled && DebugFrames.frames["savedTitle"] != nil) {
+                        try await Task.sleep(for: .milliseconds(25))
+                    }
+                    try await Task.sleep(for: .milliseconds(350))
+                    let whole = DebugFrames.frames["noteBanner"], title = DebugFrames.frames["savedTitle"]   // waited: settled, and its fade (250 ms) over
+                    let back = DebugFrames.frames["backTo"]
+                    let content = task == nil ? title : title.flatMap { t in back.map { t.union($0) } }
+                    let gaps = content.flatMap { c in whole.map { (c.minY - $0.minY, $0.maxY - c.maxY) } }
+                    print("  \(name): banner", whole as Any, "content", content as Any, "above, below", gaps as Any)
+                    report("\(name): Saved / Back to sits in the middle of the banner, top to bottom",
+                           gaps.map { $0.0 > 2 && abs($0.0 - $0.1) < 1 } == true && (task == nil) == (back == nil)
+                           && whole.map { abs($0.height - (box.bannerFrame?.height ?? 0)) < 0.5 } == true
+                           && (task != longTitle || (back?.height ?? 0) > lineHeight * 1.5))
+                    box.closeBanner()
+                    if task != nil { try clew.stopFocus() }
+                }
+
                 // The band fades where it is and the bar shows on the left edge, settled.
                 @MainActor func renderBanner(settled: Bool, sweep: CGFloat) -> NSBitmapImageRep? {
                     let shown = NoteBoxState()
