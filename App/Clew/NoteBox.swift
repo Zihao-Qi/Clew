@@ -63,7 +63,7 @@ final class NoteBox: NSObject, NSWindowDelegate {
     }
     #endif
     #if DEBUG
-    /// For the debug check: the box's text view, to paste, undo and delete a selection.
+    /// For the debug check: the box's text view, to paste and delete a selection.
     var textViewForChecks: NSTextView? {
         func find(_ view: NSView) -> NoteTextView? {
             if let text = view as? NoteTextView { return text }
@@ -335,7 +335,10 @@ final class NoteBox: NSObject, NSWindowDelegate {
         let top = frame.maxY
         frame.size.height = height
         frame.origin.y = top - height
-        panel.setFrame(frame, display: true)
+        // Laid out at the new size before anything is drawn (review: a reopened
+        // four-line draft drew its first frame with the text 34 pt too high).
+        panel.setFrame(frame, display: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
     }
 
     // A click elsewhere: the box closes and keeps the draft.

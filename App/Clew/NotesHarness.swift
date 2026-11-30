@@ -129,19 +129,20 @@ extension Snapshot {
                 // A line wrapping moves nothing that is drawn, growing or shrinking (user,
                 // 2026-11-30: the box jumped when the text went to the next line). Sampled
                 // after each Core Animation commit (what reaches the screen), through
-                // typing past a wrap, ⇧Return, a paste, deleting a selection and undo.
+                // typing past a wrap, ⇧Return, a paste and deleting a selection.
                 do {
                     let start = panel.frame.height
                     var tops = Set<CGFloat>(), boxTops = Set<CGFloat>(), tallest: CGFloat = 0, commits = 0
-                    // After CA's own commit observer (order 2,000,000).
-                    let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue,
-                                                                      true, 2_000_001) { _, _ in
+                    // After CA's own commit observer (order 2,000,000), on both of its
+                    // activities: a turn that handled an event exits without waiting (review).
+                    let observer = CFRunLoopObserverCreateWithHandler(
+                        nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue,
+                        true, 2_000_001) { _, _ in
                         MainActor.assumeIsolated {
-                            guard let t = box.firstLineTop else { return }
                             commits += 1
-                            tops.insert((t.line * 2).rounded() / 2)
-                            boxTops.insert((t.box * 2).rounded() / 2)
+                            boxTops.insert((panel.frame.maxY * 2).rounded() / 2)   // even with no text
                             tallest = max(tallest, panel.frame.height)
+                            if let t = box.firstLineTop { tops.insert((t.line * 2).rounded() / 2) }
                         }
                     }
                     CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
@@ -162,9 +163,11 @@ extension Snapshot {
                     try await settle()
                     let four = panel.frame.height
                     text?.selectAll(nil)                              // as ⌘A (no main menu here)
-                    key("\u{7f}", code: 51)                          // 4 → 1, a real key: undoable
+                    key("\u{7f}", code: 51)                          // 4 → 1
                     try await settle()
                     let emptied = abs(panel.frame.height - start) < 1 && text?.string.isEmpty == true
+                    // Undo is not driven: no undo group opens for keys sent straight to the
+                    // panel. It changes the text as a paste does (1 → 4 above).
                     type("Call")                                      // typed again into the emptied field
                     try await settle()
                     let againAtTop = box.textAndField.map { $0.text.minY - $0.field.minY } ?? 99
@@ -351,9 +354,21 @@ extension Snapshot {
                        heights[1] > heights[0] && heights[2] > heights[1] && heights[3] > heights[2] && heights[4] == heights[3])
                 key("\u{1b}", code: 53)                         // kept as a draft
                 try await Task.sleep(for: .milliseconds(200))
+                // Every frame drawn while it reopens: the first line where it settles.
+                var openTops = Set<CGFloat>()
+                let opening = CFRunLoopObserverCreateWithHandler(
+                    nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_000_001) { _, _ in
+                    MainActor.assumeIsolated {
+                        if box.isOpen, let t = box.firstLineTop { openTops.insert(((t.line - t.box) * 2).rounded() / 2) }
+                    }
+                }
+                CFRunLoopAddObserver(CFRunLoopGetMain(), opening, .commonModes)
                 box.open()
                 let atOpen = panel.frame.height                 // the first frame, before any delayed fit
                 try await Task.sleep(for: .milliseconds(300))
+                CFRunLoopRemoveObserver(CFRunLoopGetMain(), opening, .commonModes)
+                print("  reopened draft, first line against the box's top:", openTops.sorted())
+                report("a reopened multi-line draft draws its text in place from its first frame", openTops.count == 1)
                 report("a four-line draft reopens at its full height at once",
                        abs(atOpen - heights[3]) < 1 && abs(panel.frame.height - heights[3]) < 1)
                 // Saved past four lines: the band sweeps over the same last four lines.
