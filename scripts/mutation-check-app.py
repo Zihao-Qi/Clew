@@ -177,6 +177,8 @@ M = [
     ("Notes reopened draft drawn before layout", A + "NoteBox.swift",
      "        panel.setFrame(frame, display: false)\n        panel.contentView?.layoutSubtreeIfNeeded()\n    }",
      "        panel.setFrame(frame, display: true)\n    }", NOTES),
+    ("Notes box shrinks a turn late", A + "NoteBox.swift", "guard let panel, panel.isVisible, abs(delta) > 0.5 else { return }",
+     "guard let panel, panel.isVisible, delta > 0.5 else { return }", NOTES),
     ("Notes banner without task", A + "NoteBox.swift",
      "text = String(localized: \"Saved. Back to: \\(context.title)\\(context.detail)\")",
      "text = String(localized: \"Saved.\"); _ = context", NOTES),
