@@ -455,15 +455,25 @@ extension Snapshot {
                 report("the banner takes exactly the box's frame", box.bannerFrame == boxFrame)
                 box.closeBanner()
 
-                // Settled, "✓ Saved / Back to" sits in the middle of the banner, top to bottom,
-                // whatever the box's height (user, 2026-11-30): one line with and without a
-                // task, four lines, and a Back to that wraps to two lines.
+                // Settled, "✓ Saved / Back to" sits in the middle of the banner WINDOW, top to
+                // bottom, and the bar runs its full height, whatever the box's height (user,
+                // 2026-11-30: in a taller banner after a shorter one, Saved sat high and the bar
+                // stopped short; only with several lines): one line, then 2, 3 and 4 lines, with
+                // and without a task, a Back to that wraps to two lines, then four lines with no
+                // task after that shorter banner went by itself.
                 let longTitle = try clew.addItem(NewItem(title: "Prepare the quarterly planning review with the design team and partners",
                                                          shape: .today)).id
-                let centring: [(String, UUID?, [String])] = [
+                let four = ["one", "two", "three", "four"]
+                var centring: [(String, UUID?, [String])] = [
                     ("one line with a task", intro, ["Call the bank"]), ("one line, no task", nil, ["Call the bank"]),
-                    ("four lines with a task", intro, ["one", "two", "three", "four"]),
+                ]
+                for count in 2...4 {
+                    centring.append(("\(count) lines with a task", intro, Array(four.prefix(count))))
+                    centring.append(("\(count) lines, no task", nil, Array(four.prefix(count))))
+                }
+                centring += [
                     ("Back to on two lines", longTitle, ["Call the bank"]),
+                    ("four lines, no task, after a shorter banner", nil, four),
                 ]
                 for (name, task, lines) in centring {
                     if let task { try clew.startFocus(itemId: task, minutes: 25) }
@@ -480,15 +490,23 @@ extension Snapshot {
                         try await Task.sleep(for: .milliseconds(25))
                     }
                     try await Task.sleep(for: .milliseconds(350))
-                    let whole = DebugFrames.frames["noteBanner"], title = DebugFrames.frames["savedTitle"]   // waited: settled, and its fade (250 ms) over
+                    let title = DebugFrames.frames["savedTitle"], bar = DebugFrames.frames["bannerBar"]   // waited: settled, and its fade (250 ms) over
                     let back = DebugFrames.frames["backTo"]
+                    // The window's height, not what SwiftUI thinks the banner is (it can lag).
+                    let window = box.bannerFrame?.height ?? 0
+                    // … and the content fills that window, so SwiftUI's frames are the window's.
+                    let fills = box.bannerFrame.map { NSRect(origin: .zero, size: $0.size) } == box.bannerContentFrame
                     let content = task == nil ? title : title.flatMap { t in back.map { t.union($0) } }
-                    let gaps = content.flatMap { c in whole.map { (c.minY - $0.minY, $0.maxY - c.maxY) } }
-                    print("  \(name): banner", whole as Any, "content", content as Any, "above, below", gaps as Any)
-                    report("\(name): Saved / Back to sits in the middle of the banner, top to bottom",
-                           gaps.map { $0.0 > 2 && abs($0.0 - $0.1) < 1 } == true && (task == nil) == (back == nil)
-                           && whole.map { abs($0.height - (box.bannerFrame?.height ?? 0)) < 0.5 } == true
+                    let gaps = content.map { ($0.minY, window - $0.maxY) }
+                    print("  \(name): window", window, "content view", box.bannerContentFrame as Any, "bar", bar as Any,
+                          "content", content as Any, "above, below", gaps as Any)
+                    report("\(name): Saved / Back to sits in the middle of the banner, top to bottom; the bar runs its height",
+                           fills && gaps.map { $0.0 > 2 && abs($0.0 - $0.1) < 1 } == true && (task == nil) == (back == nil)
+                           && bar.map { abs($0.minY) < 0.5 && abs($0.maxY - window) < 0.5 } == true
                            && (task != longTitle || (back?.height ?? 0) > lineHeight * 1.5))
+                    if task == longTitle {                  // goes by itself, as it does in use
+                        for _ in 0..<80 where box.isBannerShown { try await Task.sleep(for: .milliseconds(50)) }
+                    }
                     box.closeBanner()
                     if task != nil { try clew.stopFocus() }
                 }

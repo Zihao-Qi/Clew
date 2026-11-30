@@ -26,6 +26,9 @@ final class NoteBox: NSObject, NSWindowDelegate {
     var isBannerShown: Bool { banner?.isVisible == true }
     var bannerFrame: NSRect? { banner?.frame }
     #if DEBUG
+    /// For the debug check: where the banner's content sits in its window (it should fill it).
+    var bannerContentFrame: NSRect? { banner?.contentView?.frame }
+
     /// For the debug check: the box's title bar is fully hidden.
     var titleBarHidden: Bool {
         guard let panel else { return false }
@@ -212,6 +215,8 @@ final class NoteBox: NSObject, NSWindowDelegate {
         } else {
             place(banner, height: 64)
         }
+        // Laid out at this size before it shows, not the last banner's (user, 2026-11-30).
+        banner.contentView?.layoutSubtreeIfNeeded()
         // A fade still running from the last banner stops here (review).
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
@@ -264,7 +269,9 @@ final class NoteBox: NSObject, NSWindowDelegate {
         let panel = BannerPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 64),
                                 styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         configure(panel)
-        panel.contentView = FirstClickHostingView(rootView: NoteBannerView(state: state) { [weak self] in self?.closeBanner() })
+        let host = FirstClickHostingView(rootView: NoteBannerView(state: state) { [weak self] in self?.closeBanner() })
+        host.sizingOptions = []   // its size is the box's, set by showBanner: never what it holds
+        panel.contentView = host
         return panel
     }
 
@@ -454,42 +461,48 @@ struct NoteBannerView: View {
     static var sweepAlways = false
     #endif
 
+    /// The banner's width: the box's (and the band's full sweep).
+    static let width: CGFloat = 440
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                // The band sweeps left to right and fades where it is; the thin bar on the
-                // left edge fades in. Nothing goes back (user, 2026-11-24: it felt like a
-                // failed save).
-                Rectangle()
-                    .fill(Color.accentColor.opacity(0.22))
-                    .frame(width: geo.size.width * sweep)
-                    .opacity(settled ? 0 : 1)
-                    .debugFrame("band\(state.bannerShown)")
-                Rectangle()
-                    .fill(Color.accentColor)
-                    .frame(width: 3)
-                    .opacity(settled ? 1 : 0)
-                Group {
-                    if settled {
-                        saved
-                    } else {
-                        // Just as it was typed, During and all: the same size and place.
-                        VStack(alignment: .leading, spacing: 6) {
-                            NoteTextShown(text: state.savedText, scrolledBy: state.savedScroll, maxLines: 4)
-                                .debugFrame("sweptText\(state.bannerShown)")   // one per banner, for the debug check
-                                .id(state.bannerShown)   // new for each banner (review: a reused one lost its scroll; not reproduced here)
-                            if let context = state.context {
-                                NoteDuringLine(title: context.title)
-                                    .debugFrame("sweptDuring\(state.bannerShown)")
-                            }
+        // Laid out from the window's own size, no GeometryReader (user, 2026-11-30: in a
+        // taller banner "Saved" sat high and the bar stopped short, as if drawn at a
+        // shorter banner's height; not reproduced in the debug check).
+        ZStack(alignment: .leading) {
+            // The band sweeps left to right and fades where it is; the thin bar on the
+            // left edge fades in. Nothing goes back (user, 2026-11-24: it felt like a
+            // failed save).
+            Rectangle()
+                .fill(Color.accentColor.opacity(0.22))
+                .frame(width: Self.width * sweep)
+                .opacity(settled ? 0 : 1)
+                .debugFrame("band\(state.bannerShown)")
+            Rectangle()
+                .fill(Color.accentColor)
+                .frame(width: 3)
+                .opacity(settled ? 1 : 0)
+                .debugFrame("bannerBar")
+            Group {
+                if settled {
+                    saved
+                } else {
+                    // Just as it was typed, During and all: the same size and place.
+                    VStack(alignment: .leading, spacing: 6) {
+                        NoteTextShown(text: state.savedText, scrolledBy: state.savedScroll, maxLines: 4)
+                            .debugFrame("sweptText\(state.bannerShown)")   // one per banner, for the debug check
+                            .id(state.bannerShown)   // new for each banner (review: a reused one lost its scroll; not reproduced here)
+                        if let context = state.context {
+                            NoteDuringLine(title: context.title)
+                                .debugFrame("sweptDuring\(state.bannerShown)")
                         }
-                        .padding(14)
                     }
+                    .padding(14)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: settled ? .leading : .topLeading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: settled ? .leading : .topLeading)
         }
-        .frame(width: 440)
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))   // the bar keeps to the corners
         .menuGlass(cornerRadius: 12)
         .contentShape(Rectangle())
