@@ -1108,10 +1108,10 @@ stopped daily use, not adding features.
     out**, **Manage usage** (chatgpt.com/settings/usage), "Using ChatGPT plan" beside the
     model (the plan's list, the first by default; the person chooses), and one toggle,
     **Use AI** (*changed* 2026-11-22, *user*: it replaces the switch **Suggest steps**;
-    on means every AI job and Memory, off means none; signing in turns it on). Its line
+    on means every AI job, Memory and the Next button, off means none; signing in turns it on). Its line
     says in general what it does, not each field sent (*user*): "Clew suggests steps,
     turns notes into tasks and remembers how you work, using your ChatGPT plan."
-    (*changed* 2026-11-26: What next? chooses by rules, without AI) Below it, **Notes** (see "Notes to tasks")
+    (*changed* 2026-11-26: What next? uses no ChatGPT usage, so the line does not name it; its button still shows only while AI is ready) Below it, **Notes** (see "Notes to tasks")
     and **Memory** (see "Memory"). The
     first time the person signs in, Settings shows once "You're using your ChatGPT
     plan" with **Got it** (OpenAI's rule). Declined plan permission: "Clew can't use
@@ -1119,7 +1119,7 @@ stopped daily use, not adding features.
     says is not eligible: "AI isn't available on this ChatGPT plan." Signed out, one line
     says what AI does: "Clew can suggest small steps for a task, turn notes into tasks
     and remember how you work, using your ChatGPT plan. Nothing is sent until you sign
-    in. Clew works fully without it." (*changed* 2026-11-26: What next? chooses by rules.) While the
+    in. Clew works fully without it." (*changed* 2026-11-26: What next? uses no ChatGPT usage, so the line does not name it.) While the
     browser is open: "Waiting for the browser…" with **Cancel**; the browser's page after
     signing in says "You can close this tab and go back to Clew." A failed sign-in says
     "Couldn't sign in. Try again." (or that it was cancelled in the browser, or that
@@ -1280,7 +1280,7 @@ stopped daily use, not adding features.
   - **The button:** **Next** (*changed* 2026-11-25, *user*: it was ✨ beside the gear),
     in the bottom bar's left group after Add and Note, in their style: an icon
     (`signpost.right`) and the word; hover and VoiceOver: "What next?". It shows only
-    while AI is ready with a model (see "Memory"; *user* 2026-11-26: the rules need no
+    while AI is ready (see "Memory"; no model is needed; *user* 2026-11-26: the rules need no
     AI, but the person never needs to know or think about that), no focus timer exists
     (none running, paused, at Time's up, or on a break) and Today has at least 2 open
     tasks; being last in its group, its coming and going moves neither Add
@@ -1293,8 +1293,8 @@ stopped daily use, not adding features.
   - **Pressing Next** chooses at once from the open tasks as they are now, by the rules
     below, and shows the answer: no request, no waiting, no failure. Nothing is kept
     between presses: each press chooses afresh. Next, Not now, Esc, the menu closing,
-    leaving the list (Add, details, Settings), the rollover and a focus timer starting
-    close the panel.
+    leaving the list (Add, details, Settings), the rollover, a focus timer starting and
+    losing ready (Use AI off, signing out, …; quietly, not recorded) close the panel.
   - **The rules** (*user* 2026-11-26: flat rules first; conditional ones only if the
     person's choices show the need). A task's **blocks** here are those of the task and
     of its open steps (a done step's block does not count), today, and only while the
@@ -1389,7 +1389,7 @@ stopped daily use, not adding features.
     moved to Goals & Later) leaves the panel; if it was the pick, the first other
     becomes the pick; with none left the panel closes quietly (fewer than 2 open tasks
     on Today does not close it while a shown task is open). The menu closing, leaving
-    the list, the rollover or a focus timer starting close it.
+    the list, the rollover, a focus timer starting or losing ready close it.
   - **VoiceOver:** Next reads "What next?"; the answer reads "Suggested: <title>.
     <reason>", then **Focus 25 minutes on <title>**, "Go to <title>" (moves VoiceOver
     to the row or block), each other "Choose <title>", and **Not now**. Esc closes it.

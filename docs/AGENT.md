@@ -204,7 +204,7 @@ Settings › AI, edits any, adds their own and deletes any.
   (Use AI off, signing out, which also turns Use AI off, OpenAI ending the sign-in,
   "not eligible", permission gone) clears what was recorded and drops the note change
   of any request still running; the notes stay. **Forget everything** drops it too.
-  ✨ and every job's button appear only while ready.
+  ✨, every job's button and Next (which uses no job) appear only while ready.
 - **Activity events**, each with the weekday and the time of day (`HH:mm`, never a
   date): the person ticks a task or a step (imports' own ticks, such as a Watch Later
   scan, are not recorded); a rating (1–5); focus time ended (minutes); a step added
@@ -286,7 +286,7 @@ Settings › AI, edits any, adds their own and deletes any.
 ## 8. Settings › AI
 
 Nothing is sent until the person signs in. **One toggle, Use AI** (*user* 2026-11-22):
-on turns on every job and memory, off turns them all off; there are no per-job
+on turns on every job, memory and the Next button, off turns them all off; there are no per-job
 switches. Signing in turns it on. Under it, **Notes** says what may be read from the
 person's notes (*user* 2026-11-25: Off, the note you ask about, all your open notes);
 it is a privacy choice, not a job switch (SPEC "Notes to tasks"). **Continue with ChatGPT** (then the account's email,
