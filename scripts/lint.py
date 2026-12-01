@@ -20,6 +20,8 @@ Checks:
            sweptNow(), scrolledBy) on the line right after a fixed Task.sleep: SwiftUI
            reports later on a slower Mac (three CI failures, 2026-11-24). Wait for the
            value instead, or say why the wait is enough: `// waited: <why>`.
+  appmap   every file in App/Clew is in scripts/app_checks_map.py, so
+           `run-app-checks.sh --changed` knows which checks cover it (user, 2026-12-01).
 """
 import pathlib
 import re
@@ -259,11 +261,26 @@ def repo_files(root: pathlib.Path) -> dict[str, str]:
     return files
 
 
+# --- appmap -----------------------------------------------------------------------
+
+def check_appmap(paths: list[str], covering) -> list[str]:
+    return [f"{path}: not in scripts/app_checks_map.py (which app checks cover it? none is fine: set())"
+            for path in paths if covering(path) is None]
+
+
+def app_paths(root: pathlib.Path) -> list[str]:
+    """App/Clew's files, a folder (an asset catalog) as one path ending in /."""
+    return sorted(f"App/Clew/{p.name}/" if p.is_dir() else f"App/Clew/{p.name}"
+                  for p in (root / "App/Clew").iterdir() if not p.name.startswith("."))
+
+
 def lint(root: pathlib.Path) -> list[str]:
     files = repo_files(root)
     docs = {name: (root / path).read_text(encoding="utf-8") for name, path in DOCS.items()}
+    sys.path.insert(0, str(root / "scripts"))
+    from app_checks_map import covering
     return (check_docrefs(files, docs) + check_harness(files) + check_a11y(files) + check_switches(files)
-            + check_waits(files))
+            + check_waits(files) + check_appmap(app_paths(root), covering))
 
 
 def self_test() -> int:
@@ -348,6 +365,8 @@ def self_test() -> int:
         ("switches known", check_switches({SWITCHES_FILE: '"CLEW_A", "CLEW_B"', "App/Clew/X.swift": 'env["CLEW_B"]',
                                            "ci.yml": "CLEW_A=1"}), 0),
         ("switches no list", check_switches({"App/Clew/X.swift": "x"}), 1),
+        ("appmap missing", check_appmap(["App/Clew/A.swift", "App/Clew/B.swift"], lambda p: {"x"} if p.endswith("A.swift") else None), 1),
+        ("appmap none is fine", check_appmap(["App/Clew/A.swift"], lambda p: set()), 0),
         ("switches commented out", check_switches({SWITCHES_FILE: '"CLEW_A"\n// "CLEW_B"', "App/Clew/X.swift": 'env["CLEW_B"]'}), 1),
         ("waits frame after sleep", check_waits({"App/Clew/XHarness.swift":
             "try await Task.sleep(for: .milliseconds(120))\nlet f = DebugFrames.frames[\"a\"]\n"}), 1),
