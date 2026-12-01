@@ -499,6 +499,87 @@ extension Snapshot {
                        DebugFrames.frames["detailNew:\(talk)"] == nil && backs == 0)
                 try await detailKey("\u{1b}", code: 53)
                 report("then Esc goes back", backs == 1)
+
+                // Back from details the timeline shows the hours it showed; after the menu
+                // closed, now again (user, 2026-12-01). The real screens, in their own window.
+                let paper = try clew.addItem(NewItem(title: "Read the paper", shape: .today)).id
+                try clew.setTimelineShown(true)
+                model.refresh()
+                if let day = model.timeline {
+                    let quarter = day.start.addingTimeInterval((Date().timeIntervalSince(day.start) / 900).rounded(.down) * 900)
+                    _ = model.place(paper, at: quarter, minutes: 60)
+                }
+                let rootWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 340, height: 700),
+                                          styleMask: [.titled], backing: .buffered, defer: false)
+                rootWindow.contentView = NSHostingView(rootView: RootView(model: model)
+                    .frame(width: 340, height: 700, alignment: .top))
+                try await focus(rootWindow)
+                try await Task.sleep(for: .milliseconds(800))
+                /// The hours' scroll view (the day is 1440 points tall), as it is now.
+                @MainActor func hours() -> NSScrollView? {
+                    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+                    return rootWindow.contentView.map(all)?.compactMap { $0 as? NSScrollView }
+                        .first { ($0.documentView?.frame.height ?? 0) >= 1000 }
+                }
+                @MainActor func rootPost(_ events: [NSEvent]) async throws {
+                    try await focus(rootWindow)
+                    for e in events { NSApp.postEvent(e, atStart: false) }
+                    try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 400))
+                }
+                /// Double-clicks the paper's block and presses Esc on its details.
+                @MainActor func openAndBack(closingTheMenu: Bool = false) async throws -> Bool {
+                    guard let b = model.timeline?.blocks.first(where: { $0.block.itemId == paper }),
+                          let r = DebugFrames.frames["block:\(b.id)"] else { return false }
+                    let p = NSPoint(x: r.midX, y: rootWindow.frame.height - r.midY)
+                    var clicks: [NSEvent] = []
+                    for n in 1...2 {
+                        for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                            number += 1
+                            clicks.append(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                             timestamp: ProcessInfo.processInfo.systemUptime + Double(n * 2 + i) * 0.03,
+                                                             windowNumber: rootWindow.windowNumber, context: nil,
+                                                             eventNumber: number, clickCount: n,
+                                                             pressure: type == .leftMouseDown ? 1 : 0)!)
+                        }
+                    }
+                    try await rootPost(clicks)
+                    let onDetails = hours() == nil
+                    if closingTheMenu {
+                        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: rootWindow)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    try await rootPost([NSEvent.EventType.keyDown, .keyUp].map {
+                        NSEvent.keyEvent(with: $0, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: rootWindow.windowNumber, context: nil, characters: "\u{1b}",
+                                         charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+                    })
+                    return onDetails && hours() != nil
+                }
+                if let sv = hours() {
+                    let centred = sv.contentView.bounds.origin.y
+                    // Three quarter hours earlier (or later, near the day's start), by the
+                    // scroll wheel, as a person scrolls (setting the clip view's bounds is not
+                    // seen as a scroll): the block stays in view.
+                    let target = centred >= 45 ? centred - 45 : centred + 45
+                    if let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                           wheel1: Int32(centred - target), wheel2: 0, wheel3: 0),
+                       let e = NSEvent(cgEvent: wheel) {
+                        sv.scrollWheel(with: e)
+                    }
+                    try await Task.sleep(for: .milliseconds(600))
+                    let scrolled = sv.contentView.bounds.origin.y
+                    let went = try await openAndBack()
+                    let back = hours()?.contentView.bounds.origin.y ?? -1
+                    report("back from details the timeline shows the hours it showed (\(centred) → \(scrolled) → \(back))",
+                           went && abs(scrolled - centred) >= 15 && abs(back - scrolled) < 1)
+                    let wentAgain = try await openAndBack(closingTheMenu: true)
+                    let reopened = hours()?.contentView.bounds.origin.y ?? -1
+                    report("after the menu closed, back from details it shows now again (\(reopened))",
+                           wentAgain && abs(reopened - centred) < 16 && abs(reopened - scrolled) >= 1)
+                } else {
+                    report("the timeline's hours are found", false)
+                }
+                rootWindow.orderOut(nil)
                 _ = steps
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)

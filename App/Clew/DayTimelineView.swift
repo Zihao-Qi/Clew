@@ -330,9 +330,15 @@ struct DayTimelineView: View {
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 4)
-        // Every time the menu opens, now is a third of the way down.
+        // Every time the menu opens, now is a third of the way down. Back from another
+        // page (details, an event, Edit…) it shows the hours it showed (user, 2026-12-01).
         // While the name box is open, the timeline stays where it is.
-        .onAppear { if newTask == nil { centreOnNow() } }
+        .onAppear {
+            if newTask == nil {
+                if let top = model.timelineTopOnReturn { topQuarter = top } else { centreOnNow() }
+            }
+            model.timelineTopOnReturn = nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             if newTask == nil { centreOnNow() }
         }
@@ -360,6 +366,8 @@ struct DayTimelineView: View {
             endSweep()
             eventDrag = nil
             model.answerPendingEventChange(nil)
+            // Only while the menu stays open: one that closed starts at now again.
+            model.timelineTopOnReturn = model.isMenuOpen ? topQuarter : nil
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Today's timeline"))

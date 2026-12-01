@@ -654,7 +654,9 @@ stopped daily use, not adding features.
   2026-11-10 after use, from 4; about
   60 points an hour), it scrolls up and down through Clew's day (4 a.m. to 4 a.m.), and
   it opens with now a third of the way down (2 hours behind, 4 ahead; re-centred every
-  time the menu opens; *user*, 2026-11-11), with a quiet line at the current time. It sits
+  time the menu opens; *user*, 2026-11-11; back on the list from another page inside one
+  opening — details, an event, Edit, Move to… — it shows the hours it showed, *user*,
+  2026-12-01), with a quiet line at the current time. It sits
   in its own inset card with a faint tint, its hour lines and blocks stopping short of the
   right edge, so it reads apart from the list (*changed* 2026-11-19, *user*: the card
   floats just above the menu, as the foreground of what to do now and next: in light, a

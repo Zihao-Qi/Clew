@@ -87,6 +87,10 @@ final class AppModel {
     private(set) var timeline: TimelineDay?
     private(set) var timelineShown = true
     private(set) var blockAlerts = true
+    /// Where the timeline was scrolled (its top quarter hour) when the list was left for
+    /// another page (details, an event, Edit…): back on the list it shows the same hours
+    /// (*user*, 2026-12-01). The menu closing forgets it: each opening starts at now.
+    @ObservationIgnored var timelineTopOnReturn: Int?
     /// The list's rows: today's tasks minus those on the timeline (SPEC 2026-11-10: a
     /// placed task lives on the timeline only). `today` keeps them all, for done/total.
     /// A task whose every open step is on the timeline leaves too (SPEC 2026-11-22).
@@ -416,6 +420,8 @@ final class AppModel {
     var showsWeekCard: Bool { weekCardOpen && (weekCard != nil || !noticedShown.isEmpty) }
     /// Between the menu window becoming key and losing it: one opening.
     @ObservationIgnored private var menuSessionOpen = false
+    /// The menu is open (between its opening and closing).
+    var isMenuOpen: Bool { menuSessionOpen }
     /// Counts the menu's closings, so views that stay mounted (the details) can drop
     /// what must not greet the next opening, such as suggestions (SPEC "Suggest steps").
     private(set) var menuCloses = 0
@@ -457,6 +463,7 @@ final class AppModel {
     func menuClosed() {
         menuSessionOpen = false
         menuCloses += 1
+        timelineTopOnReturn = nil
         whatNext.close()
         renamingStep = nil
         closeWeekCard()
