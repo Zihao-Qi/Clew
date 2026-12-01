@@ -694,8 +694,8 @@ extension Clew {
         return tick
     }
 
-    /// A new start or length changes the block's end: its tick is undone and it decides
-    /// again (at once, if the new end has passed).
+    /// A new start or length (a move, or either edge dragged): its tick is undone and it
+    /// decides again (at once, if the end has passed).
     private func change(_ block: TimeBlock, start: Date, minutes: Int, today: LocalDay, now: Date,
                         _ w: any StoreWriter) throws -> TimeBlock {
         let bounds = dayBounds(today)

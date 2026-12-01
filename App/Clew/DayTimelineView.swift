@@ -585,12 +585,15 @@ struct TimelineBlockView: View {
     /// True while a drag of the block is live; it resets by itself when the drag ends
     /// or is cancelled, which clears what the drag showed (Gemini review).
     @GestureState private var dragging = false
+    /// While an edge is dragged: minutes added at the bottom (the end moves) and at the top
+    /// (the start moves, the end stays; user, 2026-12-01).
     @State private var resizeBy = 0
+    @State private var startBy = 0
     /// True while the grip is dragged; it resets by itself when the drag ends or is
     /// cancelled, so a cancelled resize never leaves its cursor or size behind.
     @GestureState private var resizing = false
-    /// The pointer is on the bottom edge: a grab bar shows that it resizes.
-    @State private var onEdge = false
+    /// The edge the pointer is on: a grab bar shows that it resizes.
+    @State private var onEdge: VerticalEdge?
 
     private var b: TimeBlock { block.block }
     private var row: TodayRow? { model.today?.rows.first { $0.id == b.itemId } }
@@ -608,7 +611,9 @@ struct TimelineBlockView: View {
     }
     /// What the Delete key deletes under the pointer: the step of a step's block.
     private var hoverId: UUID { b.stepId ?? b.itemId }
-    private var minutes: Int { b.minutes + resizeBy }
+    private var minutes: Int { b.minutes + resizeBy - startBy }
+    /// Where it starts while its top edge is dragged.
+    private var start: Date { b.start.addingTimeInterval(TimeInterval(startBy * 60)) }
     /// Running now: it stands out a little (user, 2026-11-11). Redrawn at each block's start
     /// and end, when the app refreshes.
     private var isNow: Bool { block.state == .pending && !looksDone && b.start <= Date() && Date() < b.end }
@@ -631,9 +636,18 @@ struct TimelineBlockView: View {
             // The grip is placed by layout (not a visual offset), so the hover, the cursor
             // and the drag all use the same strip (TimelineMetrics.grip).
             .overlay(alignment: .bottom) {
-                if block.canChange { resizeHandle.alignmentGuide(.bottom) { $0[.bottom] - gripBelow } }
+                if block.canChange { resizeHandle(.bottom).alignmentGuide(.bottom) { $0[.bottom] - gripBelow } }
+            }
+            // The top edge too, mirrored: it changes the start and keeps the end (user,
+            // 2026-12-01). Only a grip's part over the block takes clicks (the content shape
+            // below), so neither reaches into the block above or below (checked by a drag,
+            // Gemini review of #134).
+            .overlay(alignment: .top) {
+                if block.canChange { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }
             }
             .frame(height: max(height - 1, 6))
+            // The parent places it at its saved start; a top-edge drag moves it from there.
+            .offset(y: CGFloat(startBy) * TimelineMetrics.pointsPerMinute)
             // While dragged, the lifted card draws it, over the hours or over the list.
             .opacity(isLifted ? 0 : 1)
             .contentShape(Rectangle())
@@ -645,6 +659,19 @@ struct TimelineBlockView: View {
             }
             .contextMenu { if b.stepId != nil { stepMenu } else { menu } }
             .debugFrame("block:\(b.id)")
+            .onChange(of: resizing) { _, live in
+                // An edge's drag ended or was cancelled (on the block, so it is seen even if
+                // its grip went away): nothing of it stays, and the arrow comes back unless
+                // the pointer is still on a grip.
+                guard !live else { return }
+                resizeBy = 0
+                startBy = 0
+                if onEdge == nil { NSCursor.arrow.set() }
+            }
+            // The menu closing never sends "hover ended".
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+                resetCursor()
+            }
             .onChange(of: dragging) { _, live in
                 // Ended or cancelled: nothing of the drag stays on screen.
                 if !live, isLifted { onDrag(nil) }
@@ -682,7 +709,7 @@ struct TimelineBlockView: View {
     }
 
     private var range: String {
-        TimelineMetrics.range(b.start, b.start.addingTimeInterval(TimeInterval(minutes * 60)))
+        TimelineMetrics.range(start, start.addingTimeInterval(TimeInterval(minutes * 60)))
     }
 
     private var stateText: Text {
@@ -789,12 +816,15 @@ struct TimelineBlockView: View {
     var gripInside: CGFloat { TimelineMetrics.grip(height: max(height - 1, 6)).inside }
     var gripBelow: CGFloat { TimelineMetrics.grip(height: max(height - 1, 6)).below }
 
-    /// The bottom edge's grip: 12 points tall on a block of 30 minutes or more.
-    private var resizeHandle: some View {
+    /// An edge's grip: 12 points tall on a block of 30 minutes or more (8 inside, 4
+    /// outside, which draws the grab bar but takes no clicks). The bottom one changes the
+    /// end; the top one the start, keeping the end
+    /// (user, 2026-12-01). Both by quarter hours, 15 minutes at least, inside the day.
+    private func resizeHandle(_ edge: VerticalEdge) -> some View {
         Color.clear
             .frame(height: gripInside + gripBelow)
             .overlay {
-                if onEdge || resizeBy != 0 {
+                if onEdge == edge || (edge == .top ? startBy : resizeBy) != 0 {
                     Capsule().fill(Color.accentColor.opacity(0.8)).frame(width: 24, height: 3)
                 }
             }
@@ -805,54 +835,73 @@ struct TimelineBlockView: View {
             .onContinuousHover { phase in
                 switch phase {
                 case .active:
-                    onEdge = true
-                    Self.resizeCursor.set()
+                    onEdge = edge
+                    Self.resizeCursor(edge).set()
                 case .ended:
-                    onEdge = false
-                    if !resizing { NSCursor.arrow.set() }
+                    if onEdge == edge { onEdge = nil }
+                    if !resizing && onEdge == nil { NSCursor.arrow.set() }
                 }
             }
-            .onChange(of: resizing) { _, live in
-                // Ended or cancelled: nothing of the resize stays, and the arrow comes
-                // back unless the pointer is still on the grip.
-                guard !live else { return }
-                resizeBy = 0
-                if !onEdge { NSCursor.arrow.set() }
-            }
             // The grip going away under the pointer (the block deleted or no longer
-            // changeable) or the menu closing never sends "hover ended".
+            // changeable) never sends "hover ended".
             .onDisappear { resetCursor() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                resetCursor()
-            }
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
                     .updating($resizing) { _, live, _ in live = true }
                     .onChanged { value in
-                        Self.resizeCursor.set()
-                        let room = TimelineMetrics.room(after: b.start, in: day)
-                        let wanted = b.minutes + Self.snap(value.translation.height)
-                        resizeBy = min(max(wanted, Clew.blockStepMinutes), room) - b.minutes
+                        Self.resizeCursor(edge).set()
+                        if edge == .top {
+                            startBy = startChange(value.translation.height)
+                        } else {
+                            resizeBy = endChange(value.translation.height)
+                        }
                     }
                     .onEnded { value in
-                        let room = TimelineMetrics.room(after: b.start, in: day)
-                        let change = min(max(b.minutes + Self.snap(value.translation.height), Clew.blockStepMinutes), room) - b.minutes
+                        let top = edge == .top ? startChange(value.translation.height) : 0
+                        let bottom = edge == .bottom ? endChange(value.translation.height) : 0
                         resizeBy = 0
-                        if change != 0 { model.resizeBlock(b.id, minutes: b.minutes + change) }
+                        startBy = 0
+                        if top != 0 {
+                            _ = model.moveBlock(b.id, to: b.start.addingTimeInterval(TimeInterval(top * 60)),
+                                                minutes: b.minutes - top)
+                        } else if bottom != 0 {
+                            model.resizeBlock(b.id, minutes: b.minutes + bottom)
+                        }
                     }
             )
     }
 
-    /// The bottom-edge resize cursor, as a window's bottom edge shows it (the one SwiftUI's
-    /// pointer style gave before; `resizeUpDown` has a bar between the arrows).
-    static var resizeCursor: NSCursor {
-        if #available(macOS 15.0, *) { NSCursor.frameResize(position: .bottom, directions: .all) } else { .resizeUpDown }
+    /// A bottom-edge drag as minutes added to the length: 15 minutes at least, ending
+    /// by the day's end.
+    private func endChange(_ points: CGFloat) -> Int {
+        let room = TimelineMetrics.room(after: b.start, in: day)
+        return min(max(b.minutes + Self.snap(points), Clew.blockStepMinutes), room) - b.minutes
     }
 
-    /// Back to the arrow if this grip set the resize cursor.
+    /// A top-edge drag as minutes the start moves (the end stays): from the day's start
+    /// to 15 minutes before the end, or no later than it is when shorter.
+    private func startChange(_ points: CGFloat) -> Int {
+        let earliest = -Int(b.start.timeIntervalSince(day.start) / 60)
+        let latest = max(0, b.minutes - Clew.blockStepMinutes)
+        return min(max(Self.snap(points), earliest), latest)
+    }
+
+    /// The edge's resize cursor, as a window's edge shows it (the one SwiftUI's pointer
+    /// style gave before; `resizeUpDown` has a bar between the arrows).
+    static func resizeCursor(_ edge: VerticalEdge) -> NSCursor {
+        if #available(macOS 15.0, *) {
+            NSCursor.frameResize(position: edge == .top ? .top : .bottom, directions: .all)
+        } else {
+            .resizeUpDown
+        }
+    }
+
+    /// Back to the arrow if a grip set the resize cursor.
     private func resetCursor() {
-        guard onEdge || resizing || resizeBy != 0 else { return }
-        onEdge = false
+        guard onEdge != nil || resizing || resizeBy != 0 || startBy != 0 else { return }
+        onEdge = nil
+        resizeBy = 0
+        startBy = 0
         NSCursor.arrow.set()
     }
 
@@ -1051,7 +1100,7 @@ struct TimelineEventView: View {
                 switch phase {
                 case .active:
                     onEdge = true
-                    TimelineBlockView.resizeCursor.set()
+                    TimelineBlockView.resizeCursor(.bottom).set()
                 case .ended:
                     onEdge = false
                     if !resizing { NSCursor.arrow.set() }
@@ -1073,7 +1122,7 @@ struct TimelineEventView: View {
         DragGesture(minimumDistance: resize ? 2 : 3, coordinateSpace: .named(space))
             .updating(state) { _, live, _ in live = true }
             .onChanged { value in
-                if resize { TimelineBlockView.resizeCursor.set() }
+                if resize { TimelineBlockView.resizeCursor(.bottom).set() }
                 onDrag(resize, value)
             }
             .onEnded { value in

@@ -360,6 +360,27 @@ extension Snapshot {
                             try await drag(from: NSPoint(x: g.midX, y: g.minY + 1), to: NSPoint(x: g.midX, y: g.minY - 29))
                             report("… and its bottom edge resizes it",
                                    (model.timeline?.blocks.first { $0.id == short.id }?.block.minutes ?? 15) > 15)
+                            // The top edge (user, 2026-12-01): it moves the start and keeps the end.
+                            try await Task.sleep(for: .milliseconds(300))
+                            if let t = frame("block:\(short.id)"),
+                               let was = model.timeline?.blocks.first(where: { $0.id == short.id })?.block {
+                                try await drag(from: NSPoint(x: t.midX, y: t.maxY - 1), to: NSPoint(x: t.midX, y: t.maxY + 29))
+                                let up = model.timeline?.blocks.first { $0.id == short.id }?.block
+                                report("its top edge dragged up starts it 30 minutes earlier and keeps its end",
+                                       up?.start == was.start.addingTimeInterval(-30 * 60) && up?.end == was.end)
+                                try await Task.sleep(for: .milliseconds(300))
+                                if let u = frame("block:\(short.id)"), let up {
+                                    try await drag(from: NSPoint(x: u.midX, y: u.maxY - 1),
+                                                   to: NSPoint(x: u.midX, y: u.maxY - 1 - 120))
+                                    let down = model.timeline?.blocks.first { $0.id == short.id }?.block
+                                    report("… dragged down past its end, it keeps 15 minutes and its end",
+                                           down?.minutes == 15 && down?.end == up.end)
+                                } else {
+                                    report("… dragged down past its end, it keeps 15 minutes and its end", false)
+                                }
+                            } else {
+                                report("its top edge dragged up starts it 30 minutes earlier and keeps its end", false)
+                            }
                         } else {
                             report("a 15-minute block is shown", false)
                         }
