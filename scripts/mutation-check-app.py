@@ -59,6 +59,17 @@ M = [
     ("Event never opens", A + "DayTimelineView.swift",
      "                .onTapGesture(count: 2, perform: onOpen)\n                .gesture(moveGesture)",
      "                .gesture(moveGesture)", EVENT),
+    # Back on the list, the timeline keeps its hours (user, 2026-12-01)
+    ("Steps timeline recentres on return", A + "DayTimelineView.swift",
+     "if let saved = model.timelineTopOnReturn, saved.day == day.day {", "if false, let saved = model.timelineTopOnReturn {", STEPS),
+    ("Steps timeline restores another day", A + "DayTimelineView.swift",
+     "if let saved = model.timelineTopOnReturn, saved.day == day.day {", "if let saved = model.timelineTopOnReturn {", STEPS),
+    ("Steps timeline saved after the menu closed", A + "DayTimelineView.swift",
+     "model.isMenuOpen ? topQuarter.map { (day.day, $0) } : nil", "topQuarter.map { (day.day, $0) }", STEPS),
+    ("Steps timeline top never saved", A + "DayTimelineView.swift",
+     "            model.timelineTopOnReturn = model.isMenuOpen ? topQuarter.map { (day.day, $0) } : nil\n", "", STEPS),
+    ("Steps closed menu keeps the hours", A + "AppModel.swift",
+     "        menuCloses += 1\n        timelineTopOnReturn = nil\n", "        menuCloses += 1\n", STEPS),
     # Steps and the timeline
     ("Steps shown while dragged", A + "TodayListView.swift",
      "if ((steps != nil && model.isUnfolded(row.id)) || adding) && dragging != row.id {",
