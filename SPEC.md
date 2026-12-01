@@ -782,7 +782,7 @@ stopped daily use, not adding features.
     real tick, dated the block's day: the row is done, it counts on the heatmap and in
     the week, and a counted goal gets **+1**. **A block decides once**, when its end
     passes (or at once, if it is placed or changed so that it has already ended): it
-    ticks, or it skips. The outcome is kept; only changing its end makes it decide
+    ticks, or it skips. The outcome is kept; only changing its start or end makes it decide
     again. It **skips** when the task needs nothing: a task already done today (not a
     counted goal), a counted goal whose total is reached, or a tick **made by hand since
     the block was placed**, not undone, that no other block used (each hand tick covers
@@ -795,8 +795,8 @@ stopped daily use, not adding features.
     when Clew runs again, still for its own day, even after 4 a.m.; a block ending at
     exactly 4:00 belongs to the day that ends then.
   - **Undo:** right-click a block that ticked › **Not finished** (or Undo, which takes
-    back the task's latest tick today, as the row's undo does); the block stays, quieter, and does not tick again. **Changing a block's end**
-    (move, resize) undoes its tick and lets it decide again, also after Not finished.
+    back the task's latest tick today, as the row's undo does); the block stays, quieter, and does not tick again. **Changing a block's start or end**
+    (move, resize from either edge) undoes its tick and lets it decide again, also after Not finished.
     **Removing** a block that ticked also undoes its tick (the tick belongs to the
     block); ticks made by hand are never touched. **Rounds:** once a counted goal's next
     round has started, a block whose tick came before that

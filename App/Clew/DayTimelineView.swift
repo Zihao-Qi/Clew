@@ -638,7 +638,10 @@ struct TimelineBlockView: View {
             .overlay(alignment: .bottom) {
                 if block.canChange { resizeHandle(.bottom).alignmentGuide(.bottom) { $0[.bottom] - gripBelow } }
             }
-            // The top edge too, mirrored: it changes the start and keeps the end (user, 2026-12-01).
+            // The top edge too, mirrored: it changes the start and keeps the end (user,
+            // 2026-12-01). Only a grip's part over the block takes clicks (the content shape
+            // below), so neither reaches into the block above or below (checked by a drag,
+            // Gemini review of #134).
             .overlay(alignment: .top) {
                 if block.canChange { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }
             }
@@ -656,6 +659,19 @@ struct TimelineBlockView: View {
             }
             .contextMenu { if b.stepId != nil { stepMenu } else { menu } }
             .debugFrame("block:\(b.id)")
+            .onChange(of: resizing) { _, live in
+                // An edge's drag ended or was cancelled (on the block, so it is seen even if
+                // its grip went away): nothing of it stays, and the arrow comes back unless
+                // the pointer is still on a grip.
+                guard !live else { return }
+                resizeBy = 0
+                startBy = 0
+                if onEdge == nil { NSCursor.arrow.set() }
+            }
+            // The menu closing never sends "hover ended".
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+                resetCursor()
+            }
             .onChange(of: dragging) { _, live in
                 // Ended or cancelled: nothing of the drag stays on screen.
                 if !live, isLifted { onDrag(nil) }
@@ -801,7 +817,8 @@ struct TimelineBlockView: View {
     var gripBelow: CGFloat { TimelineMetrics.grip(height: max(height - 1, 6)).below }
 
     /// An edge's grip: 12 points tall on a block of 30 minutes or more (8 inside, 4
-    /// outside). The bottom one changes the end; the top one the start, keeping the end
+    /// outside, which draws the grab bar but takes no clicks). The bottom one changes the
+    /// end; the top one the start, keeping the end
     /// (user, 2026-12-01). Both by quarter hours, 15 minutes at least, inside the day.
     private func resizeHandle(_ edge: VerticalEdge) -> some View {
         Color.clear
@@ -825,20 +842,9 @@ struct TimelineBlockView: View {
                     if !resizing && onEdge == nil { NSCursor.arrow.set() }
                 }
             }
-            .onChange(of: resizing) { _, live in
-                // Ended or cancelled: nothing of the resize stays, and the arrow comes
-                // back unless the pointer is still on a grip.
-                guard !live else { return }
-                resizeBy = 0
-                startBy = 0
-                if onEdge == nil { NSCursor.arrow.set() }
-            }
             // The grip going away under the pointer (the block deleted or no longer
-            // changeable) or the menu closing never sends "hover ended".
+            // changeable) never sends "hover ended".
             .onDisappear { resetCursor() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                resetCursor()
-            }
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
                     .updating($resizing) { _, live, _ in live = true }
@@ -894,6 +900,8 @@ struct TimelineBlockView: View {
     private func resetCursor() {
         guard onEdge != nil || resizing || resizeBy != 0 || startBy != 0 else { return }
         onEdge = nil
+        resizeBy = 0
+        startBy = 0
         NSCursor.arrow.set()
     }
 
