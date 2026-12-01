@@ -457,11 +457,12 @@ enum Snapshot {
                 let call = event("call"), standup = event("standup")
                 print("window up", size, "contentTop", probe.geometry.contentTop, "call top", top("call")); fflush(stdout)
 
-                // Click: its page.
+                // A double-click: its page; one click does nothing (user, 2026-12-01).
                 try await click(x, top("call") + 10)
-                report("a click on an event you may change opens its page", probe.eventsOpened == 1)
+                try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000)))
+                report("one click on an event you may change opens nothing", probe.eventsOpened == 0)
                 try await click(x, top("call") + 10, clicks: 2)
-                report("a double-click on it makes no task", probe.draft == nil)
+                report("a double-click on it opens its page and makes no task", probe.eventsOpened == 1 && probe.draft == nil)
 
                 // Drag: moved by whole quarter hours, saved at once.
                 try await drag(x, from: top("call") + 10, to: top("call") + 10 + 31)
