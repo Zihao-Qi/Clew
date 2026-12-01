@@ -741,8 +741,10 @@ stopped daily use, not adding features.
   - **The Delete key** deletes the task under the pointer, a row or a block, like the
     menu's Delete (*user*, 2026-11-10: delete is a real delete; taking a block off the
     timeline is Remove block or dragging it back). Every delete shows "Deleted “Write
-    intro” · Undo" for a few seconds; Undo brings the task back with its reminder,
-    without its blocks.
+    intro” · Undo" for a few seconds; Undo brings the task back with its reminder and
+    today's blocks where they were (*changed* 2026-12-01, *user*: it came back without
+    them, in the list); a block removed before the delete stays removed. A step's
+    Undo brings its blocks back the same way.
   - **Several blocks** are allowed (Add another block); the first comes from dragging the
     row or Edit's "On today's timeline".
   - **A new task from the timeline** (*user*, 2026-11-13). **Double-click** an empty
@@ -817,7 +819,7 @@ stopped daily use, not adding features.
   - **Leaving Today:** whenever a task is no longer on Today's list, for any reason but
     the rollover (moved to Later, deleted, edited or un-ticked off it), its blocks are
     removed for good (blocks not ended never tick; ticks already made stay). If it comes back the
-    same day, it comes back without blocks. Blocks belong to their day: at 4 a.m. the
+    same day, it comes back without blocks (except Undo of a delete, above). Blocks belong to their day: at 4 a.m. the
     timeline starts empty and an unfinished task rolls forward as usual, without its
     block. The rollover is not leaving Today: a block that ended the evening before still
     decides.

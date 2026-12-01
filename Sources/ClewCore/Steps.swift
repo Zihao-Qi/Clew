@@ -123,14 +123,16 @@ extension Clew {
     }
 
     /// The Undo of "Deleted “Practice”": the step comes back where it was, with its ticks
-    /// and without its blocks (as a task's Undo).
+    /// and with today's blocks the delete took (as a task's Undo; *changed* 2026-12-01).
     public func undeleteStep(id: UUID) throws {
         let now = clockForQueries.now()
+        let today = currentDay()
         try storeForQueries.write { w in
-            guard var step = try w.step(id: id), step.deletedAt != nil else { throw ClewError.notAllowed }
+            guard var step = try w.step(id: id), let deletedAt = step.deletedAt else { throw ClewError.notAllowed }
             step.deletedAt = nil
             step.updatedAt = now
             try w.save(step)
+            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.stepId == id }
         }
     }
 
