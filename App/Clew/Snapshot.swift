@@ -484,9 +484,47 @@ enum Snapshot {
                 report("Undo is offered: Changed", model.lastEventChange?.change.kind == .changed)
                 model.undoEventChange()
 
+                // Its top edge: the start only, the end kept (user, 2026-12-01).
+                let callTop = top("call") + 1
+                let beforeTop = fake.changes.count
+                try await drag(x, from: callTop, to: callTop - 30)
+                let started = fake.changes.count > beforeTop ? fake.changes.last : nil
+                report("its top edge changes the start by quarter hours and keeps the end",
+                       started?.start == call.start.addingTimeInterval(-1800) && started?.end == call.end)
+                model.undoEventChange()
+                try await Task.sleep(for: .milliseconds(300))
+
+                // While dragged it lifts: a dragged block's shadow below it (user, 2026-12-01).
+                // The same spot, 3 points below where the dragged event's bottom will be, at
+                // rest and while the event is held there: held an hour earlier, that spot
+                // (18 minutes after now) is outside every card both times (Gemini review).
+                @MainActor func brightness(_ y: CGFloat) -> CGFloat {
+                    guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+                    else { return -1 }
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
+                    return rep.colorAt(x: Int((x * scale).rounded()), y: Int((y * scale).rounded()))?
+                        .usingColorSpace(.sRGB)?.brightnessComponent ?? -1
+                }
+                let below = top("call") - 60 + TimelineEventView.height(call.start, call.end) + 3
+                let rest = brightness(below)
+                post(.leftMouseDown, x, top("call") + 10)
+                try await Task.sleep(for: .milliseconds(50))
+                for i in 1...6 {
+                    post(.leftMouseDragged, x, top("call") + 10 - 61 * CGFloat(i) / 6)
+                    try await Task.sleep(for: .milliseconds(40))
+                }
+                try await Task.sleep(for: .milliseconds(300))
+                let held = brightness(below)
+                post(.leftMouseUp, x, top("call") - 51)
+                try await Task.sleep(for: .milliseconds(400))
+                report("a dragged event lifts: a shadow below it (\(rest) → \(held))", held >= 0 && held < rest * 0.99)
+                model.undoEventChange()
+                try await Task.sleep(for: .milliseconds(300))
+
                 // A repeating one waits for the question.
                 var count = fake.changes.count
-                try await drag(x, from: top("standup") + 3, to: top("standup") + 3 + 15)
+                try await drag(x, from: top("standup") + 7, to: top("standup") + 7 + 15)
                 report("a repeating event waits: nothing saved yet",
                        fake.changes.count == count && model.pendingEventChange?.start == standup.start.addingTimeInterval(900))
                 try await key("\r", code: 36)
@@ -495,11 +533,11 @@ enum Snapshot {
                        && fake.changes.last?.start == standup.start.addingTimeInterval(900) && model.pendingEventChange == nil)
                 model.undoEventChange()
                 count = fake.changes.count
-                try await drag(x, from: top("standup") + 3, to: top("standup") + 3 + 15)
+                try await drag(x, from: top("standup") + 7, to: top("standup") + 7 + 15)
                 var waited = model.pendingEventChange != nil
                 try await key("\u{1b}", code: 53)
                 report("Esc puts it back", waited && fake.changes.count == count && model.pendingEventChange == nil)
-                try await drag(x, from: top("standup") + 3, to: top("standup") + 3 + 15)
+                try await drag(x, from: top("standup") + 7, to: top("standup") + 7 + 15)
                 waited = model.pendingEventChange != nil
                 let other = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 50, height: 50),
                                      styleMask: [.titled], backing: .buffered, defer: false)

@@ -19,6 +19,8 @@ import sys
 
 A = "App/Clew/"
 AI, NOTES, STEPS = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST"
+# Not in run-app-checks.sh (so not in CI): run it by hand for event changes.
+EVENT = "CLEW_EVENT_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -36,6 +38,14 @@ M = [
      "var noticedShown: [Note] { ai?.isReady == true ? noticed : [] }", "var noticedShown: [Note] { noticed }", AI),
     ("AI suggest on a done task", A + "StepSuggestions.swift", "return canAddStep(row) && !row.isDone",
      "return canAddStep(row)", AI),
+    # Calendar events on the timeline (SPEC "Editing an event")
+    ("Event no top grip", A + "DayTimelineView.swift",
+     "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),
+    ("Event top edge moves it", A + "DayTimelineView.swift",
+     "case .top: return (Clew.resizedStart(event, by: minutes, day: day), event.end)",
+     "case .top: return Clew.movedEvent(event, by: minutes, day: day)", EVENT),
+    ("Event no lift shadow", A + "DayTimelineView.swift",
+     ".shadow(color: .black.opacity(isLifted ? 0.18 : 0), radius: 6, y: 2)", ".shadow(color: .black.opacity(0), radius: 6, y: 2)", EVENT),
     # Steps and the timeline
     ("Steps shown while dragged", A + "TodayListView.swift",
      "if ((steps != nil && model.isUnfolded(row.id)) || adding) && dragging != row.id {",
