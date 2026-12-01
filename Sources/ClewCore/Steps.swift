@@ -129,10 +129,10 @@ extension Clew {
         let today = currentDay()
         try storeForQueries.write { w in
             guard var step = try w.step(id: id), let deletedAt = step.deletedAt else { throw ClewError.notAllowed }
-            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.stepId == id }
             step.deletedAt = nil
             step.updatedAt = now
             try w.save(step)
+            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.stepId == id }
         }
     }
 

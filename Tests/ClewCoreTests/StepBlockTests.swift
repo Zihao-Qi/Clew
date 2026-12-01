@@ -145,6 +145,19 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(store.state.timeBlocks[gone.id]?.removedAt != nil)
     }
 
+    @Test func undoingATasksDeleteLeavesADeletedStepsBlockOff() throws {
+        let (task, steps) = try talk()
+        let kept = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 10))
+        let deleted = try clew.placeStepOnTimeline(stepId: steps[1], start: at(10, 11))
+        clock.set(at(10, 9, 5))
+        try clew.deleteItem(itemId: task)
+        try clew.settleBlocks()
+        try clew.deleteStep(id: steps[1])                     // after the task's delete
+        try clew.undeleteItem(itemId: task)
+        #expect(try clew.timeline().blocks.map(\.id) == [kept.id])
+        #expect(store.state.timeBlocks[deleted.id]?.removedAt != nil)
+    }
+
     @Test func anExportKeepsAStepsBlockAsTheStepsAndItsTick() throws {
         let (_, steps) = try talk()
         try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))

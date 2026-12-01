@@ -466,10 +466,14 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         let later = try clew.placeOnTimeline(itemId: id, start: at(10, 11))
         let more = try clew.addBlock(after: later.id)
         try settle(at: at(10, 9, 10))
+        let other = try task("other")
+        let otherBlock = try clew.placeOnTimeline(itemId: other, start: at(10, 12))
         try clew.deleteItem(itemId: id)
+        try clew.moveToLater(itemId: other)               // another task's block, removed after the delete
         try settle(at: at(10, 9, 20))
         #expect(try clew.timeline().blocks.isEmpty)
         try clew.undeleteItem(itemId: id)
+        #expect(block(otherBlock.id).removedAt != nil)     // before a settle could hide it
         try settle(at: at(10, 9, 21))
         #expect(try clew.timeline().blocks.map(\.id) == [later.id, more.id])
         #expect(block(gone.id).removedAt != nil)

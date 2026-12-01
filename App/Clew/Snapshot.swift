@@ -286,8 +286,9 @@ enum Snapshot {
 
                 try await mouse(x, y2, clicks: 2)
                 try await type("clicked away")
+                let wasOpen = probe.draft != nil          // not vacuous (Gemini review)
                 try await mouse(x, y1 + 120, clicks: 1)
-                report("a click elsewhere drops it", probe.draft == nil && !titles().contains("clicked away"))
+                report("a click elsewhere drops it", wasOpen && probe.draft == nil && !titles().contains("clicked away"))
 
                 try await mouse(x, y2, clicks: 2)
                 let before = probe.draft
@@ -330,7 +331,8 @@ enum Snapshot {
                     try await mouse(x, blockY, clicks: 1)
                     report("a single click on a block opens nothing (user, 2026-12-01)", probe.opened == opened)
                     try await mouse(x, blockY, clicks: 2)
-                    report("a double-click on a block opens no box", probe.draft == nil)
+                    report("a double-click on a block opens its details and no box",
+                           probe.opened == opened + 1 && probe.draft == nil)
                     probe.draft = nil
                     let drags = probe.blockDrags
                     try await drag(x, from: blockY, to: blockY + 60)
@@ -391,9 +393,11 @@ enum Snapshot {
                 print("  main window key before:", window.isKeyWindow)
                 let other = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 50, height: 50),
                                      styleMask: [.titled], backing: .buffered, defer: false)
+                let boxOpen = probe.draft != nil          // not vacuous (Gemini review)
                 other.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(400))
-                report("the window losing the keyboard drops it", probe.draft == nil && !titles().contains("lost focus"))
+                report("the window losing the keyboard drops it",
+                       boxOpen && probe.draft == nil && !titles().contains("lost focus"))
                 print("  other key:", other.isKeyWindow, "main key:", window.isKeyWindow, "draft:", probe.draft as Any)
                 exit(failures == 0 ? 0 : 1)
             } catch {

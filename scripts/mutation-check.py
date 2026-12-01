@@ -819,6 +819,8 @@ M = [
  # Undo of a delete brings today's blocks back (user, 2026-12-01)
  ("UD1 task undo leaves blocks", C+"Clew.swift", "            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.itemId == itemId }\n", "", "TimelineTests"),
  ("UD2 step undo leaves blocks", C+"Steps.swift", "            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.stepId == id }\n", "", "StepBlockTests"),
+ ("UD4 other tasks' blocks back", C+"Clew.swift", "w) { $0.itemId == itemId }", "w) { _ in true }", "TimelineTests"),
+ ("UD5 deleted step's block back", C+"Timeline.swift", "            if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil { continue }\n", "", "StepBlockTests"),
  ("UD3 earlier removals back", C+"Timeline.swift", "guard let removed = b.removedAt, removed >= deletedAt else { continue }", "guard b.removedAt != nil else { continue }", "TimelineTests|StepBlockTests"),
  ("SP1 steps on habits", C+"Steps.swift", "(item.kind == .once || item.kind == .link) && !isCollectionItem(item)", "item.kind != .goal && !isCollectionItem(item)", "StepTests"),
  ("SP2 done task refuses", C+"Steps.swift", "if try Self.isDone(w, taskId) { try reopen(taskId, today: today, at: now, w) }", "if try Self.isDone(w, taskId) { throw ClewError.notAllowed }", "StepTests"),
