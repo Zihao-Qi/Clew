@@ -142,6 +142,15 @@ extension Clew {
         return min(max(wanted, shortest), day.end)
     }
 
+    /// An event's top edge dragged by `minutes` (*user*, 2026-12-01): its start moved by
+    /// quarter hours and its end kept, at least 15 minutes before its end (or its own
+    /// length, if shorter), at the earliest the day's start.
+    public static func resizedStart(_ event: CalendarEvent, by minutes: Double, day: TimelineDay) -> Date {
+        let latest = max(event.start, event.end.addingTimeInterval(-TimeInterval(blockStepMinutes * 60)))
+        let wanted = event.start.addingTimeInterval(TimeInterval(snapMinutes(minutes) * 60))
+        return max(min(wanted, latest), day.start)
+    }
+
     /// What the event page refuses: an empty title, or an end not after the start.
     public enum EventEditProblem: Equatable, Sendable { case noTitle, endsBeforeStart }
 

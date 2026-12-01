@@ -143,6 +143,22 @@ private func event(_ id: String, _ start: Date, _ end: Date, calendar: String = 
         #expect(Clew.resizedEnd(short, by: 15, day: day) == at(10, 9, 25))
     }
 
+    @Test func theTopEdgeMovesTheStartByQuarterHoursKeepingTheEnd() throws {
+        let day = try clew.timeline()
+        let e = editable("call", at(10, 9, 10), at(10, 10))
+        #expect(Clew.resizedStart(e, by: 7, day: day) == at(10, 9, 10))
+        #expect(Clew.resizedStart(e, by: -8, day: day) == at(10, 8, 55))
+        #expect(Clew.resizedStart(e, by: 30, day: day) == at(10, 9, 40))
+        // At least 15 minutes.
+        #expect(Clew.resizedStart(e, by: 300, day: day) == at(10, 9, 45))
+        // At the earliest the day's start.
+        #expect(Clew.resizedStart(e, by: -3000, day: day) == at(10, 4))
+        // A 10-minute event never grows by being made shorter.
+        let short = editable("short", at(10, 9), at(10, 9, 10))
+        #expect(Clew.resizedStart(short, by: 15, day: day) == at(10, 9))
+        #expect(Clew.resizedStart(short, by: -15, day: day) == at(10, 8, 45))
+    }
+
     @Test func thePageRefusesAnEmptyTitleOrAnEndNotAfterTheStart() {
         #expect(Clew.eventEditProblem(title: "Call", start: at(10, 9), end: at(10, 9, 1)) == nil)
         #expect(Clew.eventEditProblem(title: " \n", start: at(10, 9), end: at(10, 10)) == .noTitle)

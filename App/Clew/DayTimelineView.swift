@@ -134,11 +134,13 @@ struct DayTimelineView: View {
     /// the rollover): the rest of the drag does nothing (review).
     @State private var sweepIgnored = false
     @GestureState private var sweeping = false
-    /// An event's drag or its bottom edge's (SPEC 2026-11-19): the y pressed, in the
-    /// day's content, and the pointer's y in the list's space (so it follows the scroll).
+    /// An event's drag or one of its edges' (SPEC 2026-11-19; the top edge 2026-12-01): the
+    /// y pressed, in the day's content, and the pointer's y in the list's space (so it
+    /// follows the scroll).
     private struct EventDrag: Equatable {
         let id: String
-        let resize: Bool
+        /// The edge dragged; nil: the event moves.
+        let edge: VerticalEdge?
         let pressY: CGFloat
         var pointerY: CGFloat
     }
@@ -148,22 +150,25 @@ struct DayTimelineView: View {
     private func shown(_ event: CalendarEvent) -> (start: Date, end: Date) {
         if let d = eventDrag, d.id == event.id {
             let minutes = Double((d.pointerY - geometry.contentTop - d.pressY) / TimelineMetrics.pointsPerMinute)
-            return d.resize ? (event.start, Clew.resizedEnd(event, by: minutes, day: day))
-                            : Clew.movedEvent(event, by: minutes, day: day)
+            switch d.edge {
+            case .bottom: return (event.start, Clew.resizedEnd(event, by: minutes, day: day))
+            case .top: return (Clew.resizedStart(event, by: minutes, day: day), event.end)
+            case nil: return Clew.movedEvent(event, by: minutes, day: day)
+            }
         }
         if let p = model.pendingEventChange, p.event.id == event.id { return (p.start, p.end) }
         return (event.start, event.end)
     }
 
     /// An event's drag (nil: cancelled). A new drag answers a waiting one with Cancel.
-    private func eventDragged(_ event: CalendarEvent, resize: Bool, _ value: DragGesture.Value?) {
+    private func eventDragged(_ event: CalendarEvent, edge: VerticalEdge?, _ value: DragGesture.Value?) {
         guard let value else {
             if eventDrag?.id == event.id { eventDrag = nil; stopEdgeScroll() }
             return
         }
-        if eventDrag?.id != event.id || eventDrag?.resize != resize {
+        if eventDrag?.id != event.id || eventDrag?.edge != edge {
             model.answerPendingEventChange(nil)
-            eventDrag = EventDrag(id: event.id, resize: resize, pressY: value.startLocation.y - geometry.contentTop,
+            eventDrag = EventDrag(id: event.id, edge: edge, pressY: value.startLocation.y - geometry.contentTop,
                                   pointerY: value.location.y)
         }
         eventDrag?.pointerY = value.location.y
@@ -171,13 +176,13 @@ struct DayTimelineView: View {
     }
 
     /// Let go: saved, or for a repeating event held for the question.
-    private func eventDropped(_ event: CalendarEvent, resize: Bool) {
+    private func eventDropped(_ event: CalendarEvent, edge: VerticalEdge?) {
         guard let d = eventDrag, d.id == event.id else { return }
         let at = shown(event)
         eventDrag = nil
         stopEdgeScroll()
         model.proposeEventChange(.init(event: event, title: event.title, start: at.start, end: at.end,
-                                       kind: resize ? .changed : .moved))
+                                       kind: edge == nil ? .moved : .changed))
     }
 
     /// The block a drag on empty space would make, while it is dragged.
@@ -455,11 +460,14 @@ struct DayTimelineView: View {
                         TimelineEventView(event: event, start: at.start, end: at.end, space: space,
                                           // One waiting for the question takes nothing more.
                                           editable: event.canEdit && model.pendingEventChange?.event.id != event.id,
+                                          isLifted: eventDrag?.id == event.id,
                                           onOpen: { onOpenEvent(event) },
-                                          onDrag: { eventDragged(event, resize: $0, $1) },
-                                          onDrop: { eventDropped(event, resize: $0) })
+                                          onDrag: { eventDragged(event, edge: $0, $1) },
+                                          onDrop: { eventDropped(event, edge: $0) })
                             .frame(width: col.width, height: TimelineEventView.height(at.start, at.end))
                             .offset(x: col.x, y: TimelineMetrics.y(at.start, in: day))
+                            // Lifted, it passes over the task blocks too.
+                            .zIndex(eventDrag?.id == event.id ? 1 : 0)
                     }
                     ForEach(day.blocks) { block in
                         let col = columns(place(block, layout), width: width, labelWidth: labelWidth)
@@ -1052,14 +1060,18 @@ struct TimelineEventView: View {
     let end: Date
     let space: String
     let editable: Bool
+    /// Being dragged: it lifts, as a dragged block does (*user*, 2026-12-01).
+    let isLifted: Bool
     let onOpen: () -> Void
-    /// A drag (true: the bottom edge's), nil when cancelled; and its letting go.
-    let onDrag: (Bool, DragGesture.Value?) -> Void
-    let onDrop: (Bool) -> Void
+    /// A drag (with the edge dragged; nil: a move), nil when cancelled; and its letting go.
+    let onDrag: (VerticalEdge?, DragGesture.Value?) -> Void
+    let onDrop: (VerticalEdge?) -> Void
 
     @GestureState private var moving = false
-    @GestureState private var resizing = false
-    @State private var onEdge = false
+    /// The edge being dragged, while it is.
+    @GestureState private var resizing: VerticalEdge?
+    /// The edge the pointer is on.
+    @State private var onEdge: VerticalEdge?
 
     static func height(_ start: Date, _ end: Date) -> CGFloat {
         max(CGFloat(end.timeIntervalSince(start) / 60) * TimelineMetrics.pointsPerMinute - 1, 6)
@@ -1070,28 +1082,34 @@ struct TimelineEventView: View {
 
     var body: some View {
         if editable {
+            let below = TimelineMetrics.grip(height: Self.height(start, end)).below
             card
                 .overlay(alignment: .bottom) {
-                    grip.alignmentGuide(.bottom) { $0[.bottom] - TimelineMetrics.grip(height: Self.height(start, end)).below }
+                    grip(.bottom).alignmentGuide(.bottom) { $0[.bottom] - below }
+                }
+                // The top edge too, mirrored, as a block's (*user*, 2026-12-01): it changes
+                // the start and keeps the end. Only a grip's part over the event takes clicks.
+                .overlay(alignment: .top) {
+                    grip(.top).alignmentGuide(.top) { $0[.top] + below }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-                .gesture(drag(resize: false, $moving))
-                .onChange(of: moving) { _, live in if !live { onDrag(false, nil) } }
+                .gesture(moveGesture)
+                .onChange(of: moving) { _, live in if !live { onDrag(nil, nil) } }
                 // Gone mid-drag (changed elsewhere): nothing of the drag stays (review).
-                .onDisappear { if moving || resizing { onDrag(resizing, nil) } }
+                .onDisappear { if moving || resizing != nil { onDrag(resizing, nil) } }
                 .accessibilityAction(named: Text("Edit event"), onOpen)
         } else {
             card
         }
     }
 
-    /// The bottom edge's grip, as a block's (TimelineMetrics.grip).
-    private var grip: some View {
+    /// An edge's grip, as a block's (TimelineMetrics.grip).
+    private func grip(_ edge: VerticalEdge) -> some View {
         Color.clear
             .frame(height: { let g = TimelineMetrics.grip(height: Self.height(start, end)); return g.inside + g.below }())
             .overlay {
-                if onEdge || resizing {
+                if onEdge == edge || resizing == edge {
                     Capsule().fill(EventColor.of(event).opacity(0.8)).frame(width: 24, height: 3)
                 }
             }
@@ -1099,35 +1117,41 @@ struct TimelineEventView: View {
             .onContinuousHover { phase in
                 switch phase {
                 case .active:
-                    onEdge = true
-                    TimelineBlockView.resizeCursor(.bottom).set()
+                    onEdge = edge
+                    TimelineBlockView.resizeCursor(edge).set()
                 case .ended:
-                    onEdge = false
-                    if !resizing { NSCursor.arrow.set() }
+                    if onEdge == edge { onEdge = nil }
+                    if resizing == nil { NSCursor.arrow.set() }
                 }
             }
-            .onChange(of: resizing) { _, live in
-                guard !live else { return }
-                onDrag(true, nil)
-                if !onEdge { NSCursor.arrow.set() }
+            .onChange(of: resizing) { old, live in
+                guard old == edge, live == nil else { return }
+                onDrag(edge, nil)
+                if onEdge == nil { NSCursor.arrow.set() }
             }
-            .onDisappear { if onEdge || resizing { onEdge = false; NSCursor.arrow.set() } }
+            .onDisappear { if onEdge == edge || resizing == edge { onEdge = nil; NSCursor.arrow.set() } }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                if onEdge { onEdge = false; NSCursor.arrow.set() }
+                if onEdge == edge { onEdge = nil; NSCursor.arrow.set() }
             }
-            .gesture(drag(resize: true, $resizing))
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
+                .updating($resizing) { _, live, _ in live = edge }
+                .onChanged { value in
+                    TimelineBlockView.resizeCursor(edge).set()
+                    onDrag(edge, value)
+                }
+                .onEnded { value in
+                    onDrag(edge, value)
+                    onDrop(edge)
+                })
     }
 
-    private func drag(resize: Bool, _ state: GestureState<Bool>) -> some Gesture {
-        DragGesture(minimumDistance: resize ? 2 : 3, coordinateSpace: .named(space))
-            .updating(state) { _, live, _ in live = true }
-            .onChanged { value in
-                if resize { TimelineBlockView.resizeCursor(.bottom).set() }
-                onDrag(resize, value)
-            }
+    private var moveGesture: some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(space))
+            .updating($moving) { _, live, _ in live = true }
+            .onChanged { onDrag(nil, $0) }
             .onEnded { value in
-                onDrag(resize, value)
-                onDrop(resize)
+                onDrag(nil, value)
+                onDrop(nil)
             }
     }
 
@@ -1150,6 +1174,11 @@ struct TimelineEventView: View {
                        alignment: TimelineMetrics.textAlignment(Int(minutes)))
             }
             .clipShape(RoundedRectangle(cornerRadius: 4))
+            // Lifted: a solid card with a dragged block's shadow, over the hours and blocks.
+            .background {
+                if isLifted { RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: .windowBackgroundColor)) }
+            }
+            .shadow(color: .black.opacity(isLifted ? 0.18 : 0), radius: 6, y: 2)
             .help(Text(verbatim: "\(event.title) · \(range)"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Calendar: \(event.title), \(range)"))

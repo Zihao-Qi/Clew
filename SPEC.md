@@ -683,9 +683,9 @@ stopped daily use, not adding features.
     minutes at least, starting at 4 a.m. at the earliest); as a move does, it undoes the
     block's tick and lets it decide again. On a block or event under 30
     minutes the bottom-edge grip is a strip of a quarter of it (at least 3 points), so a
-    15-minute one is easy to move too (*user*, 2026-11-22); a block's top-edge grip is the
-    same strip at its top, and the half between them moves it. Calendar events keep only
-    the bottom edge. **Dragging a block back
+    15-minute one is easy to move too (*user*, 2026-11-22); the top-edge grip is the
+    same strip at its top, and the half between them moves it (an event's top edge too,
+    2026-12-01). **Dragging a block back
     onto the list** removes it; a task with no blocks left is back in the list, in the
     gap it was dropped in (*changed* 2026-11-15: dropped in Goals & Later, an item
     moved to Today moves back, an unticked once task or link moves to Later, and
@@ -902,8 +902,11 @@ stopped daily use, not adding features.
       must come after the start.
     - **Drag** it to move it, by whole quarter hours (its length kept, inside the day).
       **Drag its bottom edge** to change its end, by quarter hours (at least 15 minutes,
-      or its own length if shorter). Near the timeline's top or bottom edge the hours
-      scroll, as when making a task.
+      or its own length if shorter); **its top edge** changes its start the same way and
+      keeps its end, starting at 4 a.m. at the earliest (*user*, 2026-12-01, as a block's).
+      Near the timeline's top or bottom edge the hours scroll, as when making a task.
+      While dragged it lifts as a dragged block does: a solid card with its shadow, over
+      the blocks too (*user*, 2026-12-01; it stays in the hours).
     - **A repeating event** asks, as Calendar does, before anything is saved: **This
       event only** or **All future events** (or Cancel). After a drag the event waits at
       its new place with the question just below the hours (so nothing in them moves); Esc, Cancel, the menu closing and
