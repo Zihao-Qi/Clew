@@ -335,7 +335,14 @@ struct DayTimelineView: View {
         // While the name box is open, the timeline stays where it is.
         .onAppear {
             if newTask == nil {
-                if let top = model.timelineTopOnReturn { topQuarter = top } else { centreOnNow() }
+                // Only on the day it was saved for: after the 4 a.m. rollover, now again; and
+                // inside this day's hours (Gemini review).
+                if let saved = model.timelineTopOnReturn, saved.day == day.day {
+                    let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
+                    topQuarter = min(max(saved.quarter, 0), max(TimelineMetrics.quarters(day) - visible, 0))
+                } else {
+                    centreOnNow()
+                }
             }
             model.timelineTopOnReturn = nil
         }
@@ -367,7 +374,7 @@ struct DayTimelineView: View {
             eventDrag = nil
             model.answerPendingEventChange(nil)
             // Only while the menu stays open: one that closed starts at now again.
-            model.timelineTopOnReturn = model.isMenuOpen ? topQuarter : nil
+            model.timelineTopOnReturn = model.isMenuOpen ? topQuarter.map { (day.day, $0) } : nil
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Today's timeline"))

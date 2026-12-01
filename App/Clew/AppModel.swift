@@ -89,8 +89,9 @@ final class AppModel {
     private(set) var blockAlerts = true
     /// Where the timeline was scrolled (its top quarter hour) when the list was left for
     /// another page (details, an event, Edit…): back on the list it shows the same hours
-    /// (*user*, 2026-12-01). The menu closing forgets it: each opening starts at now.
-    @ObservationIgnored var timelineTopOnReturn: Int?
+    /// (*user*, 2026-12-01), on the day it was saved for. The menu closing forgets it: each
+    /// opening starts at now.
+    @ObservationIgnored var timelineTopOnReturn: (day: LocalDay, quarter: Int)?
     /// The list's rows: today's tasks minus those on the timeline (SPEC 2026-11-10: a
     /// placed task lives on the timeline only). `today` keeps them all, for done/total.
     /// A task whose every open step is on the timeline leaves too (SPEC 2026-11-22).

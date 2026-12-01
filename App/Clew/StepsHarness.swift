@@ -505,10 +505,6 @@ extension Snapshot {
                 let paper = try clew.addItem(NewItem(title: "Read the paper", shape: .today)).id
                 try clew.setTimelineShown(true)
                 model.refresh()
-                if let day = model.timeline {
-                    let quarter = day.start.addingTimeInterval((Date().timeIntervalSince(day.start) / 900).rounded(.down) * 900)
-                    _ = model.place(paper, at: quarter, minutes: 60)
-                }
                 let rootWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 340, height: 700),
                                           styleMask: [.titled], backing: .buffered, defer: false)
                 rootWindow.contentView = NSHostingView(rootView: RootView(model: model)
@@ -526,8 +522,9 @@ extension Snapshot {
                     for e in events { NSApp.postEvent(e, atStart: false) }
                     try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 400))
                 }
-                /// Double-clicks the paper's block and presses Esc on its details.
-                @MainActor func openAndBack(closingTheMenu: Bool = false) async throws -> Bool {
+                /// Double-clicks the paper's block and presses Esc on its details; `onDetails`
+                /// runs while they show.
+                @MainActor func openAndBack(onDetails hook: () async throws -> Void = {}) async throws -> Bool {
                     guard let b = model.timeline?.blocks.first(where: { $0.block.itemId == paper }),
                           let r = DebugFrames.frames["block:\(b.id)"] else { return false }
                     let p = NSPoint(x: r.midX, y: rootWindow.frame.height - r.midY)
@@ -544,10 +541,7 @@ extension Snapshot {
                     }
                     try await rootPost(clicks)
                     let onDetails = hours() == nil
-                    if closingTheMenu {
-                        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: rootWindow)
-                        try await Task.sleep(for: .milliseconds(200))
-                    }
+                    try await hook()
                     try await rootPost([NSEvent.EventType.keyDown, .keyUp].map {
                         NSEvent.keyEvent(with: $0, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                          windowNumber: rootWindow.windowNumber, context: nil, characters: "\u{1b}",
@@ -555,27 +549,58 @@ extension Snapshot {
                     })
                     return onDetails && hours() != nil
                 }
-                if let sv = hours() {
+                @MainActor func menu(_ name: NSNotification.Name) async throws {
+                    NotificationCenter.default.post(name: name, object: rootWindow)
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                if let sv = hours(), let day = model.timeline {
                     let centred = sv.contentView.bounds.origin.y
-                    // Three quarter hours earlier (or later, near the day's start), by the
-                    // scroll wheel, as a person scrolls (setting the clip view's bounds is not
-                    // seen as a scroll): the block stays in view.
+                    // Three quarter hours earlier (or later, near the day's start): the paper's
+                    // block an hour below the top of both views, so it shows at any time of day.
                     let target = centred >= 45 ? centred - 45 : centred + 45
-                    if let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                           wheel1: Int32(centred - target), wheel2: 0, wheel3: 0),
-                       let e = NSEvent(cgEvent: wheel) {
-                        sv.scrollWheel(with: e)
+                    _ = model.place(paper, at: day.start.addingTimeInterval(Double(max(centred, target) + 60) * 60), minutes: 60)
+                    try await Task.sleep(for: .milliseconds(400))
+                    /// Scrolled by the wheel, as a person scrolls (setting the clip view's
+                    /// bounds is not seen as a scroll).
+                    @MainActor func scrollAway() async throws -> CGFloat {
+                        guard let now = hours() else { return -1 }
+                        let from = now.contentView.bounds.origin.y
+                        if let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                               wheel1: Int32(from - target), wheel2: 0, wheel3: 0),
+                           let e = NSEvent(cgEvent: wheel) {
+                            now.scrollWheel(with: e)
+                        }
+                        try await Task.sleep(for: .milliseconds(600))
+                        return hours()?.contentView.bounds.origin.y ?? -1
                     }
-                    try await Task.sleep(for: .milliseconds(600))
-                    let scrolled = sv.contentView.bounds.origin.y
+                    func atNow(_ y: CGFloat) -> Bool { abs(y - centred) < 16 }
+                    var scrolled = try await scrollAway()
                     let went = try await openAndBack()
                     let back = hours()?.contentView.bounds.origin.y ?? -1
                     report("back from details the timeline shows the hours it showed (\(centred) → \(scrolled) → \(back))",
-                           went && abs(scrolled - centred) >= 15 && abs(back - scrolled) < 1)
-                    let wentAgain = try await openAndBack(closingTheMenu: true)
+                           went && !atNow(scrolled) && abs(back - scrolled) < 1)
+                    let wentAgain = try await openAndBack { try await menu(NSWindow.didResignKeyNotification) }
                     let reopened = hours()?.contentView.bounds.origin.y ?? -1
                     report("after the menu closed, back from details it shows now again (\(reopened))",
-                           wentAgain && abs(reopened - centred) < 16 && abs(reopened - scrolled) >= 1)
+                           wentAgain && atNow(reopened) && abs(reopened - scrolled) >= 1)
+                    // Open again: a rollover while on details shows the new day at now.
+                    try await menu(NSWindow.didBecomeKeyNotification)
+                    scrolled = try await scrollAway()
+                    let wentOver = try await openAndBack {
+                        if let saved = model.timelineTopOnReturn {
+                            model.timelineTopOnReturn = (saved.day.adding(days: -1), saved.quarter)
+                        }
+                    }
+                    let newDay = hours()?.contentView.bounds.origin.y ?? -1
+                    report("hours saved on another day are not shown: now again (\(scrolled) → \(newDay))",
+                           wentOver && !atNow(scrolled) && atNow(newDay))
+                    // The menu closed while on the list: leaving it then saves nothing.
+                    scrolled = try await scrollAway()
+                    try await menu(NSWindow.didResignKeyNotification)
+                    let wentClosed = try await openAndBack()
+                    let closedBack = hours()?.contentView.bounds.origin.y ?? -1
+                    report("the list left after the menu closed saves no hours (\(scrolled) → \(closedBack))",
+                           wentClosed && !atNow(scrolled) && atNow(closedBack))
                 } else {
                     report("the timeline's hours are found", false)
                 }
