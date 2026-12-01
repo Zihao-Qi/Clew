@@ -270,7 +270,10 @@ final class NoteBox: NSObject, NSWindowDelegate {
                                 styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         configure(panel)
         let host = FirstClickHostingView(rootView: NoteBannerView(state: state) { [weak self] in self?.closeBanner() })
-        host.sizingOptions = []   // its size is the box's, set by showBanner: never what it holds
+        // Asks for no sizing from what it holds. The window still follows its content a turn
+        // after showBanner (seen 2026-11-30): the swept text is the typed text, so that is the
+        // box's height, which the Notes check holds it to.
+        host.sizingOptions = []
         panel.contentView = host
         return panel
     }

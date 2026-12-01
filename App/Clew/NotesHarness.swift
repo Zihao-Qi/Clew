@@ -485,6 +485,7 @@ extension Snapshot {
                         type(line)
                     }
                     try await Task.sleep(for: .milliseconds(150))
+                    let typedFrame = box.panelForChecks?.frame   // the banner must take this frame (review)
                     try await returnUntilSwept()
                     for _ in 0..<60 where !(box.state.settled && DebugFrames.frames["savedTitle"] != nil) {
                         try await Task.sleep(for: .milliseconds(25))
@@ -501,11 +502,13 @@ extension Snapshot {
                     print("  \(name): window", window, "content view", box.bannerContentFrame as Any, "bar", bar as Any,
                           "content", content as Any, "above, below", gaps as Any)
                     report("\(name): Saved / Back to sits in the middle of the banner, top to bottom; the bar runs its height",
-                           fills && gaps.map { $0.0 > 2 && abs($0.0 - $0.1) < 1 } == true && (task == nil) == (back == nil)
+                           typedFrame != nil && box.bannerFrame == typedFrame
+                           && fills && gaps.map { $0.0 > 2 && abs($0.0 - $0.1) < 1 } == true && (task == nil) == (back == nil)
                            && bar.map { abs($0.minY) < 0.5 && abs($0.maxY - window) < 0.5 } == true
                            && (task != longTitle || (back?.height ?? 0) > lineHeight * 1.5))
                     if task == longTitle {                  // goes by itself, as it does in use
                         for _ in 0..<80 where box.isBannerShown { try await Task.sleep(for: .milliseconds(50)) }
+                        report("\(name): the banner went by itself", !box.isBannerShown)   // so the next case follows it (review)
                     }
                     box.closeBanner()
                     if task != nil { try clew.stopFocus() }

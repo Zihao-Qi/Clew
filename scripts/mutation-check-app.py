@@ -103,6 +103,17 @@ M = [
      "        .frame(width: Self.width)\n        .frame(maxHeight: .infinity)\n",
      "        .frame(width: Self.width)\n        .frame(height: settled ? 69 : nil)\n        .frame(maxHeight: .infinity, alignment: .top)\n",
      NOTES),
+    # Gemini review of #131: the banner WINDOW capped at a two-line height, wherever its
+    # frame comes from (showBanner, or its content a turn later).
+    ("Notes banner window capped", A + "NoteBox.swift",
+     "    override var canBecomeMain: Bool { false }\n}\n\n/// A click on the banner",
+     "    override var canBecomeMain: Bool { false }\n"
+     "    override func setFrame(_ rect: NSRect, display: Bool) {\n"
+     "        var r = rect\n"
+     "        if r.height > 85 { r.origin.y += r.height - 85; r.size.height = 85 }\n"
+     "        super.setFrame(r, display: display)\n"
+     "    }\n}\n\n/// A click on the banner",
+     NOTES),
     ("Notes three lines", A + "NoteBox.swift", "focusRequest: state.focusRequest, maxLines: 4,",
      "focusRequest: state.focusRequest, maxLines: 3,", NOTES),
     ("Notes draft opens short", A + "NoteBox.swift", "        place(panel, height: 50)\n        fitNow(panel)\n",
