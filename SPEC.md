@@ -678,9 +678,14 @@ stopped daily use, not adding features.
     onto an hour (the timeline scrolls when the drag nears its top or bottom edge): the
     task **leaves the list and lives on the timeline** for the day, as a **30-minute
     block** snapped to 15 minutes. Drag a block to move it and its bottom edge to resize
-    it (15 minutes at least, ending at 4 a.m. at the latest). On a block or event under 30
+    it (15 minutes at least, ending at 4 a.m. at the latest). **Its top edge** resizes it
+    too (*user*, 2026-12-01): the start moves by quarter hours and the end stays (15
+    minutes at least, starting at 4 a.m. at the earliest); as a move does, it undoes the
+    block's tick and lets it decide again. On a block or event under 30
     minutes the bottom-edge grip is a strip of a quarter of it (at least 3 points), so a
-    15-minute one is easy to move too (*user*, 2026-11-22). **Dragging a block back
+    15-minute one is easy to move too (*user*, 2026-11-22); a block's top-edge grip is the
+    same strip at its top, and the half between them moves it. Calendar events keep only
+    the bottom edge. **Dragging a block back
     onto the list** removes it; a task with no blocks left is back in the list, in the
     gap it was dropped in (*changed* 2026-11-15: dropped in Goals & Later, an item
     moved to Today moves back, an unticked once task or link moves to Later, and
@@ -755,7 +760,7 @@ stopped daily use, not adding features.
       in, editable, and Return saves what the box shows. Copy the link first: switching
       to the browser closes the menu, and the box with it.
     - **No choices in the box:** the kind is a today task (*changed* 2026-11-17: a
-      task's kind is never changed; a habit or goal is made in `+ add`), and the length changes by dragging the block's bottom edge.
+      task's kind is never changed; a habit or goal is made in `+ add`), and the length changes by dragging the block's bottom or top edge.
     - **Past hours are allowed:** a block that has already ended ticks at once, as when a
       row is dropped there, so the task is made done (Not finished undoes it).
     - **While the box is open** the keyboard edits the name: the Delete key does not
