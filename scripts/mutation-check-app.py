@@ -122,9 +122,10 @@ M = [
      "almost hidden).\n", NOTES),
     ("Notes swept text a SwiftUI label", A + "NoteBox.swift", "NoteTextShown(text: state.savedText, scrolledBy: state.savedScroll, maxLines: 4)",
      "Text(verbatim: state.savedText).lineLimit(4)", NOTES),
-    # No "swept text centred" entry: the banner window takes its content's height (probe,
-    # #131), so the swept text fills it and top-aligned and centred are the same place.
-    # That mutation could not be killed: it changed nothing (2026-11-30).
+    # No "swept text centred" entry: save() hands showBanner the fitted box's frame, whose
+    # height is exactly the swept text's (same text, During and padding), so the swept text
+    # fills the banner and top-aligned and centred are the same place. That mutation could
+    # not be killed: it changed nothing (Gemini review of #132, 2026-12-01).
     ("Notes swept text shows the start", A + "NoteBox.swift",
      "state.savedScroll = Self.scrollView(in: panel?.contentView)?.contentView.bounds.minY ?? 0", "state.savedScroll = 0", NOTES),
     ("Notes swept text always at the end", A + "NoteBox.swift", "y: min(max(0, scrolledBy), most)", "y: most", NOTES),
