@@ -74,6 +74,12 @@ M = [
     ("NewTask block takes no drags", A + "DayTimelineView.swift",
      "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture)\n",
      "            .onTapGesture(count: 2, perform: onOpen)\n", NEWTASK),
+    # What next?'s highlight: about a second (waited for since 2026-12-01)
+    ("AI highlight stays", A + "AppModel.swift", "if revealRequests == mine { highlightedRow = nil; highlightedBlock = nil }",
+     "if revealRequests == mine && false { highlightedRow = nil; highlightedBlock = nil }", AI),
+    ("AI highlight gone at once", A + "AppModel.swift",
+     "            try? await Task.sleep(for: .seconds(1))\n            if revealRequests == mine",
+     "            try? await Task.sleep(for: .seconds(0.1))\n            if revealRequests == mine", AI),
     # Steps and the timeline
     ("Steps shown while dragged", A + "TodayListView.swift",
      "if ((steps != nil && model.isUnfolded(row.id)) || adding) && dragging != row.id {",

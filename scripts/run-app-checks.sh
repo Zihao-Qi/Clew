@@ -18,7 +18,7 @@ import argparse
 import sys
 
 CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 150),
-          ("CLEW_NEWTASK_TEST", 90), ("CLEW_EVENT_TEST", 90)]
+          ("CLEW_NEWTASK_TEST", 150), ("CLEW_EVENT_TEST", 120)]
 # Real clicks and drags in a window: another window taking the front or a slow runner
 # can trip them, so a failure runs once more (a real bug fails twice).
 POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"}

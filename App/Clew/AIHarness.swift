@@ -334,8 +334,15 @@ extension Snapshot {
         report("the title closes it and goes to the task, highlighted",
                !ask.isOpen && model.revealing == rent && model.highlightedRow == rent && model.highlightedBlock == nil)
         report("…remembered: open, the first pick", opened?.kind == .nextChosen && opened?.how == "open" && opened?.other == nil)
-        try await Task.sleep(for: .milliseconds(1200))   // waited: the highlight's own second
-        report("the highlight goes after about a second", model.highlightedRow == nil)
+        // Its own second, then waited for: a fixed 1.2 s missed on slow CI runners (twice,
+        // 2026-12-01). Still there at half a second, gone within three.
+        try await Task.sleep(for: .milliseconds(500))
+        let stillAtHalf = model.highlightedRow == rent
+        let waitStart = Date()
+        while model.highlightedRow != nil, Date().timeIntervalSince(waitStart) < 2.5 {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        report("the highlight goes after about a second", stillAtHalf && model.highlightedRow == nil)
         ask.toggle(model)
         ai.memory.clearActivity()
         ask.closeByPerson(model)
