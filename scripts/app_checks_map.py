@@ -7,36 +7,40 @@ ALL = {AI, NOTES, STEPS, NEWTASK, EVENT}
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
 COVERS = {
-    # Shared by every check: the model, the menu's root, the switches, the strings.
+    # Shared by every check: the model and what it builds or calls (Updates, the
+    # shortcut hotkeys, notifications, title fetching, the browser's keychain, What
+    # next?'s state), the menu's root and label, the switches, the strings, the build.
     "App/Clew/AppModel.swift": ALL, "App/Clew/ClewApp.swift": ALL, "App/Clew/DebugSwitches.swift": ALL,
-    "App/Clew/Localizable.xcstrings": ALL, "scripts/run-app-checks.sh": ALL, "scripts/app_checks_map.py": ALL, "project.yml": ALL,
-    # The list, under every check's menu.
+    "App/Clew/Localizable.xcstrings": ALL, "scripts/run-app-checks.sh": ALL, "scripts/app_checks_map.py": ALL,
+    "project.yml": ALL, "Package.swift": ALL, "Package.resolved": ALL,
+    "App/Clew/Updates.swift": ALL, "App/Clew/OpenShortcutHotkey.swift": ALL,
+    "App/Clew/NotificationsAdapter.swift": ALL, "App/Clew/TitleFetcher.swift": ALL,
+    "App/Clew/BrowserConnection.swift": ALL, "App/Clew/WhatNextPanel.swift": ALL,
+    "App/Clew/MenuBarRingImage.swift": ALL, "App/Clew/DarumaImage.swift": ALL,
+    "App/Clew/SettingsView.swift": ALL,          # its window helpers are used by the model and the list
+    # The list, under every check's menu, and what it shows (the notes line, the ✨ step
+    # suggestions, the collections).
     "App/Clew/TodayListView.swift": ALL, "App/Clew/EntryViews.swift": ALL, "App/Clew/StepViews.swift": ALL,
-    "App/Clew/ListScroller.swift": ALL, "App/Clew/CollectionPeek.swift": ALL,
+    "App/Clew/ListScroller.swift": ALL, "App/Clew/CollectionPeek.swift": ALL, "App/Clew/CollectionView.swift": ALL,
     "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
-    "App/Clew/AIPlumbing.swift": {AI}, "App/Clew/AISettings.swift": {AI}, "App/Clew/StepSuggestions.swift": {AI},
-    "App/Clew/WhatNextPanel.swift": {AI}, "App/Clew/WeekCardView.swift": {AI},
+    "App/Clew/AIPlumbing.swift": {AI}, "App/Clew/AISettings.swift": {AI}, "App/Clew/WeekCardView.swift": {AI},
     "App/Clew/NoteTasks.swift": {AI, NOTES},
     # Notes.
-    "App/Clew/NoteBox.swift": {NOTES}, "App/Clew/NotesHarness.swift": {NOTES}, "App/Clew/NotesModel.swift": {NOTES},
-    "App/Clew/NotesView.swift": {NOTES},
+    "App/Clew/NoteBox.swift": {NOTES}, "App/Clew/NotesHarness.swift": {NOTES}, "App/Clew/NotesModel.swift": {NOTES, AI},
     # Steps, details.
     "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS},
-    # The timeline.
-    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT}, "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS},
+    # The timeline and the event page.
+    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT},
+    "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT},
     "App/Clew/Snapshot.swift": {NEWTASK, EVENT},
     "App/Clew/EventEditView.swift": {EVENT}, "App/Clew/CalendarSource.swift": {EVENT},
-    # No check covers these (Settings pages, the status item, the browser, system glue):
-    # check them by hand.
-    "App/Clew/BrowserConnection.swift": set(), "App/Clew/BrowserSettings.swift": set(),
-    "App/Clew/CollectionView.swift": set(), "App/Clew/DarumaImage.swift": set(),
-    "App/Clew/EventUndoCheck.swift": set(), "App/Clew/LoginItem.swift": set(),
-    "App/Clew/MenuBarRingImage.swift": set(), "App/Clew/NotificationsAdapter.swift": set(),
-    "App/Clew/OpenShortcutHotkey.swift": set(), "App/Clew/OpenShortcutRecorder.swift": set(),
-    "App/Clew/SettingsView.swift": set(), "App/Clew/TimePicker.swift": set(),
-    "App/Clew/TitleFetcher.swift": set(), "App/Clew/Updates.swift": set(),
+    "App/Clew/TimePicker.swift": {EVENT},
+    # No check covers these (Settings panes, the live EventKit check): check by hand.
+    "App/Clew/BrowserSettings.swift": set(), "App/Clew/LoginItem.swift": set(),
+    "App/Clew/OpenShortcutRecorder.swift": set(), "App/Clew/EventUndoCheck.swift": set(),
     "App/Clew/Clew.entitlements": set(),
 }
 # Whole folders: the core runs under every check; the AI packages under the AI check;
@@ -46,7 +50,7 @@ PREFIXES = [("Sources/ClewDomain/", ALL), ("Sources/ClewCore/", ALL), ("Sources/
             ("Sources/ClewAI/", {AI}), ("Sources/ClewAgent/", {AI}), ("App/Clew/Assets.xcassets/", set()),
             ("Sources/ClewGateway/", set()), ("Extension/", set()), ("Tests/", set()), ("docs/", set()),
             ("scripts/", set()), ("Casks/", set()), (".github/", set()), (".claude/", set())]
-NONE_FILES = {"SPEC.md", "AGENTS.md", "README.md", "CHANGELOG.md", ".gitignore", "Package.swift", "Package.resolved"}
+NONE_FILES = {"SPEC.md", "AGENTS.md", "README.md", "CHANGELOG.md", ".gitignore"}
 
 
 def covering(path: str) -> set[str] | None:

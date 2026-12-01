@@ -41,7 +41,8 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
   multi-file edit can fail halfway and leave a partial change).
 - Before a PR: `python3 -I scripts/lint.py .` (also in CI); for app changes,
   `scripts/run-app-checks.sh --changed` after a Debug build: only the checks that cover
-  what the branch changed (`--list` names them; the map is `scripts/app_checks_map.py`;
+  what the branch changed (`--list` names them; the map is `scripts/app_checks_map.py`, and what the model or
+  the list uses runs them all;
   user, 2026-12-01: not all of them each time). CI runs them all. And the mutations for
   what changed: `python3 -I scripts/mutation-check.py . --changed` and
   `python3 -I scripts/mutation-check-app.py . --changed` (each picks the entries whose

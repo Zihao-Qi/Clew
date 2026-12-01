@@ -31,10 +31,18 @@ parser.add_argument("--changed", action="store_true", help="only the checks cove
 parser.add_argument("--list", action="store_true", help="with --changed: name them, run nothing")
 parser.add_argument("binary", nargs="?", default="DerivedData/Build/Products/Debug/Clew.app/Contents/MacOS/Clew")
 opts = parser.parse_args()
+if opts.changed and opts.only:
+    sys.exit("FAIL: --changed or --only, not both")
 if opts.changed:
-    from mutation_changed import changed_lines
+    from mutation_changed import _git
+    # Every path the branch touched since it left main: added, changed, deleted or
+    # renamed (both names), committed or not, and untracked files (Gemini review: a
+    # deleted file must count too).
+    base = _git(pathlib.Path("."), "merge-base", "main", "HEAD").strip()
+    paths = set(_git(pathlib.Path("."), "diff", "--name-only", "--no-renames", base).split())
+    paths |= set(_git(pathlib.Path("."), "ls-files", "--others", "--exclude-standard").split())
     wanted: set[str] = set()
-    for path in sorted(changed_lines(pathlib.Path("."))):
+    for path in sorted(paths):
         checks = covering(path)
         if checks is None:
             print(f"--changed: {path} is not in the map (scripts/app_checks_map.py): every check runs")

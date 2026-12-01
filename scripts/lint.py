@@ -274,6 +274,21 @@ def app_paths(root: pathlib.Path) -> list[str]:
                   for p in (root / "App/Clew").iterdir() if not p.name.startswith("."))
 
 
+def appmap_sample() -> list[str]:
+    """The real map over a made-up App/Clew: a mapped file passes; an unknown file and an
+    unknown folder are found; the core's folder covers every check."""
+    import tempfile
+    sys.path.insert(0, str(pathlib.Path(__file__).parent))
+    from app_checks_map import ALL, covering
+    assert covering("Sources/ClewCore/X.swift") == ALL and covering("SPEC.md") == set()
+    with tempfile.TemporaryDirectory() as tmp:
+        app = pathlib.Path(tmp) / "App/Clew"
+        (app / "Unknown.bundle").mkdir(parents=True)
+        (app / "AppModel.swift").write_text("")
+        (app / "Unknown.swift").write_text("")
+        return check_appmap(app_paths(pathlib.Path(tmp)), covering)
+
+
 def lint(root: pathlib.Path) -> list[str]:
     files = repo_files(root)
     docs = {name: (root / path).read_text(encoding="utf-8") for name, path in DOCS.items()}
@@ -367,6 +382,7 @@ def self_test() -> int:
         ("switches no list", check_switches({"App/Clew/X.swift": "x"}), 1),
         ("appmap missing", check_appmap(["App/Clew/A.swift", "App/Clew/B.swift"], lambda p: {"x"} if p.endswith("A.swift") else None), 1),
         ("appmap none is fine", check_appmap(["App/Clew/A.swift"], lambda p: set()), 0),
+        ("appmap real map", appmap_sample(), 2),
         ("switches commented out", check_switches({SWITCHES_FILE: '"CLEW_A"\n// "CLEW_B"', "App/Clew/X.swift": 'env["CLEW_B"]'}), 1),
         ("waits frame after sleep", check_waits({"App/Clew/XHarness.swift":
             "try await Task.sleep(for: .milliseconds(120))\nlet f = DebugFrames.frames[\"a\"]\n"}), 1),
