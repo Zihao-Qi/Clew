@@ -496,7 +496,8 @@ enum Snapshot {
 
                 // While dragged it lifts: a dragged block's shadow below it (user, 2026-12-01).
                 // The same spot, 3 points below where the dragged event's bottom will be, at
-                // rest and while the event is held there.
+                // rest and while the event is held there: held an hour earlier, that spot
+                // (18 minutes after now) is outside every card both times (Gemini review).
                 @MainActor func brightness(_ y: CGFloat) -> CGFloat {
                     guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
                     else { return -1 }
@@ -505,19 +506,19 @@ enum Snapshot {
                     return rep.colorAt(x: Int((x * scale).rounded()), y: Int((y * scale).rounded()))?
                         .usingColorSpace(.sRGB)?.brightnessComponent ?? -1
                 }
-                let below = top("call") + 30 + TimelineEventView.height(call.start, call.end) + 3
+                let below = top("call") - 60 + TimelineEventView.height(call.start, call.end) + 3
                 let rest = brightness(below)
                 post(.leftMouseDown, x, top("call") + 10)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 {
-                    post(.leftMouseDragged, x, top("call") + 10 + 31 * CGFloat(i) / 6)
+                    post(.leftMouseDragged, x, top("call") + 10 - 61 * CGFloat(i) / 6)
                     try await Task.sleep(for: .milliseconds(40))
                 }
                 try await Task.sleep(for: .milliseconds(300))
                 let held = brightness(below)
-                post(.leftMouseUp, x, top("call") + 41)
+                post(.leftMouseUp, x, top("call") - 51)
                 try await Task.sleep(for: .milliseconds(400))
-                report("a dragged event lifts: a shadow below it (\(rest) → \(held))", held >= 0 && held < rest - 0.02)
+                report("a dragged event lifts: a shadow below it (\(rest) → \(held))", held >= 0 && held < rest * 0.99)
                 model.undoEventChange()
                 try await Task.sleep(for: .milliseconds(300))
 

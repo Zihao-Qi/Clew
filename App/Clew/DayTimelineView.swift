@@ -1120,7 +1120,10 @@ struct TimelineEventView: View {
                     onEdge = edge
                     TimelineBlockView.resizeCursor(edge).set()
                 case .ended:
-                    if onEdge == edge { onEdge = nil }
+                    // Only the grip left: going straight to the other grip keeps its cursor
+                    // (Gemini review).
+                    guard onEdge == edge else { return }
+                    onEdge = nil
                     if resizing == nil { NSCursor.arrow.set() }
                 }
             }
@@ -1131,7 +1134,7 @@ struct TimelineEventView: View {
             }
             .onDisappear { if onEdge == edge || resizing == edge { onEdge = nil; NSCursor.arrow.set() } }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                if onEdge == edge { onEdge = nil; NSCursor.arrow.set() }
+                if onEdge == edge || resizing == edge { onEdge = nil; NSCursor.arrow.set() }
             }
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
                 .updating($resizing) { _, live, _ in live = edge }
@@ -1142,6 +1145,10 @@ struct TimelineEventView: View {
                 .onEnded { value in
                     onDrag(edge, value)
                     onDrop(edge)
+                    // Let go off the grip: the arrow now. A repeating event waiting for the
+                    // question takes no drags, so its grips are gone before `resizing` resets
+                    // (Gemini review).
+                    if onEdge == nil { NSCursor.arrow.set() }
                 })
     }
 
