@@ -705,7 +705,8 @@ stopped daily use, not adding features.
     (a start-time and length picker), **Length** (15, 30, 45, 60, 90, 120 minutes;
     lengths that would pass 4 a.m. are not offered), **Add another block** (right after it, the
     same length; not offered when that would pass 4 a.m.), **Not finished**, **Remove
-    block**, **Delete**. Clicking a block opens the task's details.
+    block**, **Delete**. **Double-clicking** a block opens the task's details; a single
+    click does nothing (*changed* 2026-12-01, *user*: as on a row, and as in Calendar).
   - **On today's timeline, in Edit** (*user*, 2026-11-18: the row's right-click ›
     Put on timeline… moved here, to keep the right-click menu short). Edit of a task
     that is not a habit (a once task, link or goal not reached, on Today or in Goals &
@@ -753,7 +754,8 @@ stopped daily use, not adding features.
     - **Cancel:** Esc, a name that is empty or only spaces, clicking anywhere else, the
       menu closing, leaving the list (Add, Settings, details) and the rollover all
       close the box and drop what was typed; nothing is made. A click that closes it
-      still does what it does (a circle ticks, a block opens its details). A
+      still does what it does (a circle ticks; a block needs a double-click for its
+      details, 2026-12-01). A
       double-click elsewhere on the timeline opens a new, empty box there. While an
       input method is composing (Pinyin, Kana), Return and Esc belong to it.
     - **Links:** a link pasted into the box works as in `+ add`: its page title is filled
@@ -772,8 +774,9 @@ stopped daily use, not adding features.
       bottom edge the hours scroll. Letting go opens the same name box on that block, and
       Return makes the task with that length; everything about the box is as above. A
       plain click still does nothing; a block's own drag still moves the block.
-    - Double-clicking a block opens its details, as a click does; the details ignore the
-      second click, so it cannot land on their buttons.
+    - Double-clicking a block opens its details (a single click does nothing,
+      2026-12-01); for a double-click's length after opening the details take no clicks,
+      so a quick extra click cannot land on their buttons.
     - VoiceOver gets a "New task on the timeline" action on the timeline, which opens
       the box at the next quarter hour (the day's last one if none is left). Without
       VoiceOver, `+ add` and then Edit's "On today's timeline" does the same.
@@ -897,7 +900,8 @@ stopped daily use, not adding features.
     is not an invitation from someone else) takes clicks and drags on the timeline;
     there is no setting. Others (an invitation, a subscribed or Birthdays calendar, one
     that reaches past the timeline's 4 a.m. edges) stay read only, as above.
-    - **Click** opens a small page: its title, when it starts and when it ends (any
+    - **Double-click** opens a small page (*changed* 2026-12-01, *user*: a click did; a
+      single click now does nothing, as on a block): its title, when it starts and when it ends (any
       minute, on today's timeline), Cancel and Save. A title cannot be empty, and the end
       must come after the start.
     - **Drag** it to move it, by whole quarter hours (its length kept, inside the day).
@@ -1048,7 +1052,8 @@ stopped daily use, not adding features.
     is undone); right-click › Details as before. On a step's row a click does nothing and
     a double-click opens its task's details. The circle, the link mark and a goal's `−`
     keep their own clicks. The faint hover highlight is shown only on rows a click does
-    something to. Collection rows (YouTube, X) and timeline blocks keep their single click.
+    something to. Collection rows (YouTube, X) keep their single click; timeline blocks
+    and events open on a double-click too (*changed* 2026-12-01, *user*).
   - **The row's look:** as a counted goal's. The task's bar fills by steps done (1 of 3:
     a third; Settings › General › Progress bars applies) and its count reads "1/3" where
     a goal's count is, until the task is done (then the row is a done once task's, rating

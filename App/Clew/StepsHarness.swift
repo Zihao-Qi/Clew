@@ -375,6 +375,20 @@ extension Snapshot {
                                     let down = model.timeline?.blocks.first { $0.id == short.id }?.block
                                     report("… dragged down past its end, it keeps 15 minutes and its end",
                                            down?.minutes == 15 && down?.end == up.end)
+                                    // One click on a block opens nothing; a double-click opens its
+                                    // task's details, as on a row (user, 2026-12-01).
+                                    try await waitForDoubleClickToPass()
+                                    if let c = frame("block:\(short.id)") {
+                                        let before = probe.opened.count
+                                        try await mouse(NSPoint(x: c.midX, y: c.midY))
+                                        try await waitForDoubleClickToPass()
+                                        let afterOne = probe.opened.count
+                                        try await mouse(NSPoint(x: c.midX, y: c.midY), clicks: 2)
+                                        report("one click on a block opens nothing; a double-click opens its task's details",
+                                               afterOne == before && probe.opened.count == before + 1 && probe.opened.last == talk)
+                                    } else {
+                                        report("one click on a block opens nothing; a double-click opens its task's details", false)
+                                    }
                                 } else {
                                     report("… dragged down past its end, it keeps 15 minutes and its end", false)
                                 }

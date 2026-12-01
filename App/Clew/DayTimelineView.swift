@@ -121,7 +121,8 @@ struct DayTimelineView: View {
     let onMove: (TimelineBlock) -> Void
     let onOpen: (UUID) -> Void
     let onEdit: (Item) -> Void
-    /// A click on an event the user may change: its page (SPEC 2026-11-19).
+    /// A double-click on an event the user may change: its page (SPEC 2026-11-19; a click
+    /// until 2026-12-01).
     let onOpenEvent: (CalendarEvent) -> Void
     @Environment(\.locale) private var locale
     /// A drag on empty space (SPEC 2026-11-19): the minute pressed, and the pointer's y in
@@ -214,7 +215,7 @@ struct DayTimelineView: View {
     }
 
     /// Opens the name box at the quarter hour `y` points into the day, unless the double-
-    /// click was on a block (its own click opens details) or inside the open box.
+    /// click was on a block (its own double-click opens details) or inside the open box.
     private func openNewTask(at point: CGPoint, width: CGFloat, labelWidth: CGFloat) {
         guard !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
         newTask = NewTaskDraft(minutesIn: Double(point.y / TimelineMetrics.pointsPerMinute), day: day)
@@ -509,8 +510,8 @@ struct DayTimelineView: View {
                     }
                     .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
                     // Double-click an empty spot, or an event: a new task there (SPEC
-                    // 2026-11-13). A block's own click comes first, and a click inside the
-                    // open box is the box's.
+                    // 2026-11-13). A block's own double-click comes first, and a click inside
+                    // the open box is the box's.
                     .contentShape(Rectangle())
                     .gesture(SpatialTapGesture(count: 2).onEnded { value in
                         openNewTask(at: value.location, width: width, labelWidth: labelWidth)
@@ -659,8 +660,9 @@ struct TimelineBlockView: View {
             // While dragged, the lifted card draws it, over the hours or over the list.
             .opacity(isLifted ? 0 : 1)
             .contentShape(Rectangle())
-            // The same as a row: click opens the details, right-click the menu.
-            .onTapGesture(perform: onOpen)
+            // The same as a row: a double-click opens the details, right-click the menu; a
+            // single click does nothing (user, 2026-12-01, as in Calendar).
+            .onTapGesture(count: 2, perform: onOpen)
             .gesture(moveGesture)
             .onHover { inside in
                 if inside { hovered = hoverId } else if hovered == hoverId { hovered = nil }
@@ -1052,7 +1054,8 @@ struct SweepBlock: View {
 
 /// A calendar event: a stripe in its calendar's colour, a light fill, the title in
 /// secondary text (SPEC "Calendar events"). Never ticked. One the user may change
-/// (SPEC 2026-11-19): click for its page, drag to move, drag the bottom edge for its end.
+/// (SPEC 2026-11-19): double-click for its page (2026-12-01), drag to move, drag an edge
+/// for its start or end.
 struct TimelineEventView: View {
     let event: CalendarEvent
     /// Where it shows now (moved while dragged, or waiting for the repeat question).
@@ -1093,7 +1096,8 @@ struct TimelineEventView: View {
                     grip(.top).alignmentGuide(.top) { $0[.top] + below }
                 }
                 .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
+                // A double-click opens its page, as a block's details (user, 2026-12-01).
+                .onTapGesture(count: 2, perform: onOpen)
                 .gesture(moveGesture)
                 .onChange(of: moving) { _, live in if !live { onDrag(nil, nil) } }
                 // Gone mid-drag (changed elsewhere): nothing of the drag stays (review).
