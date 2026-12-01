@@ -19,8 +19,8 @@ import sys
 
 A = "App/Clew/"
 AI, NOTES, STEPS = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST"
-# Not in run-app-checks.sh (so not in CI): run it by hand for event changes.
 EVENT = "CLEW_EVENT_TEST"
+NEWTASK = "CLEW_NEWTASK_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -70,6 +70,10 @@ M = [
      "            model.timelineTopOnReturn = model.isMenuOpen ? topQuarter.map { (day.day, $0) } : nil\n", "", STEPS),
     ("Steps closed menu keeps the hours", A + "AppModel.swift",
      "        menuCloses += 1\n        timelineTopOnReturn = nil\n", "        menuCloses += 1\n", STEPS),
+    # The new-task check, in CI since 2026-12-01: a block's own drag still moves it
+    ("NewTask block takes no drags", A + "DayTimelineView.swift",
+     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture)\n",
+     "            .onTapGesture(count: 2, perform: onOpen)\n", NEWTASK),
     # Steps and the timeline
     ("Steps shown while dragged", A + "TodayListView.swift",
      "if ((steps != nil && model.isUnfolded(row.id)) || adding) && dragging != row.id {",

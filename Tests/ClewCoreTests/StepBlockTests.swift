@@ -130,13 +130,19 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(store.state.timeBlocks.values.allSatisfy { $0.removedAt != nil })
     }
 
-    @Test func deletingAStepTakesItsBlocksAtOnceAndUndoLeavesThemOff() throws {
+    @Test func deletingAStepTakesItsBlocksAtOnceAndUndoBringsThemBack() throws {
         let (_, steps) = try talk()
+        let gone = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
+        try clew.removeBlock(id: gone.id)                     // taken off before the delete
+        clock.set(at(10, 9, 5))
         let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 10))
+        let other = try clew.placeStepOnTimeline(stepId: steps[1], start: at(10, 11))
         try clew.deleteStep(id: steps[0])                     // no settle in between
         #expect(store.state.timeBlocks[b.id]?.removedAt != nil)
         try clew.undeleteStep(id: steps[0])
-        #expect(try clew.timeline().blocks.isEmpty)
+        // Its own block back (user, 2026-12-01); the one removed before stays off.
+        #expect(try clew.timeline().blocks.map(\.id) == [b.id, other.id])
+        #expect(store.state.timeBlocks[gone.id]?.removedAt != nil)
     }
 
     @Test func anExportKeepsAStepsBlockAsTheStepsAndItsTick() throws {

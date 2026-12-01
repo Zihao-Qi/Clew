@@ -213,8 +213,20 @@ enum Snapshot {
                 NSApp.activate(ignoringOtherApps: true)
                 try await Task.sleep(for: .milliseconds(600))
                 var number = 0
+                /// The window takes the keyboard back before each action: the Mac may be in use
+                /// while this runs (as in the Steps check). Another app in front is said so.
+                var failures = 0, lostFront = false
+                @MainActor func focus() async throws {
+                    for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                        if !NSApp.isActive { lostFront = true }
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                }
                 /// Points from the window content's top-left.
                 @MainActor func mouse(_ x: CGFloat, _ yFromTop: CGFloat, clicks: Int) async throws {
+                    try await focus()
                     let p = NSPoint(x: x, y: size.height - yFromTop)
                     for n in 1...clicks {
                         for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
@@ -230,6 +242,7 @@ enum Snapshot {
                     try await Task.sleep(for: .milliseconds(400))
                 }
                 @MainActor func key(_ chars: String, code: UInt16 = 0) async throws {
+                    try await focus()
                     for type in [NSEvent.EventType.keyDown, .keyUp] {
                         let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime,
@@ -244,7 +257,10 @@ enum Snapshot {
                     try await Task.sleep(for: .milliseconds(200))
                 }
                 @MainActor func titles() -> [String] { (model.today?.rows ?? []).map(\.item.title) }
-                @MainActor func report(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name); fflush(stdout) }
+                @MainActor func report(_ name: String, _ ok: Bool) {
+                    if !ok { failures += 1 }
+                    print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : ""); fflush(stdout)
+                }
                 // The hours start below the card's 8-point inset.
                 let x: CGFloat = 200, y1: CGFloat = 100, y2: CGFloat = 250
 
@@ -294,6 +310,7 @@ enum Snapshot {
                                                    pressure: type == .leftMouseUp ? 0 : 1)!
                         NSApp.postEvent(e, atStart: false)
                     }
+                    try await focus()
                     post(.leftMouseDown, y0)
                     try await Task.sleep(for: .milliseconds(50))
                     for i in 1...6 {
@@ -305,8 +322,11 @@ enum Snapshot {
                 }
                 if let block {
                     let opened = probe.opened
+                    // Its middle: since the top edge resizes (2026-12-01), a press near the top
+                    // is the top grip's.
                     let blockY = 8 + TimelineMetrics.y(block.block.start, in: model.timeline!)
-                        - CGFloat(probe.topQuarter ?? 0) * CGFloat(TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute + 10
+                        - CGFloat(probe.topQuarter ?? 0) * CGFloat(TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute
+                        + CGFloat(block.block.minutes) * TimelineMetrics.pointsPerMinute / 2
                     try await mouse(x, blockY, clicks: 1)
                     report("a single click on a block opens nothing (user, 2026-12-01)", probe.opened == opened)
                     try await mouse(x, blockY, clicks: 2)
@@ -353,6 +373,7 @@ enum Snapshot {
                                                        windowNumber: window.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
+                try await focus()
                 post(.leftMouseDown, 60)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 { post(.leftMouseDragged, 60 + (edgeY - 60) * CGFloat(i) / 6); try await Task.sleep(for: .milliseconds(40)) }
@@ -374,7 +395,7 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(400))
                 report("the window losing the keyboard drops it", probe.draft == nil && !titles().contains("lost focus"))
                 print("  other key:", other.isKeyWindow, "main key:", window.isKeyWindow, "draft:", probe.draft as Any)
-                exit(0)
+                exit(failures == 0 ? 0 : 1)
             } catch {
                 print("new task test failed:", error)
                 exit(1)
@@ -408,6 +429,17 @@ enum Snapshot {
                 NSApp.activate(ignoringOtherApps: true)
                 try await Task.sleep(for: .milliseconds(800))
                 var number = 0
+                /// The window takes the keyboard back before each action: the Mac may be in use
+                /// while this runs (as in the Steps check). Another app in front is said so.
+                var failures = 0, lostFront = false
+                @MainActor func focus() async throws {
+                    for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                        if !NSApp.isActive { lostFront = true }
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                }
                 let height = window.contentView!.frame.height
                 func post(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) {
                     number += 1
@@ -418,6 +450,7 @@ enum Snapshot {
                                                        pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
                 @MainActor func click(_ x: CGFloat, _ y: CGFloat, clicks: Int = 1) async throws {
+                    try await focus()
                     for n in 1...clicks {
                         post(.leftMouseDown, x, y, clicks: n)
                         try await Task.sleep(for: .milliseconds(30))
@@ -427,6 +460,7 @@ enum Snapshot {
                     try await Task.sleep(for: .milliseconds(400))
                 }
                 @MainActor func drag(_ x: CGFloat, from y0: CGFloat, to y1: CGFloat) async throws {
+                    try await focus()
                     post(.leftMouseDown, x, y0)
                     try await Task.sleep(for: .milliseconds(50))
                     for i in 1...6 {
@@ -437,6 +471,7 @@ enum Snapshot {
                     try await Task.sleep(for: .milliseconds(400))
                 }
                 @MainActor func key(_ chars: String, code: UInt16) async throws {
+                    try await focus()
                     for type in [NSEvent.EventType.keyDown, .keyUp] {
                         NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
                                                          timestamp: ProcessInfo.processInfo.systemUptime,
@@ -446,7 +481,10 @@ enum Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(300))
                 }
-                @MainActor func report(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name); fflush(stdout) }
+                @MainActor func report(_ name: String, _ ok: Bool) {
+                    if !ok { failures += 1 }
+                    print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : ""); fflush(stdout)
+                }
                 /// An event's top in the window, by its id, as it is now.
                 @MainActor func top(_ id: String) -> CGFloat {
                     let e = fake.timed.first { $0.id == id }!
@@ -512,6 +550,7 @@ enum Snapshot {
                 }
                 let below = top("call") - 60 + TimelineEventView.height(call.start, call.end) + 3
                 let rest = brightness(below)
+                try await focus()
                 post(.leftMouseDown, x, top("call") + 10)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 {
@@ -584,7 +623,7 @@ enum Snapshot {
                 report("then Return answers This event only (title \(fake.changes.last?.title ?? "-"))",
                        fake.changes.count == n + 1 && fake.changes.last?.span == .thisEvent
                        && fake.changes.last?.title.hasSuffix("x") == true)
-                exit(0)
+                exit(failures == 0 ? 0 : 1)
             } catch {
                 print("event test failed:", error)
                 exit(1)

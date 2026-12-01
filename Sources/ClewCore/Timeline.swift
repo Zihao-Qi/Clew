@@ -228,6 +228,19 @@ extension Clew {
         return changed
     }
 
+    /// Undo of a delete (*user*, 2026-12-01): today's blocks the delete took (removed at
+    /// or after it, by leaving Today or with their step) come back where they were. A
+    /// block removed before the delete stays removed.
+    func restoreBlocks(removedSince deletedAt: Date, today: LocalDay, now: Date, _ w: any StoreWriter,
+                       of taken: (TimeBlock) -> Bool) throws {
+        for var b in try w.timeBlocks(from: today) where b.localDay == today && taken(b) {
+            guard let removed = b.removedAt, removed >= deletedAt else { continue }
+            b.removedAt = nil
+            b.updatedAt = now
+            try w.save(b)
+        }
+    }
+
     /// What a block's end does when it decides now.
     private enum Outcome { case skip, cover(UUID), tick }
 

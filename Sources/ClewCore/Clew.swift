@@ -577,9 +577,11 @@ public final class Clew: Sendable {
     }
 
     /// Undo of a delete (the Delete key's "Deleted · Undo", SPEC 2026-11-10): the item
-    /// comes back with the reminder it had, without its time blocks.
+    /// comes back with the reminder it had, and with today's blocks the delete took
+    /// (*changed* 2026-12-01, user: it came back without them, in the list).
     public func undeleteItem(itemId: UUID) throws {
         let now = clock.now()
+        let today = currentDay()
         try store.write { w in
             guard var item = try w.item(id: itemId) else { throw ClewError.itemNotFound }
             guard let deletedAt = item.deletedAt else { throw ClewError.notAllowed }
@@ -594,6 +596,7 @@ public final class Clew: Sendable {
                 reminder.updatedAt = now
                 try w.save(reminder)
             }
+            try restoreBlocks(removedSince: deletedAt, today: today, now: now, w) { $0.itemId == itemId }
         }
     }
 

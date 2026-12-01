@@ -1,7 +1,9 @@
 #!/bin/bash
 # Runs the app's debug checks (in-memory data, no network, no real preferences):
-# CLEW_AI_CHECK, CLEW_NOTES_TEST, CLEW_STEPS_TEST. Each must exit 0 within its time.
-# They used to run only on the developer's Mac (2026-11-22 review of past errors).
+# CLEW_AI_CHECK, CLEW_NOTES_TEST, CLEW_STEPS_TEST, CLEW_NEWTASK_TEST, CLEW_EVENT_TEST.
+# Each must exit 0 within its time. They used to run only on the developer's Mac
+# (2026-11-22 review of past errors); the timeline's new-task and event checks since
+# 2026-12-01 (one had failed unseen since a change it did not know about).
 #   scripts/run-app-checks.sh [--only CLEW_NOTES_TEST] [path/to/Clew]
 # Use it for single checks too, never the binary by hand: it refuses an app older than
 # the sources (a failed build leaves the last one in place; 2026-11-24 an older app ran
@@ -15,7 +17,11 @@ import subprocess
 import argparse
 import sys
 
-CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 150)]
+CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 150),
+          ("CLEW_NEWTASK_TEST", 90), ("CLEW_EVENT_TEST", 90)]
+# Real clicks and drags in a window: another window taking the front or a slow runner
+# can trip them, so a failure runs once more (a real bug fails twice).
+POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"}
 parser = argparse.ArgumentParser(prog="run-app-checks.sh")
 parser.add_argument("--only", choices=[c[0] for c in CHECKS], help="run just this check")
 parser.add_argument("binary", nargs="?", default="DerivedData/Build/Products/Debug/Clew.app/Contents/MacOS/Clew")
@@ -60,10 +66,8 @@ failed = []
 for check, seconds in CHECKS:
     print(f"== {check}", flush=True)
     ok, report = run(check, seconds)
-    # The Steps check clicks and drags in a real window, so another window taking the
-    # front or a slow runner can trip it: it runs once more, and both reports show. A
-    # real bug fails twice.
-    if not ok and check == "CLEW_STEPS_TEST":
+    # Both reports show when it runs again (POINTER above).
+    if not ok and check in POINTER:
         print(report + "\n(failed once: running it again)", flush=True)
         ok, report = run(check, seconds)
     print(report, flush=True)

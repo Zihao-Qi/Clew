@@ -452,10 +452,30 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try clew.deleteItem(itemId: b)
         try settle(at: at(10, 14))
         #expect(block(bb.id).removedAt != nil && ticks(b).count == 1)
-        // Undoing the delete brings the task back to the list, without its block.
+        // Undoing the delete brings the task back with its block, where it was (user,
+        // 2026-12-01), and ticks nothing again.
         try clew.undeleteItem(itemId: b)
         try settle(at: at(10, 14, 1))
-        #expect(try clew.timeline().placedItems.isEmpty && row(b) != nil)
+        #expect(try clew.timeline().blocks.map(\.id) == [bb.id] && ticks(b).count == 1)
+    }
+
+    @Test func undoingADeleteBringsBackTodaysBlocksButNotOnesRemovedBefore() throws {
+        let id = try task()
+        let gone = try clew.placeOnTimeline(itemId: id, start: at(10, 10))
+        try clew.removeBlock(id: gone.id)                     // taken off before the delete
+        let later = try clew.placeOnTimeline(itemId: id, start: at(10, 11))
+        let more = try clew.addBlock(after: later.id)
+        try settle(at: at(10, 9, 10))
+        try clew.deleteItem(itemId: id)
+        try settle(at: at(10, 9, 20))
+        #expect(try clew.timeline().blocks.isEmpty)
+        try clew.undeleteItem(itemId: id)
+        try settle(at: at(10, 9, 21))
+        #expect(try clew.timeline().blocks.map(\.id) == [later.id, more.id])
+        #expect(block(gone.id).removedAt != nil)
+        // Back on the timeline, it ticks at its end as before.
+        try settle(at: at(10, 11, 31))
+        #expect(ticks(id).count == 1)
     }
 
     // MARK: Focus, alerts, display
