@@ -510,8 +510,8 @@ struct DayTimelineView: View {
                     }
                     .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
                     // Double-click an empty spot, or an event: a new task there (SPEC
-                    // 2026-11-13). A block's own click comes first, and a click inside the
-                    // open box is the box's.
+                    // 2026-11-13). A block's own double-click comes first, and a click inside
+                    // the open box is the box's.
                     .contentShape(Rectangle())
                     .gesture(SpatialTapGesture(count: 2).onEnded { value in
                         openNewTask(at: value.location, width: width, labelWidth: labelWidth)
@@ -1054,7 +1054,8 @@ struct SweepBlock: View {
 
 /// A calendar event: a stripe in its calendar's colour, a light fill, the title in
 /// secondary text (SPEC "Calendar events"). Never ticked. One the user may change
-/// (SPEC 2026-11-19): click for its page, drag to move, drag the bottom edge for its end.
+/// (SPEC 2026-11-19): double-click for its page (2026-12-01), drag to move, drag an edge
+/// for its start or end.
 struct TimelineEventView: View {
     let event: CalendarEvent
     /// Where it shows now (moved while dragged, or waiting for the repeat question).

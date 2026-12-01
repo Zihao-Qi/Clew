@@ -754,7 +754,8 @@ stopped daily use, not adding features.
     - **Cancel:** Esc, a name that is empty or only spaces, clicking anywhere else, the
       menu closing, leaving the list (Add, Settings, details) and the rollover all
       close the box and drop what was typed; nothing is made. A click that closes it
-      still does what it does (a circle ticks, a block opens its details). A
+      still does what it does (a circle ticks; a block needs a double-click for its
+      details, 2026-12-01). A
       double-click elsewhere on the timeline opens a new, empty box there. While an
       input method is composing (Pinyin, Kana), Return and Esc belong to it.
     - **Links:** a link pasted into the box works as in `+ add`: its page title is filled
@@ -774,7 +775,8 @@ stopped daily use, not adding features.
       Return makes the task with that length; everything about the box is as above. A
       plain click still does nothing; a block's own drag still moves the block.
     - Double-clicking a block opens its details (a single click does nothing,
-      2026-12-01); the details ignore the second click, so it cannot land on their buttons.
+      2026-12-01); for a double-click's length after opening the details take no clicks,
+      so a quick extra click cannot land on their buttons.
     - VoiceOver gets a "New task on the timeline" action on the timeline, which opens
       the box at the next quarter hour (the day's last one if none is left). Without
       VoiceOver, `+ add` and then Edit's "On today's timeline" does the same.

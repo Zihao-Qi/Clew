@@ -308,7 +308,7 @@ enum Snapshot {
                     let blockY = 8 + TimelineMetrics.y(block.block.start, in: model.timeline!)
                         - CGFloat(probe.topQuarter ?? 0) * CGFloat(TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute + 10
                     try await mouse(x, blockY, clicks: 1)
-                    print("  (a single click on the block opened details:", probe.opened - opened, "times)")
+                    report("a single click on a block opens nothing (user, 2026-12-01)", probe.opened == opened)
                     try await mouse(x, blockY, clicks: 2)
                     report("a double-click on a block opens no box", probe.draft == nil)
                     probe.draft = nil
@@ -457,7 +457,10 @@ enum Snapshot {
                 let call = event("call"), standup = event("standup")
                 print("window up", size, "contentTop", probe.geometry.contentTop, "call top", top("call")); fflush(stdout)
 
-                // A double-click: its page; one click does nothing (user, 2026-12-01).
+                // A double-click: its page; one click does nothing (user, 2026-12-01). First
+                // a click on empty hours: an off-screen window may drop its first click.
+                try await click(x, top("call") - 100)
+                try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000)))
                 try await click(x, top("call") + 10)
                 try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000)))
                 report("one click on an event you may change opens nothing", probe.eventsOpened == 0)
