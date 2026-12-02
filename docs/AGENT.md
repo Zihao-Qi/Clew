@@ -90,8 +90,8 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
     through sign-in.
 - **ID token**: signature against the JWKS, issuer `https://auth.openai.com`,
   audience the issued client id, expiry, nonce; `sub` is the account (a later sign-in
-  must return the same `sub`, or it is a different account: the old one is signed
-  out first).
+  must return the same `sub`, or it is a different account: the new session is saved,
+  then the old account's latest refresh token is revoked).
 - **Tokens** in the Keychain (access, refresh and ID token, expiry, granted scopes),
   never in files, logs, URLs or the debug log; the `code` and `id_token_hint` are
   never logged. Access tokens last an hour. A **refresh** (`grant_type=refresh_token`,
@@ -105,11 +105,13 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
   5xx; then all tokens are cleared either way, and if revocation was never confirmed
   Settings says to disconnect Clew in ChatGPT's settings. The client id and host id
   stay. Sign-out, sign-in and refresh change the tokens in one place, the account actor
-  (GPT review 2026-12-02: a refresh finishing after sign-out saved its tokens back):
-  sign-out lets a refresh already sent finish (so the latest refresh token is the one
-  revoked) and starts none meanwhile; a refresh saves (or, ending the sign-in, clears)
-  only if the session is still the one it started from, else it saves nothing and
-  revokes its own new token.
+  (GPT and Gemini reviews 2026-12-02: a refresh finishing after sign-out saved its
+  tokens back). Each sign-in or sign-out starts a new *epoch*; a refresh begun in an
+  earlier one saves nothing, clears nothing and ends nothing (it says "not signed in")
+  and revokes its own new token. Sign-out lets a refresh already sent finish (so the
+  latest refresh token is the one revoked), starts none meanwhile, and a second waits
+  for the first; a sign-in meanwhile stands (not revoked, not cleared). Settings
+  offers no sign-in while signing out.
 - **Requests**: `POST /v1/responses` with `Authorization: Bearer`, `input` as an array
   of items, `instructions` for the job's text (no system messages), `store: false`,
   `stream: true`, and structured output (`text.format`, a JSON schema). If a model

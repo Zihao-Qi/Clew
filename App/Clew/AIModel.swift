@@ -129,7 +129,7 @@ final class AIModel {
     /// Continue with ChatGPT: the browser, then back here. `consent` asks again for the
     /// plan permission the person declined.
     func signIn(consent: Bool = false) {
-        guard phase != .signingIn else { return }
+        guard phase != .signingIn, !signingOut else { return }
         message = nil
         let before = phase
         phase = .signingIn
@@ -192,14 +192,11 @@ final class AIModel {
         let keys = try SigningKey.parse(try await transport.send(HTTPRequest(url: endpoints.jwks)))
         guard AICrypto.verify(id, keys: keys) else { throw SignInError.idToken("signature") }
 
-        // Another account: the old one is signed out first.
-        if let previous, previous.account != id.subject {
-            _ = await account.revoke(previous)
-        }
         let session = ChatGPTSession(clientId: clientId, endpoints: endpoints, access: answer.access, refresh: refresh,
                                      idToken: idText, expiresAt: Date().addingTimeInterval(answer.expiresIn),
                                      scopes: answer.scopes ?? [], account: id.subject ?? "", email: id.email)
-        try await account.replace(with: session)
+        // Another account's latest token is revoked after (in the account, GPT review).
+        try await account.signIn(session)
         let first = previous == nil
         if first || previous?.account != id.subject {
             useAI = true   // signing in turns Use AI on

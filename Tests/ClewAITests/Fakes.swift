@@ -14,6 +14,14 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     /// Waits before answering a refresh, so two callers can overlap.
     var delay: Duration = .zero
 
+    private var gates: [String: Gate] = [:]
+    /// Holds the next request to `path` until the gate is released (no sleeps in tests).
+    func gate(_ path: String) -> Gate {
+        let g = Gate()
+        lock.withLock { gates[path] = g }
+        return g
+    }
+
     func on(_ path: String, _ answer: Answer) {
         lock.withLock { answers[path, default: []].append(answer) }
     }
@@ -35,6 +43,11 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let answer = try next(request)
+        let gate = lock.withLock { () -> Gate? in
+            guard let key = gates.keys.first(where: { request.url.path.hasSuffix($0) }) else { return nil }
+            return gates.removeValue(forKey: key)
+        }
+        await gate?.hold()
         if delay > .zero { try await Task.sleep(for: delay) }
         switch answer {
         case .whole(let r): return r
@@ -99,4 +112,49 @@ func json(_ s: String) -> String {
 
 func body(_ r: HTTPRequest) -> [String: Any] {
     (try? JSONSerialization.jsonObject(with: r.body ?? Data())) as? [String: Any] ?? [:]
+}
+
+
+/// One request held: `entered()` returns once it is held, `release()` lets it go.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: CheckedContinuation<Void, Never>?
+    private var isHeld = false
+    private var released = false
+    private var watchers: [CheckedContinuation<Void, Never>] = []
+
+    func hold() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let (go, waiting) = lock.withLock { () -> (Bool, [CheckedContinuation<Void, Never>]) in
+                isHeld = true
+                let w = watchers
+                watchers = []
+                if released { return (true, w) }
+                held = c
+                return (false, w)
+            }
+            waiting.forEach { $0.resume() }
+            if go { c.resume() }
+        }
+    }
+
+    func entered() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let now = lock.withLock { () -> Bool in
+                if isHeld { return true }
+                watchers.append(c)
+                return false
+            }
+            if now { c.resume() }
+        }
+    }
+
+    func release() {
+        let c = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
+            defer { held = nil }
+            return held
+        }
+        c?.resume()
+    }
 }

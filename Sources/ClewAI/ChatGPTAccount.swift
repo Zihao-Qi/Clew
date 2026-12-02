@@ -13,9 +13,15 @@ public actor ChatGPTAccount {
     let store: SessionStore
     let transport: HTTPTransport
     let now: @Sendable () -> Date
-    private var refreshing: Task<ChatGPTSession, Error>?
-    /// While signing out, no refresh starts (its new tokens would outlive the sign-out).
-    private var signingOut = false
+    /// The refresh on its way, and the session epoch it began in.
+    private var refreshing: (epoch: Int, task: Task<ChatGPTSession, Error>)?
+    /// Counts sign-ins and sign-outs. A refresh begun in an earlier epoch saves nothing,
+    /// clears nothing and ends nothing: its new tokens are revoked (GPT and Gemini reviews
+    /// 2026-12-02: a refresh finishing after sign-out saved its tokens back).
+    private var epoch = 0
+    /// The sign-out under way; no refresh starts meanwhile, and a second waits for it.
+    private var signingOut: Task<Bool, Never>?
+    var isSigningOut: Bool { signingOut != nil }
 
     /// An access token this close to expiry is refreshed first.
     static let margin: TimeInterval = 60
@@ -50,22 +56,37 @@ public actor ChatGPTAccount {
         guard next.hasPlanPermission else { throw ProviderError.noPlanPermission }
     }
 
-    /// Sign-out and sign-in change the session here, on the actor, so a refresh already
-    /// sent cannot save over them (GPT review 2026-12-02: a refresh finishing after
-    /// sign-out saved its tokens back).
-    public func replace(with session: ChatGPTSession) throws { try store.save(session) }
+    /// Signs in (Clew saved nothing before): the new session replaces the old at once,
+    /// any refresh on its way is left behind, and another account's latest refresh token
+    /// is revoked (a few tries).
+    public func signIn(_ session: ChatGPTSession) async throws {
+        epoch += 1
+        refreshing = nil
+        let old = try? store.load()
+        try store.save(session)
+        if let old, old.account != session.account { _ = await revoke(old) }
+    }
 
     /// Signs out: a refresh already sent finishes first (so the token revoked is the
     /// latest), none starts meanwhile, then the refresh token is revoked (a few tries on
-    /// network errors or 5xx) and the session cleared either way. True if OpenAI
-    /// confirmed the revocation.
+    /// network errors or 5xx) and the session cleared either way, unless a sign-in came
+    /// meanwhile: that one stands. True if OpenAI confirmed the revocation.
     public func signOut() async -> Bool {
-        signingOut = true
-        defer { signingOut = false }
-        if let refreshing { _ = try? await refreshing.value }
-        var confirmed = true
-        if let session = try? store.load() { confirmed = await revoke(session) }
-        try? store.clear()
+        if let signingOut { return await signingOut.value }
+        let task = Task { () -> Bool in
+            let start = epoch
+            if let refreshing { _ = try? await refreshing.task.value }
+            guard epoch == start else { return true }      // signed in again: nothing to end
+            epoch += 1
+            let mine = epoch
+            var confirmed = true
+            if let session = try? store.load() { confirmed = await revoke(session) }
+            if epoch == mine { try? store.clear() }
+            return confirmed
+        }
+        signingOut = task
+        let confirmed = await task.value
+        signingOut = nil
         return confirmed
     }
 
@@ -80,14 +101,10 @@ public actor ChatGPTAccount {
         return false
     }
 
-    /// The session is still the one a refresh started from (not signed out, nor in again).
-    private func stillCurrent(_ current: ChatGPTSession) -> Bool {
-        (try? store.load())?.refresh == current.refresh
-    }
-
     private func refresh(from current: ChatGPTSession) async throws -> ChatGPTSession {
-        if let refreshing { return try await refreshing.value }
-        guard !signingOut else { throw ProviderError.notSignedIn }
+        if let refreshing { return try await refreshing.task.value }   // a sign-in detaches it
+        guard signingOut == nil else { throw ProviderError.notSignedIn }
+        let began = epoch
         let task = Task { () throws -> ChatGPTSession in
             let response: HTTPResponse
             do { response = try await transport.send(Tokens.refreshRequest(current)) } catch {
@@ -96,23 +113,28 @@ public actor ChatGPTAccount {
             do {
                 let next = Tokens.refreshed(current, try Tokens.parse(response), now: now())
                 // On the actor, with no wait between this check and the save.
-                guard stillCurrent(current) else {
-                    _ = try? await transport.send(Tokens.revokeRequest(next))   // nobody keeps these
+                guard epoch == began else {
+                    _ = await revoke(next)                     // nobody keeps these
                     throw ProviderError.notSignedIn
                 }
-                try store.save(next)
+                do { try store.save(next) } catch {
+                    _ = await revoke(next)
+                    throw error
+                }
                 return next
             } catch let error as TokenError {
+                // Ending an earlier sign-in says nothing about the one now.
+                guard epoch == began else { throw ProviderError.notSignedIn }
                 if error.endsSignIn {
-                    if stillCurrent(current) { try? store.clear() }   // not a newer sign-in
+                    try? store.clear()
                     throw ProviderError.signInEnded
                 }
                 if error.code == "invalid_client" { throw ProviderError.bug("invalid_client") }
                 throw error.status >= 500 ? ProviderError.unavailable : ProviderError.failed(error.code)
             }
         }
-        refreshing = task
-        defer { refreshing = nil }
+        refreshing = (began, task)
+        defer { if refreshing?.epoch == began { refreshing = nil } }
         return try await task.value
     }
 }
