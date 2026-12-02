@@ -365,6 +365,11 @@ enum Snapshot {
                 try await key("\u{1b}", code: 53)
                 report("Esc after a drag makes nothing", probe.draft == nil && !titles().contains(""))
                 // Held at the bottom edge, the hours scroll and the block keeps growing.
+                // From the day's first hours: from 22:00 they open at the day's end, with
+                // nothing below to scroll to.
+                // (Checked at 15:48 with the hours put at the day's end: failed without this.)
+                probe.scroll?(0)
+                try await Task.sleep(for: .milliseconds(300))
                 let edgeY = 8 + TimelineMetrics.height - 6
                 let topBefore = probe.topQuarter ?? 0
                 let still = expected(from: 60, to: edgeY)
@@ -661,6 +666,8 @@ enum Snapshot {
         var eventsOpened = 0
         var topQuarter: Int?
         var geometry = TimelineGeometry()
+        /// Scrolls the hours to this quarter.
+        var scroll: ((Int) -> Void)?
     }
 
     private struct NewTaskHarness: View {
@@ -680,6 +687,7 @@ enum Snapshot {
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }
                     .onChange(of: geometry, initial: true) { _, now in probe.geometry = now }
+                    .onAppear { probe.scroll = { top = $0 } }
             }
         }
     }

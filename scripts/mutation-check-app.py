@@ -133,6 +133,8 @@ M = [
      "TextField(text: Binding(get: { text }, set: { _ in })) { Text(\"Amount\") }", MAKEUP),
     ("MakeUp Remove not reloaded", A + "MakeUpViews.swift",
      "        refusal = model.removeMadeUp(id)\n        load()", "        refusal = model.removeMadeUp(id)", MAKEUP),
+    ("Sweep held at the edge does not scroll", A + "DayTimelineView.swift",
+     "                let top = (topQuarter ?? 0) + step", "                let top = (topQuarter ?? 0)", NEWTASK),
     ("Edit timeline by the saved Total", A + "EntryViews.swift",
      "        return item.kind == .goal ? row.progressAmount < target : !row.isGoalReached",
      "        return !row.isGoalReached", MAKEUP),
