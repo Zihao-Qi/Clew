@@ -19,8 +19,12 @@ struct MakeUpDayView: View {
     let day: LocalDay
 
     @State private var missed: MissedDay?
-    @State private var amount = 1
+    /// As typed: Add reads it as it is now (no Return needed) and is off while it is not
+    /// a number of at least 1 (SPEC).
+    @State private var text = "1"
     @State private var refusal: String?
+
+    private var amount: Int? { Int(text.trimmingCharacters(in: .whitespaces)).flatMap { $0 >= 1 ? $0 : nil } }
 
     private var isGoal: Bool { item.kind == .goal }
 
@@ -28,14 +32,15 @@ struct MakeUpDayView: View {
         VStack(alignment: .leading, spacing: 6) {
             if isGoal {
                 HStack(spacing: 8) {
-                    TextField(value: $amount, format: .number) { Text("Amount") }
+                    TextField(text: $text) { Text("Amount") }
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 72)
                         .onSubmit(add)                       // Return adds (the field takes it, not Save)
                         .accessibilityLabel(Text("Amount"))
                         .debugFrame("makeUpAmount:\(day)")
                     Button("Add", action: add)
-                        .disabled(amount < 1)
+                        .disabled(amount == nil)
+                        .debugFrame("makeUpAdd:\(day)")
                         .accessibilityLabel(Text("Add for \(day.shortLabel)"))
                     Spacer(minLength: 0)
                 }
@@ -69,9 +74,10 @@ struct MakeUpDayView: View {
     private func load() { missed = model.missedDay(item.id, day) }
 
     private func add() {
-        guard !isGoal || amount >= 1 else { return }
-        refusal = model.makeUp(item.id, day: day, amount: isGoal ? amount : 1)
-        if refusal == nil { amount = 1 }
+        let wanted = isGoal ? amount : 1
+        guard let wanted else { return }
+        refusal = model.makeUp(item.id, day: day, amount: wanted)
+        if refusal == nil { text = "1" }
         load()
     }
 
@@ -131,7 +137,8 @@ struct MakeUpSection: View {
 }
 
 /// The heatmap's panel, under the chart (in the menu, not a popover): the day picked.
-/// Escape or a click elsewhere closes it; so do the menu closing and the rollover.
+/// Escape closes it; so do a click outside the chart and panel (DetailView watches),
+/// the menu closing and the rollover.
 struct MakeUpPanel: View {
     let model: AppModel
     let item: Item
@@ -152,7 +159,6 @@ struct MakeUpPanel: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
-        .background(OutsideClickWatcher(onOutside: close))
         .debugFrame("makeUpPanel:\(day)")
     }
 }

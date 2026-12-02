@@ -609,7 +609,7 @@ M = [
  ("MU4 today made up", C+"MakeUp.swift", "        let last = today.adding(days: -1)\n", "        let last = today\n", "MakeUpTests"),
  ("MU5 made today has days", C+"MakeUp.swift", "        return first <= last ? first...last : nil", "        return first <= last ? first...last : last...last", "MakeUpTests"),
  ("MU6 any day", C+"MakeUp.swift", "                  days.contains(day)\n", "                  days.contains(days.lowerBound)\n", "MakeUpTests"),
- ("MU7 zero amount", C+"MakeUp.swift", "guard (1...Self.makeUpMax).contains(amount) else", "guard (0...Self.makeUpMax).contains(amount) else", "MakeUpTests"),
+ ("MU7 zero amount", C+"MakeUp.swift", "guard amount >= 1 else { throw ClewError.notAllowed }", "guard amount >= 0 else { throw ClewError.notAllowed }", "MakeUpTests"),
  ("MU8 reached made up", C+"MakeUp.swift", "                if done >= target { throw ClewError.goalReached }\n", "", "MakeUpTests"),
  ("MU9 past the target", C+"MakeUp.swift", "                if amount > target - done { throw ClewError.onlyLeft(target - done) }\n", "", "MakeUpTests"),
  ("MU10 habit amount", C+"MakeUp.swift", "                guard amount == 1 else { throw ClewError.notAllowed }\n", "", "MakeUpTests"),

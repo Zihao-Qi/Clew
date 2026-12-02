@@ -39,14 +39,18 @@ struct DetailView: View {
                     OneOffDetails(moved: model.today?.moved.contains(itemId) == true, details: details)
                 } else if details.item.kind == .goal {
                     // Bars or Heatmap, the user's choice (SPEC 2026-11-18).
-                    GoalDaysSection(model: model, details: details, pickable: model.makeUpDays(details.item),
-                                    picked: $picked)
-                    panel(details.item)
+                    picking {
+                        GoalDaysSection(model: model, details: details, pickable: model.makeUpDays(details.item),
+                                        picked: $picked)
+                        panel(details.item)
+                    }
                     statTiles(details)
                 } else {
-                    Heatmap(details: details, pickable: model.makeUpDays(details.item), picked: picked,
-                            pick: { toggle($0) })
-                    panel(details.item)
+                    picking {
+                        Heatmap(details: details, pickable: model.makeUpDays(details.item), picked: picked,
+                                pick: { toggle($0) })
+                        panel(details.item)
+                    }
                     statTiles(details)
                 }
                 FocusSection(model: model, itemId: itemId)
@@ -82,6 +86,14 @@ struct DetailView: View {
 
     /// Clicking the picked square again closes its panel; another shows that day.
     private func toggle(_ day: LocalDay) { picked = picked == day ? nil : day }
+
+    /// The chart and its panel: a click outside both closes the panel. The chart is
+    /// inside, so a square's own click decides (the same square closes, another switches;
+    /// review: watching only the panel closed it on mouse-down, and mouse-up reopened it).
+    private func picking(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .background { if picked != nil { OutsideClickWatcher { picked = nil } } }
+    }
 
     @ViewBuilder private func panel(_ item: Item) -> some View {
         if let day = picked {

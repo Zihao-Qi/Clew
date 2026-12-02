@@ -74,6 +74,7 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         for _ in 0..<5 { try clew.checkIn(itemId: read) }
         #expect(throws: ClewError.notAllowed) { try clew.makeUp(itemId: read, day: day(11), amount: 0) }
         #expect(throws: ClewError.onlyLeft(5)) { try clew.makeUp(itemId: read, day: day(11), amount: 6) }
+        #expect(throws: ClewError.onlyLeft(5)) { try clew.makeUp(itemId: read, day: day(11), amount: 50_000) }
         try clew.makeUp(itemId: read, day: day(11), amount: 3)
         #expect(try perDay(read) == [day(11): 3, day(13): 5])
         try clew.makeUp(itemId: read, day: day(10), amount: 2)          // exactly what is left: reached
@@ -115,11 +116,21 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(try clew.missedDay(itemId: read, day: day(11)).added.isEmpty)   // not offered
     }
 
+    /// No cap but what is left (review: an invented 9,999 refused a big goal's day).
+    @Test func aBigGoalTakesABigAmount() throws {
+        let words = try add("words", .goal(target: 50_000))
+        clock.set(at(13, 9))
+        try clew.makeUp(itemId: words, day: day(12), amount: 12_000)
+        #expect(try perDay(words) == [day(12): 12_000])
+    }
+
     @Test func onlyHabitsAndGoalsOnTodayOrLater() throws {
         let once = try add("once", .today)
+        let link = try clew.addItem(NewItem(title: "link", url: URL(string: "https://example.com")!, shape: .later)).id
         let walk = try add("walk", .habit(.daily))
         clock.set(at(13, 9))
         #expect(throws: ClewError.notAllowed) { try clew.makeUp(itemId: once, day: day(11)) }
+        #expect(throws: ClewError.notAllowed) { try clew.makeUp(itemId: link, day: day(11)) }
         try clew.archive(itemId: walk)
         #expect(throws: ClewError.notAllowed) { try clew.makeUp(itemId: walk, day: day(11)) }
         #expect(throws: ClewError.itemNotFound) { try clew.makeUp(itemId: UUID(), day: day(11)) }

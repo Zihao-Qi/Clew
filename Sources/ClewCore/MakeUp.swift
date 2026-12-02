@@ -16,9 +16,6 @@ public struct MissedDay: Hashable, Sendable {
 
 extension Clew {
 
-    /// The largest amount a goal can be given at once (SPEC: 1 to 9,999).
-    public static let makeUpMax = 9_999
-
     /// Whether an item can be made up at all: a habit or counted goal, on Today or in
     /// Goals & Later (not paused, archived, deleted or a collection's).
     public static func canMakeUp(_ item: Item) -> Bool {
@@ -53,7 +50,7 @@ extension Clew {
                   days.contains(day)
             else { throw ClewError.notAllowed }
             if let target = item.progress.target {
-                guard (1...Self.makeUpMax).contains(amount) else { throw ClewError.notAllowed }
+                guard amount >= 1 else { throw ClewError.notAllowed }   // up to what is left (below)
                 let done = try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0
                 if done >= target { throw ClewError.goalReached }
                 if amount > target - done { throw ClewError.onlyLeft(target - done) }

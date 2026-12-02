@@ -56,12 +56,15 @@ extension Snapshot {
             try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 400))
             @MainActor func press(_ w: NSWindow, at p: NSPoint) async throws {
                 try await focus(w)
-                for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                // Held as a person holds it, so mouse-down's work runs before mouse-up
+                // (review: posted together, the close-on-down reopen bug never showed).
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                     number += 1
                     NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
-                                                       timestamp: ProcessInfo.processInfo.systemUptime + Double(i) * 0.03,
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
                                                        windowNumber: w.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                    if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
                 }
                 try await Task.sleep(for: .milliseconds(400))
             }
@@ -69,10 +72,11 @@ extension Snapshot {
                 guard let r = DebugFrames.frames[key] else { report("found \(key)", false); return }
                 try await press(w, at: NSPoint(x: r.midX, y: w.frame.height - r.midY))
             }
-            @MainActor func keyIn(_ w: NSWindow, _ chars: String, code: UInt16 = 0) async throws {
+            @MainActor func keyIn(_ w: NSWindow, _ chars: String, code: UInt16 = 0,
+                                  flags: NSEvent.ModifierFlags = []) async throws {
                 try await focus(w)
                 for type in [NSEvent.EventType.keyDown, .keyUp] {
-                    NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                    NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                                                      timestamp: ProcessInfo.processInfo.systemUptime,
                                                      windowNumber: w.windowNumber, context: nil, characters: chars,
                                                      charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!,
@@ -85,6 +89,9 @@ extension Snapshot {
             report("today's square opens no make-up panel", panels().isEmpty)
             try await press(walkWindow, "heat:\(yesterday)")
             report("a past square opens its day's panel", panels() == ["makeUpPanel:\(yesterday)"])
+            try await press(walkWindow, "heat:\(yesterday)")
+            report("the same square again closes it", panels().isEmpty)
+            try await press(walkWindow, "heat:\(yesterday)")
             try await press(walkWindow, "heat:\(before)")
             report("another past square shows that day", panels() == ["makeUpPanel:\(before)"])
             try await press(walkWindow, "makeUpMark:\(before)")
@@ -101,6 +108,10 @@ extension Snapshot {
             try await press(walkWindow, "heat:\(yesterday)")
             try await press(walkWindow, at: NSPoint(x: 4, y: 4))         // the page's corner
             report("a click elsewhere closes it", panels().isEmpty && lateBacks == 0)
+            try await press(walkWindow, "heat:\(yesterday)")
+            late.menuClosed()
+            try await Task.sleep(for: .milliseconds(300))
+            report("the menu closing closes it", panels().isEmpty)
             try await keyIn(walkWindow, "\u{1b}", code: 53)
             report("then Esc goes back", lateBacks == 1)
             walkWindow.orderOut(nil)
@@ -117,6 +128,20 @@ extension Snapshot {
             try await keyIn(editWindow, "\r", code: 36)
             let first = try older.missedDay(itemId: read, day: yesterday).added
             report("Return in Edit's amount adds it, and does not save", first.count == 1 && saves == 0)
+            // Typed, then Add with no Return: that amount. Emptied: Add does nothing.
+            try await press(editWindow, "makeUpAmount:\(yesterday)")
+            try await keyIn(editWindow, "a", code: 0, flags: .command)
+            try await keyIn(editWindow, "4", code: 21)
+            try await press(editWindow, "makeUpAdd:\(yesterday)")
+            let typed = try older.missedDay(itemId: read, day: yesterday).added.map(\.amount)
+            report("Add takes the amount as typed (\(typed))", typed.count == 2 && typed.last == 4)
+            try await press(editWindow, "makeUpAmount:\(yesterday)")
+            try await keyIn(editWindow, "a", code: 0, flags: .command)
+            try await keyIn(editWindow, "\u{7f}", code: 51)                  // Delete: empty
+            try await keyIn(editWindow, "\r", code: 36)                      // Return in the field
+            try await press(editWindow, "makeUpAdd:\(yesterday)")            // Add is off
+            report("an empty amount adds nothing",
+                   try older.missedDay(itemId: read, day: yesterday).added.count == 2 && saves == 0)
             try await press(editWindow, "makeUpDay")
             if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
             try await press(editWindow, "calendarDay:\(before)")
