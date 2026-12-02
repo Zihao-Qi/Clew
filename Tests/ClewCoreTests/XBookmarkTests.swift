@@ -34,6 +34,8 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
     private func many(_ count: Int, from start: Int = 100) -> [String] {
         (start..<(start + count)).map { "18600000000000\(String(format: "%05d", $0))" }
     }
+    /// Past `restoreAfter`: posts the last scan added are no longer fresh (2026-12-02).
+    private func later() { clock.set(clock.now().addingTimeInterval(Clew.restoreAfter + 1)) }
     private func item(_ ref: String) -> Item? { store.state.items.values.first { $0.externalRef == ref } }
     private func page() throws -> CollectionDetails { try #require(try clew.collection(.extensionX)) }
     private func toRead() throws -> Set<String> { Set(try page().notStarted.compactMap(\.item.externalRef)) }
@@ -78,6 +80,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func newPostsOnTopDoNotHideAGap() throws {
         try scan([a, b, c])
+        later()
         try scan([n, a, c])
         #expect(try read() == [b])
         try scan([a, n, c])                                         // unknown posts between are skipped over
@@ -88,12 +91,14 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try scan([a, b, c, d, e])
         try scan([e, a, b])                                         // e bookmarked again; c and d not loaded
         #expect(try read().isEmpty && toRead() == [a, b, c, d, e])
+        later()
         try scan([e, a, c])                                         // now b is really gone
         #expect(try read() == [b])
     }
 
     @Test func onlyTheUnbrokenRunFromTheTopIsCompared() throws {
         try scan([a, b, c, d])
+        later()
         // The scraper saw a, then lost the thread; c and d were seen after a break.
         let r = try scan([a, c, d], run: 1)
         #expect(try r.letGo == 0 && read().isEmpty)
@@ -135,8 +140,10 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func bookmarkingAPostAlreadyThereMovesItToTheTop() throws {
         try scan([a, b, c])
+        later()
         try clew.bookmarkChanged(source: .extensionX, entry: post(c), bookmarked: true)
         #expect(store.state.items.count == 3)
+        #expect(try page().notStarted.compactMap(\.item.externalRef) == [c, a, b])   // XB22 survived without this
         // c is now on top: a run [c, b] says a was removed; with c still in its old
         // place, that run would have been a step back and proven nothing.
         try scan([c, b])
@@ -153,6 +160,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func bookmarkingAddsAtTheTopOfTheList() throws {
         try scan([a, b, c])
+        later()
         let r = try clew.bookmarkChanged(source: .extensionX, entry: post(n, "just saved"), bookmarked: true)
         #expect(r.added == 1 && item(n)?.title == "just saved")
         // n is now the newest: a run [n, b] shows a was removed.
@@ -205,6 +213,22 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: false)
         #expect(try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: true).restored == 1)
         #expect(try read() == [b] && store.state.checkIns.values.contains { $0.itemId == item(b)?.id && $0.voidedAt == nil })
+    }
+
+    /// GPT review 2026-12-02: another tab, loaded before a bookmark click, sends a scan
+    /// without the new post at the top. The gap rule must not take it as read until the
+    /// page could show it (`restoreAfter`), as the whole-list rule already waits.
+    @Test func aStaleTabCannotMarkAFreshBookmarkRead() throws {
+        try scan([a, b, c])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
+        clock.set(local(10).addingTimeInterval(Clew.restoreAfter - 1))
+        #expect(try scan([a, b]).letGo == 0)                        // the old tab's partial scan
+        #expect(try read().isEmpty && page().notStarted.compactMap(\.item.externalRef) == [n, a, b, c])
+        // Later, the same scan means it really was removed (on the phone).
+        clock.set(local(10).addingTimeInterval(Clew.restoreAfter + 1))
+        #expect(try scan([a, b]).letGo == 1)
+        #expect(try read() == [n])
     }
 
     @Test func aScanNeverBringsBackWhatTheUserDeleted() throws {
@@ -319,6 +343,9 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
             Clew.gapRule(previous: p.map(String.init), top: t.map(String.init))
         }
         #expect(rule("ABCDE", "ACD") == (Array("ACDE").map(String.init), ["B"]))
+        // A fresh post is never removed; one that would have been goes to the top.
+        let spared = Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("ACD").map(String.init), fresh: ["B"])
+        #expect(spared == (Array("BACDE").map(String.init), []))
         #expect(rule("ABCDE", "AE").removed == ["B", "C", "D"])
         #expect(rule("ABCDE", "EAB").removed.isEmpty)
         #expect(rule("ABCDE", "EAB").order == Array("EABCD").map(String.init))

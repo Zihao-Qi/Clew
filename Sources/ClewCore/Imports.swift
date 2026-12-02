@@ -194,8 +194,10 @@ extension Clew {
                     return result
                 }
                 let top = entries.prefix(run).map(\.ref)
+                let changedSince = now.addingTimeInterval(-Self.restoreAfter)
                 let (order, gone) = Self.gapRule(previous: try Self.listOrder(batch.source, w).filter { live[$0] != nil },
-                                                 top: top)
+                                                 top: top,
+                                                 fresh: Set(live.filter { $0.value.updatedAt >= changedSince }.keys))
                 result.letGo += try leaveList(gone.compactMap { live[$0] }, source: batch.source,
                                                    now: now, day: day, zone: zone, w)
                 // A post deleted in Clew may still be on the page (in the run): it keeps
@@ -299,8 +301,12 @@ extension Clew {
     /// moved, every gap there is real. A run that lies wholly inside a moved block of
     /// two or more posts is the remaining blind spot ("Not read" undoes it). The top of
     /// the list counts as a bound when nothing in the run is out of order.
+    /// Posts in `fresh` (changed within `restoreAfter`: the page may predate them, as a
+    /// stale tab's does after a bookmark click) are never removed; one the rule would have
+    /// removed goes to the top, as the whole-list rule keeps them (GPT review 2026-12-02).
     /// Returns the new order (the run, then the rest as before) and the removed refs.
-    public static func gapRule(previous: [String], top: [String]) -> (order: [String], removed: [String]) {
+    public static func gapRule(previous: [String], top: [String], fresh: Set<String> = [])
+        -> (order: [String], removed: [String]) {
         let position = Dictionary(previous.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let inRun = Set(top)
         let known = top.compactMap { position[$0] }
@@ -311,13 +317,16 @@ extension Clew {
         let trusted = lastStepBack.map { Array(known[($0 + 1)...]) } ?? ([-1] + known)
         // `trusted` never steps back, so the ranges below do not overlap: each post is
         // removed at most once.
-        var removed: [String] = []
+        var removed: [String] = [], spared: [String] = []
         for (x, y) in zip(trusted, trusted.dropFirst()) where x < y {
-            for i in (x + 1)..<y where !inRun.contains(previous[i]) { removed.append(previous[i]) }
+            for i in (x + 1)..<y where !inRun.contains(previous[i]) {
+                if fresh.contains(previous[i]) { spared.append(previous[i]) } else { removed.append(previous[i]) }
+            }
         }
-        let gone = Set(removed)
+        let gone = Set(removed).union(spared)
         var seen = Set<String>()
-        let order = (top + previous.filter { !inRun.contains($0) && !gone.contains($0) }).filter { seen.insert($0).inserted }
+        let order = (spared + top + previous.filter { !inRun.contains($0) && !gone.contains($0) })
+            .filter { seen.insert($0).inserted }
         return (order, removed)
     }
 

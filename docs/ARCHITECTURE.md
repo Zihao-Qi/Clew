@@ -537,7 +537,10 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   rest in its old order. Only the part of the run *after its last step backwards* in
   the old order is trusted (Gemini review 2026-11-10: pairs inside the moved block
   prove nothing). For each pair of consecutive known posts there, every post between
-  them in the old order that is not in the run was removed. With nothing out of order,
+  them in the old order that is not in the run was removed, except a post whose
+  `updatedAt` is within `restoreAfter` (`fresh`; GPT review 2026-12-02: a stale tab's
+  partial scan took a just-clicked bookmark as read): it moves to the top of the order,
+  as the whole-list rule keeps such posts. With nothing out of order,
   the top of the list is a bound too, so the newest bookmark removed on the phone is
   caught. Once the run reaches the
   posts that never moved, every gap is real; a run lying wholly inside a moved block
