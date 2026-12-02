@@ -110,7 +110,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     (*changed* 2026-11-18: goals choose Bars or Heatmap, see "A goal's days") (done days
     filled, other days a quiet gray, never red), days done this week / in the last
     30 days / all time (goals: this round, rounds done, all-time total), and Edit /
-    Delete. Once-tasks, links and videos: where it is, watch progress, a short
+    Delete (*changed* 2026-12-02: a missed day can be added later, see "Making up a
+    missed day"). Once-tasks, links and videos: where it is, watch progress, a short
     history, and Open (see Decisions, 2026-11-09). No streak counts.
 11. **Your order.** Drag rows to reorder them (or, with VoiceOver, Move Up / Move Down;
     *changed* 2026-11-18: no longer in the right-click menu), in Today and
@@ -474,6 +475,38 @@ stopped daily use, not adding features.
   - VoiceOver: the switch is a two-choice picker "Show as"; the bars read as one
     element ("Last 30 days: +364 on 22 days, most 38 on Nov 15") with the system's
     chart description.
+
+- **Making up a missed day (user, 2026-12-02).** A habit or goal done on an earlier day
+  but not ticked then (read 10 pages Tuesday, forgot to tick) can be added later, for
+  that day. Once tasks, links and videos have no such choice (they are done or not).
+  - **Which days:** from the day the item was created to yesterday (today is ticked as
+    usual). No limit back within that.
+  - **What it adds:** a habit is done that day; a goal gets an amount that day (1 to
+    9,999, default 1). It counts on its day in the heatmap, the bars, "+364 on 22
+    days", days done this week / 30 days / all time and Done so far. A goal's amount
+    also counts in the round under way (it was added now), as a tick now would; the
+    round reached this way shows its choices today. It does not count in today's
+    `done/total`, asks no rating, and is not redone in a last week's card already shown.
+  - **Refused:** a habit already done that day ("Already done on Tue, Dec 1"); a goal
+    whose round is reached ("This round is reached"; Next round first). Never red.
+  - **In Edit** (habits and goals): a section **Add for an earlier day**: a day picker
+    (the days above, default yesterday), for a goal an amount, and **Add**, which lists
+    it below as waiting ("+10 on Tue, Dec 1", with ✕). What waits is added with
+    **Save**, with the other changes; Cancel adds nothing (*user*: in Edit, not a
+    button beside it). Under the picker, what was added later for the chosen day, each
+    with **Remove** (also applied on Save).
+  - **On the heatmap** (a habit's, or a goal's in Heatmap): clicking a past square in
+    the days above opens a small popover: "Tue, Dec 1", for a habit **Mark done**, for
+    a goal an amount and **Add**; what was added later for that day, each with
+    **Remove**. These act at once, and the usual Undo banner takes an Add or Remove
+    back. Today's square, squares before the item was created and Bars do nothing
+    (Edit covers every day).
+  - **Kept apart:** stored as a tick dated that day with the time it was added and the
+    source *added later*, so history can tell it from a tick on the day. Remove voids
+    it (facts are never deleted). Only ticks added later can be removed this way.
+  - **VoiceOver:** the heatmap stays one element; Edit's section is the way in, every
+    control labelled ("Day to add", "Amount", "Add for Tue, Dec 1", "Remove 10 added
+    later").
 
 - **About and updates (user, 2026-11-13).**
   - **Opening Settings closes the menu** (the gear button and ⌘,), like any menu
