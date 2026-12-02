@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 A = "App/Clew/"
-AI, NOTES, STEPS = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST"
+AI, NOTES, STEPS, MAKEUP = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_MAKEUP_TEST"
 EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
 
@@ -111,6 +111,28 @@ M = [
      "            // The step left the list", STEPS),
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
+    # Making up a missed day (SPEC 2026-12-02)
+    ("MakeUp today's square opens", A + "DetailView.swift",
+     ".onTapGesture { if let pick, pickable?.contains(day) == true { pick(day) } }",
+     ".onTapGesture { if let pick { pick(day) } }", MAKEUP),
+    ("MakeUp Esc goes back at once", A + "DetailView.swift",
+     ".keyboardShortcut(picked == nil ? .cancelAction : nil)", ".keyboardShortcut(.cancelAction)", MAKEUP),
+    ("MakeUp outside clicks ignored", A + "DetailView.swift",
+     "            .background { if picked != nil { OutsideClickWatcher { picked = nil } } }\n", "", MAKEUP),
+    ("MakeUp Edit shows the old day", A + "MakeUpViews.swift",
+     "                .id(day)                                     // the chosen day's entries\n", "", MAKEUP),
+    ("MakeUp a square's click reopens", A + "DetailView.swift",
+     "    private func toggle(_ day: LocalDay) { picked = picked == day ? nil : day }",
+     "    private func toggle(_ day: LocalDay) { picked = day }", MAKEUP),
+    ("MakeUp menu close keeps the panel", A + "DetailView.swift",
+     "        .onChange(of: model.menuCloses) { picked = nil }\n", "", MAKEUP),
+    ("MakeUp empty amount adds", A + "MakeUpViews.swift",
+     "        let wanted = isGoal ? amount : 1\n", "        let wanted: Int? = isGoal ? (amount ?? 1) : 1\n", MAKEUP),
+    ("MakeUp stale amount", A + "MakeUpViews.swift",
+     "TextField(text: $text) { Text(\"Amount\") }",
+     "TextField(text: Binding(get: { text }, set: { _ in })) { Text(\"Amount\") }", MAKEUP),
+    ("MakeUp Remove not reloaded", A + "MakeUpViews.swift",
+     "        refusal = model.removeMadeUp(id)\n        load()", "        refusal = model.removeMadeUp(id)", MAKEUP),
     # Notes (SPEC "Notes")
     ("Notes shift-return submits", A + "NoteBox.swift", "if (textView as? NoteTextView)?.shiftHeld == true {",
      "if false {", NOTES),

@@ -86,7 +86,9 @@ public struct DoneSoFar: Equatable, Sendable {
             for tick in live where tick.at >= begin && tick.at < end {
                 sum += tick.amount
                 if sum >= total {
-                    days.append(tick.localDay)
+                    // A tick made up for a day before this round began reaches it on the
+                    // round's first day (SPEC "Making up a missed day").
+                    days.append(index == 0 ? tick.localDay : max(tick.localDay, starts[index - 1].localDay))
                     break
                 }
             }

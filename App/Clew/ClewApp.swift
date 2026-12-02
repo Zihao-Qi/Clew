@@ -82,6 +82,11 @@ struct ClewApp: App {
             Snapshot.startStepsTest()
             return
         }
+        if ProcessInfo.processInfo.environment["CLEW_MAKEUP_TEST"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startMakeUpTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_NEWTASK_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startNewTaskTest()

@@ -34,10 +34,12 @@ func dayLabel(_ day: LocalDay, today: LocalDay) -> String {
 
 /// A month of days filling the width it is given: a header with the month and arrows,
 /// the weekdays (in the user's order), and a button per day. Days before `first` are
-/// shown dimmed and cannot be chosen.
+/// shown dimmed and cannot be chosen, and so are days after `last` (making up a missed
+/// day, SPEC 2026-12-02); the ring marks today.
 struct MonthCalendar: View {
     @Binding var selection: LocalDay
     let first: LocalDay
+    var last: LocalDay? = nil
 
     /// The first of the month shown.
     @State private var month: LocalDay?
@@ -81,8 +83,10 @@ struct MonthCalendar: View {
                     .buttonStyle(.borderless)
                     .disabled(shown <= MonthGrid.month(of: first))
                     .accessibilityLabel(Text("Previous month"))
+                    .debugFrame("calendarPrev")
                 Button { month = MonthGrid.adding(1, to: shown) } label: { arrow("chevron.right") }
                     .buttonStyle(.borderless)
+                    .disabled(last.map { shown >= MonthGrid.month(of: $0) } ?? false)
                     .accessibilityLabel(Text("Next month"))
                     .padding(.trailing, -9)
             }
@@ -111,7 +115,7 @@ struct MonthCalendar: View {
 
     private func dayButton(_ day: LocalDay) -> some View {
         let chosen = day == selection
-        let allowed = day >= first
+        let allowed = day >= first && last.map { day <= $0 } ?? true
         return Button { selection = day } label: {
             Text(verbatim: "\(day.day)")
                 .font(.body.monospacedDigit())
@@ -128,9 +132,11 @@ struct MonthCalendar: View {
         // Today, which cannot be chosen, keeps a thin ring as a landmark, outside the
         // disabled button so it is not dimmed with it.
         .overlay(Circle().strokeBorder(Color.secondary, lineWidth: 1).frame(width: 32, height: 32)
-            .opacity(day == first.adding(days: -1) ? 1 : 0).accessibilityHidden(true))
+            .opacity(day == (last?.adding(days: 1) ?? first.adding(days: -1)) ? 1 : 0).accessibilityHidden(true))
         .accessibilityLabel(Text(verbatim: day.noon.formatted(.dateTime.weekday(.wide).month(.wide).day())))
         .accessibilityAddTraits(chosen ? .isSelected : [])
+        .debugFrame("calendarDay:\(day)")
+        .id(day)                                // a new month's days are new views (their probes too)
     }
 }
 

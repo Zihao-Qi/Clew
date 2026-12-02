@@ -152,7 +152,8 @@ Award           id = hash(kind, itemId, milestone), kind (e.g. goal.finished),
   children / all children). A YouTube playlist imported as a course becomes a
   parent with 30 children, with no new concepts.
 - `source` is `user | notification | extension.youtube | extension.x | dayflow |
-  import | timeline` (a time block's own tick, v1.2). Every write is attributed. **`agent` is never a source of user data**
+  import | timeline | addedLater` (a time block's own tick, v1.2; a habit or goal's
+  tick for an earlier day, added later, SPEC 2026-12-02). Every write is attributed. **`agent` is never a source of user data**
   (ADR-4); agent writes exist only in `AgentOutput`.
 - `(source, externalRef)` is unique, so imports are **idempotent upserts**:
   re-scanning Watch Later never duplicates.
@@ -632,11 +633,13 @@ end (measured 2026-11-10: 99% CPU in a minimal MenuBarExtra, 0.1–2% with the t
 tickId?, coverId?, removedAt?}`. `start` is an instant on a 15-minute step counted from
 the day's start (the rollover instant, so DST days stay right); `minutes` is a multiple
 of 15, at least 15, and the block ends by the next rollover. A block's own tick is a
-normal `CheckIn` with `source = timeline` and `localDay` = the block's day (the one
-exception to "the day comes from the clock at creation", §4.3); its `at` is when it was
+normal `CheckIn` with `source = timeline` and `localDay` = the block's day (an
+exception to "the day comes from the clock at creation", §4.3, as is `addedLater`: a
+missed day made up later is dated that day, SPEC 2026-12-02); its `at` is when it was
 made, so a goal's rounds and "ticked while a focus ran" compare real instants.
 `tickId` points at it; `coverId` at the hand tick the block used instead. "Hand" ticks
-are every source but `timeline`.
+are every source but `timeline` and `addedLater`; `addedLater` ticks are not active days
+either (Clew was not used that day).
 
 - **Deciding** (`settleBlocks`, Core): a live block whose end has passed and has no
   `decidedAt` decides once, then keeps `decidedAt`. Its task must be live and active

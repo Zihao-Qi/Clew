@@ -501,6 +501,48 @@ final class AppModel {
     /// Read fresh on every render; the details page is small.
     func details(for itemId: UUID) -> ItemDetails? { (try? clew?.details(itemId: itemId)) ?? nil }
 
+    // MARK: - Making up a missed day (SPEC 2026-12-02)
+
+    /// The earlier days a habit or goal can be made up for; nil when it cannot be.
+    func makeUpDays(_ item: Item) -> ClosedRange<LocalDay>? {
+        guard Clew.canMakeUp(item) else { return nil }
+        return clew?.makeUpDays(for: item)
+    }
+    func missedDay(_ itemId: UUID, _ day: LocalDay) -> MissedDay? { try? clew?.missedDay(itemId: itemId, day: day) }
+
+    /// Adds it at once. Nil when added; otherwise the quiet line saying why not.
+    func makeUp(_ itemId: UUID, day: LocalDay, amount: Int) -> String? {
+        guard let clew else { return nil }
+        do {
+            try clew.makeUp(itemId: itemId, day: day, amount: amount)
+            refresh()
+            return nil
+        } catch let error as ClewError {
+            switch error {
+            case .alreadyDone: return String(localized: "Already done on \(day.shortLabel)")
+            case .goalReached: return String(localized: "This round is reached. Start the next round first.")
+            case .onlyLeft(let left): return String(localized: "Only \(left) left in this round")
+            default: return Self.message(for: error)
+            }
+        } catch {
+            return String(localized: "That didn't save. Try again.")
+        }
+    }
+
+    /// Removes a tick added later (voided). Nil when removed; otherwise why not.
+    func removeMadeUp(_ checkInId: UUID) -> String? {
+        guard let clew else { return nil }
+        do {
+            try clew.removeMadeUp(checkInId: checkInId)
+            refresh()
+            return nil
+        } catch let error as ClewError {
+            return Self.message(for: error)
+        } catch {
+            return String(localized: "That didn't save. Try again.")
+        }
+    }
+
     func exportData() -> Data? { try? clew?.exportDocument().encoded() }
 
 
@@ -1218,7 +1260,7 @@ final class AppModel {
         case .invalidSchedule: String(localized: "Pick at least one day.")
         case .reminderTimePassed: String(localized: "That time has passed today.")
         case .goalReached: String(localized: "Goal reached! Start a next round or raise the target.")
-        case .itemNotFound, .checkInNotFound, .notAllowed, .tooManyEntries: String(localized: "That can't be done right now.")
+        case .itemNotFound, .checkInNotFound, .notAllowed, .tooManyEntries, .alreadyDone, .onlyLeft: String(localized: "That can't be done right now.")
         case .listTurnedOff: String(localized: "That list is turned off in Settings › General.")
         case .focusRunning: String(localized: "A focus timer is already running. Stop it first.")
         case .invalidMinutes(let max): String(localized: "Pick between 1 and \(max) minutes.")

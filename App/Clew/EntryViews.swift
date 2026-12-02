@@ -278,6 +278,11 @@ struct AddView: View {
     }
 }
 
+private struct EditFormHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct EditView: View {
     let model: AppModel
     let item: Item
@@ -309,6 +314,8 @@ struct EditView: View {
     /// Priority (SPEC 2026-11-19): offered for a task on Today, a habit, or one marked.
     private let canBePriority: Bool
     @State private var priority: Bool
+    /// Making up a missed day (SPEC 2026-12-02): the days it can be made up for.
+    private let makeUpDays: ClosedRange<LocalDay>?
 
     init(model: AppModel, item: Item, done: @escaping () -> Void) {
         self.model = model
@@ -339,7 +346,12 @@ struct EditView: View {
         _blockMinutes = State(initialValue: open?.minutes ?? Clew.blockDefaultMinutes)
         canBePriority = model.canBePriority(item)
         _priority = State(initialValue: item.priority)
+        makeUpDays = model.makeUpDays(item)
     }
+
+    /// On today's timeline, unless a round reached meanwhile (by Add below) took it away:
+    /// a reached goal has none.
+    private var placeable: Bool { canPlace && !(model.row(item.id)?.isGoalReached ?? false) }
 
     /// The day as it will be saved, if it differs from the one it has.
     private var dayChanged: Bool {
@@ -357,7 +369,23 @@ struct EditView: View {
     /// Only habits repeat (goals lost "Repeats" and their slot, SPEC 2026-11-15).
     private var hasSchedule: Bool { item.kind == .habit }
 
+    /// Edit's own height, measured: it scrolls when taller than the screen allows
+    /// (SPEC "Making up a missed day": the calendar and made-up days add rows).
+    @State private var formHeight: CGFloat?
+    private var heightLimit: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 80 }
+
     var body: some View {
+        ScrollView {
+            form.background(GeometryReader { g in
+                Color.clear.preference(key: EditFormHeight.self, value: g.size.height)
+            })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: formHeight.map { min($0, heightLimit) })
+        .onPreferenceChange(EditFormHeight.self) { formHeight = $0 }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField(text: $title) { Text("Name") }
                 .textFieldStyle(.roundedBorder)
@@ -377,7 +405,7 @@ struct EditView: View {
             if canHaveDay {
                 DayRow(model: model, on: $onADay, date: $day, open: $dayOpen)
             }
-            if canPlace {
+            if placeable {
                 TodayTimelineRow(model: model, on: $onTimeline, time: $time, minutes: $blockMinutes,
                                  ownLength: openBlock?.minutes)
             }
@@ -388,6 +416,10 @@ struct EditView: View {
                         passed: reminderChanged && remind && remindToday && model.reminderTimePassed(remindAt))
             if model.notificationsDenied, remind {
                 NotificationsOffNotice()
+            }
+
+            if let makeUpDays {
+                MakeUpSection(model: model, item: item, days: makeUpDays)
             }
 
             NoticeView(text: model.notice)
@@ -408,6 +440,9 @@ struct EditView: View {
     }
 
     private func save() {
+        // As shown now: saving a raised Total un-reaches the round, but a choice hidden
+        // while it was reached is not taken (review).
+        let canPlaceNow = placeable
         let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
         let url: URL?
         if trimmed.isEmpty {
@@ -439,12 +474,12 @@ struct EditView: View {
         }
         // Placing on today's timeline drops a day for Later by itself; clearing the day
         // first would lose it if placing failed (review).
-        let placing = canPlace && onTimeline
+        let placing = canPlaceNow && onTimeline
         if dayChanged, !(placing && !onADay) {
             guard model.setLaterDay(item.id, onADay ? LocalDay(picked: day) : nil) else { return }
         }
         // On today's timeline: only what changed; a day for Later already took it off.
-        if canPlace, !(canHaveDay && onADay), let timeline = model.timeline {
+        if canPlaceNow, !(canHaveDay && onADay), let timeline = model.timeline {
             // An untouched time keeps the block's own start (review: on the night clocks
             // go back, 1:30 names two instants).
             let start = openBlock.flatMap { time == TimeOfDay(pickerDate: $0.start) ? $0.start : nil }

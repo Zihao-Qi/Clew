@@ -318,6 +318,17 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         #expect(block(a.id).coverId != nil && block(b.id).tickId != nil && ticks(id).count == 2)
     }
 
+    /// A tick made up later for the block's day is not a hand tick: the block still ticks
+    /// when it decides (SPEC "Making up a missed day").
+    @Test func aTickAddedLaterCoversNoBlock() throws {
+        let id = try goal()
+        let b = try clew.placeOnTimeline(itemId: id, start: at(10, 10))
+        clock.set(at(11, 9))                               // the Mac slept through the block
+        try clew.makeUp(itemId: id, day: tuesday)
+        try settle(at: at(11, 9, 1))
+        #expect(block(b.id).coverId == nil && block(b.id).tickId != nil)
+    }
+
     @Test func anUndoneHandTickCoversNothing() throws {
         let id = try goal()
         let b = try clew.placeOnTimeline(itemId: id, start: at(10, 10))

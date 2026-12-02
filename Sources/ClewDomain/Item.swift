@@ -26,6 +26,9 @@ public enum Source: String, Codable, Sendable, CaseIterable {
     case `import`
     /// A time block's own tick, when its end passed (SPEC 2026-11-10, day timeline).
     case timeline
+    /// A habit or goal's tick for an earlier day, added later (SPEC 2026-12-02, "Making
+    /// up a missed day"): dated that day, `at` when it was added.
+    case addedLater
 }
 
 /// Where an item's title came from. A fetched title was written by a stranger, so the

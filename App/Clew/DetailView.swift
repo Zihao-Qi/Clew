@@ -17,6 +17,8 @@ struct DetailView: View {
     /// double-click on a block or row lands here and must not hit Delete or Back (SPEC
     /// 2026-11-13).
     @State private var takesClicks = false
+    /// The heatmap square picked to make up (SPEC 2026-12-02), its panel open.
+    @State private var picked: LocalDay?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -24,7 +26,8 @@ struct DetailView: View {
                 Label("Today", systemImage: "chevron.left")
             }
             .buttonStyle(.borderless)
-            .keyboardShortcut(.cancelAction)
+            // Escape closes a make-up panel first.
+            .keyboardShortcut(picked == nil ? .cancelAction : nil)
             .accessibilityLabel(Text("Back to today's list"))
 
             if let details = model.details(for: itemId) {
@@ -36,10 +39,18 @@ struct DetailView: View {
                     OneOffDetails(moved: model.today?.moved.contains(itemId) == true, details: details)
                 } else if details.item.kind == .goal {
                     // Bars or Heatmap, the user's choice (SPEC 2026-11-18).
-                    GoalDaysSection(model: model, details: details)
+                    picking {
+                        GoalDaysSection(model: model, details: details, pickable: model.makeUpDays(details.item),
+                                        picked: $picked)
+                        panel(details.item)
+                    }
                     statTiles(details)
                 } else {
-                    Heatmap(details: details)
+                    picking {
+                        Heatmap(details: details, pickable: model.makeUpDays(details.item), picked: picked,
+                                pick: { toggle($0) })
+                        panel(details.item)
+                    }
                     statTiles(details)
                 }
                 FocusSection(model: model, itemId: itemId)
@@ -68,6 +79,26 @@ struct DetailView: View {
         .task {
             try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
             takesClicks = true
+        }
+        .onChange(of: model.menuCloses) { picked = nil }
+        .onChange(of: model.today?.day) { picked = nil }       // the rollover
+    }
+
+    /// Clicking the picked square again closes its panel; another shows that day.
+    private func toggle(_ day: LocalDay) { picked = picked == day ? nil : day }
+
+    /// The chart and its panel: a click outside both closes the panel. The chart is
+    /// inside, so a square's own click decides (the same square closes, another switches;
+    /// review: watching only the panel closed it on mouse-down, and mouse-up reopened it).
+    private func picking(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12, content: content)
+            .background { if picked != nil { OutsideClickWatcher { picked = nil } } }
+    }
+
+    @ViewBuilder private func panel(_ item: Item) -> some View {
+        if let day = picked {
+            MakeUpPanel(model: model, item: item, day: day, close: { picked = nil })
+                .id(day)
         }
     }
 
@@ -248,9 +279,17 @@ struct Heatmap: View {
     let amountByDay: [LocalDay: Int]
     /// Goals get lighter single ticks, so days with many +1s stand out.
     var graded = false
+    /// Days that can be made up by a click (SPEC 2026-12-02); nil: clicks do nothing.
+    var pickable: ClosedRange<LocalDay>?
+    var picked: LocalDay?
+    var pick: ((LocalDay) -> Void)?
 
-    init(details: ItemDetails) {
+    init(details: ItemDetails, pickable: ClosedRange<LocalDay>? = nil, picked: LocalDay? = nil,
+         pick: ((LocalDay) -> Void)? = nil) {
         self.init(today: details.today, amountByDay: details.stats.amountByDay, graded: details.item.kind == .goal)
+        self.pickable = pickable
+        self.picked = picked
+        self.pick = pick
     }
 
     init(today: LocalDay, amountByDay: [LocalDay: Int], graded: Bool = false) {
@@ -299,8 +338,14 @@ struct Heatmap: View {
             shape
                 .fill(fill(amountByDay[day] ?? 0))
                 .overlay { if day == today { shape.stroke(Color.primary.opacity(0.5), lineWidth: 1) } }
+                // Inside the square, in the text colour: blue on a blue done day vanished
+                // and spilled past the column (visual review).
+                .overlay { if day == picked { shape.strokeBorder(Color.primary.opacity(0.85), lineWidth: 1.5) } }
                 .frame(width: cell, height: cell)
                 .help(Text(verbatim: day.description))
+                .contentShape(Rectangle())
+                .onTapGesture { if let pick, pickable?.contains(day) == true { pick(day) } }
+                .debugFrame("heat:\(day)")
         } else {
             Color.clear.frame(width: cell, height: cell)
         }
