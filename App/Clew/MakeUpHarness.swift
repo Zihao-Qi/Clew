@@ -1,0 +1,144 @@
+#if DEBUG
+import AppKit
+import ClewCore
+import ClewDomain
+import ClewStore
+import SwiftUI
+
+extension Snapshot {
+    /// `CLEW_MAKEUP_TEST=1`: making up a missed day (SPEC 2026-12-02) with real mouse and
+    /// key events in off-screen windows: a habit's details heatmap (today's square does
+    /// nothing, a past square opens its panel, another switches it, Mark done and Remove,
+    /// Esc before Back, a click elsewhere) and a goal's Edit (Return in the amount adds and
+    /// does not save; another day shows that day's entries). In-memory data, its own check
+    /// so a change here runs only these (user, 2026-12-02).
+    static func startMakeUpTest() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            var failures = 0
+            var lostFront = false
+            var number = 0
+            @MainActor func report(_ name: String, _ ok: Bool) {
+                if !ok { failures += 1 }
+                if !NSApp.isActive { lostFront = true }
+                print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : "")
+                fflush(stdout)
+            }
+            @MainActor func focus(_ w: NSWindow) async throws {
+                for attempt in 0..<10 {
+                    if w.isKeyWindow && NSApp.isActive { return }
+                    if attempt == 0, !NSApp.isActive, number > 0 { lostFront = true }
+                    NSApp.activate(ignoringOtherApps: true)
+                    w.makeKeyAndOrderFront(nil)
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                if !NSApp.isActive { lostFront = true }
+            }
+            do {
+            // Making up a missed day (SPEC 2026-12-02): a habit and a goal made three
+            // days ago; the habit's heatmap panel, and Return in Edit's amount.
+            let past = HarnessClock()
+            let older = Clew(store: try SQLiteStore.inMemory(), clock: past, zones: SystemTimeZone())
+            try older.closeCalendarPrompt()
+            let walk = try older.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+            let read = try older.addItem(NewItem(title: "Read", shape: .goal(target: 30))).id
+            past.by = 0
+            let late = AppModel(clew: older, notify: false)
+            late.refresh()
+            let today = older.currentDay(), yesterday = today.adding(days: -1), before = today.adding(days: -2)
+            var lateBacks = 0
+            let walkWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -7_000, width: 340, height: 600),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+            walkWindow.contentView = NSHostingView(rootView: DetailView(model: late, itemId: walk, onEdit: { _ in },
+                                                                        onBack: { lateBacks += 1 })
+                .frame(width: 340, height: 600, alignment: .top))
+            try await focus(walkWindow)
+            try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 400))
+            @MainActor func press(_ w: NSWindow, at p: NSPoint) async throws {
+                try await focus(w)
+                for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                    number += 1
+                    NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime + Double(i) * 0.03,
+                                                       windowNumber: w.windowNumber, context: nil, eventNumber: number,
+                                                       clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                }
+                try await Task.sleep(for: .milliseconds(400))
+            }
+            @MainActor func press(_ w: NSWindow, _ key: String) async throws {
+                guard let r = DebugFrames.frames[key] else { report("found \(key)", false); return }
+                try await press(w, at: NSPoint(x: r.midX, y: w.frame.height - r.midY))
+            }
+            @MainActor func keyIn(_ w: NSWindow, _ chars: String, code: UInt16 = 0) async throws {
+                try await focus(w)
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                     timestamp: ProcessInfo.processInfo.systemUptime,
+                                                     windowNumber: w.windowNumber, context: nil, characters: chars,
+                                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!,
+                                    atStart: false)
+                }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            @MainActor func panels() -> [String] { DebugFrames.frames.keys.filter { $0.hasPrefix("makeUpPanel:") }.sorted() }
+            try await press(walkWindow, "heat:\(today)")
+            report("today's square opens no make-up panel", panels().isEmpty)
+            try await press(walkWindow, "heat:\(yesterday)")
+            report("a past square opens its day's panel", panels() == ["makeUpPanel:\(yesterday)"])
+            try await press(walkWindow, "heat:\(before)")
+            report("another past square shows that day", panels() == ["makeUpPanel:\(before)"])
+            try await press(walkWindow, "makeUpMark:\(before)")
+            let added = try older.missedDay(itemId: walk, day: before).added
+            report("Mark done adds it for that day, the panel stays open",
+                   added.count == 1 && panels() == ["makeUpPanel:\(before)"]
+                   && added.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] != nil } == true)
+            if let tick = added.first { try await press(walkWindow, "makeUpRemove:\(tick.id)") }
+            report("Remove takes it back, and Mark done shows again",
+                   try older.missedDay(itemId: walk, day: before).added.isEmpty
+                   && DebugFrames.frames["makeUpMark:\(before)"] != nil)
+            try await keyIn(walkWindow, "\u{1b}", code: 53)
+            report("Esc closes the panel and stays on the page", panels().isEmpty && lateBacks == 0)
+            try await press(walkWindow, "heat:\(yesterday)")
+            try await press(walkWindow, at: NSPoint(x: 4, y: 4))         // the page's corner
+            report("a click elsewhere closes it", panels().isEmpty && lateBacks == 0)
+            try await keyIn(walkWindow, "\u{1b}", code: 53)
+            report("then Esc goes back", lateBacks == 1)
+            walkWindow.orderOut(nil)
+
+            var saves = 0
+            guard let readItem = try older.item(id: read) else { report("the goal is there", false); exit(1) }
+            let editWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+            editWindow.contentView = NSHostingView(rootView: EditView(model: late, item: readItem, done: { saves += 1 })
+                .frame(width: 340, height: 700, alignment: .top))
+            try await focus(editWindow)
+            try await Task.sleep(for: .milliseconds(600))
+            try await press(editWindow, "makeUpAmount:\(yesterday)")
+            try await keyIn(editWindow, "\r", code: 36)
+            let first = try older.missedDay(itemId: read, day: yesterday).added
+            report("Return in Edit's amount adds it, and does not save", first.count == 1 && saves == 0)
+            try await press(editWindow, "makeUpDay")
+            if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
+            try await press(editWindow, "calendarDay:\(before)")
+            report("another day in Edit shows that day's entries",
+                   first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
+                   && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
+            editWindow.orderOut(nil)
+                if failures > 0 && lostFront {
+                    print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
+                }
+                exit(failures == 0 ? 0 : 1)
+            } catch {
+                print("make-up test failed:", error)
+                exit(1)
+            }
+        }
+    }
+}
+
+/// The clock of the make-up checks: items made days ago, then now.
+private final class HarnessClock: Clock, @unchecked Sendable {
+    var by: TimeInterval = -3 * 86_400
+    func now() -> Date { Date().addingTimeInterval(by) }
+}
+#endif

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the app's debug checks (in-memory data, no network, no real preferences):
-# CLEW_AI_CHECK, CLEW_NOTES_TEST, CLEW_STEPS_TEST, CLEW_NEWTASK_TEST, CLEW_EVENT_TEST.
+# CLEW_AI_CHECK, CLEW_NOTES_TEST, CLEW_STEPS_TEST, CLEW_NEWTASK_TEST, CLEW_EVENT_TEST, CLEW_MAKEUP_TEST.
 # Each must exit 0 within its time. They used to run only on the developer's Mac
 # (2026-11-22 review of past errors); the timeline's new-task and event checks since
 # 2026-12-01 (one had failed unseen since a change it did not know about).
@@ -18,10 +18,10 @@ import argparse
 import sys
 
 CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 150),
-          ("CLEW_NEWTASK_TEST", 150), ("CLEW_EVENT_TEST", 120)]
+          ("CLEW_NEWTASK_TEST", 150), ("CLEW_EVENT_TEST", 120), ("CLEW_MAKEUP_TEST", 60)]
 # Real clicks and drags in a window: another window taking the front or a slow runner
 # can trip them, so a failure runs once more (a real bug fails twice).
-POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"}
+POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST", "CLEW_MAKEUP_TEST"}
 sys.path.insert(0, "scripts")
 from app_checks_map import ALL, covering
 

@@ -309,6 +309,8 @@ struct EditView: View {
     /// Priority (SPEC 2026-11-19): offered for a task on Today, a habit, or one marked.
     private let canBePriority: Bool
     @State private var priority: Bool
+    /// Making up a missed day (SPEC 2026-12-02): the days it can be made up for.
+    private let makeUpDays: ClosedRange<LocalDay>?
 
     init(model: AppModel, item: Item, done: @escaping () -> Void) {
         self.model = model
@@ -339,7 +341,12 @@ struct EditView: View {
         _blockMinutes = State(initialValue: open?.minutes ?? Clew.blockDefaultMinutes)
         canBePriority = model.canBePriority(item)
         _priority = State(initialValue: item.priority)
+        makeUpDays = model.makeUpDays(item)
     }
+
+    /// On today's timeline, unless a round reached meanwhile (by Add below) took it away:
+    /// a reached goal has none.
+    private var placeable: Bool { canPlace && !(model.row(item.id)?.isGoalReached ?? false) }
 
     /// The day as it will be saved, if it differs from the one it has.
     private var dayChanged: Bool {
@@ -377,7 +384,7 @@ struct EditView: View {
             if canHaveDay {
                 DayRow(model: model, on: $onADay, date: $day, open: $dayOpen)
             }
-            if canPlace {
+            if placeable {
                 TodayTimelineRow(model: model, on: $onTimeline, time: $time, minutes: $blockMinutes,
                                  ownLength: openBlock?.minutes)
             }
@@ -388,6 +395,10 @@ struct EditView: View {
                         passed: reminderChanged && remind && remindToday && model.reminderTimePassed(remindAt))
             if model.notificationsDenied, remind {
                 NotificationsOffNotice()
+            }
+
+            if let makeUpDays {
+                MakeUpSection(model: model, item: item, days: makeUpDays)
             }
 
             NoticeView(text: model.notice)
@@ -439,12 +450,12 @@ struct EditView: View {
         }
         // Placing on today's timeline drops a day for Later by itself; clearing the day
         // first would lose it if placing failed (review).
-        let placing = canPlace && onTimeline
+        let placing = placeable && onTimeline
         if dayChanged, !(placing && !onADay) {
             guard model.setLaterDay(item.id, onADay ? LocalDay(picked: day) : nil) else { return }
         }
         // On today's timeline: only what changed; a day for Later already took it off.
-        if canPlace, !(canHaveDay && onADay), let timeline = model.timeline {
+        if placeable, !(canHaveDay && onADay), let timeline = model.timeline {
             // An untouched time keeps the block's own start (review: on the night clocks
             // go back, 1:30 names two instants).
             let start = openBlock.flatMap { time == TimeOfDay(pickerDate: $0.start) ? $0.start : nil }

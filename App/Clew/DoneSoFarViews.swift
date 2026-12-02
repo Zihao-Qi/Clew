@@ -225,14 +225,20 @@ private struct Line: Shape {
 struct GoalDaysSection: View {
     let model: AppModel
     let details: ItemDetails
+    /// Making up a missed day from the heatmap (SPEC 2026-12-02); Bars close the panel.
+    var pickable: ClosedRange<LocalDay>? = nil
+    @Binding var picked: LocalDay?
 
     /// Read when the view is made, so a remembered Heatmap never flashes Bars first;
     /// saved only when the switch is changed (review: opening wrote it again).
     @State private var chart: GoalChart
 
-    init(model: AppModel, details: ItemDetails) {
+    init(model: AppModel, details: ItemDetails, pickable: ClosedRange<LocalDay>? = nil,
+         picked: Binding<LocalDay?> = .constant(nil)) {
         self.model = model
         self.details = details
+        self.pickable = pickable
+        _picked = picked
         _chart = State(initialValue: model.goalChart())
     }
 
@@ -265,7 +271,8 @@ struct GoalDaysSection: View {
             if chart == .bars {
                 GoalBars(days: GoalDays(amountByDay: details.stats.amountByDay, today: details.today))
             } else {
-                Heatmap(details: details)
+                Heatmap(details: details, pickable: pickable, picked: picked,
+                        pick: { picked = picked == $0 ? nil : $0 })
             }
             // Always takes its line, so switching never changes the height.
             Text(verbatim: shown.total > 0 ? DoneSoFarText.onDays(total: shown.total, days: shown.daysWorked) : " ")
@@ -273,6 +280,7 @@ struct GoalDaysSection: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(shown.total == 0)
         }
+        .onChange(of: chart) { if chart == .bars { picked = nil } }
     }
 }
 

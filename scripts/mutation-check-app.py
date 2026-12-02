@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 A = "App/Clew/"
-AI, NOTES, STEPS = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST"
+AI, NOTES, STEPS, MAKEUP = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_MAKEUP_TEST"
 EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
 
@@ -111,6 +111,18 @@ M = [
      "            // The step left the list", STEPS),
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
+    # Making up a missed day (SPEC 2026-12-02)
+    ("MakeUp today's square opens", A + "DetailView.swift",
+     ".onTapGesture { if let pick, pickable?.contains(day) == true { pick(day) } }",
+     ".onTapGesture { if let pick { pick(day) } }", MAKEUP),
+    ("MakeUp Esc goes back at once", A + "DetailView.swift",
+     ".keyboardShortcut(picked == nil ? .cancelAction : nil)", ".keyboardShortcut(.cancelAction)", MAKEUP),
+    ("MakeUp outside clicks ignored", A + "MakeUpViews.swift",
+     "        .background(OutsideClickWatcher(onOutside: close))\n", "", MAKEUP),
+    ("MakeUp Edit shows the old day", A + "MakeUpViews.swift",
+     "                .id(day)                                     // the chosen day's entries\n", "", MAKEUP),
+    ("MakeUp Remove not reloaded", A + "MakeUpViews.swift",
+     "        refusal = model.removeMadeUp(id)\n        load()", "        refusal = model.removeMadeUp(id)", MAKEUP),
     # Notes (SPEC "Notes")
     ("Notes shift-return submits", A + "NoteBox.swift", "if (textView as? NoteTextView)?.shiftHeld == true {",
      "if false {", NOTES),

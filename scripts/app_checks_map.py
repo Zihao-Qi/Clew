@@ -2,7 +2,8 @@
 (user, 2026-12-01). lint.py checks that every file in App/Clew is named here."""
 
 AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT}
+MAKEUP = "CLEW_MAKEUP_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -31,7 +32,8 @@ COVERS = {
     # Notes.
     "App/Clew/NoteBox.swift": {NOTES}, "App/Clew/NotesHarness.swift": {NOTES}, "App/Clew/NotesModel.swift": {NOTES, AI},
     # Steps, details.
-    "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS},
+    "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS, MAKEUP}, "App/Clew/MakeUpViews.swift": {MAKEUP},
+    "App/Clew/MakeUpHarness.swift": {MAKEUP},
     # The timeline and the event page.
     "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT},
     "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT},
