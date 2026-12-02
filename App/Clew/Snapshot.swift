@@ -367,12 +367,13 @@ enum Snapshot {
                 // Held at the bottom edge, the hours scroll and the block keeps growing.
                 // From 22:00 the hours open at the day's end, with nothing below to scroll
                 // to (checked at 15:48 with them put there: failed without this). So from
-                // five hours earlier, above every block made here, then back (Gemini
-                // review: later clicks count from there). Focused first: becoming key
-                // centres the hours on now.
+                // five hours away from every block made here (earlier, or later before
+                // 11:00, where wide time labels put the press on one), then back (Gemini
+                // review: later clicks count from there). Focused once, first: becoming
+                // key centres the hours on now.
                 try await focus()
                 let opened = probe.topQuarter ?? 0
-                probe.scroll?(opened >= 20 ? opened - 20 : opened)
+                probe.scroll?(opened >= 20 ? opened - 20 : opened + 20)
                 try await Task.sleep(for: .milliseconds(300))
                 let edgeY = 8 + TimelineMetrics.height - 6
                 let topBefore = probe.topQuarter ?? 0
@@ -384,7 +385,6 @@ enum Snapshot {
                                                        windowNumber: window.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
-                try await focus()
                 post(.leftMouseDown, 60)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 { post(.leftMouseDragged, 60 + (edgeY - 60) * CGFloat(i) / 6); try await Task.sleep(for: .milliseconds(40)) }
