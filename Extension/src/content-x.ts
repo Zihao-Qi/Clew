@@ -17,8 +17,9 @@ const postBy = (handle: string) => chrome.i18n.getMessage("postBy", [handle]) ||
 let scan: BookmarkScan | undefined;
 let page = "";
 let lookTimer: ReturnType<typeof setTimeout> | undefined;
-/** When the current route change was first noticed (see look). */
+/** When the route change to `routeHref` was first noticed (see look). */
 let routeAt: number | undefined;
+let routeHref: string | undefined;
 let sendTimer: ReturnType<typeof setTimeout> | undefined;
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /** When this visit to Bookmarks began. */
@@ -79,7 +80,10 @@ function look(): void {
   // When the route changed, noted at once (the timer below may run a second late in a
   // background tab): a bookmark click after it is one this page may not show (Gemini
   // review 2026-12-02). The first route is the document's own load.
-  if (location.href !== page && routeAt === undefined) routeAt = page === "" ? Math.floor(performance.timeOrigin) : Date.now();
+  if (location.href !== page && location.href !== routeHref) {
+    routeAt = page === "" && routeHref === undefined ? Math.floor(performance.timeOrigin) : Date.now();
+    routeHref = location.href;
+  }
   if (lookTimer !== undefined) return;
   lookTimer = setTimeout(() => {
     lookTimer = undefined;
@@ -87,11 +91,14 @@ function look(): void {
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
-      scan = isBookmarks(page) ? new BookmarkScan(routeAt ?? Date.now()) : undefined;
-      routeAt = undefined;
+      scan = isBookmarks(page) ? new BookmarkScan(routeHref === page ? routeAt ?? Date.now() : Date.now()) : undefined;
       visitStart = Date.now();
       endSince = undefined;
     }
+    // Always cleared: a route left and returned to before this ran must not leave its
+    // time for a later visit (Gemini review).
+    routeAt = undefined;
+    routeHref = undefined;
     if (!scan) return;
     scan.add(readWindow(document, postBy));
     const current = scan;
