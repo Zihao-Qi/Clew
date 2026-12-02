@@ -25,17 +25,17 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     /// A scan of `refs`, top first, the first `run` of them unbroken from the top.
     @discardableResult
-    private func scan(_ refs: [String], run: Int? = nil, found: Int? = nil, end: Bool? = nil) throws -> ImportResult {
+    private func scan(_ refs: [String], run: Int? = nil, found: Int? = nil, end: Bool? = nil,
+                      loaded: Date? = nil) throws -> ImportResult {
         try clew.importExternal(ImportBatch(source: .extensionX, entries: refs.map { post($0) }, listTotal: nil,
             scan: ScanReport(found: found ?? refs.count, parsed: refs.count, selectorVersion: "t"),
-            fromTop: run ?? refs.count, reachedEnd: end))
+            fromTop: run ?? refs.count, reachedEnd: end, pageLoadedAt: loaded))
     }
+    private func order() throws -> String? { try store.read { try $0.setting("listOrder.extension.x") } }
     /// `count` post ids, distinct from a…n.
     private func many(_ count: Int, from start: Int = 100) -> [String] {
         (start..<(start + count)).map { "18600000000000\(String(format: "%05d", $0))" }
     }
-    /// Past `restoreAfter`: posts the last scan added are no longer fresh (2026-12-02).
-    private func later() { clock.set(clock.now().addingTimeInterval(Clew.restoreAfter + 1)) }
     private func item(_ ref: String) -> Item? { store.state.items.values.first { $0.externalRef == ref } }
     private func page() throws -> CollectionDetails { try #require(try clew.collection(.extensionX)) }
     private func toRead() throws -> Set<String> { Set(try page().notStarted.compactMap(\.item.externalRef)) }
@@ -80,7 +80,6 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func newPostsOnTopDoNotHideAGap() throws {
         try scan([a, b, c])
-        later()
         try scan([n, a, c])
         #expect(try read() == [b])
         try scan([a, n, c])                                         // unknown posts between are skipped over
@@ -89,17 +88,14 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func aPostBookmarkedAgainMovesToTheTopWithoutMakingGaps() throws {
         try scan([a, b, c, d, e])
-        later()
         try scan([e, a, b])                                         // e bookmarked again; c and d not loaded
         #expect(try read().isEmpty && toRead() == [a, b, c, d, e])
-        later()
         try scan([e, a, c])                                         // now b is really gone
         #expect(try read() == [b])
     }
 
     @Test func onlyTheUnbrokenRunFromTheTopIsCompared() throws {
         try scan([a, b, c, d])
-        later()
         // The scraper saw a, then lost the thread; c and d were seen after a break.
         let r = try scan([a, c, d], run: 1)
         #expect(try r.letGo == 0 && read().isEmpty)
@@ -110,7 +106,6 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func aScanThatMissedRowsComparesNothing() throws {
         try scan([a, b, c])
-        later()                                                     // b is not fresh: only the report stops it
         #expect(try scan([a, c], found: 3).letGo == 0)              // a row it could not read
         let bad = try clew.importExternal(ImportBatch(source: .extensionX, entries: [post(a), post("x"), post(c)],
             listTotal: nil, scan: ScanReport(found: 3, parsed: 3, selectorVersion: "t"), fromTop: 3))
@@ -142,13 +137,12 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func bookmarkingAPostAlreadyThereMovesItToTheTop() throws {
         try scan([a, b, c])
-        later()
         try clew.bookmarkChanged(source: .extensionX, entry: post(c), bookmarked: true)
         #expect(store.state.items.count == 3)
         #expect(try page().notStarted.compactMap(\.item.externalRef) == [c, a, b])   // XB22 survived without this
         // c is now on top: a run [c, b] says a was removed; with c still in its old
         // place, that run would have been a step back and proven nothing.
-        try scan([c, b])
+        try scan([c, b], loaded: local(9))                            // a page loaded since
         #expect(try read() == [a])
     }
 
@@ -162,11 +156,10 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func bookmarkingAddsAtTheTopOfTheList() throws {
         try scan([a, b, c])
-        later()
         let r = try clew.bookmarkChanged(source: .extensionX, entry: post(n, "just saved"), bookmarked: true)
         #expect(r.added == 1 && item(n)?.title == "just saved")
         // n is now the newest: a run [n, b] shows a was removed.
-        try scan([n, b])
+        try scan([n, b], loaded: local(9))                            // a page loaded since
         #expect(try read() == [a])
     }
 
@@ -217,39 +210,52 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         #expect(try read() == [b] && store.state.checkIns.values.contains { $0.itemId == item(b)?.id && $0.voidedAt == nil })
     }
 
-    /// GPT review 2026-12-02: another tab, loaded before a bookmark click, sends a scan
-    /// without the new post at the top. The gap rule must not take it as read until the
-    /// page could show it (`restoreAfter`), as the whole-list rule already waits.
-    @Test func aStaleTabCannotMarkAFreshBookmarkRead() throws {
+    // MARK: Pages loaded before a bookmark click (GPT and Gemini reviews 2026-12-02)
+
+    /// Another tab, loaded before a bookmark click, cannot show the new post at the top:
+    /// its run would take the post as read. It decides nothing; a page loaded after does.
+    @Test func aPageLoadedBeforeABookmarkClickDecidesNothing() throws {
+        try scan([a, b, c])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
+        #expect(try scan([a, b], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
+        #expect(try read().isEmpty && order() == #"["\#(n)","\#(a)","\#(b)","\#(c)"]"#)
+        // Even hours later, that old page still decides nothing.
+        clock.set(local(10, 15))
+        #expect(try scan([a, c], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
+        // A page loaded after the click decides: n and b were removed on the phone.
+        #expect(try scan([a, c], loaded: local(10).addingTimeInterval(1)).letGo == 2)
+        #expect(try read() == [n, b])
+    }
+
+    /// A post already on the list, bookmarked again, moves to the top: an older page that
+    /// shows it in its old place must not put it back, nor any end-of-list scan decide.
+    @Test func anOlderPageNeitherRevertsAMoveNorEndsTheList() throws {
+        try scan([a, b, c, d])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(d), bookmarked: true)
+        let before = local(10).addingTimeInterval(-60)
+        #expect(try scan([a, b, c, d], loaded: before).letGo == 0)
+        #expect(try order() == #"["\#(d)","\#(a)","\#(b)","\#(c)"]"#)
+        #expect(try scan([a, b], end: true, loaded: before).letGo == 0)   // "the whole list"
+        #expect(try read().isEmpty)
+        // An unbookmark click is no reason: the post has left, and a page still showing it
+        // cannot bring it back early (restoreAfter). This page, loaded before it, decides.
+        let after = local(10).addingTimeInterval(1)
+        clock.set(local(10, 11))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(a), bookmarked: false)
+        #expect(try scan([d, a, c], loaded: after).letGo == 1 && read() == [a, b])
+    }
+
+    /// An older extension sends no load time: a click in the last `restoreAfter` counts.
+    @Test func withoutALoadTimeARecentClickStopsTheScan() throws {
         try scan([a, b, c])
         clock.set(local(10))
         try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
         clock.set(local(10).addingTimeInterval(Clew.restoreAfter - 1))
-        #expect(try scan([a, b]).letGo == 0)                        // the old tab's partial scan
-        #expect(try read().isEmpty && page().notStarted.compactMap(\.item.externalRef) == [n, a, b, c])
-        // Later, the same scan means it really was removed (on the phone).
+        #expect(try scan([a, b]).letGo == 0)
         clock.set(local(10).addingTimeInterval(Clew.restoreAfter + 1))
-        #expect(try scan([a, b]).letGo == 1)
-        #expect(try read() == [n])
-        // A post already on the list, bookmarked again with a click, is protected too.
-        later()
-        try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: true)
-        #expect(try scan([a, c]).letGo == 0 && read() == [n])
-    }
-
-    /// A page older than a change decides nothing, and the order stays as it was: moving
-    /// the fresh post made a later scan remove a post still there (Gemini review).
-    @Test func aStaleScanLeavesTheOrderAsItWas() throws {
-        try scan([a, b, c, d])
-        later()
-        try scan([a, n, b, c, d])                                   // n bookmarked, seen in place
-        #expect(try scan([a, b, e]).letGo == 0)                     // an older page: n missing
-        let order = try store.read { try $0.setting("listOrder.extension.x") }
-        #expect(order == #"["\#(a)","\#(n)","\#(b)","\#(c)","\#(d)"]"#)   // e gets no place yet
-        #expect(item(e) != nil)                                     // ...but it is added
-        #expect(try scan([a, n, b, e, c, d]).letGo == 0)            // a fresh page places it
-        let placed = try store.read { try $0.setting("listOrder.extension.x") }
-        #expect(placed == #"["\#(a)","\#(n)","\#(b)","\#(e)","\#(c)","\#(d)"]"#)
+        #expect(try scan([a, b]).letGo == 1 && read() == [n])
     }
 
     @Test func aScanNeverBringsBackWhatTheUserDeleted() throws {
@@ -328,12 +334,16 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         clock.set(local(10))
         try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)   // clicked in another tab
         clock.set(local(10).addingTimeInterval(9 * 60))
-        let r = try scan([a, b], end: true)                           // this page loaded before the click
+        // Loaded just after the click, yet without it (removed on the phone, or a page
+        // X served from before): it is spared for ten minutes. (A page loaded before the
+        // click decides nothing at all: aPageLoadedBeforeABookmarkClickDecidesNothing.)
+        let loaded = local(10).addingTimeInterval(1)
+        let r = try scan([a, b], end: true, loaded: loaded)
         #expect(try r.complete && r.letGo == 1 && read() == [c])
         #expect(try page().notStarted.compactMap(\.item.externalRef) == [n, a, b])
         // Once it is older than ten minutes, a page without it means it was removed.
         clock.set(local(10).addingTimeInterval(11 * 60))
-        try scan([a, b], end: true)
+        try scan([a, b], end: true, loaded: loaded)
         #expect(try read() == [c, n])
     }
 
@@ -364,18 +374,6 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
             Clew.gapRule(previous: p.map(String.init), top: t.map(String.init))
         }
         #expect(rule("ABCDE", "ACD") == (Array("ACDE").map(String.init), ["B"]))
-        // A run that would remove a fresh post decides nothing, and the order stays exactly
-        // as it was: its new posts get no place yet.
-        func g(_ p: String, _ t: String, _ f: Set<String>) -> G {
-            Clew.gapRule(previous: p.map(String.init), top: t.map(String.init), fresh: f)
-        }
-        #expect(g("ABCDE", "AXCD", ["B"]) == (Array("ABCDE").map(String.init), []))
-        // ...also when the page is missing older posts too (it predates the change).
-        #expect(g("ABCDE", "AE", ["B"]) == (Array("ABCDE").map(String.init), []))
-        #expect(g("NABC", "XABC", ["N"]) == (Array("NABC").map(String.init), []))
-        // A fresh post the run does not bracket does not stop the rest.
-        #expect(Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("ACD").map(String.init), fresh: ["E"])
-                == (Array("ACDE").map(String.init), ["B"]))
         #expect(rule("ABCDE", "AE").removed == ["B", "C", "D"])
         #expect(rule("ABCDE", "EAB").removed.isEmpty)
         #expect(rule("ABCDE", "EAB").order == Array("EABCD").map(String.init))

@@ -33,15 +33,19 @@ public struct ImportBatch: Hashable, Sendable {
     /// For a list without a count: the scraper saw the list's end, still and on screen,
     /// so an unbroken run from the top is the whole list (SPEC 2026-11-13).
     public var reachedEnd: Bool?
+    /// For a list without a count: when the page was loaded. A page loaded before the last
+    /// bookmark click cannot show it, so it decides nothing (2026-12-02).
+    public var pageLoadedAt: Date?
 
     public init(source: Source, entries: [ExternalEntry], listTotal: Int?, scan: ScanReport? = nil, fromTop: Int? = nil,
-                reachedEnd: Bool? = nil) {
+                reachedEnd: Bool? = nil, pageLoadedAt: Date? = nil) {
         self.source = source
         self.entries = entries
         self.listTotal = listTotal
         self.scan = scan
         self.fromTop = fromTop
         self.reachedEnd = reachedEnd
+        self.pageLoadedAt = pageLoadedAt
     }
 }
 
@@ -182,6 +186,14 @@ extension Clew {
             // A list without a count (X bookmarks): the whole list once its end was seen,
             // else the gap rule on the unbroken run.
             if Self.orderedSources.contains(batch.source) {
+                // A page loaded before the last bookmark click cannot show it (another tab,
+                // opened earlier): it decides nothing, and the order stays as it was (GPT
+                // and Gemini reviews 2026-12-02). Without the load time (an older
+                // extension), any click in the last `restoreAfter` counts.
+                if let click = try Self.lastBookmarkClick(batch.source, w),
+                   click > (batch.pageLoadedAt ?? now.addingTimeInterval(-Self.restoreAfter)) {
+                    return result
+                }
                 let run = scanAgrees && result.skipped == 0 ? max(0, batch.fromTop ?? 0) : 0   // never trust the client's number
                 let live = Dictionary(uniqueKeysWithValues: try w.items(source: batch.source)
                     .filter { $0.deletedAt == nil }.compactMap { i in i.externalRef.map { ($0, i) } })
@@ -194,10 +206,8 @@ extension Clew {
                     return result
                 }
                 let top = entries.prefix(run).map(\.ref)
-                let changedSince = now.addingTimeInterval(-Self.restoreAfter)
                 let (order, gone) = Self.gapRule(previous: try Self.listOrder(batch.source, w).filter { live[$0] != nil },
-                                                 top: top,
-                                                 fresh: Set(live.filter { $0.value.updatedAt >= changedSince }.keys))
+                                                 top: top)
                 result.letGo += try leaveList(gone.compactMap { live[$0] }, source: batch.source,
                                                    now: now, day: day, zone: zone, w)
                 // A post deleted in Clew may still be on the page (in the run): it keeps
@@ -301,13 +311,8 @@ extension Clew {
     /// moved, every gap there is real. A run that lies wholly inside a moved block of
     /// two or more posts is the remaining blind spot ("Not read" undoes it). The top of
     /// the list counts as a bound when nothing in the run is out of order.
-    /// A run that would remove a post in `fresh` (changed within `restoreAfter`) comes from
-    /// a page older than that change, as another tab's is after a bookmark click: it
-    /// decides nothing, and the order stays exactly as it was
-    /// (GPT and Gemini reviews 2026-12-02; moving the post instead misled later scans).
     /// Returns the new order (the run, then the rest as before) and the removed refs.
-    public static func gapRule(previous: [String], top: [String], fresh: Set<String> = [])
-        -> (order: [String], removed: [String]) {
+    public static func gapRule(previous: [String], top: [String]) -> (order: [String], removed: [String]) {
         let position = Dictionary(previous.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let inRun = Set(top)
         let known = top.compactMap { position[$0] }
@@ -321,12 +326,6 @@ extension Clew {
         var removed: [String] = []
         for (x, y) in zip(trusted, trusted.dropFirst()) where x < y {
             for i in (x + 1)..<y where !inRun.contains(previous[i]) { removed.append(previous[i]) }
-        }
-        if removed.contains(where: fresh.contains) {
-            // Not even its new posts get a place: wherever they went, a click since could
-            // have put them on the wrong side of a fresh post, and a later scan would take
-            // them (Gemini review, three tries). A fresh visit's run places them.
-            return (previous, [])
         }
         let gone = Set(removed)
         var seen = Set<String>()
@@ -348,6 +347,13 @@ extension Clew {
     }
 
     static func listOrderKey(_ source: Source) -> String { "listOrder.\(source.rawValue)" }
+
+    /// When a post was last bookmarked with a click (derived state, kept in settings).
+    static func lastBookmarkClick(_ source: Source, _ r: any StoreReader) throws -> Date? {
+        try r.setting(lastBookmarkClickKey(source)).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+    }
+
+    static func lastBookmarkClickKey(_ source: Source) -> String { "lastBookmarkClick.\(source.rawValue)" }
 
     static func isCollectionItem(_ item: Item) -> Bool { collectionSources.contains(item.source) }
 

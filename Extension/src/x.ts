@@ -178,6 +178,10 @@ export class BookmarkScan {
   private state: "waiting" | "running" | "broken" = "waiting";
   private unreadable = 0;
 
+  /** `loadedAt`: when this visit's page loaded; Clew ignores a page older than the last
+   * bookmark click (another tab's, which this page cannot show). */
+  constructor(private readonly loadedAt: number = Date.now()) {}
+
   add(window: Window): void {
     const readable = window.posts.filter((p): p is ExternalEntry => p !== undefined);
     this.unreadable += window.posts.length - readable.length;
@@ -218,18 +222,16 @@ export class BookmarkScan {
 
   /** `reachedEnd`: the caller saw the list's end, still and on screen, during a recent
    * visit; it is sent only for a whole scan. */
-  /** `recent`: the page loaded less than VISIT_MS ago. An older page may predate a
-   * bookmark made since in another tab, so it gives no run and decides nothing (GPT and
-   * Gemini reviews 2026-12-02); its posts are still sent. */
-  request(reachedEnd = false, recent = true): ImportRequest {
+  request(reachedEnd = false): ImportRequest {
     const parsed = this.entries.length;
     return {
       source: "extension.x",
       entries: [...this.entries],
       // A row that could not be read may be a post Clew knows: then nothing is compared.
       scan: { found: parsed + this.unreadable, parsed, selectorVersion: SELECTOR_VERSION },
-      fromTop: recent ? this.run : 0,
-      ...(reachedEnd && recent && this.whole ? { reachedEnd: true } : {}),
+      fromTop: this.run,
+      ...(reachedEnd && this.whole ? { reachedEnd: true } : {}),
+      pageLoadedAt: this.loadedAt,
     };
   }
 }

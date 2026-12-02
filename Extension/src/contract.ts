@@ -48,6 +48,9 @@ export interface ImportRequest {
   fromTop?: number;
   /** X: the list's end was seen, still and on screen, so the run is the whole list. */
   reachedEnd?: boolean;
+  /** X: when the page was loaded (`Date.now()`): a page from before the last bookmark
+   * click decides nothing in Clew (2026-12-02). */
+  pageLoadedAt?: number;
 }
 
 /** `POST /v1/bookmark`: the bookmark button was clicked on a post. */

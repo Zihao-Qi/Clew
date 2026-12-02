@@ -525,32 +525,31 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   readable post, the last row (by `translateY`) holds no post, no text and no button,
   is inside the viewport, no `[role="progressbar"]` is on the page, the row count and
   entries stayed the same for 3 seconds (re-checked on scroll and when sending), and
-  the visit began less than 5 minutes ago (`VISIT_MS`; 10 until 2026-12-02, which left
-  no margin against `restoreAfter`). Checked on the signed-in page
+  the visit began less than 10 minutes ago. Checked on the signed-in page
   2026-11-13 (4 bookmarks): the last row is an empty `cellInnerDiv` 200 points tall,
   and nothing loads after scrolling to it; a long list's last row before more load is
   not verified, which is why it must stay still on screen.
+- **Pages older than the last bookmark click** (2026-12-02; GPT and Gemini reviews:
+  another tab, loaded before a click, sent a run without the new post at the top and the
+  gap rule took it as read; patching the gap rule with a 10-minute freshness window
+  failed three review rounds, since such a page also misorders the list). The
+  extension sends `pageLoadedAt` (API `ImportRequest.pageLoadedAt`, ms since 1970,
+  optional; `ImportBatch.pageLoadedAt`), and a bookmark click (bookmarked, not
+  unbookmarked) records its time in the setting `lastBookmarkClick.<source>` (derived
+  state). A scan whose page loaded before that click returns before both rules: nothing
+  leaves and the order is not saved (its new posts are still added). Without
+  `pageLoadedAt`, a click within `restoreAfter` counts. Known limit: if X shows an
+  earlier copy of the list on a new visit (its own cache), the load time is newer than
+  the data.
 - **The gap rule**, on `ImportBatch.fromTop`, the leading entries the extension saw as
   one unbroken run from the top. Only when the scan report agrees and nothing was
-  skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:fresh:)` takes the
+  skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:)` takes the
   order Clew last saw (live items only) and the run. A post bookmarked again on the
   phone (unseen) jumps to the top, so the list is a block of moved posts above the
   rest in its old order. Only the part of the run *after its last step backwards* in
   the old order is trusted (Gemini review 2026-11-10: pairs inside the moved block
   prove nothing). For each pair of consecutive known posts there, every post between
-  them in the old order that is not in the run was removed. **Stale pages** (GPT and
-  Gemini reviews 2026-12-02: another tab's partial scan took a just-clicked bookmark as
-  read): if that would remove a post whose `updatedAt` is within `restoreAfter`
-  (`fresh`: added, clicked, brought back or renamed; a click on a post already live
-  sets it too), the page predates the change and the scan removes nothing, not even
-  older posts it misses; the order stays exactly as it was, and posts new to Clew it
-  shows are added without a place (moving the fresh post, or placing new posts around
-  it, misled later scans: three Gemini rounds); a fresh visit's run places them. And the extension sends
-  `fromTop: 0` (and never `reachedEnd`) once the page loaded more than `VISIT_MS` (5
-  minutes) ago, half of `restoreAfter`, so an old tab decides nothing after the fresh
-  window; posts it finds are added but get no place in the order until a fresh visit's
-  run includes them. The whole-list rule is unchanged: it spares fresh posts and still
-  takes older ones. With nothing out of order,
+  them in the old order that is not in the run was removed. With nothing out of order,
   the top of the list is a bound too, so the newest bookmark removed on the phone is
   caught. Once the run reaches the
   posts that never moved, every gap is real; a run lying wholly inside a moved block

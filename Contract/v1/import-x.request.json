@@ -5,5 +5,6 @@
     {"externalRef": "1850000000000000002", "title": "Post by @someone"}
   ],
   "scan": {"found": 2, "parsed": 2, "selectorVersion": "x-2026-11-10"},
+  "pageLoadedAt": 1795000000000,
   "fromTop": 2
 }

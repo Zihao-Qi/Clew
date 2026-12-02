@@ -10,11 +10,8 @@ const SETTLE_MS = 1500;
 const LOOK_MS = 250;
 /** The end of the list must stay on screen, unchanged, this long (SPEC 2026-11-13). */
 const END_STILL_MS = 3000;
-/** ...and be seen this soon after the page loaded, so an old tab never says "whole";
- * after it, scans give no run either (2026-12-02). Half of Clew's 10 minutes
- * (`restoreAfter`): a post changed just after the page loaded is still fresh when the
- * page's last run arrives (Gemini review: with both 10 minutes there was no margin). */
-const VISIT_MS = 5 * 60_000;
+/** ...and be seen this soon after the page loaded, so an old tab never says "whole". */
+const VISIT_MS = 10 * 60_000;
 const postBy = (handle: string) => chrome.i18n.getMessage("postBy", [handle]) || `Post by ${handle}`;
 
 let scan: BookmarkScan | undefined;
@@ -63,7 +60,7 @@ function endHeld(current: BookmarkScan): boolean {
 }
 
 function sendNow(current: BookmarkScan): void {
-  send({ type: "xBookmarks", scan: current.request(endHeld(current), Date.now() - visitStart <= VISIT_MS) });
+  send({ type: "xBookmarks", scan: current.request(endHeld(current)) });
 }
 
 function send(message: unknown): void {

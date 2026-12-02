@@ -60,11 +60,10 @@ M = [
  ("E48 end with no posts", E+"x.ts", "if (cells.length < 2 || !last) return undefined;", "if (!last) return undefined;"),
  ("E49 whole despite unreadable", E+"x.ts", "return this.unreadable === 0 && this.entries.length > 0 &&", "return this.entries.length > 0 &&"),
  ("E50 whole despite a break", E+"x.ts", "this.entries.length > 0 && this.run === this.entries.length;", "this.entries.length > 0;"),
- ("E51 end sent when not whole", E+"x.ts", "...(reachedEnd && recent && this.whole ? { reachedEnd: true } : {}),", "...(reachedEnd && recent ? { reachedEnd: true } : {}),"),
- ("E52 end always sent", E+"x.ts", "...(reachedEnd && recent && this.whole ? { reachedEnd: true } : {}),", "reachedEnd: true,"),
- ("E53 old page keeps its run", E+"x.ts", "fromTop: recent ? this.run : 0,", "fromTop: this.run,"),
- ("E54 old page says end", E+"x.ts", "...(reachedEnd && recent && this.whole ? { reachedEnd: true } : {}),", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),"),
- ("E55 every page old", E+"x.ts", "fromTop: recent ? this.run : 0,", "fromTop: 0,"),
+ ("E51 end sent when not whole", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "...(reachedEnd ? { reachedEnd: true } : {}),"),
+ ("E52 end always sent", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "reachedEnd: true,"),
+ ("E53 no load time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", ""),
+ ("E54 load time is the send time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", "      pageLoadedAt: Date.now(),\n"),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

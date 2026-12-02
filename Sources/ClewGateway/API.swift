@@ -42,6 +42,9 @@ public enum API {
         public var fromTop: Int?
         /// For a list without a count: the scraper saw the list's end (SPEC 2026-11-13).
         public var reachedEnd: Bool?
+        /// For a list without a count: when the page was loaded, in milliseconds since 1970
+        /// (JavaScript's `Date.now()`, the same Mac's clock). Optional: older extensions omit it.
+        public var pageLoadedAt: Int64?
     }
 
     public struct ImportResponse: Codable, Hashable, Sendable {
