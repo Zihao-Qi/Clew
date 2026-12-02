@@ -110,8 +110,8 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
   no wait inside (sign-out clears, then revokes; sign-in saves, then revokes another
   account's latest token, in a task cancelling the sign-in cannot stop), and start a new
   *epoch*. A refresh begun in an earlier epoch saves nothing, clears nothing and ends
-  nothing (it says "not signed in") and revokes its own new token. A sign-in whose save
-  fails changes nothing. Settings offers no sign-in while signing out.
+  nothing (it says "not signed in") and revokes its own new token, if it got one. A
+  sign-in or refresh whose save fails changes nothing and revokes its new token. Settings offers no sign-in while signing out.
 - **Requests**: `POST /v1/responses` with `Authorization: Bearer`, `input` as an array
   of items, `instructions` for the job's text (no system messages), `store: false`,
   `stream: true`, and structured output (`text.format`, a JSON schema). If a model

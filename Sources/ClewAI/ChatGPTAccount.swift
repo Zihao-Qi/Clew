@@ -55,12 +55,16 @@ public actor ChatGPTAccount {
         guard next.hasPlanPermission else { throw ProviderError.noPlanPermission }
     }
 
-    /// Signs in: the new session replaces the old in one step (nothing changes if saving
-    /// fails), a refresh on its way is left behind, and then another account's latest
-    /// refresh token is revoked (a few tries; cancelling the sign-in does not stop it).
+    /// Signs in: the new session replaces the old in one step (if saving fails, nothing
+    /// changes and the new session is revoked), a refresh on its way is left behind, and
+    /// then another account's latest refresh token is revoked (a few tries; cancelling the
+    /// sign-in does not stop it).
     public func signIn(_ session: ChatGPTSession) async throws {
         let old = try? store.load()
-        try store.save(session)
+        do { try store.save(session) } catch {
+            _ = await Self.unstoppable { await self.revoke(session) }   // nobody keeps it
+            throw error
+        }
         epoch += 1
         refreshing = nil
         if let old, old.account != session.account { _ = await Self.unstoppable { await self.revoke(old) } }
@@ -104,13 +108,15 @@ public actor ChatGPTAccount {
             }
             do {
                 let next = Tokens.refreshed(current, try Tokens.parse(response), now: now())
+                // Only a new refresh token is ours to revoke; an unrotated one is the old.
+                let rotated = next.refresh != current.refresh
                 // On the actor, with no wait between this check and the save.
                 guard epoch == began else {
-                    _ = await Self.unstoppable { await self.revoke(next) }   // nobody keeps these
+                    if rotated { _ = await Self.unstoppable { await self.revoke(next) } }   // nobody keeps these
                     throw ProviderError.notSignedIn
                 }
                 do { try store.save(next) } catch {
-                    _ = await Self.unstoppable { await self.revoke(next) }
+                    if rotated { _ = await Self.unstoppable { await self.revoke(next) } }   // the stored one stays
                     throw error
                 }
                 return next

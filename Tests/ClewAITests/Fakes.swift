@@ -42,6 +42,7 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        try Task.checkCancellation()                                  // as URLSession does
         let answer = try next(request)
         let gate = lock.withLock { () -> Gate? in
             guard let key = gates.keys.first(where: { request.url.path.hasSuffix($0) }) else { return nil }
@@ -123,8 +124,8 @@ func body(_ r: HTTPRequest) -> [String: Any] {
 }
 
 
-/// One request held: `entered()` returns once it is held (or after 2 s, so a broken
-/// build fails its test instead of hanging), `release()` lets it go.
+/// One request held: `entered()` returns once it is held, `release()` lets it go. Both
+/// give up after a few seconds, so a broken build fails its test instead of hanging.
 final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var held: CheckedContinuation<Void, Never>?
@@ -134,6 +135,10 @@ final class Gate: @unchecked Sendable {
     private var nextWatcher = 0
 
     func hold() async {
+        Task { [self] in
+            try? await Task.sleep(for: .seconds(5))
+            release()
+        }
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             let (go, waiting) = lock.withLock { () -> (Bool, [CheckedContinuation<Void, Never>]) in
                 isHeld = true

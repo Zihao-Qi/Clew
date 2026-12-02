@@ -154,10 +154,75 @@ import Testing
         stored.refresh = "R9"                                         // rotated since sign-in
         let store = MemoryStore(stored)
         let account = ChatGPTAccount(store: store, transport: transport, now: { t0 })
-        try await account.signIn(other(account: stored.account))     // same account
-        #expect(revoked(transport).isEmpty)
-        try await account.signIn(other("S2"))                         // another account
-        #expect(try revoked(transport) == ["S1"] && store.load()?.refresh == "S2")
+        try await account.signIn(other("S1"))                         // another account
+        #expect(try revoked(transport) == ["R9"] && store.load()?.refresh == "S1")
+        try await account.signIn(other("S2"))                         // the same one again
+        #expect(try revoked(transport) == ["R9"] && store.load()?.refresh == "S2")
+    }
+
+    /// Cancelling a sign-out (or sign-in) does not cut its revocation's retries short.
+    @Test func cancellingSignOutStillRevokes() async throws {
+        let transport = FakeTransport()
+        transport.onJSON("/revoke", 503, "{}")
+        transport.onJSON("/revoke", 200, "{}")
+        let gate = transport.gate("/revoke")
+        let account = ChatGPTAccount(store: MemoryStore(session()), transport: transport, now: { t0 })
+        let out = Task { await account.signOut() }
+        await gate.entered()
+        out.cancel()
+        gate.release()
+        #expect(await out.value)
+        #expect(revoked(transport) == ["R1", "R1"])
+    }
+
+    /// A refresh left behind finishing does not drop the newer one: a third caller joins it.
+    @Test func anOldRefreshLeavesTheNewOneShared() async throws {
+        let transport = FakeTransport()
+        transport.onJSON("/token", 200, #"{"access_token":"A2","refresh_token":"R2","expires_in":3600}"#)
+        transport.onJSON("/token", 200, #"{"access_token":"B2","refresh_token":"S2","expires_in":3600}"#)
+        transport.onJSON("/revoke", 200, "{}")
+        let old = transport.gate("/token")
+        let store = MemoryStore(session(expiresIn: 0))
+        let account = ChatGPTAccount(store: store, transport: transport, now: { t0 })
+        let using = Task { try await account.access() }
+        await old.entered()
+        var newer = other(account: session().account)
+        newer.expiresAt = t0
+        try await account.signIn(newer)
+        let new = transport.gate("/token")
+        let fresh = Task { try await account.access() }
+        await new.entered()
+        old.release()
+        await #expect(throws: ProviderError.notSignedIn) { try await using.value }
+        let third = Task { try await account.access() }
+        new.release()
+        let a = try await fresh.value, b = try await third.value
+        #expect(a == "B2" && b == "B2" && transport.sent("/token").count == 2)
+    }
+
+    /// A refresh whose save fails revokes its new token, never the stored one; nor does a
+    /// refresh left behind that got no new token.
+    @Test func onlyANewRefreshTokenIsRevoked() async throws {
+        let transport = FakeTransport()
+        transport.onJSON("/token", 200, #"{"access_token":"A2","refresh_token":"R2","expires_in":3600}"#)
+        transport.onJSON("/token", 200, #"{"access_token":"A3","expires_in":3600}"#)
+        transport.onJSON("/token", 200, #"{"access_token":"A4","expires_in":3600}"#)
+        transport.onJSON("/revoke", 200, "{}")
+        let store = MemoryStore(session(expiresIn: 0))
+        let account = ChatGPTAccount(store: store, transport: transport, now: { t0 })
+        store.failNextSave = true
+        await #expect(throws: ProviderError.failed("keychain")) { try await account.access() }
+        #expect(revoked(transport) == ["R2"])
+        store.failNextSave = true                                     // unrotated: R1 stays stored
+        await #expect(throws: ProviderError.failed("keychain")) { try await account.access() }
+        #expect(try revoked(transport) == ["R2"] && store.load()?.refresh == "R1")
+        let gate = transport.gate("/token")                           // left behind, unrotated
+        let using = Task { try await account.access() }
+        await gate.entered()
+        try await account.signIn(other(account: session().account))
+        gate.release()
+        await #expect(throws: ProviderError.notSignedIn) { try await using.value }
+        #expect(revoked(transport) == ["R2"])
     }
 
     /// A sign-in whose save fails changes nothing: a refresh on its way still saves.
@@ -169,11 +234,12 @@ import Testing
         let account = ChatGPTAccount(store: store, transport: transport, now: { t0 })
         let using = Task { try await account.access() }
         await gate.entered()
+        transport.onJSON("/revoke", 200, "{}")
         store.failNextSave = true
         await #expect(throws: ProviderError.failed("keychain")) { try await account.signIn(other()) }
         gate.release()
         #expect(try await using.value == "A2")
-        #expect(try store.load()?.refresh == "R2" && revoked(transport).isEmpty)
+        #expect(try store.load()?.refresh == "R2" && revoked(transport) == ["S1"])   // the new one, unkept
     }
 
     /// Signed in again while a refresh was on its way: the refresh saves nothing over it
@@ -192,7 +258,8 @@ import Testing
         newer.expiresAt = t0                                          // expiring too
         try await account.signIn(newer)
         let fresh = Task { try await account.access() }
-        await until { transport.sent("/token").count == 2 }           // its own refresh, not the old one
+        await until { transport.sent("/token").count == 2 }
+        #expect(transport.sent("/token").count == 2)                  // its own refresh, not the old one
         gate.release()
         #expect(try await fresh.value == "B2")
         await #expect(throws: ProviderError.notSignedIn) { try await using.value }
