@@ -543,10 +543,9 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   read): if that would remove a post whose `updatedAt` is within `restoreAfter`
   (`fresh`: added, clicked, brought back or renamed; a click on a post already live
   sets it too), the page predates the change and the scan removes nothing, not even
-  older posts it misses; the order stays as it was, with each post new to Clew placed
-  just above the next post the page showed that Clew knows (below the run's last known
-  post when none follows), so it never crosses the fresh post (moving the fresh post
-  instead misled the next scan's `lastStepBack`; Gemini). And the extension sends
+  older posts it misses; the order stays exactly as it was, and posts new to Clew it
+  shows are added without a place (moving the fresh post, or placing new posts around
+  it, misled later scans: three Gemini rounds); a fresh visit's run places them. And the extension sends
   `fromTop: 0` (and never `reachedEnd`) once the page loaded more than `VISIT_MS` (5
   minutes) ago, half of `restoreAfter`, so an old tab decides nothing after the fresh
   window; posts it finds are added but get no place in the order until a fresh visit's
