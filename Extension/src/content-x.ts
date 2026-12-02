@@ -17,6 +17,8 @@ const postBy = (handle: string) => chrome.i18n.getMessage("postBy", [handle]) ||
 let scan: BookmarkScan | undefined;
 let page = "";
 let lookTimer: ReturnType<typeof setTimeout> | undefined;
+/** When the current route change was first noticed (see look). */
+let routeAt: number | undefined;
 let sendTimer: ReturnType<typeof setTimeout> | undefined;
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /** When this visit to Bookmarks began. */
@@ -74,6 +76,10 @@ function send(message: unknown): void {
 /** Reads the rows now on the page into the scan (at most every LOOK_MS), and sends the
  * scan once the page has been still for SETTLE_MS. */
 function look(): void {
+  // When the route changed, noted at once (the timer below may run a second late in a
+  // background tab): a bookmark click after it is one this page may not show (Gemini
+  // review 2026-12-02). The first route is the document's own load.
+  if (location.href !== page && routeAt === undefined) routeAt = page === "" ? Math.floor(performance.timeOrigin) : Date.now();
   if (lookTimer !== undefined) return;
   lookTimer = setTimeout(() => {
     lookTimer = undefined;
@@ -81,7 +87,8 @@ function look(): void {
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
-      scan = isBookmarks(page) ? new BookmarkScan() : undefined;
+      scan = isBookmarks(page) ? new BookmarkScan(routeAt ?? Date.now()) : undefined;
+      routeAt = undefined;
       visitStart = Date.now();
       endSince = undefined;
     }

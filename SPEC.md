@@ -548,7 +548,10 @@ stopped daily use, not adding features.
   marked it read): no removal by either rule, and the order stays as it was; a page
   loaded since does. Unbookmark clicks do not count (the post has already left). An
   older extension that does not say when the page loaded: a click in the last 10
-  minutes counts. **The end of the list** (*changed*
+  minutes counts. Known limits: X showing an earlier copy of the list (its cache, or
+  a photo or compose window closed over an old Bookmarks page) looks like a new page;
+  a click made while the Mac's clock was ahead stops scans until the next click or
+  until that time passes. **The end of the list** (*changed*
   2026-11-13, user: posts removed below the last remaining bookmark stayed in Clew for
   good): when the posts read without a break from the top reach X's last row, that row
   is on screen and empty (no text, no button: not a loading or "Retry" row), nothing is

@@ -538,9 +538,13 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   unbookmarked) records its time in the setting `lastBookmarkClick.<source>` (derived
   state). A scan whose page loaded before that click returns before both rules: nothing
   leaves and the order is not saved (its new posts are still added). Without
-  `pageLoadedAt`, a click within `restoreAfter` counts. Known limit: if X shows an
-  earlier copy of the list on a new visit (its own cache), the load time is newer than
-  the data.
+  `pageLoadedAt`, a click within `restoreAfter` counts. The extension takes the load
+  time from `performance.timeOrigin` for the document's first route, else the moment a
+  route change is first noticed (synchronously in the MutationObserver callback, not
+  after the 250 ms timer, which a background tab slows). Known limits: X showing an
+  earlier copy of the list (its cache on a new visit, or a photo or compose route
+  closed over an old Bookmarks page) gives a load time newer than the data; a click
+  stored while the clock was ahead stops scans until the next click or that time.
 - **The gap rule**, on `ImportBatch.fromTop`, the leading entries the extension saw as
   one unbroken run from the top. Only when the scan report agrees and nothing was
   skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:)` takes the

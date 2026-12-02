@@ -218,8 +218,9 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try scan([a, b, c])
         clock.set(local(10))
         try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
-        #expect(try scan([a, b], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
+        #expect(try scan([a, d, b], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
         #expect(try read().isEmpty && order() == #"["\#(n)","\#(a)","\#(b)","\#(c)"]"#)
+        #expect(item(d) != nil)                                     // what it shows is still added
         // Even hours later, that old page still decides nothing.
         clock.set(local(10, 15))
         #expect(try scan([a, c], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
