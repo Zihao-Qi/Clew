@@ -106,12 +106,12 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
   Settings says to disconnect Clew in ChatGPT's settings. The client id and host id
   stay. Sign-out, sign-in and refresh change the tokens in one place, the account actor
   (GPT and Gemini reviews 2026-12-02: a refresh finishing after sign-out saved its
-  tokens back). Each sign-in or sign-out starts a new *epoch*; a refresh begun in an
-  earlier one saves nothing, clears nothing and ends nothing (it says "not signed in")
-  and revokes its own new token. Sign-out lets a refresh already sent finish (so the
-  latest refresh token is the one revoked), starts none meanwhile, and a second waits
-  for the first; a sign-in meanwhile stands (not revoked, not cleared). Settings
-  offers no sign-in while signing out.
+  tokens back). Sign-in and sign-out each change the stored session in one step, with
+  no wait inside (sign-out clears, then revokes; sign-in saves, then revokes another
+  account's latest token, in a task cancelling the sign-in cannot stop), and start a new
+  *epoch*. A refresh begun in an earlier epoch saves nothing, clears nothing and ends
+  nothing (it says "not signed in") and revokes its own new token. A sign-in whose save
+  fails changes nothing. Settings offers no sign-in while signing out.
 - **Requests**: `POST /v1/responses` with `Authorization: Bearer`, `input` as an array
   of items, `instructions` for the job's text (no system messages), `store: false`,
   `stream: true`, and structured output (`text.format`, a JSON schema). If a model

@@ -82,7 +82,15 @@ final class MemoryStore: SessionStore, @unchecked Sendable {
     private(set) var saves = 0
     init(_ session: ChatGPTSession? = nil) { self.session = session }
     func load() throws -> ChatGPTSession? { lock.withLock { session } }
-    func save(_ s: ChatGPTSession) throws { lock.withLock { session = s; saves += 1 } }
+    /// The next save fails (the Keychain refusing).
+    var failNextSave = false
+    func save(_ s: ChatGPTSession) throws {
+        try lock.withLock {
+            if failNextSave { failNextSave = false; throw ProviderError.failed("keychain") }
+            session = s
+            saves += 1
+        }
+    }
     func clear() throws { lock.withLock { session = nil } }
 }
 
@@ -115,20 +123,22 @@ func body(_ r: HTTPRequest) -> [String: Any] {
 }
 
 
-/// One request held: `entered()` returns once it is held, `release()` lets it go.
+/// One request held: `entered()` returns once it is held (or after 2 s, so a broken
+/// build fails its test instead of hanging), `release()` lets it go.
 final class Gate: @unchecked Sendable {
     private let lock = NSLock()
     private var held: CheckedContinuation<Void, Never>?
     private var isHeld = false
     private var released = false
-    private var watchers: [CheckedContinuation<Void, Never>] = []
+    private var watchers: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextWatcher = 0
 
     func hold() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             let (go, waiting) = lock.withLock { () -> (Bool, [CheckedContinuation<Void, Never>]) in
                 isHeld = true
-                let w = watchers
-                watchers = []
+                let w = Array(watchers.values)
+                watchers = [:]
                 if released { return (true, w) }
                 held = c
                 return (false, w)
@@ -140,12 +150,17 @@ final class Gate: @unchecked Sendable {
 
     func entered() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            let now = lock.withLock { () -> Bool in
-                if isHeld { return true }
-                watchers.append(c)
-                return false
+            let id = lock.withLock { () -> Int? in
+                if isHeld { return nil }
+                nextWatcher += 1
+                watchers[nextWatcher] = c
+                return nextWatcher
             }
-            if now { c.resume() }
+            guard let id else { return c.resume() }
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                lock.withLock { watchers.removeValue(forKey: id) }?.resume()
+            }
         }
     }
 
