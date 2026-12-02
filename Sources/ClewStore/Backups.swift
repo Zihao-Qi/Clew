@@ -124,6 +124,8 @@ public final class Backups: Sendable {
                              quiet: () -> Void) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
         let fm = FileManager.default
+        // One left from an earlier run must not be applied with this run's safety copy.
+        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let checking = URL(fileURLWithPath: pendingRestoreURL.path + "-checking")
         defer { try? fm.removeItem(at: checking) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
@@ -131,7 +133,6 @@ public final class Backups: Sendable {
         guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
         quiet()
         try safetyCopy(store, today: today)
-        try? fm.removeItem(at: pendingRestoreURL)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 

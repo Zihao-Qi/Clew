@@ -99,6 +99,21 @@ private struct Sandbox {
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
         #expect(try box.titles(store) == ["A"])
         #expect(!box.backups.list().contains { $0.isSafetyCopy })   // checked before any copy is made
+        let left = try FileManager.default.contentsOfDirectory(atPath: box.dir.path)
+        #expect(left.allSatisfy { !$0.contains(".restore") })        // nor a file being checked
+    }
+
+    /// A staged file left from an earlier run (Gemini review) is removed first: it must not
+    /// be applied at the next launch, whatever happens to this restore.
+    @Test func anOldStagedFileIsRemovedFirst() throws {
+        let box = Sandbox()
+        let store = try SQLiteStore.open(at: box.db)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+        try Backups.decompress(try Data(contentsOf: backup.url)).write(to: box.backups.pendingRestoreURL)
+        try Data("not a database".utf8).write(to: backup.url)               // this restore fails
+        #expect(throws: BackupError.damaged) { try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {}) }
+        #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
     /// GPT review 2026-12-02: with three safety copies kept, restoring the oldest made a
