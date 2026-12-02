@@ -194,7 +194,11 @@ import Testing
         await new.entered()
         old.release()
         await #expect(throws: ProviderError.notSignedIn) { try await using.value }
+        let before = store.loads
         let third = Task { try await account.access() }
+        // Once it has read the (expired) session, it reaches the refresh with no wait.
+        await until { store.loads > before }
+        #expect(store.loads > before)
         new.release()
         let a = try await fresh.value, b = try await third.value
         #expect(a == "B2" && b == "B2" && transport.sent("/token").count == 2)

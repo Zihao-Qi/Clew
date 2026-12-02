@@ -82,7 +82,8 @@ final class MemoryStore: SessionStore, @unchecked Sendable {
     private var session: ChatGPTSession?
     private(set) var saves = 0
     init(_ session: ChatGPTSession? = nil) { self.session = session }
-    func load() throws -> ChatGPTSession? { lock.withLock { session } }
+    private(set) var loads = 0
+    func load() throws -> ChatGPTSession? { lock.withLock { loads += 1; return session } }
     /// The next save fails (the Keychain refusing).
     var failNextSave = false
     func save(_ s: ChatGPTSession) throws {
