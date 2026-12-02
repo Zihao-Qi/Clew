@@ -765,6 +765,21 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         }
         #expect(try store.read { try $0.activeDays(from: day("2026-11-02")) } == [day("2026-11-10")])
     }
+
+    /// A tick added later for a day is not an active day (SPEC "Making up a missed day").
+    @Test func activeDaysIgnoreTicksAddedLater() throws {
+        let store = try SQLiteStore.inMemory()
+        let item = sampleItem()
+        let late = CheckIn(id: UUID(), itemId: item.id, localDay: day("2026-11-12"), at: t0, timeZoneId: "Europe/Paris",
+                           source: .addedLater)
+        try store.write { w in
+            try w.insert(item)
+            try w.insert(sampleCheckIn(item, "2026-11-10"))
+            try w.insert(late)
+        }
+        #expect(try store.read { try $0.activeDays(from: day("2026-11-02")) } == [day("2026-11-10")])
+        #expect(try store.read { try $0.checkIn(id: late.id)?.source } == .addedLater)   // round-trips
+    }
 }
 
 @Suite struct ReminderStoreTests {

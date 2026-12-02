@@ -67,6 +67,17 @@ import Testing
         #expect(DoneSoFar.reachedDays(target: 5, rounds: [], checkIns: undone).isEmpty)
     }
 
+    /// A tick made up in round 2 for a day before round 2 began reaches it on the round's
+    /// first day, never before (SPEC "Making up a missed day").
+    @Test func aRoundIsNeverReachedBeforeItBegan() {
+        let book = item(.goal, target: 5)
+        let two = GoalRound(id: UUID(), itemId: book.id, startedAt: t0.addingTimeInterval(180), localDay: day("2026-11-05"),
+                            target: 5, source: .user)
+        let checks = [check(book, "2026-11-01", 5, at: 1),                   // round 1, reached on the 1st
+                      check(book, "2026-11-02", 5, at: 4)]                   // made up later for the 2nd
+        #expect(DoneSoFar.reachedDays(target: 5, rounds: [two], checkIns: checks) == [day("2026-11-01"), day("2026-11-05")])
+    }
+
     @Test func raiseTargetCountsForTheCurrentRoundOnly() {
         // Round 1's total was 3 (recorded by round 2); the current round's was raised to 10.
         let book = item(.goal, target: 10)

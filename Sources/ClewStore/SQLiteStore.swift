@@ -204,6 +204,7 @@ private struct Access: StoreWriter {
         let days = try String.fetchAll(
             db, sql: """
                 SELECT localDay FROM checkIn WHERE voidedAt IS NULL AND localDay >= ?
+                  AND source <> 'addedLater'                  -- active days are days Clew was used
                 UNION
                 SELECT s.localDay FROM stepTick s LEFT JOIN checkIn c ON c.id = s.finishedCheckInId
                 WHERE s.voidedAt IS NULL AND s.localDay >= ? AND (s.finishedCheckInId IS NULL OR c.voidedAt IS NULL)

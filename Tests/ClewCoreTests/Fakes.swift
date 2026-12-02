@@ -136,7 +136,7 @@ final class FakeStore: ClewStore, @unchecked Sendable {
                 t.voidedAt == nil && t.localDay >= from
                     && (t.finishedCheckInId.map { state.checkIns[$0]?.isVoided == false } ?? true)
             }
-            return Set(state.checkIns.values.filter { !$0.isVoided && $0.localDay >= from }.map(\.localDay))
+            return Set(state.checkIns.values.filter { !$0.isVoided && $0.localDay >= from && $0.source != .addedLater }.map(\.localDay))
                 .union(standing.map(\.localDay))
         }
         func allRecords() throws -> ExportRecords {

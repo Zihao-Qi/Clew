@@ -256,7 +256,7 @@ extension Clew {
             // before a move is still its own, so it covers it again.
             let others = try r.timeBlocks(from: b.localDay).filter { $0.itemId == b.itemId && $0.id != b.id }
             let used = Set(others.compactMap(\.coverId))
-            if let hand = onDay.filter({ $0.source != .timeline && $0.at >= b.placedAt && !used.contains($0.id) })
+            if let hand = onDay.filter({ $0.source != .timeline && $0.source != .addedLater && $0.at >= b.placedAt && !used.contains($0.id) })
                 .min(by: { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) }) {
                 return .cover(hand.id)
             }

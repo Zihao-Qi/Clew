@@ -11,6 +11,10 @@ public enum ClewError: Error, Equatable, Sendable {
     case invalidSchedule
     /// A counted goal has reached its target: start a next round or raise it first.
     case goalReached
+    /// A habit made up for a day it was already done (SPEC "Making up a missed day").
+    case alreadyDone
+    /// A goal made up past its round's target: only `left` remain (SPEC, same section).
+    case onlyLeft(Int)
     case itemNotFound
     case checkInNotFound
     /// The command does not apply to this item in its current kind or state.
@@ -157,6 +161,7 @@ public final class Clew: Sendable {
             facts[id] = ItemFacts(recent: recent[id] ?? [], progressAmount: progress[id] ?? 0, roundStart: rounds[id])
         }
         let late = Set(try lateBlockTicks(r, today: day).map(\.block.itemId))
+            .union(try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day))
         var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: late,
                                         planned: try Self.moved(r, on: day))
         list.waiting = try Self.waitingDays(r, after: day, among: list.goalsAndLater)
