@@ -245,7 +245,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try scan([a, n, b, c, d])                                   // n bookmarked, seen in place
         #expect(try scan([a, b, e]).letGo == 0)                     // an older page: n missing
         let order = try store.read { try $0.setting("listOrder.extension.x") }
-        #expect(order == #"["\#(a)","\#(n)","\#(b)","\#(e)","\#(c)","\#(d)"]"#)   // e new, below b
+        #expect(order == #"["\#(a)","\#(n)","\#(b)","\#(e)","\#(c)","\#(d)"]"#)   // e new, after b
     }
 
     @Test func aScanNeverBringsBackWhatTheUserDeleted() throws {
@@ -362,8 +362,17 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         #expect(rule("ABCDE", "ACD") == (Array("ACDE").map(String.init), ["B"]))
         // A run that would remove a fresh post decides nothing; new posts go below the
         // post shown above them.
-        let stale = Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("AXCD").map(String.init), fresh: ["B"])
-        #expect(stale == (Array("AXBCDE").map(String.init), []))
+        func g(_ p: String, _ t: String, _ f: Set<String>) -> G {
+            Clew.gapRule(previous: p.map(String.init), top: t.map(String.init), fresh: f)
+        }
+        #expect(g("ABCDE", "AXCD", ["B"]) == (Array("ABXCDE").map(String.init), []))
+        // ...also when the page is missing older posts too (it predates the change).
+        #expect(g("ABCDE", "AE", ["B"]) == (Array("ABCDE").map(String.init), []))
+        // New posts never cross the fresh post the page predates (Gemini review): at the
+        // top, between, and after the last known post.
+        #expect(g("NABC", "XABC", ["N"]) == (Array("NXABC").map(String.init), []))
+        #expect(g("ANBC", "AXBC", ["N"]) == (Array("ANXBC").map(String.init), []))
+        #expect(g("ANBC", "ABY", ["N"]) == (Array("ANBYC").map(String.init), []))
         // A fresh post the run does not bracket does not stop the rest.
         #expect(Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("ACD").map(String.init), fresh: ["E"])
                 == (Array("ACDE").map(String.init), ["B"]))

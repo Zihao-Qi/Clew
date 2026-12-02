@@ -525,7 +525,8 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   readable post, the last row (by `translateY`) holds no post, no text and no button,
   is inside the viewport, no `[role="progressbar"]` is on the page, the row count and
   entries stayed the same for 3 seconds (re-checked on scroll and when sending), and
-  the visit began less than 10 minutes ago. Checked on the signed-in page
+  the visit began less than 5 minutes ago (`VISIT_MS`; 10 until 2026-12-02, which left
+  no margin against `restoreAfter`). Checked on the signed-in page
   2026-11-13 (4 bookmarks): the last row is an empty `cellInnerDiv` 200 points tall,
   and nothing loads after scrolling to it; a long list's last row before more load is
   not verified, which is why it must stay still on screen.
@@ -541,12 +542,16 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   Gemini reviews 2026-12-02: another tab's partial scan took a just-clicked bookmark as
   read): if that would remove a post whose `updatedAt` is within `restoreAfter`
   (`fresh`: added, clicked, brought back or renamed; a click on a post already live
-  sets it too), the page predates the change and the scan removes nothing; the order
-  stays as it was, with each post new to Clew placed just below the post the page
-  showed above it (moving the fresh post instead misled the next scan's
-  `lastStepBack`). And the extension sends `fromTop: 0` (and never `reachedEnd`) once
-  the page loaded more than 10 minutes ago (`VISIT_MS`), so an old tab decides nothing
-  after the fresh window has passed. With nothing out of order,
+  sets it too), the page predates the change and the scan removes nothing, not even
+  older posts it misses; the order stays as it was, with each post new to Clew placed
+  just above the next post the page showed that Clew knows (below the run's last known
+  post when none follows), so it never crosses the fresh post (moving the fresh post
+  instead misled the next scan's `lastStepBack`; Gemini). And the extension sends
+  `fromTop: 0` (and never `reachedEnd`) once the page loaded more than `VISIT_MS` (5
+  minutes) ago, half of `restoreAfter`, so an old tab decides nothing after the fresh
+  window; posts it finds are added but get no place in the order until a fresh visit's
+  run includes them. The whole-list rule is unchanged: it spares fresh posts and still
+  takes older ones. With nothing out of order,
   the top of the list is a bound too, so the newest bookmark removed on the phone is
   caught. Once the run reaches the
   posts that never moved, every gap is real; a run lying wholly inside a moved block

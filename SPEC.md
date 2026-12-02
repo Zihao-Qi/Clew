@@ -544,15 +544,17 @@ stopped daily use, not adding features.
   Bookmarks is opened in Chrome and scrolled past where it was. A page from before a
   change cannot decide (*changed* 2026-12-02, GPT and Gemini reviews, fix agreed by the
   user: a tab opened before a bookmark click marked the new post read): a page loaded
-  more than 10 minutes ago decides nothing by the gap rule, and a scan that would take
-  a post Clew changed in the last 10 minutes (added, bookmarked with a click, brought
-  back or renamed) decides nothing at all; a later scan does. Nothing below what was seen
+  more than 5 minutes ago decides nothing by the gap rule or the end of the list, and a
+  gap-rule scan that would take a post Clew changed in the last 10 minutes (added,
+  bookmarked with a click, brought back or renamed) takes nothing; a later scan does.
+  Posts an old page finds are added but get their place only on a fresh visit. Nothing below what was seen
   is decided, unless the end was seen. **The end of the list** (*changed*
   2026-11-13, user: posts removed below the last remaining bookmark stayed in Clew for
   good): when the posts read without a break from the top reach X's last row, that row
   is on screen and empty (no text, no button: not a loading or "Retry" row), nothing is
   loading, every row above it held a readable post, and nothing changes for 3 seconds
-  (checked again on each scroll and when sending), within 10 minutes of the page
+  (checked again on each scroll and when sending), within 5 minutes (*changed*
+  2026-12-02; was 10, the same as the wait below, which left no margin) of the page
   loading: then the scan is the whole list, and every post in Clew it did not see was
   removed (read), as with Watch Later. Never from an empty page, never a post Clew
   changed in the last 10 minutes (bookmarked, brought back or renamed: the page may be

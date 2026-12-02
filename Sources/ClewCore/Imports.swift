@@ -303,8 +303,8 @@ extension Clew {
     /// the list counts as a bound when nothing in the run is out of order.
     /// A run that would remove a post in `fresh` (changed within `restoreAfter`) comes from
     /// a page older than that change, as another tab's is after a bookmark click: it
-    /// decides nothing, and the order stays as it was, with the run's new posts placed below
-    /// the post the page showed above them
+    /// decides nothing, and the order stays as it was, with the run's new posts placed just
+    /// above the next post the page showed that Clew knows
     /// (GPT and Gemini reviews 2026-12-02; moving the post instead misled later scans).
     /// Returns the new order (the run, then the rest as before) and the removed refs.
     public static func gapRule(previous: [String], top: [String], fresh: Set<String> = [])
@@ -324,10 +324,16 @@ extension Clew {
             for i in (x + 1)..<y where !inRun.contains(previous[i]) { removed.append(previous[i]) }
         }
         if removed.contains(where: fresh.contains) {
-            // Each post new to Clew goes just below the one the page showed above it.
+            // Each post new to Clew goes just above the next post the page showed that
+            // Clew knows, so it never crosses a post this page predates (Gemini review);
+            // below the run's last known post when none follows.
             var order = previous
             for (k, ref) in top.enumerated() where position[ref] == nil && !order.contains(ref) {
-                order.insert(ref, at: k == 0 ? 0 : (order.firstIndex(of: top[k - 1]).map { $0 + 1 } ?? 0))
+                if let next = top[(k + 1)...].first(where: { position[$0] != nil }), let at = order.firstIndex(of: next) {
+                    order.insert(ref, at: at)
+                } else {
+                    order.insert(ref, at: (top[..<k].last.flatMap { order.firstIndex(of: $0) }).map { $0 + 1 } ?? order.count)
+                }
             }
             return (order, [])
         }
