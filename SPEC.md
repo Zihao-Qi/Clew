@@ -476,34 +476,47 @@ stopped daily use, not adding features.
     element ("Last 30 days: +364 on 22 days, most 38 on Nov 15") with the system's
     chart description.
 
-- **Making up a missed day (user, 2026-12-02).** A habit or goal done on an earlier day
-  but not ticked then (read 10 pages Tuesday, forgot to tick) can be added later, for
-  that day. Once tasks, links and videos have no such choice (they are done or not).
-  - **Which days:** from the day the item was created to yesterday (today is ticked as
-    usual). No limit back within that.
-  - **What it adds:** a habit is done that day; a goal gets an amount that day (1 to
-    9,999, default 1). It counts on its day in the heatmap, the bars, "+364 on 22
-    days", days done this week / 30 days / all time and Done so far. A goal's amount
-    also counts in the round under way (it was added now), as a tick now would; the
-    round reached this way shows its choices today. It does not count in today's
-    `done/total`, asks no rating, and is not redone in a last week's card already shown.
-  - **Refused:** a habit already done that day ("Already done on Tue, Dec 1"); a goal
-    whose round is reached ("This round is reached"; Next round first). Never red.
-  - **In Edit** (habits and goals): a section **Add for an earlier day**: a day picker
-    (the days above, default yesterday), for a goal an amount, and **Add**, which lists
-    it below as waiting ("+10 on Tue, Dec 1", with ✕). What waits is added with
-    **Save**, with the other changes; Cancel adds nothing (*user*: in Edit, not a
-    button beside it). Under the picker, what was added later for the chosen day, each
-    with **Remove** (also applied on Save).
+- **Making up a missed day (user, 2026-12-02; Gemini Neon review).** A habit or goal
+  done on an earlier day but not ticked then (read 10 pages Tuesday, forgot to tick)
+  can be added later, for that day. Once tasks, links and videos have no such choice
+  (they are done or not); nor have paused, archived or deleted items.
+  - **Which days:** from the day the item was created (its Clew day where the Mac is
+    now) to yesterday, by the rollover (at 1 a.m. Wednesday, yesterday is Monday).
+    Today is ticked as usual. An item created today has no such days, so neither
+    choice shows. Any day in that range, on its schedule or not.
+  - **What it adds:** a habit is done that day; a goal gets an amount that day (1 up to
+    what is left in the round under way, default 1). It counts on its day in the
+    heatmap, the bars, "+364 on 22 days", days done this week / 30 days / all time
+    and Done so far's line. A goal's amount counts in the round under way (it was added
+    now), as a tick now would: a round reached this way shows its choices on its row
+    today, and its Done so far dot is today's. A habit made up this week counts for
+    this week: a 3×/week habit done Mon and Tue, made up for Wed, is done for the week
+    and leaves Today (as if Wed had been ticked then). It does not count in today's
+    `done/total` otherwise, asks no rating, is not an active day (active days are days
+    Clew was used) and is not what Memory learns from. A last week's card not yet shown
+    may then show, once, as usual.
+  - **Refused** (a quiet line, never red): a habit already done that day ("Already done
+    on Tue, Dec 1"); a goal whose round is reached ("This round is reached"; Next round
+    first); more than is left ("Only 2 left in this round").
+  - **In Edit** (habits and goals; *user*: in Edit, not a button beside it): a section
+    **Add for an earlier day**: a day picker (the days above, default yesterday), for a
+    goal an amount, and **Add** (Return in the amount adds). Under it, what was added
+    later for the chosen day, each with **Remove**. Add and Remove act at once, as on
+    the heatmap (*user*, review: not with Save); Save and Cancel cover the other fields.
   - **On the heatmap** (a habit's, or a goal's in Heatmap): clicking a past square in
-    the days above opens a small popover: "Tue, Dec 1", for a habit **Mark done**, for
-    a goal an amount and **Add**; what was added later for that day, each with
-    **Remove**. These act at once, and the usual Undo banner takes an Add or Remove
-    back. Today's square, squares before the item was created and Bars do nothing
-    (Edit covers every day).
+    the days above opens a small panel under the heatmap (in the menu, not a popover):
+    "Tue, Dec 1", for a habit **Mark done**, for a goal an amount and **Add**; what was
+    added later for that day, each with **Remove**; Escape or a click elsewhere closes
+    it. Today's square, squares before the item was created and Bars do nothing (Edit
+    covers every day). A collection's heatmap does nothing.
+  - **Remove is the way back** (*user*: no Undo banner): it voids the tick (facts are
+    never deleted, a void is never undone). Only ticks added later can be removed this
+    way, and a goal's only while their round is under way (not after Next round or a
+    raised target closed it); removing may un-reach the round, as Undo does today.
   - **Kept apart:** stored as a tick dated that day with the time it was added and the
-    source *added later*, so history can tell it from a tick on the day. Remove voids
-    it (facts are never deleted). Only ticks added later can be removed this way.
+    source *added later*, so history and active days can tell it from a tick on the
+    day. A build older than this one cannot read a database with such ticks (restore
+    a backup, not downgrade).
   - **VoiceOver:** the heatmap stays one element; Edit's section is the way in, every
     control labelled ("Day to add", "Amount", "Add for Tue, Dec 1", "Remove 10 added
     later").
