@@ -436,6 +436,7 @@ struct EditView: View {
                     .keyboardShortcut(.cancelAction)
                 Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
+                    .debugFrame("editSave")
             }
             .padding(.top, 4)   // as in Add (design review)
         }
@@ -485,7 +486,9 @@ struct EditView: View {
             guard model.setLaterDay(item.id, onADay ? LocalDay(picked: day) : nil) else { return }
         }
         // On today's timeline: only what changed; a day for Later already took it off.
-        if canPlaceNow, !(canHaveDay && onADay), let timeline = model.timeline {
+        // Unticked, its block goes even when the choice is hidden (a Total reached as
+        // typed); only placing needs the choice shown (Gemini review).
+        if canPlace, !(canHaveDay && onADay), let timeline = model.timeline {
             // An untouched time keeps the block's own start (review: on the night clocks
             // go back, 1:30 names two instants).
             let start = openBlock.flatMap { time == TimeOfDay(pickerDate: $0.start) ? $0.start : nil }
@@ -493,7 +496,8 @@ struct EditView: View {
             let wanted = onTimeline ? (start: start, minutes: blockMinutes) : nil
             switch TimelineEdit(open: openBlock, wanted: wanted) {
             case .keep: break
-            case .place(let start, let minutes): guard model.place(item.id, at: start, minutes: minutes) else { return }
+            case .place(let start, let minutes):
+                if canPlaceNow { guard model.place(item.id, at: start, minutes: minutes) else { return } }
             case .remove(let id):
                 // Only if it has not ended meanwhile (review: that would undo its tick).
                 if model.openBlock(item.id)?.id == id { guard model.removeBlock(id) else { return } }

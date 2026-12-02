@@ -167,7 +167,7 @@ extension Snapshot {
                    try older.missedDay(itemId: read, day: yesterday).added.count == 2 && saves == 0)
             // A Total already reached as typed: no timeline choice, which saving would
             // refuse after keeping the Total (GPT review); one more and it is back.
-            @MainActor func typeTotal(_ n: Int) async throws {
+            @MainActor func typeTotal(_ n: Int, in editWindow: NSWindow) async throws {
                 let codes: [Character: UInt16] = ["0": 29, "1": 18, "2": 19, "3": 20, "4": 21,
                                                   "5": 23, "6": 22, "7": 26, "8": 28, "9": 25]
                 try await press(editWindow, "total")
@@ -178,9 +178,9 @@ extension Snapshot {
             }
             let shownAtFirst = DebugFrames.frames["onTimeline"] != nil
             let done = late.row(read)?.progressAmount ?? 0
-            try await typeTotal(done)
+            try await typeTotal(done, in: editWindow)
             let hiddenAtReached = DebugFrames.frames["onTimeline"] == nil
-            try await typeTotal(done + 1)
+            try await typeTotal(done + 1, in: editWindow)
             report("a Total reached as typed hides the timeline choice (\(done) done)",
                    done > 0 && shownAtFirst && hiddenAtReached && DebugFrames.frames["onTimeline"] != nil && saves == 0)
             try await press(editWindow, "makeUpDay")
@@ -190,6 +190,46 @@ extension Snapshot {
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
             editWindow.orderOut(nil)
+            /// A fresh Edit for the goal, as saved now.
+            @MainActor func openEdit() async throws -> NSWindow {
+                guard let now = try older.item(id: read) else { report("the goal is there", false); exit(1) }
+                let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+                w.contentView = NSHostingView(rootView: EditView(model: late, item: now, done: { saves += 1 })
+                    .frame(width: 340, height: 700, alignment: .top))
+                try await focus(w)
+                try await Task.sleep(for: .milliseconds(600))
+                return w
+            }
+            // GPT review #4: ticked for the timeline, then a Total reached as typed: Save
+            // keeps the Total and places nothing, instead of saving half and refusing.
+            let reached = late.row(read)?.progressAmount ?? 0
+            let first4 = try await openEdit()
+            let savesAt4 = saves
+            try await press(first4, "onTimeline")                                 // ticked
+            try await typeTotal(reached, in: first4)
+            try await press(first4, "editSave")
+            let savedTotal = try older.item(id: read)?.progress.target
+            report("ticked, then a Total reached: Save keeps the Total and places nothing",
+                   saves == savesAt4 + 1 && late.openBlock(read) == nil && savedTotal == reached)
+            first4.orderOut(nil)
+            guard let readNow = try older.item(id: read),
+                  late.edit(read, ItemEdit(title: readNow.title, url: readNow.url, target: reached + 1)) else {
+                report("the Total is raised again", false); exit(1)
+            }
+            // On the timeline, unticked, then a Total reached as typed: Save still takes
+            // the block off (Gemini review: the hidden choice kept it).
+            let quarter = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 900).rounded(.down) * 900)
+            let placed = late.place(read, at: quarter)
+            let second = try await openEdit()
+            let savesBefore = saves
+            try await press(second, "onTimeline")                                 // unticked
+            try await typeTotal(late.row(read)?.progressAmount ?? 0, in: second)
+            let hidden = DebugFrames.frames["onTimeline"] == nil
+            try await press(second, "editSave")
+            report("unticked, then a Total reached: Save takes the block off",
+                   placed && hidden && saves == savesBefore + 1 && late.openBlock(read) == nil)
+            second.orderOut(nil)
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }
