@@ -728,7 +728,14 @@ final class AppModel {
         guard let last = lastEventChange else { return }
         lastEventChange = nil
         lastEventChangeTask?.cancel()
-        if calendarSource?.change(last.change.event, title: last.change.title, start: last.change.start,
+        // Only while it is as this change left it: a change made since, in Calendar or
+        // elsewhere, is not overwritten (GPT review). Its id holds its start.
+        let left = last.change.event
+        let now = calendarSource?.events(from: left.start.addingTimeInterval(-1), to: left.end.addingTimeInterval(1))
+            .first { $0.id == left.id }
+        if now?.title != left.title || now?.end != left.end {
+            notice = String(localized: "Calendar didn't take the change. The event may have changed elsewhere.")
+        } else if calendarSource?.change(last.change.event, title: last.change.title, start: last.change.start,
                                   end: last.change.end, span: last.span) == nil {
             notice = String(localized: "Calendar didn't take the change. The event may have changed elsewhere.")
         }

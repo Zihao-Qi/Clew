@@ -520,6 +520,25 @@ enum Snapshot {
                 model.undoEventChange()
                 report("Undo puts it back", event("call").start == call.start && event("call").end == call.end)
 
+                // Changed in Calendar after the drag, its title or its end: Undo leaves that
+                // change (GPT review).
+                for (title, later) in [("Call with Sam and Kim", 0.0), (call.title, 900.0)] {
+                    try await drag(x, from: top("call") + 10, to: top("call") + 10 + 31)
+                    guard let i = fake.timed.firstIndex(where: { $0.id == "call" }) else { continue }
+                    let e = fake.timed[i]
+                    fake.timed[i] = CalendarEvent(id: e.id, calendarId: e.calendarId, title: title, start: e.start,
+                                                  end: e.end.addingTimeInterval(later), isAllDay: false, color: e.color,
+                                                  canEdit: true)
+                    let elsewhere = fake.timed[i], saved = fake.changes.count
+                    model.undoEventChange()
+                    report("Undo leaves a change made since in Calendar (\(later == 0 ? "title" : "end"))",
+                           fake.changes.count == saved && event("call") == elsewhere && model.notice != nil)
+                    fake.timed[i] = call                                    // as it was, for what follows
+                    model.notice = nil
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+
                 // Its bottom edge: the end only.
                 let callBottom = top("call") + TimelineEventView.height(call.start, call.end) - 1
                 let before = fake.changes.count
