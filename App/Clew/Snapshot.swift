@@ -365,6 +365,16 @@ enum Snapshot {
                 try await key("\u{1b}", code: 53)
                 report("Esc after a drag makes nothing", probe.draft == nil && !titles().contains(""))
                 // Held at the bottom edge, the hours scroll and the block keeps growing.
+                // From 22:00 the hours open at the day's end, with nothing below to scroll
+                // to (checked at 15:48 with them put there: failed without this). So from
+                // five hours away from every block made here (earlier, or later before
+                // 11:00, where wide time labels put the press on one), then back (Gemini
+                // review: later clicks count from there). Focused once, first: becoming
+                // key centres the hours on now.
+                try await focus()
+                let opened = probe.topQuarter ?? 0
+                probe.scroll?(opened >= 20 ? opened - 20 : opened + 20)
+                try await Task.sleep(for: .milliseconds(300))
                 let edgeY = 8 + TimelineMetrics.height - 6
                 let topBefore = probe.topQuarter ?? 0
                 let still = expected(from: 60, to: edgeY)
@@ -375,7 +385,6 @@ enum Snapshot {
                                                        windowNumber: window.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
-                try await focus()
                 post(.leftMouseDown, 60)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 { post(.leftMouseDragged, 60 + (edgeY - 60) * CGFloat(i) / 6); try await Task.sleep(for: .milliseconds(40)) }
@@ -385,6 +394,8 @@ enum Snapshot {
                 report("held at the bottom edge, the hours scroll and the block grows (\(still.minutes) → \(probe.draft?.minutes ?? 0) min)",
                        (probe.topQuarter ?? 0) > topBefore && (probe.draft?.minutes ?? 0) > still.minutes)
                 try await key("\u{1b}", code: 53)
+                probe.scroll?(opened)
+                try await Task.sleep(for: .milliseconds(300))
 
                 window.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(300))
@@ -661,6 +672,8 @@ enum Snapshot {
         var eventsOpened = 0
         var topQuarter: Int?
         var geometry = TimelineGeometry()
+        /// Scrolls the hours to this quarter.
+        var scroll: ((Int) -> Void)?
     }
 
     private struct NewTaskHarness: View {
@@ -680,6 +693,7 @@ enum Snapshot {
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }
                     .onChange(of: geometry, initial: true) { _, now in probe.geometry = now }
+                    .onAppear { probe.scroll = { top = $0 } }
             }
         }
     }
