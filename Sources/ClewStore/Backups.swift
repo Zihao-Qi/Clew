@@ -110,16 +110,29 @@ public final class Backups: Sendable {
 
     // MARK: Restore
 
-    /// Step 1 of a restore: take a safety copy of the current data, then unpack the
-    /// chosen backup next to the database and check it. Nothing is replaced yet.
-    public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay) throws {
+    /// Step 1 of a restore: unpack the chosen backup next to the database and check it,
+    /// then stop other writers (`quiet`) and take a safety copy of the current data.
+    /// Nothing is replaced yet.
+    /// The chosen backup is read before the safety copy prunes old ones (GPT review
+    /// 2026-12-02: restoring the oldest of three safety copies deleted it first). `quiet`
+    /// runs before the copy, so a write it waits for is in the copy, and none comes after
+    /// (an import accepted in between was in neither the restored data nor the copy).
+    public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay,
+                             quiet: () -> Void) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
-        try safetyCopy(store, today: today)
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: pendingRestoreURL, options: .atomic)
         guard Self.isHealthyClewDatabase(pendingRestoreURL) else {
             try? FileManager.default.removeItem(at: pendingRestoreURL)
             throw BackupError.damaged
+        }
+        quiet()
+        do {
+            try safetyCopy(store, today: today)
+        } catch {
+            // No copy, no restore: the staged file must not be applied at the next launch.
+            try? FileManager.default.removeItem(at: pendingRestoreURL)
+            throw error
         }
     }
 

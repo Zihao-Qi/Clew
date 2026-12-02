@@ -60,7 +60,7 @@ private struct Sandbox {
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
 
-        try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"))
+        try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {})
         #expect(try box.titles(store) == ["A", "B"])                       // nothing replaced while open
         try store.close()
         store = try SQLiteStore.open(at: box.db)                             // applies the staged restore
@@ -68,7 +68,7 @@ private struct Sandbox {
         #expect(FileManager.default.fileExists(atPath: box.db.path + ".replaced"))
 
         let safety = try #require(box.backups.list().first { $0.isSafetyCopy })
-        try box.backups.stageRestore(safety, current: store, today: day("2026-11-09"))
+        try box.backups.stageRestore(safety, current: store, today: day("2026-11-09"), quiet: {})
         try store.close()
         store = try SQLiteStore.open(at: box.db)
         #expect(try box.titles(store) == ["A", "B"])
@@ -95,9 +95,64 @@ private struct Sandbox {
         let bad = box.backups.directory.appendingPathComponent("clew-2026-11-01.backup")
         try Data("not a database".utf8).write(to: bad)
         let entry = try #require(box.backups.list().first)
-        #expect(throws: BackupError.damaged) { try box.backups.stageRestore(entry, current: store, today: day("2026-11-09")) }
+        #expect(throws: BackupError.damaged) { try box.backups.stageRestore(entry, current: store, today: day("2026-11-09"), quiet: {}) }
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
         #expect(try box.titles(store) == ["A"])
+        #expect(!box.backups.list().contains { $0.isSafetyCopy })   // checked before any copy is made
+    }
+
+    /// GPT review 2026-12-02: with three safety copies kept, restoring the oldest made a
+    /// fourth and pruned the chosen one before reading it ("damaged").
+    @Test func restoringTheOldestSafetyCopyWorks() throws {
+        let box = Sandbox()
+        var store = try SQLiteStore.open(at: box.db)
+        let today = day("2026-11-09")
+        for title in ["A", "B", "C"] {
+            _ = try box.clew(store).addItem(NewItem(title: title, shape: .habit(.daily)))
+            try box.backups.safetyCopy(store, today: today)
+        }
+        let safety = box.backups.list().filter(\.isSafetyCopy)
+        #expect(safety.count == Backups.safetyCopiesKept)
+        let oldest = try #require(safety.last)                               // newest first: holds A only
+        try box.backups.stageRestore(oldest, current: store, today: today, quiet: {})
+        try store.close()
+        store = try SQLiteStore.open(at: box.db)
+        #expect(try box.titles(store) == ["A"])
+    }
+
+    /// A write that `quiet` waits for (an import finishing) is in the safety copy, so
+    /// undoing the restore brings it back (GPT review 2026-12-02).
+    @Test func aWriteFinishingWhileQuietingIsInTheSafetyCopy() throws {
+        let box = Sandbox()
+        var store = try SQLiteStore.open(at: box.db)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+        let clew = box.clew(store)
+        try box.backups.stageRestore(backup, current: store, today: day("2026-11-09")) {
+            _ = try? clew.addItem(NewItem(title: "Imported", shape: .habit(.daily)))
+        }
+        try store.close()
+        store = try SQLiteStore.open(at: box.db)
+        #expect(try box.titles(store) == ["A"])
+        let safety = try #require(box.backups.list().first { $0.isSafetyCopy })
+        try box.backups.stageRestore(safety, current: store, today: day("2026-11-09"), quiet: {})
+        try store.close()
+        store = try SQLiteStore.open(at: box.db)
+        #expect(try box.titles(store) == ["A", "Imported"])
+    }
+
+    /// No safety copy, no restore: the staged file is removed, or the next launch would
+    /// apply a restore that cannot be undone.
+    @Test func aFailedSafetyCopyStagesNothing() throws {
+        let box = Sandbox()
+        let store = try SQLiteStore.open(at: box.db)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+        let dir = box.backups.directory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir)   // copies cannot be written
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
+        #expect(throws: (any Error).self) { try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {}) }
+        #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
     /// Compressed correctly, but the contents are not a Clew database: only the
@@ -114,7 +169,7 @@ private struct Sandbox {
         let wrong = box.backups.directory.appendingPathComponent("clew-2026-11-02.backup")
         try Backups.compress(try Data(contentsOf: other)).write(to: wrong)
         let entry = try #require(box.backups.list().first)
-        #expect(throws: BackupError.damaged) { try box.backups.stageRestore(entry, current: store, today: day("2026-11-09")) }
+        #expect(throws: BackupError.damaged) { try box.backups.stageRestore(entry, current: store, today: day("2026-11-09"), quiet: {}) }
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
         #expect(try box.titles(store) == ["A"])
     }
