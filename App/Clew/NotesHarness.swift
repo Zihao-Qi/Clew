@@ -408,10 +408,7 @@ extension Snapshot {
                     scroll.contentView.scroll(to: .zero)
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
-                let returned = Date()
                 try await returnUntilSwept()
-                let sweptFrom = Date()                          // its sweep began just before
-                print("  scrolled-up banner drawn after", sweptFrom.timeIntervalSince(returned), "s")
                 print("  scrolled up: banner", box.scrolledBy.banner as Any)
                 report("scrolled up and saved: the band sweeps over the same first four lines",
                        box.scrolledBy.banner.map { abs($0) < 1 } == true)
