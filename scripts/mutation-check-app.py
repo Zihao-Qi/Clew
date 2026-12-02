@@ -133,6 +133,13 @@ M = [
      "TextField(text: Binding(get: { text }, set: { _ in })) { Text(\"Amount\") }", MAKEUP),
     ("MakeUp Remove not reloaded", A + "MakeUpViews.swift",
      "        refusal = model.removeMadeUp(id)\n        load()", "        refusal = model.removeMadeUp(id)", MAKEUP),
+    ("Edit timeline by the saved Total", A + "EntryViews.swift",
+     "        return item.kind == .goal ? row.progressAmount < target : !row.isGoalReached",
+     "        return !row.isGoalReached", MAKEUP),
+    ("Event Undo overwrites a new title", A + "AppModel.swift",
+     "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Event Undo overwrites a new end", A + "AppModel.swift",
+     "        if now?.title != left.title || now?.end != left.end {", "        if now?.title != left.title {", EVENT),
     # Notes (SPEC "Notes")
     ("Notes shift-return submits", A + "NoteBox.swift", "if (textView as? NoteTextView)?.shiftHeld == true {",
      "if false {", NOTES),

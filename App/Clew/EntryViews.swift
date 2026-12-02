@@ -117,6 +117,7 @@ struct TargetField: View {
                 .frame(width: 70)
                 .multilineTextAlignment(.trailing)
                 .accessibilityLabel(Text("Total"))
+                .debugFrame("total")
             Stepper(value: $target, in: 1...Clew.maxTarget) { EmptyView() }
                 .labelsHidden()
                 .accessibilityLabel(Text("Total"))
@@ -351,7 +352,12 @@ struct EditView: View {
 
     /// On today's timeline, unless a round reached meanwhile (by Add below) took it away:
     /// a reached goal has none.
-    private var placeable: Bool { canPlace && !(model.row(item.id)?.isGoalReached ?? false) }
+    /// Not for a goal reached by the Total as typed: saving it would keep the new Total
+    /// and then refuse the block (GPT review: a partial save).
+    private var placeable: Bool {
+        guard canPlace, let row = model.row(item.id) else { return canPlace }
+        return item.kind == .goal ? row.progressAmount < target : !row.isGoalReached
+    }
 
     /// The day as it will be saved, if it differs from the one it has.
     private var dayChanged: Bool {
@@ -633,6 +639,7 @@ struct TodayTimelineRow: View {
             Toggle("On today's timeline", isOn: $on)
                 .frame(minHeight: CheckRow.height)
                 .accessibilityLabel(Text("Put it on today's timeline"))
+                .debugFrame("onTimeline")
             if on {
                 AtForLine(time: $time, minutes: $minutes, lengths: lengths)
                     .padding(.leading, 22)

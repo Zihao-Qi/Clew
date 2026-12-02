@@ -165,6 +165,24 @@ extension Snapshot {
             try await press(editWindow, "makeUpAdd:\(yesterday)")            // Add is off
             report("an empty amount adds nothing",
                    try older.missedDay(itemId: read, day: yesterday).added.count == 2 && saves == 0)
+            // A Total already reached as typed: no timeline choice, which saving would
+            // refuse after keeping the Total (GPT review); one more and it is back.
+            @MainActor func typeTotal(_ n: Int) async throws {
+                let codes: [Character: UInt16] = ["0": 29, "1": 18, "2": 19, "3": 20, "4": 21,
+                                                  "5": 23, "6": 22, "7": 26, "8": 28, "9": 25]
+                try await press(editWindow, "total")
+                try await keyIn(editWindow, "a", code: 0, flags: .command)
+                for c in String(n) { try await keyIn(editWindow, String(c), code: codes[c]!) }
+                try await keyIn(editWindow, "\t", code: 48)                 // Tab: the value is taken
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            let shownAtFirst = DebugFrames.frames["onTimeline"] != nil
+            let done = late.row(read)?.progressAmount ?? 0
+            try await typeTotal(done)
+            let hiddenAtReached = DebugFrames.frames["onTimeline"] == nil
+            try await typeTotal(done + 1)
+            report("a Total reached as typed hides the timeline choice (\(done) done)",
+                   done > 0 && shownAtFirst && hiddenAtReached && DebugFrames.frames["onTimeline"] != nil && saves == 0)
             try await press(editWindow, "makeUpDay")
             if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
             try await press(editWindow, "calendarDay:\(before)")
