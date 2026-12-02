@@ -33,15 +33,19 @@ public struct ImportBatch: Hashable, Sendable {
     /// For a list without a count: the scraper saw the list's end, still and on screen,
     /// so an unbroken run from the top is the whole list (SPEC 2026-11-13).
     public var reachedEnd: Bool?
+    /// For a list without a count: when the page was loaded. A page loaded before the last
+    /// bookmark click cannot show it, so it decides nothing (2026-12-02).
+    public var pageLoadedAt: Date?
 
     public init(source: Source, entries: [ExternalEntry], listTotal: Int?, scan: ScanReport? = nil, fromTop: Int? = nil,
-                reachedEnd: Bool? = nil) {
+                reachedEnd: Bool? = nil, pageLoadedAt: Date? = nil) {
         self.source = source
         self.entries = entries
         self.listTotal = listTotal
         self.scan = scan
         self.fromTop = fromTop
         self.reachedEnd = reachedEnd
+        self.pageLoadedAt = pageLoadedAt
     }
 }
 
@@ -182,6 +186,14 @@ extension Clew {
             // A list without a count (X bookmarks): the whole list once its end was seen,
             // else the gap rule on the unbroken run.
             if Self.orderedSources.contains(batch.source) {
+                // A page loaded before the last bookmark click cannot show it (another tab,
+                // opened earlier): it decides nothing, and the order stays as it was (GPT
+                // and Gemini reviews 2026-12-02). Without the load time (an older
+                // extension), any click in the last `restoreAfter` counts.
+                if let click = try Self.lastBookmarkClick(batch.source, w),
+                   click > (batch.pageLoadedAt ?? now.addingTimeInterval(-Self.restoreAfter)) {
+                    return result
+                }
                 let run = scanAgrees && result.skipped == 0 ? max(0, batch.fromTop ?? 0) : 0   // never trust the client's number
                 let live = Dictionary(uniqueKeysWithValues: try w.items(source: batch.source)
                     .filter { $0.deletedAt == nil }.compactMap { i in i.externalRef.map { ($0, i) } })
@@ -335,6 +347,13 @@ extension Clew {
     }
 
     static func listOrderKey(_ source: Source) -> String { "listOrder.\(source.rawValue)" }
+
+    /// When a post was last bookmarked with a click (derived state, kept in settings).
+    static func lastBookmarkClick(_ source: Source, _ r: any StoreReader) throws -> Date? {
+        try r.setting(lastBookmarkClickKey(source)).flatMap(Double.init).map(Date.init(timeIntervalSince1970:))
+    }
+
+    static func lastBookmarkClickKey(_ source: Source) -> String { "lastBookmarkClick.\(source.rawValue)" }
 
     static func isCollectionItem(_ item: Item) -> Bool { collectionSources.contains(item.source) }
 

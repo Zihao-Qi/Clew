@@ -92,6 +92,13 @@ describe("a scan built while scrolling", () => {
     expect(s.request().fromTop).toBe(0);
   });
 
+  test("a scan says when its page was loaded", () => {
+    expect(new BookmarkScan(1234).request().pageLoadedAt).toBe(1234);
+    const before = Date.now();
+    const at = new BookmarkScan().request().pageLoadedAt!;
+    expect(at >= before && at <= Date.now()).toBe(true);
+  });
+
   test("a post unbookmarked during the visit leaves the scan and the run", () => {
     const s = new BookmarkScan();
     s.add({ atTop: true, posts: [e(1), e(2), e(3)] });

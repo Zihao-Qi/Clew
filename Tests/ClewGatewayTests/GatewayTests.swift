@@ -254,6 +254,27 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(try decode(API.BookmarkResponse.self, r).listCount == 1)
     }
 
+    /// `pageLoadedAt` reaches Clew: a page loaded before a bookmark click decides nothing,
+    /// one loaded after it does (2026-12-02).
+    @Test func thePagesLoadTimeDecidesWhetherItCounts() throws {
+        let paired = try pairClient()
+        let p1 = "1850000000000000001", p2 = "1850000000000000002", p3 = "1850000000000000003"
+        func xScan(_ refs: [String], loadedAt: Date) -> [String: Any] {
+            ["source": "extension.x", "entries": refs.map { ["externalRef": $0, "title": "post"] },
+             "scan": ["found": refs.count, "parsed": refs.count, "selectorVersion": "t"],
+             "fromTop": refs.count, "pageLoadedAt": Int64(loadedAt.timeIntervalSince1970 * 1000)]
+        }
+        func letGo(_ body: [String: Any]) throws -> Int {
+            try decode(API.ImportResponse.self, request("POST", "/v1/import", body: body, token: paired.token)).result.letGo
+        }
+        _ = try letGo(xScan([p2, p3], loadedAt: now.get()))
+        now.advance(60)
+        let click: [String: Any] = ["source": "extension.x", "bookmarked": true, "entry": ["externalRef": p1, "title": "post"]]
+        #expect(request("POST", "/v1/bookmark", body: click, token: paired.token).status == 200)
+        #expect(try letGo(xScan([p2, p3], loadedAt: now.get().addingTimeInterval(-30))) == 0)   // loaded before the click
+        #expect(try letGo(xScan([p2, p3], loadedAt: now.get().addingTimeInterval(1))) == 1)     // after: p1 is gone
+    }
+
     @Test func aRevokedClientIsLockedOut() throws {
         let paired = try pairClient()
         try gateway.revoke(paired.clientId)

@@ -529,6 +529,22 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   2026-11-13 (4 bookmarks): the last row is an empty `cellInnerDiv` 200 points tall,
   and nothing loads after scrolling to it; a long list's last row before more load is
   not verified, which is why it must stay still on screen.
+- **Pages older than the last bookmark click** (2026-12-02; GPT and Gemini reviews:
+  another tab, loaded before a click, sent a run without the new post at the top and the
+  gap rule took it as read; patching the gap rule with a 10-minute freshness window
+  failed three review rounds, since such a page also misorders the list). The
+  extension sends `pageLoadedAt` (API `ImportRequest.pageLoadedAt`, ms since 1970,
+  optional; `ImportBatch.pageLoadedAt`), and a bookmark click (bookmarked, not
+  unbookmarked) records its time in the setting `lastBookmarkClick.<source>` (derived
+  state). A scan whose page loaded before that click returns before both rules: nothing
+  leaves and the order is not saved (its new posts are still added). Without
+  `pageLoadedAt`, a click within `restoreAfter` counts. The extension takes the load
+  time from `performance.timeOrigin` for the document's first route, else the moment a
+  route change is first noticed (synchronously in the MutationObserver callback, not
+  after the 250 ms timer, which a background tab slows). Known limits: X showing an
+  earlier copy of the list (its cache on a new visit, or a photo or compose route
+  closed over an old Bookmarks page) gives a load time newer than the data; a click
+  stored while the clock was ahead stops scans until the next click or that time.
 - **The gap rule**, on `ImportBatch.fromTop`, the leading entries the extension saw as
   one unbroken run from the top. Only when the scan report agrees and nothing was
   skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:)` takes the

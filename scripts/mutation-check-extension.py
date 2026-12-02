@@ -62,6 +62,8 @@ M = [
  ("E50 whole despite a break", E+"x.ts", "this.entries.length > 0 && this.run === this.entries.length;", "this.entries.length > 0;"),
  ("E51 end sent when not whole", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "...(reachedEnd ? { reachedEnd: true } : {}),"),
  ("E52 end always sent", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "reachedEnd: true,"),
+ ("E53 no load time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", ""),
+ ("E54 load time is the send time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", "      pageLoadedAt: Date.now(),\n"),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

@@ -178,6 +178,10 @@ export class BookmarkScan {
   private state: "waiting" | "running" | "broken" = "waiting";
   private unreadable = 0;
 
+  /** `loadedAt`: when this visit's page loaded; Clew ignores a page older than the last
+   * bookmark click (another tab's, which this page cannot show). */
+  constructor(private readonly loadedAt: number = Date.now()) {}
+
   add(window: Window): void {
     const readable = window.posts.filter((p): p is ExternalEntry => p !== undefined);
     this.unreadable += window.posts.length - readable.length;
@@ -227,6 +231,7 @@ export class BookmarkScan {
       scan: { found: parsed + this.unreadable, parsed, selectorVersion: SELECTOR_VERSION },
       fromTop: this.run,
       ...(reachedEnd && this.whole ? { reachedEnd: true } : {}),
+      pageLoadedAt: this.loadedAt,
     };
   }
 }

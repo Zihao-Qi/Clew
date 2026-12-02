@@ -25,11 +25,13 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     /// A scan of `refs`, top first, the first `run` of them unbroken from the top.
     @discardableResult
-    private func scan(_ refs: [String], run: Int? = nil, found: Int? = nil, end: Bool? = nil) throws -> ImportResult {
+    private func scan(_ refs: [String], run: Int? = nil, found: Int? = nil, end: Bool? = nil,
+                      loaded: Date? = nil) throws -> ImportResult {
         try clew.importExternal(ImportBatch(source: .extensionX, entries: refs.map { post($0) }, listTotal: nil,
             scan: ScanReport(found: found ?? refs.count, parsed: refs.count, selectorVersion: "t"),
-            fromTop: run ?? refs.count, reachedEnd: end))
+            fromTop: run ?? refs.count, reachedEnd: end, pageLoadedAt: loaded))
     }
+    private func order() throws -> String? { try store.read { try $0.setting("listOrder.extension.x") } }
     /// `count` post ids, distinct from a…n.
     private func many(_ count: Int, from start: Int = 100) -> [String] {
         (start..<(start + count)).map { "18600000000000\(String(format: "%05d", $0))" }
@@ -137,9 +139,10 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try scan([a, b, c])
         try clew.bookmarkChanged(source: .extensionX, entry: post(c), bookmarked: true)
         #expect(store.state.items.count == 3)
+        #expect(try page().notStarted.compactMap(\.item.externalRef) == [c, a, b])   // XB22 survived without this
         // c is now on top: a run [c, b] says a was removed; with c still in its old
         // place, that run would have been a step back and proven nothing.
-        try scan([c, b])
+        try scan([c, b], loaded: local(9))                            // a page loaded since
         #expect(try read() == [a])
     }
 
@@ -156,7 +159,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         let r = try clew.bookmarkChanged(source: .extensionX, entry: post(n, "just saved"), bookmarked: true)
         #expect(r.added == 1 && item(n)?.title == "just saved")
         // n is now the newest: a run [n, b] shows a was removed.
-        try scan([n, b])
+        try scan([n, b], loaded: local(9))                            // a page loaded since
         #expect(try read() == [a])
     }
 
@@ -205,6 +208,55 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: false)
         #expect(try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: true).restored == 1)
         #expect(try read() == [b] && store.state.checkIns.values.contains { $0.itemId == item(b)?.id && $0.voidedAt == nil })
+    }
+
+    // MARK: Pages loaded before a bookmark click (GPT and Gemini reviews 2026-12-02)
+
+    /// Another tab, loaded before a bookmark click, cannot show the new post at the top:
+    /// its run would take the post as read. It decides nothing; a page loaded after does.
+    @Test func aPageLoadedBeforeABookmarkClickDecidesNothing() throws {
+        try scan([a, b, c])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
+        #expect(try scan([a, d, b], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
+        #expect(try read().isEmpty && order() == #"["\#(n)","\#(a)","\#(b)","\#(c)"]"#)
+        #expect(item(d) != nil)                                     // what it shows is still added
+        // Even hours later, that old page still decides nothing.
+        clock.set(local(10, 15))
+        #expect(try scan([a, c], loaded: local(10).addingTimeInterval(-60)).letGo == 0)
+        // A page loaded after the click decides: n and b were removed on the phone.
+        #expect(try scan([a, c], loaded: local(10).addingTimeInterval(1)).letGo == 2)
+        #expect(try read() == [n, b])
+    }
+
+    /// A post already on the list, bookmarked again, moves to the top: an older page that
+    /// shows it in its old place must not put it back, nor any end-of-list scan decide.
+    @Test func anOlderPageNeitherRevertsAMoveNorEndsTheList() throws {
+        try scan([a, b, c, d])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(d), bookmarked: true)
+        let before = local(10).addingTimeInterval(-60)
+        #expect(try scan([a, b, c, d], loaded: before).letGo == 0)
+        #expect(try order() == #"["\#(d)","\#(a)","\#(b)","\#(c)"]"#)
+        #expect(try scan([a, b], end: true, loaded: before).letGo == 0)   // "the whole list"
+        #expect(try read().isEmpty)
+        // An unbookmark click is no reason: the post has left, and a page still showing it
+        // cannot bring it back early (restoreAfter). This page, loaded before it, decides.
+        let after = local(10).addingTimeInterval(1)
+        clock.set(local(10, 11))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(a), bookmarked: false)
+        #expect(try scan([d, a, c], loaded: after).letGo == 1 && read() == [a, b])
+    }
+
+    /// An older extension sends no load time: a click in the last `restoreAfter` counts.
+    @Test func withoutALoadTimeARecentClickStopsTheScan() throws {
+        try scan([a, b, c])
+        clock.set(local(10))
+        try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)
+        clock.set(local(10).addingTimeInterval(Clew.restoreAfter - 1))
+        #expect(try scan([a, b]).letGo == 0)
+        clock.set(local(10).addingTimeInterval(Clew.restoreAfter + 1))
+        #expect(try scan([a, b]).letGo == 1 && read() == [n])
     }
 
     @Test func aScanNeverBringsBackWhatTheUserDeleted() throws {
@@ -283,12 +335,16 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         clock.set(local(10))
         try clew.bookmarkChanged(source: .extensionX, entry: post(n), bookmarked: true)   // clicked in another tab
         clock.set(local(10).addingTimeInterval(9 * 60))
-        let r = try scan([a, b], end: true)                           // this page loaded before the click
+        // Loaded just after the click, yet without it (removed on the phone, or a page
+        // X served from before): it is spared for ten minutes. (A page loaded before the
+        // click decides nothing at all: aPageLoadedBeforeABookmarkClickDecidesNothing.)
+        let loaded = local(10).addingTimeInterval(1)
+        let r = try scan([a, b], end: true, loaded: loaded)
         #expect(try r.complete && r.letGo == 1 && read() == [c])
         #expect(try page().notStarted.compactMap(\.item.externalRef) == [n, a, b])
         // Once it is older than ten minutes, a page without it means it was removed.
         clock.set(local(10).addingTimeInterval(11 * 60))
-        try scan([a, b], end: true)
+        try scan([a, b], end: true, loaded: loaded)
         #expect(try read() == [c, n])
     }
 

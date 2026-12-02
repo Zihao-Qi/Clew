@@ -58,6 +58,8 @@ extension Clew {
                     result.added = 1
                 }
                 order.insert(ref, at: 0)   // a new bookmark is the newest
+                // A page loaded before now cannot show this click (see importExternal).
+                try w.saveSetting(Self.lastBookmarkClickKey(source), json: String(now.timeIntervalSince1970), updatedAt: now)
             } else if let item = existing, item.deletedAt == nil {
                 result.letGo = try leaveList([item], source: source, now: now, day: day, zone: zone, w)
             }

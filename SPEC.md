@@ -542,7 +542,16 @@ stopped daily use, not adding features.
   and a post missing from *between* two posts still on the page (seen without a break
   from the top) was removed, so a removal on the phone is caught the next time
   Bookmarks is opened in Chrome and scrolled past where it was. Nothing below what was
-  seen is decided, unless the end was seen. **The end of the list** (*changed*
+  seen is decided, unless the end was seen. **A page loaded before the last bookmark
+  click decides nothing** (*changed* 2026-12-02, GPT and Gemini reviews, fix agreed by the
+  user: another tab, opened earlier, cannot show the new post at the top, and its scan
+  marked it read): no removal by either rule, and the order stays as it was; a page
+  loaded since does. Unbookmark clicks do not count (the post has already left). An
+  older extension that does not say when the page loaded: a click in the last 10
+  minutes counts. Known limits: X showing an earlier copy of the list (its cache, or
+  a photo or compose window closed over an old Bookmarks page) looks like a new page;
+  a click made while the Mac's clock was ahead stops scans until the next click or
+  until that time passes. **The end of the list** (*changed*
   2026-11-13, user: posts removed below the last remaining bookmark stayed in Clew for
   good): when the posts read without a break from the top reach X's last row, that row
   is on screen and empty (no text, no button: not a loading or "Retry" row), nothing is
