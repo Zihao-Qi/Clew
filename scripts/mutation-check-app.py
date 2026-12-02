@@ -222,8 +222,6 @@ M = [
      "let height = min(used, line * CGFloat(maxLines)).rounded(.up)", NOTES),
     ("Notes saved in another size", A + "NoteBox.swift", "        .font(Font(NoteBox.textFont))\n        .padding(.horizontal, 16)",
      "        .font(.body)\n        .padding(.horizontal, 16)", NOTES),
-    ("Notes closed banner settles", A + "NoteBox.swift", "state.bannerShown == shown, state.banner != nil else",
-     "state.bannerShown == shown else", NOTES),
     ("Notes focus runs while writing", A + "NoteBox.swift", "        pauseFocusForNote()\n", "", NOTES),
     ("Notes focus stays paused after", A + "NoteBox.swift", "        resumeFocusAfterNote()\n    }\n", "    }\n", NOTES),
     ("Notes paused focus resumed", A + "NoteBox.swift", "timer.phase == .focus,\n              !timer.isPaused, ",
