@@ -194,12 +194,12 @@ final class AIModel {
 
         // Another account: the old one is signed out first.
         if let previous, previous.account != id.subject {
-            _ = await revoke(previous)
+            _ = await account.revoke(previous)
         }
         let session = ChatGPTSession(clientId: clientId, endpoints: endpoints, access: answer.access, refresh: refresh,
                                      idToken: idText, expiresAt: Date().addingTimeInterval(answer.expiresIn),
                                      scopes: answer.scopes ?? [], account: id.subject ?? "", email: id.email)
-        try store.save(session)
+        try await account.replace(with: session)
         let first = previous == nil
         if first || previous?.account != id.subject {
             useAI = true   // signing in turns Use AI on
@@ -236,26 +236,15 @@ final class AIModel {
         useAI = false   // signing out turns Use AI off (§8)
         Task {
             defer { signingOut = false }
-            let session = try? store.load()
-            var confirmed = true
-            if let session { confirmed = await revoke(session) }
-            try? store.clear()
+            // In the account, so a refresh still running cannot save its tokens back
+            // after this (GPT review 2026-12-02).
+            let confirmed = await account.signOut()
             useAI = false   // again, in case it was turned on while revoking (review)
             revocationUnconfirmed = !confirmed
             models = []
             message = nil
             readSession()
         }
-    }
-
-    private func revoke(_ session: ChatGPTSession) async -> Bool {
-        for attempt in 0..<3 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt)) }
-            guard let response = try? await transport.send(Tokens.revokeRequest(session)) else { continue }
-            if response.status == 200 { return true }
-            if response.status < 500 { return false }
-        }
-        return false
     }
 
     // MARK: Jobs
