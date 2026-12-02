@@ -29,7 +29,7 @@ struct MakeUpDayView: View {
     private var isGoal: Bool { item.kind == .goal }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if isGoal {
                 HStack(spacing: 8) {
                     TextField(text: $text) { Text("Amount") }
@@ -104,7 +104,7 @@ struct MakeUpSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {          // as Edit's rows (visual review)
             HStack(spacing: 8) {
                 Text("Add for an earlier day")
                 Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {

@@ -338,7 +338,9 @@ struct Heatmap: View {
             shape
                 .fill(fill(amountByDay[day] ?? 0))
                 .overlay { if day == today { shape.stroke(Color.primary.opacity(0.5), lineWidth: 1) } }
-                .overlay { if day == picked { shape.stroke(Color.accentColor, lineWidth: 1.5) } }
+                // Inside the square, in the text colour: blue on a blue done day vanished
+                // and spilled past the column (visual review).
+                .overlay { if day == picked { shape.strokeBorder(Color.primary.opacity(0.85), lineWidth: 1.5) } }
                 .frame(width: cell, height: cell)
                 .help(Text(verbatim: day.description))
                 .contentShape(Rectangle())
