@@ -531,16 +531,22 @@ leading zero, within `Int64`); the URL is `https://x.com/i/status/<id>`. X is an
   not verified, which is why it must stay still on screen.
 - **The gap rule**, on `ImportBatch.fromTop`, the leading entries the extension saw as
   one unbroken run from the top. Only when the scan report agrees and nothing was
-  skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:)` takes the
+  skipped (else the run is 0); a negative run is 0. `gapRule(previous:top:fresh:)` takes the
   order Clew last saw (live items only) and the run. A post bookmarked again on the
   phone (unseen) jumps to the top, so the list is a block of moved posts above the
   rest in its old order. Only the part of the run *after its last step backwards* in
   the old order is trusted (Gemini review 2026-11-10: pairs inside the moved block
   prove nothing). For each pair of consecutive known posts there, every post between
-  them in the old order that is not in the run was removed, except a post whose
-  `updatedAt` is within `restoreAfter` (`fresh`; GPT review 2026-12-02: a stale tab's
-  partial scan took a just-clicked bookmark as read): it moves to the top of the order,
-  as the whole-list rule keeps such posts. With nothing out of order,
+  them in the old order that is not in the run was removed. **Stale pages** (GPT and
+  Gemini reviews 2026-12-02: another tab's partial scan took a just-clicked bookmark as
+  read): if that would remove a post whose `updatedAt` is within `restoreAfter`
+  (`fresh`: added, clicked, brought back or renamed; a click on a post already live
+  sets it too), the page predates the change and the scan removes nothing; the order
+  stays as it was, with each post new to Clew placed just below the post the page
+  showed above it (moving the fresh post instead misled the next scan's
+  `lastStepBack`). And the extension sends `fromTop: 0` (and never `reachedEnd`) once
+  the page loaded more than 10 minutes ago (`VISIT_MS`), so an old tab decides nothing
+  after the fresh window has passed. With nothing out of order,
   the top of the list is a bound too, so the newest bookmark removed on the phone is
   caught. Once the run reaches the
   posts that never moved, every gap is real; a run lying wholly inside a moved block

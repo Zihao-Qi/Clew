@@ -301,9 +301,11 @@ extension Clew {
     /// moved, every gap there is real. A run that lies wholly inside a moved block of
     /// two or more posts is the remaining blind spot ("Not read" undoes it). The top of
     /// the list counts as a bound when nothing in the run is out of order.
-    /// Posts in `fresh` (changed within `restoreAfter`: the page may predate them, as a
-    /// stale tab's does after a bookmark click) are never removed; one the rule would have
-    /// removed goes to the top, as the whole-list rule keeps them (GPT review 2026-12-02).
+    /// A run that would remove a post in `fresh` (changed within `restoreAfter`) comes from
+    /// a page older than that change, as another tab's is after a bookmark click: it
+    /// decides nothing, and the order stays as it was, with the run's new posts placed below
+    /// the post the page showed above them
+    /// (GPT and Gemini reviews 2026-12-02; moving the post instead misled later scans).
     /// Returns the new order (the run, then the rest as before) and the removed refs.
     public static func gapRule(previous: [String], top: [String], fresh: Set<String> = [])
         -> (order: [String], removed: [String]) {
@@ -317,16 +319,21 @@ extension Clew {
         let trusted = lastStepBack.map { Array(known[($0 + 1)...]) } ?? ([-1] + known)
         // `trusted` never steps back, so the ranges below do not overlap: each post is
         // removed at most once.
-        var removed: [String] = [], spared: [String] = []
+        var removed: [String] = []
         for (x, y) in zip(trusted, trusted.dropFirst()) where x < y {
-            for i in (x + 1)..<y where !inRun.contains(previous[i]) {
-                if fresh.contains(previous[i]) { spared.append(previous[i]) } else { removed.append(previous[i]) }
-            }
+            for i in (x + 1)..<y where !inRun.contains(previous[i]) { removed.append(previous[i]) }
         }
-        let gone = Set(removed).union(spared)
+        if removed.contains(where: fresh.contains) {
+            // Each post new to Clew goes just below the one the page showed above it.
+            var order = previous
+            for (k, ref) in top.enumerated() where position[ref] == nil && !order.contains(ref) {
+                order.insert(ref, at: k == 0 ? 0 : (order.firstIndex(of: top[k - 1]).map { $0 + 1 } ?? 0))
+            }
+            return (order, [])
+        }
+        let gone = Set(removed)
         var seen = Set<String>()
-        let order = (spared + top + previous.filter { !inRun.contains($0) && !gone.contains($0) })
-            .filter { seen.insert($0).inserted }
+        let order = (top + previous.filter { !inRun.contains($0) && !gone.contains($0) }).filter { seen.insert($0).inserted }
         return (order, removed)
     }
 

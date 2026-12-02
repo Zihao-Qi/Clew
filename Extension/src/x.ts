@@ -218,15 +218,18 @@ export class BookmarkScan {
 
   /** `reachedEnd`: the caller saw the list's end, still and on screen, during a recent
    * visit; it is sent only for a whole scan. */
-  request(reachedEnd = false): ImportRequest {
+  /** `recent`: the page loaded less than VISIT_MS ago. An older page may predate a
+   * bookmark made since in another tab, so it gives no run and decides nothing (GPT and
+   * Gemini reviews 2026-12-02); its posts are still sent. */
+  request(reachedEnd = false, recent = true): ImportRequest {
     const parsed = this.entries.length;
     return {
       source: "extension.x",
       entries: [...this.entries],
       // A row that could not be read may be a post Clew knows: then nothing is compared.
       scan: { found: parsed + this.unreadable, parsed, selectorVersion: SELECTOR_VERSION },
-      fromTop: this.run,
-      ...(reachedEnd && this.whole ? { reachedEnd: true } : {}),
+      fromTop: recent ? this.run : 0,
+      ...(reachedEnd && recent && this.whole ? { reachedEnd: true } : {}),
     };
   }
 }

@@ -89,6 +89,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func aPostBookmarkedAgainMovesToTheTopWithoutMakingGaps() throws {
         try scan([a, b, c, d, e])
+        later()
         try scan([e, a, b])                                         // e bookmarked again; c and d not loaded
         #expect(try read().isEmpty && toRead() == [a, b, c, d, e])
         later()
@@ -109,6 +110,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
 
     @Test func aScanThatMissedRowsComparesNothing() throws {
         try scan([a, b, c])
+        later()                                                     // b is not fresh: only the report stops it
         #expect(try scan([a, c], found: 3).letGo == 0)              // a row it could not read
         let bad = try clew.importExternal(ImportBatch(source: .extensionX, entries: [post(a), post("x"), post(c)],
             listTotal: nil, scan: ScanReport(found: 3, parsed: 3, selectorVersion: "t"), fromTop: 3))
@@ -229,6 +231,21 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         clock.set(local(10).addingTimeInterval(Clew.restoreAfter + 1))
         #expect(try scan([a, b]).letGo == 1)
         #expect(try read() == [n])
+        // A post already on the list, bookmarked again with a click, is protected too.
+        later()
+        try clew.bookmarkChanged(source: .extensionX, entry: post(b), bookmarked: true)
+        #expect(try scan([a, c]).letGo == 0 && read() == [n])
+    }
+
+    /// A page older than a change decides nothing, and the order stays as it was: moving
+    /// the fresh post made a later scan remove a post still there (Gemini review).
+    @Test func aStaleScanLeavesTheOrderAsItWas() throws {
+        try scan([a, b, c, d])
+        later()
+        try scan([a, n, b, c, d])                                   // n bookmarked, seen in place
+        #expect(try scan([a, b, e]).letGo == 0)                     // an older page: n missing
+        let order = try store.read { try $0.setting("listOrder.extension.x") }
+        #expect(order == #"["\#(a)","\#(n)","\#(b)","\#(e)","\#(c)","\#(d)"]"#)   // e new, below b
     }
 
     @Test func aScanNeverBringsBackWhatTheUserDeleted() throws {
@@ -343,9 +360,13 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
             Clew.gapRule(previous: p.map(String.init), top: t.map(String.init))
         }
         #expect(rule("ABCDE", "ACD") == (Array("ACDE").map(String.init), ["B"]))
-        // A fresh post is never removed; one that would have been goes to the top.
-        let spared = Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("ACD").map(String.init), fresh: ["B"])
-        #expect(spared == (Array("BACDE").map(String.init), []))
+        // A run that would remove a fresh post decides nothing; new posts go below the
+        // post shown above them.
+        let stale = Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("AXCD").map(String.init), fresh: ["B"])
+        #expect(stale == (Array("AXBCDE").map(String.init), []))
+        // A fresh post the run does not bracket does not stop the rest.
+        #expect(Clew.gapRule(previous: Array("ABCDE").map(String.init), top: Array("ACD").map(String.init), fresh: ["E"])
+                == (Array("ACDE").map(String.init), ["B"]))
         #expect(rule("ABCDE", "AE").removed == ["B", "C", "D"])
         #expect(rule("ABCDE", "EAB").removed.isEmpty)
         #expect(rule("ABCDE", "EAB").order == Array("EABCD").map(String.init))

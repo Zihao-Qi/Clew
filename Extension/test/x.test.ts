@@ -92,6 +92,18 @@ describe("a scan built while scrolling", () => {
     expect(s.request().fromTop).toBe(0);
   });
 
+  test("a page loaded long ago gives no run and never says it reached the end", () => {
+    const s = new BookmarkScan();
+    s.add({ atTop: true, posts: [e(1), e(2)] });
+    s.add({ atTop: false, posts: [e(2), e(3)] });
+    expect(s.request(true, true).fromTop).toBe(3);
+    expect(s.request(true, true).reachedEnd).toBe(true);
+    const old = s.request(true, false);
+    expect(old.fromTop).toBe(0);
+    expect(old.reachedEnd).toBeUndefined();
+    expect(old.entries.length).toBe(3);                          // its posts still count
+  });
+
   test("a post unbookmarked during the visit leaves the scan and the run", () => {
     const s = new BookmarkScan();
     s.add({ atTop: true, posts: [e(1), e(2), e(3)] });

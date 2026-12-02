@@ -47,6 +47,11 @@ extension Clew {
                         item.updatedAt = now
                         try w.update(item)
                         result.restored = 1
+                    } else {
+                        // Bookmarked again while on the list: changed now, so a page from
+                        // before this click decides nothing about it (Gemini review 2026-12-02).
+                        item.updatedAt = now
+                        try w.update(item)
                     }
                 } else {
                     let item = Item(
