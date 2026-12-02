@@ -308,22 +308,25 @@ final class AppModel {
 
     func backupList() -> [Backups.Entry] { backups?.list() ?? [] }
 
-    /// Restore: a safety copy of the current data, then the chosen backup is staged and
-    /// checked, the database is closed, swapped and reopened. Nothing is swapped under
+    /// Restore: the chosen backup is checked, imports pause, a safety copy of the current
+    /// data is taken and the backup staged, then the database is closed, swapped and
+    /// reopened. Nothing is swapped under
     /// an open database. Returns a sentence for the user.
     func restore(_ entry: Backups.Entry) async -> String {
         // A backup still running would finish after the swap and save the old data as
         // today's backup; wait for it first.
         await backupTask?.value
         guard let store, let backups, let clew else { return String(localized: "Restore isn't available.") }
+        // Imports pause (and one running finishes) before the safety copy, and stay
+        // paused through the swap: the client retries them (GPT review 2026-12-02).
         do {
-            try backups.stageRestore(entry, current: store, today: clew.currentDay())
+            try backups.stageRestore(entry, current: store, today: clew.currentDay()) { browser?.use(nil) }
         } catch {
+            browser?.use(clew)
             return String(localized: "That backup is damaged, so nothing was changed.")
         }
         observation?.cancel()
         observation = nil
-        browser?.use(nil)
         self.clew = nil
         self.store = nil
         do {

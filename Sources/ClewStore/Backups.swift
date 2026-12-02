@@ -110,17 +110,30 @@ public final class Backups: Sendable {
 
     // MARK: Restore
 
-    /// Step 1 of a restore: take a safety copy of the current data, then unpack the
-    /// chosen backup next to the database and check it. Nothing is replaced yet.
-    public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay) throws {
+    /// Step 1 of a restore: unpack the chosen backup next to the database and check it,
+    /// then stop other writers (`quiet`) and take a safety copy of the current data, and
+    /// only then stage it. Nothing is replaced yet.
+    /// The chosen backup is read before the safety copy prunes old ones (GPT review
+    /// 2026-12-02: restoring the oldest of three safety copies deleted it first). `quiet`
+    /// runs before the copy, so a write it waits for is in the copy, and none comes after
+    /// (an import accepted in between was in neither the restored data nor the copy). It
+    /// is checked under another name and staged last: the next launch applies a staged
+    /// restore, so one staged before its safety copy could not be undone after a crash
+    /// (Gemini review).
+    public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay,
+                             quiet: () -> Void) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
-        try safetyCopy(store, today: today)
+        let fm = FileManager.default
+        // One left from an earlier run must not be applied with this run's safety copy.
+        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
+        let checking = URL(fileURLWithPath: pendingRestoreURL.path + "-checking")
+        defer { try? fm.removeItem(at: checking) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
-        try raw.write(to: pendingRestoreURL, options: .atomic)
-        guard Self.isHealthyClewDatabase(pendingRestoreURL) else {
-            try? FileManager.default.removeItem(at: pendingRestoreURL)
-            throw BackupError.damaged
-        }
+        try raw.write(to: checking, options: .atomic)
+        guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
+        quiet()
+        try safetyCopy(store, today: today)
+        try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 
     /// Step 2, with the database closed (at launch, or after `SQLiteStore.close()`):
