@@ -13,7 +13,14 @@ public actor ChatGPTAccount {
     let store: SessionStore
     let transport: HTTPTransport
     let now: @Sendable () -> Date
-    private var refreshing: Task<ChatGPTSession, Error>?
+    /// The refresh on its way, and the session epoch it began in.
+    private var refreshing: (epoch: Int, task: Task<ChatGPTSession, Error>)?
+    /// Counts sign-ins and sign-outs. A refresh begun in an earlier epoch saves nothing,
+    /// clears nothing and ends nothing: its new tokens are revoked (GPT and Gemini reviews
+    /// 2026-12-02: a refresh finishing after sign-out saved its tokens back). Sign-in and
+    /// sign-out change the session in one step, with no wait inside, so nothing can come
+    /// between; revocation comes after.
+    private var epoch = 0
 
     /// An access token this close to expiry is refreshed first.
     static let margin: TimeInterval = 60
@@ -48,8 +55,52 @@ public actor ChatGPTAccount {
         guard next.hasPlanPermission else { throw ProviderError.noPlanPermission }
     }
 
+    /// Signs in: the new session replaces the old in one step (if saving fails, nothing
+    /// changes and the new session is revoked), a refresh on its way is left behind, and
+    /// then another account's latest refresh token is revoked (a few tries; cancelling the
+    /// sign-in does not stop it).
+    public func signIn(_ session: ChatGPTSession) async throws {
+        let old = try? store.load()
+        do { try store.save(session) } catch {
+            _ = await Self.unstoppable { await self.revoke(session) }   // nobody keeps it
+            throw error
+        }
+        epoch += 1
+        refreshing = nil
+        if let old, old.account != session.account { _ = await Self.unstoppable { await self.revoke(old) } }
+    }
+
+    /// Signs out: the session is cleared in one step (a refresh on its way then revokes its
+    /// own new token), then its refresh token is revoked (a few tries on network errors or
+    /// 5xx). True if OpenAI confirmed the revocation, or there was nothing to revoke.
+    public func signOut() async -> Bool {
+        let session = try? store.load()
+        try? store.clear()
+        epoch += 1
+        refreshing = nil
+        guard let session else { return true }
+        return await Self.unstoppable { await self.revoke(session) }
+    }
+
+    /// Runs `work` in its own task, so cancelling the caller does not cut it short.
+    private static func unstoppable(_ work: @escaping @Sendable () async -> Bool) async -> Bool {
+        await Task { await work() }.value
+    }
+
+    /// Revokes a session's refresh token: a few tries on network errors or 5xx.
+    public nonisolated func revoke(_ session: ChatGPTSession) async -> Bool {
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(attempt)) }
+            guard let response = try? await transport.send(Tokens.revokeRequest(session)) else { continue }
+            if response.status == 200 { return true }
+            if response.status < 500 { return false }
+        }
+        return false
+    }
+
     private func refresh(from current: ChatGPTSession) async throws -> ChatGPTSession {
-        if let refreshing { return try await refreshing.value }
+        if let refreshing { return try await refreshing.task.value }   // sign-in and sign-out detach it
+        let began = epoch
         let task = Task { () throws -> ChatGPTSession in
             let response: HTTPResponse
             do { response = try await transport.send(Tokens.refreshRequest(current)) } catch {
@@ -57,9 +108,21 @@ public actor ChatGPTAccount {
             }
             do {
                 let next = Tokens.refreshed(current, try Tokens.parse(response), now: now())
-                try store.save(next)
+                // Only a new refresh token is ours to revoke; an unrotated one is the old.
+                let rotated = next.refresh != current.refresh
+                // On the actor, with no wait between this check and the save.
+                guard epoch == began else {
+                    if rotated { _ = await Self.unstoppable { await self.revoke(next) } }   // nobody keeps these
+                    throw ProviderError.notSignedIn
+                }
+                do { try store.save(next) } catch {
+                    if rotated { _ = await Self.unstoppable { await self.revoke(next) } }   // the stored one stays
+                    throw error
+                }
                 return next
             } catch let error as TokenError {
+                // Ending an earlier sign-in says nothing about the one now.
+                guard epoch == began else { throw ProviderError.notSignedIn }
                 if error.endsSignIn {
                     try? store.clear()
                     throw ProviderError.signInEnded
@@ -68,8 +131,8 @@ public actor ChatGPTAccount {
                 throw error.status >= 500 ? ProviderError.unavailable : ProviderError.failed(error.code)
             }
         }
-        refreshing = task
-        defer { refreshing = nil }
+        refreshing = (began, task)
+        defer { if refreshing?.epoch == began { refreshing = nil } }
         return try await task.value
     }
 }

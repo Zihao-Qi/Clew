@@ -141,7 +141,7 @@ struct AISettings: View {
                 Section {
                     Text("Clew can't use your ChatGPT plan yet.")
                     Button("Continue with ChatGPT") { ai.signIn(consent: true) }
-                        .disabled(ai.phase == .signingIn)
+                        .disabled(ai.phase == .signingIn || ai.signingOut)   // one at a time (review)
                         .accessibilityLabel(Text("Continue with ChatGPT to allow using your plan"))
                 }
             } else if ai.notEligible {

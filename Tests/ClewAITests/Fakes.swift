@@ -14,6 +14,14 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     /// Waits before answering a refresh, so two callers can overlap.
     var delay: Duration = .zero
 
+    private var gates: [String: Gate] = [:]
+    /// Holds the next request to `path` until the gate is released (no sleeps in tests).
+    func gate(_ path: String) -> Gate {
+        let g = Gate()
+        lock.withLock { gates[path] = g }
+        return g
+    }
+
     func on(_ path: String, _ answer: Answer) {
         lock.withLock { answers[path, default: []].append(answer) }
     }
@@ -34,7 +42,13 @@ final class FakeTransport: HTTPTransport, @unchecked Sendable {
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        try Task.checkCancellation()                                  // as URLSession does
         let answer = try next(request)
+        let gate = lock.withLock { () -> Gate? in
+            guard let key = gates.keys.first(where: { request.url.path.hasSuffix($0) }) else { return nil }
+            return gates.removeValue(forKey: key)
+        }
+        await gate?.hold()
         if delay > .zero { try await Task.sleep(for: delay) }
         switch answer {
         case .whole(let r): return r
@@ -68,8 +82,17 @@ final class MemoryStore: SessionStore, @unchecked Sendable {
     private var session: ChatGPTSession?
     private(set) var saves = 0
     init(_ session: ChatGPTSession? = nil) { self.session = session }
-    func load() throws -> ChatGPTSession? { lock.withLock { session } }
-    func save(_ s: ChatGPTSession) throws { lock.withLock { session = s; saves += 1 } }
+    private(set) var loads = 0
+    func load() throws -> ChatGPTSession? { lock.withLock { loads += 1; return session } }
+    /// The next save fails (the Keychain refusing).
+    var failNextSave = false
+    func save(_ s: ChatGPTSession) throws {
+        try lock.withLock {
+            if failNextSave { failNextSave = false; throw ProviderError.failed("keychain") }
+            session = s
+            saves += 1
+        }
+    }
     func clear() throws { lock.withLock { session = nil } }
 }
 
@@ -99,4 +122,60 @@ func json(_ s: String) -> String {
 
 func body(_ r: HTTPRequest) -> [String: Any] {
     (try? JSONSerialization.jsonObject(with: r.body ?? Data())) as? [String: Any] ?? [:]
+}
+
+
+/// One request held: `entered()` returns once it is held, `release()` lets it go. Both
+/// give up after a few seconds, so a broken build fails its test instead of hanging.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: CheckedContinuation<Void, Never>?
+    private var isHeld = false
+    private var released = false
+    private var watchers: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextWatcher = 0
+
+    func hold() async {
+        Task { [self] in
+            try? await Task.sleep(for: .seconds(5))
+            release()
+        }
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let (go, waiting) = lock.withLock { () -> (Bool, [CheckedContinuation<Void, Never>]) in
+                isHeld = true
+                let w = Array(watchers.values)
+                watchers = [:]
+                if released { return (true, w) }
+                held = c
+                return (false, w)
+            }
+            waiting.forEach { $0.resume() }
+            if go { c.resume() }
+        }
+    }
+
+    func entered() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let id = lock.withLock { () -> Int? in
+                if isHeld { return nil }
+                nextWatcher += 1
+                watchers[nextWatcher] = c
+                return nextWatcher
+            }
+            guard let id else { return c.resume() }
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                lock.withLock { watchers.removeValue(forKey: id) }?.resume()
+            }
+        }
+    }
+
+    func release() {
+        let c = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+            released = true
+            defer { held = nil }
+            return held
+        }
+        c?.resume()
+    }
 }

@@ -90,8 +90,8 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
     through sign-in.
 - **ID token**: signature against the JWKS, issuer `https://auth.openai.com`,
   audience the issued client id, expiry, nonce; `sub` is the account (a later sign-in
-  must return the same `sub`, or it is a different account: the old one is signed
-  out first).
+  must return the same `sub`, or it is a different account: the new session is saved,
+  then the old account's latest refresh token is revoked).
 - **Tokens** in the Keychain (access, refresh and ID token, expiry, granted scopes),
   never in files, logs, URLs or the debug log; the `code` and `id_token_hint` are
   never logged. Access tokens last an hour. A **refresh** (`grant_type=refresh_token`,
@@ -104,7 +104,14 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
   `client_id`; an empty 200 is success), retrying a few times on network errors or
   5xx; then all tokens are cleared either way, and if revocation was never confirmed
   Settings says to disconnect Clew in ChatGPT's settings. The client id and host id
-  stay.
+  stay. Sign-out, sign-in and refresh change the tokens in one place, the account actor
+  (GPT and Gemini reviews 2026-12-02: a refresh finishing after sign-out saved its
+  tokens back). Sign-in and sign-out each change the stored session in one step, with
+  no wait inside (sign-out clears, then revokes; sign-in saves, then revokes another
+  account's latest token, in a task cancelling the sign-in cannot stop), and start a new
+  *epoch*. A refresh begun in an earlier epoch saves nothing, clears nothing and ends
+  nothing (it says "not signed in") and revokes its own new token, if it got one. A
+  sign-in or refresh whose save fails changes nothing and revokes its new token. Settings offers no sign-in while signing out.
 - **Requests**: `POST /v1/responses` with `Authorization: Bearer`, `input` as an array
   of items, `instructions` for the job's text (no system messages), `store: false`,
   `stream: true`, and structured output (`text.format`, a JSON schema). If a model
