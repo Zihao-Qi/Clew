@@ -111,29 +111,28 @@ public final class Backups: Sendable {
     // MARK: Restore
 
     /// Step 1 of a restore: unpack the chosen backup next to the database and check it,
-    /// then stop other writers (`quiet`) and take a safety copy of the current data.
-    /// Nothing is replaced yet.
+    /// then stop other writers (`quiet`) and take a safety copy of the current data, and
+    /// only then stage it. Nothing is replaced yet.
     /// The chosen backup is read before the safety copy prunes old ones (GPT review
     /// 2026-12-02: restoring the oldest of three safety copies deleted it first). `quiet`
     /// runs before the copy, so a write it waits for is in the copy, and none comes after
-    /// (an import accepted in between was in neither the restored data nor the copy).
+    /// (an import accepted in between was in neither the restored data nor the copy). It
+    /// is checked under another name and staged last: the next launch applies a staged
+    /// restore, so one staged before its safety copy could not be undone after a crash
+    /// (Gemini review).
     public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay,
                              quiet: () -> Void) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
+        let fm = FileManager.default
+        let checking = URL(fileURLWithPath: pendingRestoreURL.path + "-checking")
+        defer { try? fm.removeItem(at: checking) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
-        try raw.write(to: pendingRestoreURL, options: .atomic)
-        guard Self.isHealthyClewDatabase(pendingRestoreURL) else {
-            try? FileManager.default.removeItem(at: pendingRestoreURL)
-            throw BackupError.damaged
-        }
+        try raw.write(to: checking, options: .atomic)
+        guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
         quiet()
-        do {
-            try safetyCopy(store, today: today)
-        } catch {
-            // No copy, no restore: the staged file must not be applied at the next launch.
-            try? FileManager.default.removeItem(at: pendingRestoreURL)
-            throw error
-        }
+        try safetyCopy(store, today: today)
+        try? fm.removeItem(at: pendingRestoreURL)
+        try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 
     /// Step 2, with the database closed (at launch, or after `SQLiteStore.close()`):

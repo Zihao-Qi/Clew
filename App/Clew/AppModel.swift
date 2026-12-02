@@ -308,8 +308,9 @@ final class AppModel {
 
     func backupList() -> [Backups.Entry] { backups?.list() ?? [] }
 
-    /// Restore: a safety copy of the current data, then the chosen backup is staged and
-    /// checked, the database is closed, swapped and reopened. Nothing is swapped under
+    /// Restore: the chosen backup is checked, imports pause, a safety copy of the current
+    /// data is taken and the backup staged, then the database is closed, swapped and
+    /// reopened. Nothing is swapped under
     /// an open database. Returns a sentence for the user.
     func restore(_ entry: Backups.Entry) async -> String {
         // A backup still running would finish after the swap and save the old data as

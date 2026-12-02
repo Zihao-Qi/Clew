@@ -128,9 +128,13 @@ private struct Sandbox {
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         let clew = box.clew(store)
+        var stagedTooEarly = true
         try box.backups.stageRestore(backup, current: store, today: day("2026-11-09")) {
             _ = try? clew.addItem(NewItem(title: "Imported", shape: .habit(.daily)))
+            // A crash here (no safety copy yet) must not leave a restore for the next launch.
+            stagedTooEarly = FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path)
         }
+        #expect(!stagedTooEarly)
         try store.close()
         store = try SQLiteStore.open(at: box.db)
         #expect(try box.titles(store) == ["A"])
@@ -153,6 +157,8 @@ private struct Sandbox {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir) }
         #expect(throws: (any Error).self) { try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {}) }
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
+        let left = try FileManager.default.contentsOfDirectory(atPath: box.dir.path)
+        #expect(left.allSatisfy { !$0.contains(".restore") })                // nor a file being checked
     }
 
     /// Compressed correctly, but the contents are not a Clew database: only the

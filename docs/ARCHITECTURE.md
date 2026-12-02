@@ -843,11 +843,12 @@ evidence-integrity rules.
   `BackupRetention`, pure). Each copy is switched to a single-file journal and
   LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
-  (with its `-wal`/`-shm` files) risks corruption. So Restore stages the chosen backup
-  and verifies it (`PRAGMA integrity_check` and Clew's tables), then pauses imports
-  (waiting for one running) and writes a safety copy (read first: pruning old safety
-  copies must not delete the chosen one; paused first: an import after the copy would be
-  in neither; GPT review 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
+  (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup
+  and verifies it (`PRAGMA integrity_check` and Clew's tables), pauses imports (waiting
+  for one running), writes a safety copy and only then stages the backup (read first:
+  pruning old safety copies must not delete the chosen one; paused first: an import after
+  the copy would be in neither; staged last: a crash must not leave a restore without
+  its copy; reviews 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
   app (v1c: same guarantee as a relaunch, without one). `SQLiteStore.open` also
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
