@@ -365,10 +365,14 @@ enum Snapshot {
                 try await key("\u{1b}", code: 53)
                 report("Esc after a drag makes nothing", probe.draft == nil && !titles().contains(""))
                 // Held at the bottom edge, the hours scroll and the block keeps growing.
-                // From the day's first hours: from 22:00 they open at the day's end, with
-                // nothing below to scroll to.
-                // (Checked at 15:48 with the hours put at the day's end: failed without this.)
-                probe.scroll?(0)
+                // From 22:00 the hours open at the day's end, with nothing below to scroll
+                // to (checked at 15:48 with them put there: failed without this). So from
+                // five hours earlier, above every block made here, then back (Gemini
+                // review: later clicks count from there). Focused first: becoming key
+                // centres the hours on now.
+                try await focus()
+                let opened = probe.topQuarter ?? 0
+                probe.scroll?(opened >= 20 ? opened - 20 : opened)
                 try await Task.sleep(for: .milliseconds(300))
                 let edgeY = 8 + TimelineMetrics.height - 6
                 let topBefore = probe.topQuarter ?? 0
@@ -390,6 +394,8 @@ enum Snapshot {
                 report("held at the bottom edge, the hours scroll and the block grows (\(still.minutes) → \(probe.draft?.minutes ?? 0) min)",
                        (probe.topQuarter ?? 0) > topBefore && (probe.draft?.minutes ?? 0) > still.minutes)
                 try await key("\u{1b}", code: 53)
+                probe.scroll?(opened)
+                try await Task.sleep(for: .milliseconds(300))
 
                 window.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(300))
