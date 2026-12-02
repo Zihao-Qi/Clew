@@ -84,6 +84,27 @@ extension Snapshot {
                 }
                 try await Task.sleep(for: .milliseconds(300))
             }
+            /// `CLEW_MAKEUP_RENDER=1`: the window as shown, light then dark, printed as PNG
+            /// for a visual review.
+            @MainActor func capture(_ w: NSWindow, _ name: String) async throws {
+                guard ProcessInfo.processInfo.environment["CLEW_MAKEUP_RENDER"] != nil, let v = w.contentView else { return }
+                for look in [NSAppearance.Name.aqua, .darkAqua] {
+                    w.appearance = NSAppearance(named: look)
+                    // The menu's own background (these windows draw none of their own).
+                    v.wantsLayer = true
+                    v.effectiveAppearance.performAsCurrentDrawingAppearance {
+                        v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+                    }
+                    try await Task.sleep(for: .milliseconds(400))
+                    guard let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+                    v.cacheDisplay(in: v.bounds, to: bitmap)
+                    if let png = bitmap.representation(using: .png, properties: [:]) {
+                        print("PNG \(name)-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
+                        fflush(stdout)
+                    }
+                }
+                w.appearance = nil
+            }
             @MainActor func panels() -> [String] { DebugFrames.frames.keys.filter { $0.hasPrefix("makeUpPanel:") }.sorted() }
             try await press(walkWindow, "heat:\(today)")
             report("today's square opens no make-up panel", panels().isEmpty)
@@ -99,6 +120,7 @@ extension Snapshot {
             report("Mark done adds it for that day, the panel stays open",
                    added.count == 1 && panels() == ["makeUpPanel:\(before)"]
                    && added.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] != nil } == true)
+            try await capture(walkWindow, "makeup-panel")
             if let tick = added.first { try await press(walkWindow, "makeUpRemove:\(tick.id)") }
             report("Remove takes it back, and Mark done shows again",
                    try older.missedDay(itemId: walk, day: before).added.isEmpty
@@ -135,6 +157,7 @@ extension Snapshot {
             try await press(editWindow, "makeUpAdd:\(yesterday)")
             let typed = try older.missedDay(itemId: read, day: yesterday).added.map(\.amount)
             report("Add takes the amount as typed (\(typed))", typed.count == 2 && typed.last == 4)
+            try await capture(editWindow, "makeup-edit")
             try await press(editWindow, "makeUpAmount:\(yesterday)")
             try await keyIn(editWindow, "a", code: 0, flags: .command)
             try await keyIn(editWindow, "\u{7f}", code: 51)                  // Delete: empty
