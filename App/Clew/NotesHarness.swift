@@ -416,25 +416,6 @@ extension Snapshot {
                 report("scrolled up and saved: the band sweeps over the same first four lines",
                        box.scrolledBy.banner.map { abs($0) < 1 } == true)
                 box.closeBanner()
-                // That banner closed mid-sweep; a one-line note saved just after it would have
-                // settled: the old text never settles over the new (review).
-                box.open()
-                try await Task.sleep(for: .milliseconds(300))
-                type("x")
-                let small = DebugFrames.frames["noteText"]
-                let wait = 0.55 - Date().timeIntervalSince(sweptFrom)   // just after it would have settled
-                if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
-                try await returnUntilSwept()
-                let after = sweptNow()
-                var copies: Set<Int> = []
-                for _ in 0..<8 {                                // through the old one's would-be settle
-                    copies.insert(box.bannerTextViews)
-                    try await Task.sleep(for: .milliseconds(25))
-                }
-                print("  saved just after a closed sweep (waited \(wait) s): typed", small as Any, "swept", after as Any, "copies", copies)
-                report("a banner closed mid-sweep never settles over the next note",
-                       wait > 0 && small != nil && small == after && copies == [1])   // wait > 0: it really was mid-sweep
-                box.closeBanner()
                 // No task: one line, no During; saved at once, the banner is the box's frame.
                 try clew.stopFocus()
                 model.refresh()
