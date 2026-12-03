@@ -3,7 +3,7 @@
 
 import type { BookmarkRequest, ImportRequest, ListSource } from "./contract";
 import { Gateway, GatewayError, type Pairing } from "./gateway";
-import { LISTS_KEY, offFrom, withOff } from "./lists";
+import { LISTS_KEY, refreshLists as refresh, withOff } from "./lists";
 
 export interface Status {
   at: number;
@@ -42,16 +42,13 @@ async function load(): Promise<{
 }
 
 /** Asks Clew which lists are on and keeps the answer for the content scripts (SPEC
- * "Collections", 2026-12-02). Clew not running: the last answer stays. */
-async function refreshLists(): Promise<void> {
-  const { pairing } = await load();
-  if (!pairing) return;
-  try {
-    const { response, port } = await gateway.lists(pairing);
-    await chrome.storage.local.set({ [LISTS_KEY]: offFrom(response), pairing: { ...pairing, port } });
-  } catch {
-    // Unreachable, revoked or an older Clew: keep what was known.
-  }
+ * "Collections", 2026-12-02; see lists.ts). */
+function refreshLists(): Promise<void> {
+  return refresh({
+    pairing: async () => (await load()).pairing,
+    lists: (pairing) => gateway.lists(pairing),
+    store: (off) => chrome.storage.local.set({ [LISTS_KEY]: off }),
+  });
 }
 
 /** Clew refused an import because the list is off: stop for it now, not at the next check. */
@@ -61,12 +58,16 @@ async function noteTurnedOff(source: ListSource): Promise<void> {
 }
 
 // Once a minute while Chrome is open: a switch changed in Clew reaches the extension
-// within a minute, either way.
-chrome.alarms.create("lists", { periodInMinutes: 1 });
+// within a minute, either way. Made once (the service worker starts again often; making
+// it each time would restart its minute), and asked at once when Chrome starts.
+void chrome.alarms.get("lists").then(async (alarm) => {
+  if (!alarm) await chrome.alarms.create("lists", { periodInMinutes: 1 });
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "lists") void refreshLists();
 });
-void refreshLists();
+chrome.runtime.onStartup.addListener(() => void refreshLists());
+chrome.runtime.onInstalled.addListener(() => void refreshLists());
 
 /** The same scan again within a minute is not sent twice (the list re-renders often). */
 const RESEND_AFTER_MS = 60_000;

@@ -111,6 +111,14 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(request("POST", "/v1/lists", body: [:]).status == 405)
     }
 
+    @Test func listsWaitForTheDatabase() throws {
+        let client = try pairClient()
+        gateway.use(nil)
+        #expect(request("GET", "/v1/lists", token: client.token).status == 503)
+        gateway.use(clew)
+        #expect(request("GET", "/v1/lists", token: client.token).status == 200)
+    }
+
     // MARK: Host and Origin
 
     @Test func onlyTheExactLoopbackHostIsServed() {

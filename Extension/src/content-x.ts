@@ -25,6 +25,8 @@ let sendTimer: ReturnType<typeof setTimeout> | undefined;
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /** When this visit to Bookmarks began. */
 let visitStart = 0;
+/** When this page was loaded or routed to: its scans' `pageLoadedAt`. */
+let pageAt = 0;
 /** Since when the end has been on screen, and what the page held then. */
 let endSince: number | undefined;
 let endKey = "";
@@ -94,7 +96,8 @@ function look(): void {
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
-      scan = isBookmarks(page) ? new BookmarkScan(routeHref === page ? routeAt ?? Date.now() : Date.now()) : undefined;
+      pageAt = routeHref === page ? routeAt ?? Date.now() : Date.now();
+      scan = isBookmarks(page) ? new BookmarkScan(pageAt) : undefined;
       visitStart = Date.now();
       endSince = undefined;
     }
@@ -143,10 +146,15 @@ document.addEventListener("click", onClick, true);
 addEventListener("scroll", look, { passive: true });
 // Starts once the stored switch is read. Turned off, the visit is dropped; turned on
 // again, Bookmarks is read as a new visit (from the top, as the gap rule needs).
+// Turned off, the scan is dropped; turned on again on the same page, a new scan starts
+// with the page's own load time and visit (Gemini review: not the tab's first load, and
+// an old tab's visit is not made new), and reads from the top only if it is at the top.
 const gate = new ListGate("extension.x", chromeListStorage(), (on) => {
-  if (on) return look();
+  if (on) {
+    if (isBookmarks(page) && location.href === page) scan = new BookmarkScan(pageAt);
+    return look();
+  }
   scan = undefined;
-  page = "";
   endSince = undefined;
   clearTimeout(sendTimer);
   clearTimeout(endTimer);

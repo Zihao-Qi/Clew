@@ -2,6 +2,7 @@
 
 import type { StatusAnswer, Status } from "./background";
 import type { ListSource } from "./contract";
+import { listNameKey } from "./lists";
 
 const t = (key: string, ...subs: string[]) => chrome.i18n.getMessage(key, subs) || key;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -21,7 +22,10 @@ function describe(status: Status | undefined): string {
 
 /** "Off in Clew: X bookmarks" for the lists turned off in Clew's Settings. */
 function describeOff(off: ListSource[] | undefined): string {
-  const names = (off ?? []).map((s) => t(s === "extension.x" ? "listX" : "listWatchLater"));
+  const names = (off ?? []).flatMap((s) => {
+    const key = listNameKey(s);
+    return key ? [t(key)] : [];
+  });
   return names.length ? t("listsOff", names.join(", ")) : "";
 }
 
@@ -29,7 +33,12 @@ async function render(): Promise<void> {
   const answer = (await chrome.runtime.sendMessage({ type: "status" })) as StatusAnswer;
   $("unpaired").hidden = answer.paired;
   $("paired").hidden = !answer.paired;
-  $("statusLine").textContent = describe(answer.status);
+  // A "turned off" from an earlier import: the line below says it while it is off, and
+  // it is stale once it is on again (Gemini review).
+  const wasOff = answer.status?.problem === "turnedOff" ? answer.status.source : undefined;
+  $("statusLine").textContent = wasOff
+    ? answer.listsOff?.includes(wasOff) ? "" : t("statusWaiting")
+    : describe(answer.status);
   const off = describeOff(answer.listsOff);
   $("offLine").textContent = off;
   $("offLine").hidden = off === "";

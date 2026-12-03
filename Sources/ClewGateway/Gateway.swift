@@ -228,8 +228,11 @@ public final class Gateway: @unchecked Sendable {
     /// too). Only for a paired client: the switches are the user's settings.
     private func lists(_ request: HTTPRequest) -> HTTPResponse {
         if let denied = authorize(request, .import) { return denied }
-        guard let clew, let off = try? clew.collectionsOff() else { return failure(503, "Clew is busy; try again") }
-        return json(200, API.ListsResponse(lists: Clew.collectionSources.map { API.ListState(source: $0, on: !off.contains($0)) }))
+        // Under the import lock, as imports: a restore waits for it (Gemini review).
+        return importLock.withLock {
+            guard let clew, let off = try? clew.collectionsOff() else { return failure(503, "Clew is busy; try again") }
+            return json(200, API.ListsResponse(lists: Clew.collectionSources.map { API.ListState(source: $0, on: !off.contains($0)) }))
+        }
     }
 
     private func importFailure(_ error: any Error) -> HTTPResponse {

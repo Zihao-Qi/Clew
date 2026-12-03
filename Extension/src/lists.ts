@@ -4,6 +4,7 @@
 // so they decide at once on a page, without asking Clew each time.
 
 import type { ListSource, ListsResponse } from "./contract";
+import type { Pairing } from "./gateway";
 
 /** chrome.storage.local key: the lists Clew said are off. */
 export const LISTS_KEY = "listsOff";
@@ -23,6 +24,38 @@ export function offFrom(response: ListsResponse): ListSource[] {
 export function withOff(stored: unknown, source: ListSource): ListSource[] {
   const off = Array.isArray(stored) ? (stored.filter((s) => typeof s === "string") as ListSource[]) : [];
   return off.includes(source) ? off : [...off, source];
+}
+
+/** The popup's name for a list ("listX" is "X bookmarks"); none for a list this
+ * extension does not know (a newer Clew's). */
+export function listNameKey(source: string): string | undefined {
+  return ({ "extension.youtube": "listWatchLater", "extension.x": "listX" } as Record<string, string>)[source];
+}
+
+/** What the background needs from chrome.storage.local and the gateway, so the refresh
+ * can be tested without Chrome. */
+export interface RefreshDeps {
+  pairing(): Promise<Pairing | undefined>;
+  lists(pairing: Pairing): Promise<{ response: ListsResponse }>;
+  store(off: ListSource[]): Promise<void>;
+}
+
+/** Asks Clew which lists are on and keeps the lists that are off. Clew not running, or
+ * an older Clew: the last answer stays. Unpaired (or paired again) while asking: the
+ * answer is dropped. The pairing itself is never written here (Gemini review: an Unpair
+ * during a refresh came back). */
+export async function refreshLists(deps: RefreshDeps): Promise<void> {
+  const pairing = await deps.pairing();
+  if (!pairing) return;
+  let answer: { response: ListsResponse };
+  try {
+    answer = await deps.lists(pairing);
+  } catch {
+    return;
+  }
+  const still = await deps.pairing();
+  if (still?.clientId !== pairing.clientId || still.token !== pairing.token) return;
+  await deps.store(offFrom(answer.response));
 }
 
 /** What a content script needs from chrome.storage, so it can be tested without Chrome. */
@@ -51,8 +84,17 @@ export class ListGate {
     storage: ListStorage,
     private readonly changed: (on: boolean) => void,
   ) {
-    storage.onChange((stored) => this.set(stored));
-    storage.get().then((stored) => this.set(stored), () => this.set(undefined));
+    // A change heard before the first read finishes is newer than that read (Gemini
+    // review): the read is then dropped. A read that fails counts as "all on".
+    let heard = false;
+    storage.onChange((stored) => {
+      heard = true;
+      this.set(stored);
+    });
+    storage.get().then(
+      (stored) => heard || this.set(stored),
+      () => heard || this.set(undefined),
+    );
   }
 
   private set(stored: unknown): void {
