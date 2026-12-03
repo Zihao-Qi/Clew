@@ -6,7 +6,7 @@ import ClewStore
 import SwiftUI
 
 extension Snapshot {
-    /// `CLEW_ARTICLES_TEST=1`: Articles in the app (SPEC 2026-12-02): pages saved as from
+    /// `CLEW_ARTICLES_TEST=1`: Articles in the app (SPEC 2026-12-02; reading 2026-12-03): pages saved as from
     /// Chrome make a third collection, "Articles  2 to read", whose page lists them
     /// newest first under "To read"; it has its switch in Settings › General › Lists and
     /// leaves the menu when off. In-memory data; its own check so a change here runs only
@@ -54,14 +54,18 @@ extension Snapshot {
                 report("its page lists them newest first", page?.notStarted.map(\.item.title) == ["Second", "First"])
                 // No circle (SPEC 2026-12-03): the rendered row's circle, and its menu's choices.
                 @MainActor func hasCircle(_ entry: CollectionEntry) async throws -> Bool {
-                    DebugFrames.frames["collectionCircle:\(entry.id)"] = nil
+                    try await rendered(entry)["collectionCircle:\(entry.id)"] != nil
+                }
+                /// The row's recorded frames, drawn in a window of its own.
+                @MainActor func rendered(_ entry: CollectionEntry) async throws -> [String: CGRect] {
+                    DebugFrames.frames = DebugFrames.frames.filter { !$0.key.hasSuffix(":\(entry.id)") }
                     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 320, height: 40),
                                           styleMask: [.titled], backing: .buffered, defer: false)
                     window.contentView = NSHostingView(rootView: CollectionEntryRow(entry: entry, model: model).frame(width: 320))
                     window.orderFront(nil)
                     try await Task.sleep(for: .milliseconds(300))
                     window.orderOut(nil)
-                    return DebugFrames.frames["collectionCircle:\(entry.id)"] != nil
+                    return DebugFrames.frames
                 }
                 let article = try need(page?.notStarted.first, "a saved article")
                 report("an article's row has no circle", try await !hasCircle(article))
@@ -103,6 +107,17 @@ extension Snapshot {
                 model.refresh()
                 report("turned on again, it is back with what it held",
                        model.collections.first { $0.source == .extensionArticles }?.toWatch == 1)
+                // Reading counted in Chrome (SPEC "Progress"): shown as a video's watch
+                // progress is, said as "read", its line under the title from the row's start.
+                try clew.articleProgress(ref: "example.com/first", round: 0, fraction: 0.4)
+                model.setBarStyle(.underTitle)
+                model.refresh()
+                let reading = try need(model.collection(.extensionArticles)?.inProgress.first, "an article being read")
+                report("reading shows as progress, said as read",
+                       reading.watched == 0.4 && CollectionStyle.progress(0.4, .extensionArticles) == "40 percent read"
+                           && CollectionStyle.progress(0.4, .extensionYouTube) == "40 percent watched")
+                let line = try await rendered(reading)["collectionProgress:\(reading.id)"]
+                report("its line starts where the title does (no circle before it)", line.map { $0.minX < 10 && $0.width > 200 } == true)
                 // XARTICLES_PNG=1: the rows as the page shows them, for a look (not a check).
                 if ProcessInfo.processInfo.environment["XARTICLES_PNG"] != nil {
                     try clew.saveArticle(address: "https://example.com/third", canonical: nil,
@@ -110,7 +125,7 @@ extension Snapshot {
                     model.refresh()
                     let articles = model.collection(.extensionArticles)
                     let rows = VStack(alignment: .leading, spacing: 2) {
-                        ForEach((articles?.notStarted ?? []) + (model.collection(.extensionX)?.notStarted ?? [])) {
+                        ForEach((articles?.inProgress ?? []) + (articles?.notStarted ?? []) + (model.collection(.extensionX)?.notStarted ?? [])) {
                             CollectionEntryRow(entry: $0, model: model)
                         }
                     }.padding(12).frame(width: 320)

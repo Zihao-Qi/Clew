@@ -1,0 +1,60 @@
+{
+  "keys": [
+    {
+      "address": "https://www.Example.com/post/?utm_source=x&id=3#c",
+      "key": "example.com/post?id=3"
+    },
+    {
+      "address": "http://example.com:80/a",
+      "key": "example.com/a"
+    },
+    {
+      "address": "https://example.com:443/a",
+      "key": "example.com/a"
+    },
+    {
+      "address": "https://example.com:8443/a/",
+      "key": "example.com:8443/a"
+    },
+    {
+      "address": "https://me:pw@blog.example.com/p?fbclid=1&gclid=2",
+      "key": "blog.example.com/p"
+    },
+    {
+      "address": "https://example.com/",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com//",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com/?utm_medium=x&",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com/p?page=2&",
+      "key": "example.com/p?page=2"
+    },
+    {
+      "address": "https://example.com/p?UTM_Campaign=a&b",
+      "key": "example.com/p?b"
+    },
+    {
+      "address": "https://example.com/caf%c3%a9?q=%C3%A9",
+      "key": "example.com/caf%c3%a9?q=%C3%A9"
+    },
+    {
+      "address": "HTTPS://EXAMPLE.COM/Post",
+      "key": "example.com/Post"
+    },
+    {
+      "address": "ftp://example.com/x",
+      "key": null
+    },
+    {
+      "address": "not an address",
+      "key": null
+    }
+  ]
+}

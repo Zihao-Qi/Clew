@@ -13,7 +13,111 @@ public enum ArticleSaved: String, Codable, Hashable, Sendable {
     case restored
 }
 
+/// A saved article as Chrome needs it to match pages and count reading (SPEC "What
+/// stays in Chrome"): never anything about pages that are not saved.
+public struct ChromeArticle: Codable, Hashable, Sendable {
+    /// Its key, as Clew matches it.
+    public let ref: String
+    /// Every key that is this article: its own and the other addresses it was saved under.
+    public let keys: [String]
+    /// In Done: nothing more to count.
+    public let read: Bool
+    /// 0–1, as last counted.
+    public let progress: Double
+    /// Bumped by "Not read" and by saving it again after a delete: reading counted in an
+    /// earlier round is not counted (SPEC "Read by reading").
+    public let round: Int
+
+    public init(ref: String, keys: [String], read: Bool, progress: Double, round: Int) {
+        self.ref = ref
+        self.keys = keys
+        self.read = read
+        self.progress = progress
+        self.round = round
+    }
+}
+
+/// What a progress report did.
+public enum ArticleProgressResult: String, Codable, Hashable, Sendable {
+    /// Kept (progress only grows).
+    case counted
+    /// 90% or more: it is read (a tick dated today), or it already was.
+    case read
+    /// From an earlier round: not counted.
+    case stale
+    /// Not a saved article (deleted, or never saved).
+    case gone
+}
+
 extension Clew {
+    /// Reading this much of an article marks it read (SPEC "Read by reading").
+    public static let articleReadAt = 0.9
+
+    /// The saved articles (not deleted), for Chrome.
+    public func savedArticles() throws -> [ChromeArticle] {
+        guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }
+        return try storeForQueries.read { r in
+            let live = try r.items(source: .extensionArticles).filter { $0.deletedAt == nil && $0.externalRef != nil }
+            let ids = live.map(\.id)
+            let ticked = Set(try r.checkIns(itemIds: ids, from: LocalDay(year: 1, month: 1, day: 1)!).map(\.itemId))
+            let progress = try r.watchProgress(itemIds: ids)
+            let rounds = try Self.articleRounds(r)
+            let aliases = Dictionary(grouping: try Self.articleAliases(r), by: \.value).mapValues { $0.map(\.key) }
+            return live.compactMap { item in
+                guard let ref = item.externalRef else { return nil }
+                return ChromeArticle(ref: ref, keys: [ref] + (aliases[ref] ?? []).sorted(), read: ticked.contains(item.id),
+                                     progress: progress[item.id]?.fraction ?? 0, round: rounds[ref] ?? 0)
+            }.sorted { $0.ref < $1.ref }
+        }
+    }
+
+    /// Reading counted in Chrome (SPEC "Progress"): `fraction` of the article's text read
+    /// in reading `round`. Progress only grows; at 90% the article is read, with a tick
+    /// dated today.
+    @discardableResult
+    public func articleProgress(ref: String, round: Int, fraction: Double) throws -> ArticleProgressResult {
+        guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }
+        guard fraction.isFinite, (0...1).contains(fraction) else { throw ClewError.notAllowed }
+        let fraction = (fraction * 100).rounded(.down) / 100   // steps of 0.01, as video progress
+        let now = clockForQueries.now()
+        let zone = zonesForQueries.current()
+        let day = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
+        return try storeForQueries.write { w in
+            guard let item = try w.items(source: .extensionArticles).first(where: { $0.externalRef == ref && $0.deletedAt == nil })
+            else { return .gone }
+            guard (try Self.articleRounds(w)[ref] ?? 0) == round else { return .stale }
+            guard try w.checkIns(itemIds: [item.id], from: LocalDay(year: 1, month: 1, day: 1)!).isEmpty else { return .read }
+            let before = try w.watchProgress(itemIds: [item.id])[item.id]?.fraction ?? 0
+            if fraction > before {
+                try w.save(WatchProgress(itemId: item.id, fraction: fraction, observedAt: now, source: .extensionArticles))
+            }
+            guard max(before, fraction) >= Self.articleReadAt else { return .counted }
+            try w.insert(CheckIn(id: newID(), itemId: item.id, localDay: day, at: now, timeZoneId: zone.identifier,
+                                 amount: 1, source: .extensionArticles))
+            return .read
+        }
+    }
+
+    /// Starts an article's reading again from 0, in a new round: Chrome's reading from
+    /// the round before is no longer counted.
+    static func startReadingAgain(_ item: Item, now: Date, _ w: any StoreWriter) throws {
+        guard let ref = item.externalRef else { return }
+        var rounds = try articleRounds(w)
+        rounds[ref, default: 0] += 1
+        let json = String(decoding: try JSONEncoder().encode(rounds), as: UTF8.self)
+        try w.saveSetting(articleRoundsKey, json: json, updatedAt: now)
+        if (try w.watchProgress(itemIds: [item.id])[item.id]?.fraction ?? 0) > 0 {
+            try w.save(WatchProgress(itemId: item.id, fraction: 0, observedAt: now, source: .extensionArticles))
+        }
+    }
+
+    static let articleRoundsKey = "articleRounds"
+
+    static func articleRounds(_ r: any StoreReader) throws -> [String: Int] {
+        guard let json = try r.setting(articleRoundsKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: Int].self, from: Data(json.utf8))) ?? [:]
+    }
+
     /// Longer addresses are refused (no real article needs more).
     public static let maxArticleAddress = 2_048
 
@@ -84,6 +188,7 @@ extension Clew {
                 item.deletedAt = nil
                 item.updatedAt = now
                 try w.update(item)
+                try Self.startReadingAgain(item, now: now, w)
                 order.removeAll { $0 == item.externalRef }
                 if let back = item.externalRef { order.insert(back, at: 0) }
                 try remember(item.externalRef)
@@ -102,6 +207,10 @@ extension Clew {
             return outcome
         }
     }
+
+    /// The key `address` is matched by, as the extension computes it too
+    /// (Contract/v1/article-keys.json); nil when it is not saveable.
+    public static func articleKey(of address: String) -> String? { articleAddress(address).map(articleKey) }
 
     /// The address as saved: http or https only, without its `#` part, its user name
     /// and password, or tracking parameters (`utm_*`, `fbclid`, `gclid`).

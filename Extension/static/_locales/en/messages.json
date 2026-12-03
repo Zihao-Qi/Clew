@@ -105,5 +105,22 @@
   },
   "saveFailed": {
     "message": "Clew couldn't save this page."
+  },
+  "trackReading": {
+    "message": "Track reading on $SITE$",
+    "description": "Button after saving: asks Chrome to allow counting reading on this site.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "trackingOn": {
+    "message": "Reading on $SITE$ is counted.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
   }
 }

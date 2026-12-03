@@ -121,8 +121,10 @@ public final class Gateway: @unchecked Sendable {
         case ("POST", "/v1/bookmark"): response = bookmark(request)
         case ("GET", "/v1/lists"): response = lists(request)
         case ("POST", "/v1/articles"): response = saveArticle(request)
+        case ("GET", "/v1/articles"): response = savedArticles(request)
+        case ("POST", "/v1/articles/progress"): response = articleProgress(request)
         case (_, "/v1/hello"), (_, "/v1/pair"), (_, "/v1/import"), (_, "/v1/bookmark"), (_, "/v1/lists"),
-             (_, "/v1/articles"):
+             (_, "/v1/articles"), (_, "/v1/articles/progress"):
             response = failure(405, "method not allowed")
         default: response = failure(404, "not found")
         }
@@ -248,6 +250,34 @@ public final class Gateway: @unchecked Sendable {
 
     /// Which lists are on (SPEC "Collections": a list turned off stops the extension
     /// too). Only for a paired client: the switches are the user's settings.
+    private func savedArticles(_ request: HTTPRequest) -> HTTPResponse {
+        if let denied = authorize(request, .import) { return denied }
+        return importLock.withLock {
+            guard let clew else { return failure(503, "Clew is busy; try again") }
+            do { return json(200, API.SavedArticlesResponse(articles: try clew.savedArticles())) }
+            catch { return importFailure(error) }
+        }
+    }
+
+    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {
+        if let denied = authorize(request, .import) { return denied }
+        guard isJSON(request) else { return failure(415, "JSON only") }
+        guard let body = try? JSONDecoder().decode(API.ArticleProgressRequest.self, from: request.body) else {
+            return failure(400, "bad request")
+        }
+        let response: HTTPResponse = importLock.withLock {
+            guard let clew else { return failure(503, "Clew is busy; try again") }
+            do {
+                let result = try clew.articleProgress(ref: body.ref, round: body.round, fraction: body.fraction)
+                return json(200, API.ArticleProgressResponse(result: result))
+            } catch {
+                return importFailure(error)
+            }
+        }
+        if response.status == 200 { changed() }
+        return response
+    }
+
     private func lists(_ request: HTTPRequest) -> HTTPResponse {
         if let denied = authorize(request, .import) { return denied }
         // Under the import lock, as imports: a restore waits for it (Gemini review).

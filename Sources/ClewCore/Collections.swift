@@ -149,6 +149,8 @@ extension Clew {
             for tick in try w.checkIns(itemIds: [itemId], from: allTime) {
                 try w.voidCheckIn(id: tick.id, at: now, reason: "not finished")
             }
+            // An article's reading starts again from 0, in Chrome too (SPEC "Read by reading").
+            if liveArticle { try Self.startReadingAgain(item, now: now, w) }
         }
     }
 

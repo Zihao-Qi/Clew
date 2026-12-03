@@ -4,6 +4,7 @@ import type { SaveAnswer, StatusAnswer, Status } from "./background";
 import { isSaveable, pageToSave, readPage, saveMessageKey, type PageFacts } from "./articles";
 import type { ListSource } from "./contract";
 import { listNameKey } from "./lists";
+import { siteOf, siteOrigins } from "./address";
 
 const t = (key: string, ...subs: string[]) => chrome.i18n.getMessage(key, subs) || key;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -77,8 +78,31 @@ $("saveButton").addEventListener("click", async () => {
   const key = saveMessageKey(answer);
   $("saveLine").textContent = key ? t(key) : "";
   button.disabled = answer?.ok === true;
+  if (answer?.ok === true && !article?.title.endsWith(".pdf")) await offerTracking(tab);
   if (answer?.ok === false && answer.problem === "turnedOff") await render();
 });
+
+/** After saving, "Track reading on medium.com" until Chrome allows it for that site
+ * (SPEC "Tracking a site"): Chrome's own question, for that site only. */
+async function offerTracking(tab: chrome.tabs.Tab): Promise<void> {
+  const site = tab.url ? siteOf(tab.url) : undefined;
+  if (!site || tab.id === undefined) return;
+  const origins = siteOrigins(site);
+  if (await chrome.permissions.contains({ origins })) return;
+  const track = $<HTMLButtonElement>("trackButton");
+  track.textContent = t("trackReading", site);
+  track.hidden = false;
+  const tabId = tab.id;
+  track.onclick = () => {
+    // Chrome asks only from the click itself: nothing awaited before this.
+    void chrome.permissions.request({ origins }).then(async (granted) => {
+      if (!granted) return;
+      track.hidden = true;
+      $("saveLine").textContent = t("trackingOn", site);
+      await chrome.runtime.sendMessage({ type: "trackNow", tabId });
+    });
+  };
+}
 
 $("pairHint").textContent = t("pairHint");
 $("codeLabel").textContent = t("codeLabel");

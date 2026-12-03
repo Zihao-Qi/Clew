@@ -361,6 +361,8 @@ M = [
  ("Delete does nothing", A+"CollectionView.swift", "        case .delete: model.delete(entry.id)\n", "        case .delete: break\n", ARTICLES),
  ("Read article circle shown", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if !isArticle || isDone { circle.debugFrame", ARTICLES),
  ("Video circle hidden", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if item.source == .extensionX { circle.debugFrame", ARTICLES),
+ ("Article progress line indented", A+"CollectionView.swift", ".padding(.leading, isArticle ? 0 : 22)", ".padding(.leading, 22)", ARTICLES),
+ ("Articles said as watched", A+"CollectionView.swift", "source == .extensionArticles ? String(localized:", "source == .extensionX ? String(localized:", ARTICLES),
 ]
 
 repo = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else ".")

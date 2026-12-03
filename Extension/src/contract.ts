@@ -109,6 +109,34 @@ export interface ArticleResponse {
   saved: ArticleSaved;
 }
 
+/** A saved article as Chrome needs it (GET /v1/articles). */
+export interface ChromeArticle {
+  ref: string;
+  /** Every address key that is this article, its ref first. */
+  keys: string[];
+  read: boolean;
+  progress: number;
+  /** Grows with "Not read" and with saving it again after a delete. */
+  round: number;
+}
+
+export interface SavedArticlesResponse {
+  articles: ChromeArticle[];
+}
+
+/** POST /v1/articles/progress: the share of an article read, in reading `round`. */
+export interface ArticleProgressRequest {
+  ref: string;
+  round: number;
+  fraction: number;
+}
+
+export type ArticleProgressResult = "counted" | "read" | "stale" | "gone";
+
+export interface ArticleProgressResponse {
+  result: ArticleProgressResult;
+}
+
 export interface Failure {
   error: string;
 }
@@ -159,6 +187,27 @@ export function isListsResponse(v: unknown): v is ListsResponse {
 
 export function isArticleResponse(v: unknown): v is ArticleResponse {
   return isObject(v) && ["added", "already", "alreadyRead", "restored"].includes(v.saved as string);
+}
+
+export function isSavedArticlesResponse(v: unknown): v is SavedArticlesResponse {
+  return (
+    isObject(v) &&
+    Array.isArray(v.articles) &&
+    v.articles.every(
+      (a) =>
+        isObject(a) &&
+        typeof a.ref === "string" &&
+        Array.isArray(a.keys) &&
+        a.keys.every((k) => typeof k === "string") &&
+        typeof a.read === "boolean" &&
+        typeof a.progress === "number" &&
+        Number.isInteger(a.round),
+    )
+  );
+}
+
+export function isArticleProgressResponse(v: unknown): v is ArticleProgressResponse {
+  return isObject(v) && ["counted", "read", "stale", "gone"].includes(v.result as string);
 }
 
 export function isFailure(v: unknown): v is Failure {

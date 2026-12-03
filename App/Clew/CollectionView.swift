@@ -24,6 +24,13 @@ enum CollectionStyle {
     /// Posts and articles are read; videos are watched (SPEC "Collections").
     static func reads(_ source: Source) -> Bool { source != .extensionYouTube }
 
+    /// "40 percent read" for an article, "40 percent watched" for a video (SPEC
+    /// "Progress": shown as a video's watch progress is).
+    static func progress(_ fraction: Double, _ source: Source) -> String {
+        let percent = Int((fraction * 100).rounded())
+        return source == .extensionArticles ? String(localized: "\(percent) percent read") : String(localized: "\(percent) percent watched")
+    }
+
     /// What is left: videos to watch, posts and articles to read.
     static func left(_ count: Int, _ source: Source) -> String {
         reads(source) ? String(localized: "\(count) to read") : String(localized: "\(count) to watch")
@@ -237,7 +244,7 @@ struct CollectionEntryRow: View {
                 .modifier(LinkPointer())
                 .help(item.url?.absoluteString ?? "")
                 .accessibilityLabel(Text("Open \(item.title)"))
-                .accessibilityValue(watched.map { Text("\(Int(($0 * 100).rounded())) percent watched") } ?? Text(verbatim: ""))
+                .accessibilityValue(watched.map { Text(verbatim: CollectionStyle.progress($0, item.source)) } ?? Text(verbatim: ""))
             }
             .background {
                 if model.barStyle == .behindTitle, let watched {
@@ -245,7 +252,10 @@ struct CollectionEntryRow: View {
                 }
             }
             if model.barStyle == .underTitle, let watched {
-                ProgressLine(fraction: watched).padding(.leading, 22)
+                // Under the title: past the circle, or, for an article, from its start.
+                ProgressLine(fraction: watched)
+                    .debugFrame("collectionProgress:\(item.id)")
+                    .padding(.leading, isArticle ? 0 : 22)
             }
         }
         .padding(.vertical, 3)

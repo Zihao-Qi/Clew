@@ -35,6 +35,9 @@ import Testing
         try roundTrips(API.ListsResponse.self, "lists.response.json")
         try roundTrips(API.ArticleRequest.self, "articles.request.json")
         try roundTrips(API.ArticleResponse.self, "articles.response.json")
+        try roundTrips(API.SavedArticlesResponse.self, "articles.list.response.json")
+        try roundTrips(API.ArticleProgressRequest.self, "articles.progress.request.json")
+        try roundTrips(API.ArticleProgressResponse.self, "articles.progress.response.json")
         try roundTrips(API.BookmarkResponse.self, "bookmark.response.json")
         try roundTrips(API.Failure.self, "failure.response.json")
     }

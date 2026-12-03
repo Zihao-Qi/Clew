@@ -93,6 +93,23 @@ M = [
  ("E80 saved while off", E+"articles.ts", "  if (listsOff?.includes(\"extension.articles\")) return Promise.resolve({ ok: false, problem: \"turnedOff\" });\n", ""),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
  ("E81 raw address as title", E+"articles.ts", "info.tabTitle.trim() || \"\";", "info.tabTitle.trim() || info.url;"),
+ ("E82 tracking names by case", E+"address.ts", "const n = name.toLowerCase();", "const n = name;"),
+ ("E83 trailing slash kept", E+"address.ts", ".replace(/\\/+$/, \"\")", ""),
+ ("E84 www kept", E+"address.ts", "const site = host.startsWith(\"www.\") ? host.slice(4) : host;", "const site = host;"),
+ ("E85 300 words a minute", E+"reading.ts", "const WORDS_A_MINUTE = 600;", "const WORDS_A_MINUTE = 300;"),
+ ("E86 no text without spaces", E+"reading.ts", "characters / words > 12", "characters / words > 1000"),
+ ("E87 counted in the back", E+"reading.ts", "if (!inFront || dtMs <= 0", "if (dtMs <= 0"),
+ ("E88 any unread part", E+"reading.ts", "!this.read.has(index) && onScreen(view, windowHeight)", "!this.read.has(index)"),
+ ("E89 a third shown is on screen", E+"reading.ts", "view.shown >= 0.5 * Math.min", "view.shown >= 0.3 * Math.min"),
+ ("E90 missed ticks count", E+"reading.ts", "Math.min(dtMs, MAX_TICK_MS)", "dtMs"),
+ ("E91 tall part by time only", E+"reading.ts", "const share = Math.min(seen, spent / need);", "const share = spent / need;"),
+ ("E92 later round merged", E+"reading.ts", "if (!kept || next.round > kept.round) return", "if (!kept) return"),
+ ("E93 earlier rounds kept", E+"reading.ts", "rounds.get(ref) === r.round", "rounds.has(ref)"),
+ ("E94 less than a point sent", E+"reading.ts", "Math.floor(r.fraction * 100) > Math.floor((r.sent ?? -0.01) * 100)", "r.fraction > (r.sent ?? -1)"),
+ ("E95 read articles counted", E+"reading.ts", "saved.find((a) => !a.read && ", "saved.find((a) => "),
+ ("E96 own sites tracked", E+"reading.ts", "granted.filter((o) => !own.has(o))", "granted.filter(() => own.size >= 0)"),
+ ("E97 article with its page", E+"page-text.ts", "bestText < 0.85 * text", "bestText < 0.5 * text"),
+ ("E98 nested parts twice", E+"page-text.ts", "      if (up.matches(PARTS)) return false;\n", ""),
 ]
 results = []
 for name, path, old, new in M:

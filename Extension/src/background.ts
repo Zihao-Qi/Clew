@@ -1,10 +1,16 @@
 // Service worker: the only part that talks to Clew. The content scripts send scans and
 // bookmark clicks here; the popup pairs and reads the status.
 
-import type { ArticleRequest, ArticleSaved, BookmarkRequest, ImportRequest, ListSource } from "./contract";
+import type { ArticleRequest, ArticleSaved, BookmarkRequest, ChromeArticle, ImportRequest, ListSource } from "./contract";
 import { Gateway, GatewayError, type Pairing } from "./gateway";
 import { LISTS_KEY, refreshLists as refresh, withOff } from "./lists";
 import { saveIfOn } from "./articles";
+import type { ArticleMatch } from "./content-article";
+import { articleFor, emptyState, mergeReading, pruneReading, toSend, trackedOrigins, type Reading, type ReadState } from "./reading";
+
+/** The saved articles, as Clew last listed them, and what was read of them. */
+const ARTICLES_KEY = "savedArticles";
+const READING_KEY = "reading";
 
 export interface Status {
   at: number;
@@ -27,7 +33,10 @@ export type Message =
   | { type: "forget" }
   | { type: "status" }
   | { type: "lists" }
-  | { type: "saveArticle"; article: ArticleRequest };
+  | { type: "saveArticle"; article: ArticleRequest }
+  | { type: "articleFor"; keys: string[] }
+  | { type: "articleRead"; ref: string; round: number; state: ReadState; fraction: number }
+  | { type: "trackNow"; tabId: number };
 
 /** What saving the page did, or why it did not. */
 export type SaveAnswer = { ok: true; saved: ArticleSaved } | { ok: false; problem: Status["problem"] | "unpaired" };
@@ -42,9 +51,105 @@ async function load(): Promise<{
   lastScan?: string;
   lastScanAt?: number;
   listsOff?: ListSource[];
+  savedArticles?: ChromeArticle[];
+  reading?: Record<string, Reading>;
 }> {
-  return (await chrome.storage.local.get(["pairing", "status", "lastScan", "lastScanAt", LISTS_KEY])) as never;
+  return (await chrome.storage.local.get(["pairing", "status", "lastScan", "lastScanAt", LISTS_KEY, ARTICLES_KEY, READING_KEY])) as never;
 }
+
+// MARK: Reading articles (SPEC "Articles": Progress, Read by reading, What stays in Chrome)
+
+/** Asks Clew for the saved articles (and drops what was read of ones gone or in an
+ * earlier round), then sends what Clew does not have yet. Nothing while Articles is off. */
+async function refreshArticles(): Promise<void> {
+  const { pairing, listsOff } = await load();
+  if (!pairing || listsOff?.includes("extension.articles")) return;
+  try {
+    const { response } = await gateway.savedArticles(pairing);
+    const { reading } = await load();
+    await chrome.storage.local.set({ [ARTICLES_KEY]: response.articles, [READING_KEY]: pruneReading(reading ?? {}, response.articles) });
+  } catch (e) {
+    if (e instanceof GatewayError && e.kind === "turnedOff") await noteTurnedOff("extension.articles");
+    return;
+  }
+  await sendReading();
+}
+
+/** Sends the reading Clew has not taken yet; kept for later when Clew is not there. */
+let sending = false;
+async function sendReading(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  try {
+    const { pairing, listsOff, reading } = await load();
+    if (!pairing || listsOff?.includes("extension.articles")) return;
+    for (const [ref, r] of toSend(reading ?? {})) {
+      let result: string;
+      try {
+        ({ result } = (await gateway.articleProgress(pairing, { ref, round: r.round, fraction: r.fraction })).response);
+      } catch (e) {
+        if (e instanceof GatewayError && e.kind === "turnedOff") await noteTurnedOff("extension.articles");
+        return; // Clew is not there: kept, and sent with the next minute's check
+      }
+      const now = (await load()).reading ?? {};
+      if (result === "stale" || result === "gone") delete now[ref];
+      else if (now[ref]?.round === r.round) now[ref] = { ...now[ref], sent: Math.max(now[ref].sent ?? 0, r.fraction) };
+      await chrome.storage.local.set({ [READING_KEY]: now });
+      if (result !== "counted") await refreshArticlesListOnly();
+    }
+  } finally {
+    sending = false;
+  }
+}
+
+/** The list again after Clew marked one read (or it was gone), so its page stops counting. */
+async function refreshArticlesListOnly(): Promise<void> {
+  const { pairing } = await load();
+  if (!pairing) return;
+  try {
+    const { response } = await gateway.savedArticles(pairing);
+    await chrome.storage.local.set({ [ARTICLES_KEY]: response.articles });
+  } catch {
+    // The next minute's check
+  }
+}
+
+/** A page asking whether it is a saved, unread article: by its keys, matched here. */
+async function matchArticle(keys: string[]): Promise<ArticleMatch | undefined> {
+  const { savedArticles, reading, listsOff } = await load();
+  if (listsOff?.includes("extension.articles")) return undefined;
+  const article = articleFor(keys, savedArticles ?? []);
+  if (!article) return undefined;
+  const kept = reading?.[article.ref];
+  return { ref: article.ref, round: article.round, state: kept?.round === article.round ? kept.state : emptyState() };
+}
+
+async function noteReading(ref: string, round: number, state: ReadState, fraction: number): Promise<void> {
+  const { reading, savedArticles } = await load();
+  // Only for an article still saved, in its current round.
+  if (!savedArticles?.some((a) => a.ref === ref && a.round === round)) return;
+  const all = reading ?? {};
+  all[ref] = mergeReading(all[ref], { round, state, fraction });
+  await chrome.storage.local.set({ [READING_KEY]: all });
+  await sendReading();
+}
+
+/** The page script runs on the sites the user allowed, and nowhere else. */
+async function syncTracking(): Promise<void> {
+  const manifest = chrome.runtime.getManifest();
+  const fixed = [...(manifest.host_permissions ?? []), ...(manifest.content_scripts ?? []).flatMap((c) => c.matches ?? [])];
+  const { origins = [] } = await chrome.permissions.getAll();
+  const sites = trackedOrigins(origins, fixed);
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: ["articles"] });
+  if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: ["articles"] });
+  if (sites.length) {
+    await chrome.scripting.registerContentScripts([
+      { id: "articles", matches: sites, js: ["content-article.js"], runAt: "document_idle", persistAcrossSessions: true },
+    ]);
+  }
+}
+chrome.permissions.onAdded.addListener(() => void syncTracking());
+chrome.permissions.onRemoved.addListener(() => void syncTracking());
 
 /** Asks Clew which lists are on and keeps the answer for the content scripts (SPEC
  * "Collections", 2026-12-02; see lists.ts). */
@@ -69,10 +174,13 @@ void chrome.alarms.get("lists").then(async (alarm) => {
   if (!alarm) await chrome.alarms.create("lists", { periodInMinutes: 1 });
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "lists") void refreshLists();
+  if (alarm.name === "lists") void refreshLists().then(refreshArticles);
 });
-chrome.runtime.onStartup.addListener(() => void refreshLists());
-chrome.runtime.onInstalled.addListener(() => void refreshLists());
+chrome.runtime.onStartup.addListener(() => void refreshLists().then(refreshArticles));
+chrome.runtime.onInstalled.addListener(() => {
+  void refreshLists().then(refreshArticles);
+  void syncTracking();
+});
 
 /** The same scan again within a minute is not sent twice (the list re-renders often). */
 const RESEND_AFTER_MS = 60_000;
@@ -128,6 +236,7 @@ async function saveArticle(article: ArticleRequest): Promise<SaveAnswer> {
   return saveIfOn(listsOff, async () => {
     try {
       const { response } = await gateway.saveArticle(pairing, article);
+      await refreshArticles(); // its page can count at once
       return { ok: true, saved: response.saved };
     } catch (e) {
       const problem = e instanceof GatewayError ? e.kind : "unreachable";
@@ -165,9 +274,20 @@ async function handle(message: Message): Promise<unknown> {
     }
     case "lists":
       await refreshLists();
+      await refreshArticles();
       return { ok: true };
     case "saveArticle":
       return saveArticle(message.article);
+    case "articleFor":
+      return matchArticle(message.keys);
+    case "articleRead":
+      await noteReading(message.ref, message.round, message.state, message.fraction);
+      return { ok: true };
+    case "trackNow":
+      // Just allowed from the popup: count on this page now, without loading it again.
+      await syncTracking();
+      await chrome.scripting.executeScript({ target: { tabId: message.tabId }, files: ["content-article.js"] }).catch(() => {});
+      return { ok: true };
   }
 }
 
