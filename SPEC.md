@@ -253,7 +253,7 @@ stopped daily use, not adding features.
     today, so its block stays. Later items show in Goals & Later; Today's once tasks
     and habits stay on Today; items picked from Later before the update are on Today
     already and carry over as once tasks.
-  - YouTube and X rows sit below both lists, above the footer, as before.
+  - The collection rows (YouTube, X, Articles) sit below both lists, above the footer, as before.
   - Details say where an item is: "On Today", "In Goals & Later", "Done Nov 9".
   - VoiceOver: the label "Goals & Later" is a heading; every row has "Move to Today",
     "Move to Goals & Later" or "Move to Later" as actions, so nothing needs a drag.
@@ -297,8 +297,8 @@ stopped daily use, not adding features.
   one step: a task can wait in Goals & Later for a day, then come to Today **for that
   day** by itself, as if moved there by hand that morning (Distractibility delay:
   park it with a day, so it is not forgotten).
-  - **What can have a day:** once tasks and links (not habits, goals, YouTube or X
-    items). The day is a Clew day (it starts at the rollover, 4 a.m.), from tomorrow
+  - **What can have a day:** once tasks and links (not habits, goals, YouTube, X or
+    Articles items). The day is a Clew day (it starts at the rollover, 4 a.m.), from tomorrow
     on; today or an earlier day cannot be chosen. One day at a time: choosing another
     replaces it.
   - **Where it is set:**
@@ -401,8 +401,8 @@ stopped daily use, not adding features.
       sum of tick amounts). It equals the rise of "Done so far" over that week. "N
       done" is left out when 0;
     - when the week had any, one line for the collections: "4 watched · 2 read"
-      (YouTube and X items, by the item's own source, ticked or counted finished that
-      week; as on the collection page, items the user deleted are left out, items that
+      (YouTube, X and Articles items, by the item's own source, articles with X posts as
+      "read"; ticked or counted finished that week; as on the collection page, items the user deleted are left out, items that
       left the site's list are kept). A list turned off in Settings has no number;
     - up to two highlights: the habits and goals done on the most days that week, at
       least two days each ("Exercise 4× · Read papers 3×"; *changed* 2026-11-18: a goal
@@ -426,7 +426,7 @@ stopped daily use, not adding features.
   what got done; it never dips, so a quiet week costs nothing).
   - **Counting** (*user*): each item counts **once on each day it has a tick**: a once
     task or link the day it is ticked, a habit each day it is done, a goal on each day
-    it got any +1 (1 page or 40 pages: 1). YouTube and X items are left out (they have
+    it got any +1 (1 page or 40 pages: 1). YouTube, X and Articles items are left out (they have
     their own pages), as in last week's card. Undone (voided) ticks never count; ticks
     of items deleted since still count (history is kept). Days are Clew days (the
     rollover rule). Last week's card counts the same way.
@@ -631,16 +631,85 @@ stopped daily use, not adding features.
   2026-11-15: the user's let go is gone; the count with it). Unbookmarking a post
   means it was read. Pairing: Settings › Browser
   shows a 6-digit code.
+- **Articles (2026-12-02, user):** the third collection ("Articles  4 to read ›"):
+  pages saved from Chrome with the extension, for reading later, and where the
+  reading got to.
+  - **Saving:** the extension's button shows the page's title and "Save to Clew"
+    (no right-click item: Chrome cannot hide one while Articles is off). Any http or
+    https page. The title is the page's own (its og:title, else its tab title). The
+    address is the page's canonical one when it is on the same site, else its own;
+    either way without the `#` part, without tracking parameters (`utm_*`, `fbclid`,
+    `gclid`), and with `http` read as `https`, `www.` and a trailing `/` ignored when
+    matching. A canonical address that is the site's home page is ignored, and so are
+    the canonical and og:title of a page whose address changed without loading again
+    (they may be the last page's): then its own address and tab title. A page is matched
+    to a saved article by its address or its canonical one. Saving a page already saved changes nothing and says "Already in Clew"
+    ("Already read" when it is in Done); saving one deleted in Clew brings it back to
+    To read (as a bookmark click does for X). With Clew not running or not paired, the
+    button says so and nothing is saved. A PDF is saved by its file name, with no
+    progress or resume.
+  - **The collection:** as the others (Collections, below): To read (newest saved
+    first), In progress (most read first), Done; a heatmap of days an article was
+    read. In the week's card they count as "read", with X posts.
+  - **Tracking a site:** after saving, the button offers "Track reading on
+    medium.com" until that is allowed: Chrome's own question for that site only (it
+    reads "Read and change your data on medium.com"). A site is its host, with and
+    without `www.`; another subdomain (`foo.substack.com`) is another site. Without it the page is still
+    saved, with no progress or resume there. The extension never asks for all sites.
+    Allowing it again, or taking it back, is in Chrome's own extension settings too.
+  - **Progress:** the share of the article's text that has been read, part by part.
+    The text is the element holding most of the page's paragraph text; its parts are
+    its paragraphs, headings, list items, quotes and code blocks (one taller than the
+    window counts by the share of it shown). Parts are read one after another, from the
+    first unread one on screen: each takes as long as its words at 600 words a minute
+    (at least a second; text without spaces, as Chinese or Japanese, at 1,200
+    characters a minute), and the clock runs only while that part is on screen, the tab
+    is the one shown and its Chrome window is the one in front. So a screen of text is
+    read in about the time reading it takes, wherever the reader looks. What has been
+    read is kept in Chrome, so an article read over several sittings adds up.
+    Progress only grows. Shown as a video's watch progress is. Only for saved pages on
+    tracked sites.
+  - **Read by reading:** 90% of the text read that way marks it read: a tick dated
+    that day, and it moves to Done. Jumping to the end (End, a link to the comments, a
+    page opened at its bottom) reads only what was then on screen long enough.
+    "Not read" (right-click, on any article in Done) undoes the tick and starts its
+    reading again from 0, in Chrome too (an older sitting's progress still on its way
+    is not counted). Reading it again after that counts again.
+  - **Resume by default:** a saved article not yet read opens where the reading
+    stopped, from Clew or any other way, in Chrome on a tracked site: the window
+    scrolls to where its top last was, once the page has grown that far (waiting up to
+    10 seconds for text that loads late), and a small "Back where you left off · Start
+    over" shows at the top for a few seconds (Start over: back to the top; progress
+    stays). Not when the address has its own `#` place, nor for an article in Done.
+    Clew opens articles in the default browser, as other links; there is resume only
+    in Chrome, where the extension is.
+  - **What stays in Chrome:** the extension keeps the saved articles' addresses
+    itself (it gets them from Clew), so a page is matched in Chrome: Clew is told only
+    about pages that are saved (their address, title and progress), never which other
+    pages were visited. It checks with Clew once a minute while Chrome is open (and
+    when its button is opened, and after a save), so a change made in Clew (a
+    deletion, "Not read", a switch) reaches Chrome within a minute. Progress made while
+    Clew is not running is kept in Chrome and sent when Clew is back; resume works from
+    what Chrome kept. A page
+    that changes its address without loading again (as on Substack or Medium) is
+    matched again at its new address.
+  - **Known limits:** the same article under two addresses the rules above do not
+    join is saved twice; a page behind a login or paywall is saved as it showed then
+    (its title and text), and a short teaser read there can count as read; a window
+    over the text that Chrome cannot tell from the page (a cookie or newsletter box)
+    lets the text behind it count; pages that keep adding articles as you scroll count only
+    the first; a page laid out differently since (another window size, an edit) may
+    resume a little off.
 - **Collections (v1.1, 2026-11-09):** an imported list is **one collection**, not one
   task per video: a row below the tasks, after a thin divider and with no heading
-  ("YouTube Watch Later  9 to watch ›", "X bookmarks  5 to read ›"; *changed* 2026-11-10 from
+  ("YouTube Watch Later  9 to watch ›", "X bookmarks  5 to read ›", "Articles  4 to read ›"; *changed* 2026-11-10 from
   "1 of 3", since Done keeps growing). It has no circle and does not
   count toward today's `done/total`. Its videos never appear on Today, in Later or in
   Pick (*changed*: they were Later items with their own details page). The row stays
   while the collection has anything finished, even if the list is emptied, so its
   heatmap stays reachable. Clicking it opens its page: a heatmap of days a video was ticked, ticked this
   week / last 30 days / all time, and the whole list (In progress, most watched first;
-  Not started (posts: To read) in the site's own order, Watch Later's or X's newest
+  Not started (posts and articles: To read) in the site's own order (articles: newest saved first), Watch Later's or X's newest
   bookmark first (*changed* 2026-11-10 from "newest first", which gave no order to
   videos imported together); Done, including videos that left the list). **Every group
   starts folded**, with its count ("To read (4)"), each time the page opens, and a click
@@ -673,18 +742,27 @@ stopped daily use, not adding features.
     for the open panel does not count as rest. Esc does what it does without the panel.
   - It never takes the keyboard, so the menu stays open and its keys keep working.
     Titles read "Open <title>" to VoiceOver; the page stays the way in for the keyboard.
-  Each video has a circle (undo is for today's tick, and only while it is on the list)
+  Each video has a circle (undo is for today's tick, and only while it is on the list; an
+  article is read by reading, and undone with "Not read")
   and a title that opens it. Deleting an item in Clew takes it out of the heatmap and
-  the counts too (*changed* 2026-11-10). Each list can be turned **off** in Settings › General ›
-  Lists (2026-11-10): its row is hidden and imports are refused (the extension says
-  so); what it holds stays and comes back when it is turned on.
+  the counts too (*changed* 2026-11-10). Each list (Watch Later, X bookmarks, Articles) can be
+  turned **off** in Settings › General › Lists (2026-11-10): its row is hidden and imports are
+  refused; what it holds stays and comes back when it is turned on. **The extension stops
+  too** (*changed* 2026-12-02, user: before, it still read the pages and Clew refused
+  them): with Watch Later off it does not read the Watch Later page; with X bookmarks off,
+  neither Bookmarks nor bookmark clicks; with Articles off, no Save button (it says
+  Articles are off in Clew), no progress and no resume. The extension keeps the switches
+  Clew last told it (all on until it first hears), from its check once a minute (see
+  Articles), so it decides at once on a page without asking Clew each time: a switch
+  changed in Clew reaches it within a minute, either way. Its button shows a list that is
+  off as off.
 - **Watch progress (v1.1, 2026-11-09):** read only from the red bars on the Watch
   Later page, when it is opened (not while a video plays: simpler, and it covers
   videos watched on other devices). Shown on the video's row in its collection, in
   the chosen bar style. It never ticks anything (a video ticks when it leaves Watch
   Later, whatever its progress; see Watch Later import).
 - **Progress bars (2026-11-09):** Settings › General › Progress bars picks one of two
-  styles for counted goals and started videos (*changed* 2026-11-13: collection rows
+  styles for counted goals, started videos and articles (*changed* 2026-11-13: collection rows
   have no bar): *behind the title* (the row's rounded
   background fills from the left, default) or *under the title* (a long bar under the
   name, almost to the row's end) or *no bar*. The short bar beside the count is gone;
@@ -1121,7 +1199,7 @@ stopped daily use, not adding features.
     is undone); right-click › Details as before. On a step's row a click does nothing and
     a double-click opens its task's details. The circle, the link mark and a goal's `−`
     keep their own clicks. The faint hover highlight is shown only on rows a click does
-    something to. Collection rows (YouTube, X) keep their single click; timeline blocks
+    something to. Collection rows (YouTube, X, Articles) keep their single click; timeline blocks
     and events open on a double-click too (*changed* 2026-12-01, *user*).
   - **The row's look:** as a counted goal's. The task's bar fills by steps done (1 of 3:
     a third; Settings › General › Progress bars applies) and its count reads "1/3" where
@@ -1659,7 +1737,7 @@ stopped daily use, not adding features.
     ordinary typed task like any other.
   - **In the menu** (*changed* 2026-11-23, *user*: a line of its own was unlike the
     rest): while there are open notes (not done, not deleted), a **Notes** row with
-    the YouTube and X rows, after them, in their style: a ✎ icon in the circle's place,
+    the collection rows, after them, in their style: a ✎ icon in the circle's place,
     "Notes", "3 to sort" ("1 to sort") and ›. Resting the pointer on it opens the same
     peek as theirs, listing the open notes' first lines, newest first; pressing one, or
     clicking the row, opens the **Notes** page. VoiceOver: "Notes, 3 to sort".
