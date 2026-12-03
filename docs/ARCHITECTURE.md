@@ -483,7 +483,10 @@ replacing one is idempotent.
   (`Articles.swift`: http(s) only, no `#` part, user or tracking parameters; the
   canonical only on the same site and not its home page) and matches on a key with
   `http`/`https`, `www.` and a trailing `/` ignored, kept as the item's `externalRef`.
-  The order (newest saved first) is the list order setting, as for X;
+  The order (newest saved first) is the list order setting, as for X. The other
+  address a page was saved under (its own beside a canonical) is remembered in the
+  `articleAliases` setting, so the page is found again without its canonical one; a
+  title that is the page's own address is replaced by the clean one (2026-12-03);
 - **the listener runs only while a browser is paired or a code is shown**, and while
   it runs Clew holds a `ProcessInfo` activity (`userInitiatedAllowingIdleSystemSleep`)
   against App Nap. Whether App Nap would delay replies without it is still

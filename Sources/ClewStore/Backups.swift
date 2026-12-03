@@ -49,6 +49,11 @@ public final class Backups: Sendable {
         .sorted { ($0.day, $0.isSafetyCopy ? 1 : 0, $0.url.lastPathComponent) > ($1.day, $1.isSafetyCopy ? 1 : 0, $1.url.lastPathComponent) }
     }
 
+    /// A safety copy's number (`…-before-restore-007` is 7); 0 if it has none.
+    static func safetyNumber(_ url: URL) -> Int {
+        Int(url.deletingPathExtension().lastPathComponent.split(separator: "-").last ?? "") ?? 0
+    }
+
     /// `clew-2026-11-09.backup` or `clew-2026-11-09-before-restore-007.backup`.
     static func parse(_ name: String) -> (LocalDay, Bool)? {
         guard name.hasPrefix("clew-"), name.hasSuffix(".backup") else { return nil }
@@ -76,10 +81,11 @@ public final class Backups: Sendable {
     func safetyCopy(_ store: SQLiteStore, today: LocalDay) throws -> URL {
         // Numbered past the highest ever kept (not "how many today + 1": older copies
         // are pruned, so a count could repeat a name and overwrite a copy).
-        let used = list().filter(\.isSafetyCopy).compactMap { Int($0.url.deletingPathExtension().lastPathComponent.split(separator: "-").last ?? "") }
-        let n = (used.max() ?? 0) + 1
+        let n = (list().filter(\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
         let url = try backUp(store, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
-        let safety = list().filter(\.isSafetyCopy)
+        // The newest by number, not by date: with the clock set back, the copy just made
+        // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
+        let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
         for old in safety.dropFirst(Self.safetyCopiesKept) { try? FileManager.default.removeItem(at: old.url) }
         return url
     }
