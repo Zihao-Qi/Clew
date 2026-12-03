@@ -113,6 +113,26 @@ import Testing
         #expect(articles.count == 2)
     }
 
+    /// SPEC 2026-12-03: no circle; right-click "Mark as read", and "Not read" from Done.
+    @Test func markAsReadAndNotRead() throws {
+        try save("https://example.com/1")
+        let id = try #require(articles.first).id
+        _ = try clew.checkIn(itemId: id)
+        #expect(try page().done.map(\.item.id) == [id] && page().finishedAllTime == 1)
+        try clew.markNotFinished(itemId: id)
+        let back = try page()
+        #expect(back.done.isEmpty && back.notStarted.map(\.item.id) == [id] && back.finishedAllTime == 0)
+        // Read on an earlier day: Not read still takes it out of Done.
+        _ = try clew.checkIn(itemId: id)
+        later(3 * 86_400)
+        try clew.markNotFinished(itemId: id)
+        #expect(try page().done.isEmpty && page().finishedAllTime == 0)
+        // A deleted article is not undone this way (it is gone).
+        _ = try clew.checkIn(itemId: id)
+        try clew.deleteItem(itemId: id)
+        #expect(throws: ClewError.notAllowed) { try clew.markNotFinished(itemId: id) }
+    }
+
     @Test func aListThatIsOffSavesNothing() throws {
         try clew.setCollection(.extensionArticles, on: false)
         #expect(throws: ClewError.listTurnedOff) { try save("https://example.com/post") }

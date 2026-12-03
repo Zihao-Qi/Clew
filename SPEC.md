@@ -675,6 +675,10 @@ stopped daily use, not adding features.
     "Not read" (right-click, on any article in Done) undoes the tick and starts its
     reading again from 0, in Chrome too (an older sitting's progress still on its way
     is not counted). Reading it again after that counts again.
+  - **No circle (user, 2026-12-03):** an article is read mostly by reading, so its
+    row has no circle. Right-click offers **Mark as read** (a tick dated that day, as
+    reading it does; for a page on a site that is not tracked, or read elsewhere) and
+    **Delete**; on an article in Done, **Not read** and Delete.
   - **Resume by default:** a saved article not yet read opens where the reading
     stopped, from Clew or any other way, in Chrome on a tracked site: the window
     scrolls to where its top last was, once the page has grown that far (waiting up to
@@ -742,8 +746,9 @@ stopped daily use, not adding features.
     for the open panel does not count as rest. Esc does what it does without the panel.
   - It never takes the keyboard, so the menu stays open and its keys keep working.
     Titles read "Open <title>" to VoiceOver; the page stays the way in for the keyboard.
-  Each video has a circle (undo is for today's tick, and only while it is on the list; an
-  article is read by reading, and undone with "Not read")
+  Each video and post has a circle (undo is for today's tick, and only while it is on the
+  list); an article has none (*changed* 2026-12-03, user): it is read by reading or
+  "Mark as read", and undone with "Not read" (Articles, above)
   and a title that opens it. Deleting an item in Clew takes it out of the heatmap and
   the counts too (*changed* 2026-11-10). Each list (Watch Later, X bookmarks, Articles) can be
   turned **off** in Settings › General › Lists (2026-11-10): its row is hidden and imports are

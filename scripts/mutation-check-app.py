@@ -352,6 +352,15 @@ M = [
      "static func reads(_ source: Source) -> Bool { source == .extensionX }", ARTICLES),
  ("Articles unnamed", A+"CollectionView.swift", "        case .extensionArticles: String(localized: \"Articles\")\n", "", ARTICLES),
  ("Articles icon", A+"CollectionView.swift", "        case .extensionArticles: \"doc.text\"\n", "", ARTICLES),
+ ("Article circle shown", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if true { circle.debugFrame", ARTICLES),
+ ("Post circle hidden", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if isArticle { circle.debugFrame", ARTICLES),
+ ("Article no Mark as read", A+"CollectionView.swift", "return [entry.doneAt != nil ? .notRead : .markRead, .delete]", "return [.delete]", ARTICLES),
+ ("Mark as read does nothing", A+"CollectionView.swift", "        case .markRead: model.toggleFinished(entry)\n", "        case .markRead: break\n", ARTICLES),
+ ("Article Not read gone", A+"CollectionView.swift", "return [entry.doneAt != nil ? .notRead : .markRead, .delete]", "return [.markRead, .delete]", ARTICLES),
+ ("Not read only undoes today", A+"CollectionView.swift", "        case .notRead, .notFinished: model.markNotFinished(entry.id)\n", "        case .notRead: model.toggleFinished(entry)\n        case .notFinished: model.markNotFinished(entry.id)\n", ARTICLES),
+ ("Delete does nothing", A+"CollectionView.swift", "        case .delete: model.delete(entry.id)\n", "        case .delete: break\n", ARTICLES),
+ ("Read article circle shown", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if !isArticle || isDone { circle.debugFrame", ARTICLES),
+ ("Video circle hidden", A+"CollectionView.swift", "if !isArticle { circle.debugFrame", "if item.source == .extensionX { circle.debugFrame", ARTICLES),
 ]
 
 repo = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else ".")
