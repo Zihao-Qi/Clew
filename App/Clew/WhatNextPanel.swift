@@ -27,7 +27,8 @@ final class WhatNextPanelState {
     }
 
     /// Next: closes what shows (the person chose to), or chooses now.
-    func toggle(_ model: AppModel, now: Date = Date()) {
+    func toggle(_ model: AppModel, now given: Date? = nil) {
+        let now = given ?? model.now()
         if isOpen { return closeByPerson(model) }
         guard model.canShowNext else { return }
         let chosen = WhatNext.choose(model.whatNextCandidates(), now: now, calendar: .current)
@@ -117,7 +118,8 @@ extension AppModel {
     /// A shown task's reason, worked out again from the list as it is now (its rule, not
     /// its place: the order is never chosen again), so it stays true while the panel
     /// shows (SPEC "What next?": Reasons).
-    func whatNextReason(_ choice: WhatNext.Choice, now: Date = Date()) -> String {
+    func whatNextReason(_ choice: WhatNext.Choice, now given: Date? = nil) -> String {
+        let now = given ?? self.now()
         let reason = WhatNext.choose(whatNextCandidates(), now: now, calendar: .current)
             .first { $0.itemId == choice.itemId }?.reason
         return whatNextText(reason ?? choice.reason)
@@ -155,7 +157,8 @@ extension AppModel {
 
     /// The block to show for a task with no row: its next one that has not ended (its own
     /// or a step's), else its latest today.
-    func whatNextBlock(_ itemId: UUID, now: Date = Date()) -> TimelineBlock? {
+    func whatNextBlock(_ itemId: UUID, now given: Date? = nil) -> TimelineBlock? {
+        let now = given ?? self.now()
         let mine = (timeline?.blocks ?? []).filter { $0.block.itemId == itemId }
         return mine.filter { Self.end($0) > now }.min { $0.block.start < $1.block.start }
             ?? mine.max { $0.block.start < $1.block.start }

@@ -16,7 +16,7 @@ extension Snapshot {
                 print(ok ? "PASS" : "FAIL", name); fflush(stdout)
             }
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: MiddayClock(), zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 let intro = try clew.addItem(NewItem(title: "Write the intro", shape: .today)).id
                 let milk = try clew.addItem(NewItem(title: "Buy milk", shape: .today)).id
@@ -32,7 +32,7 @@ extension Snapshot {
                 report("the note shortcut starts as ⌥⌘.", model.writeNoteShortcut == .writeNoteDefault)
 
                 // The task chosen when the box opens.
-                let now = Date()
+                let now = model.now()
                 let blockStart = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 900).rounded(.down) * 900)
                 try clew.setTimelineShown(true)
                 try clew.placeOnTimeline(itemId: milk, start: blockStart, minutes: 60)

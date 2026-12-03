@@ -16,13 +16,16 @@ final class MiddayClock: Clock, @unchecked Sendable {
     init() {
         let real = Date()
         let day = (try? Clew(store: SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone()).currentDay())
+        // Clew's days are Gregorian, whatever the Mac's calendar (Gemini review).
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
         var parts = DateComponents()
         parts.year = day?.year
         parts.month = day?.month
         parts.day = day?.day
         parts.hour = 12
         parts.minute = 5
-        offset = (Calendar.current.date(from: parts) ?? real).timeIntervalSince(real)
+        offset = (calendar.date(from: parts) ?? real).timeIntervalSince(real)
     }
 
     func now() -> Date { Date().addingTimeInterval(offset) }
@@ -1127,6 +1130,7 @@ enum Snapshot {
                 clock.date = Date().addingTimeInterval(-9 * 60)
                 model.startFocus(task, minutes: 25)
                 clock.date = real
+                model.refresh()   // the timer's tick reads the clock now
                 for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                     render(RootView(model: model, screen: .list), appearance: appearance,
                            to: dir.appendingPathComponent("timer-\(appearance == .aqua ? "light" : "dark").png"))
@@ -1137,6 +1141,7 @@ enum Snapshot {
                 clock.date = Date().addingTimeInterval(-11 * 60)
                 model.startFocus(task, minutes: 10)
                 clock.date = real
+                model.refresh()
                 render(RootView(model: model, screen: .list), appearance: .aqua, to: dir.appendingPathComponent("timeup-light.png"))
                 model.stopFocus()
             }

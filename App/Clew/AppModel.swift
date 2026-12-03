@@ -1287,7 +1287,8 @@ final class AppModel {
     private func scheduleRollover() {
         guard let clew else { return }
         rolloverTimer?.invalidate()
-        let fireAt = clew.nextRolloverInstant().addingTimeInterval(1)
+        // In so many seconds by Clew's clock, as the other timers.
+        let fireAt = Date().addingTimeInterval(clew.nextRolloverInstant().timeIntervalSince(now()) + 1)
         let timer = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

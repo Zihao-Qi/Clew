@@ -512,12 +512,14 @@ struct DayTimelineView: View {
                     }
                     // The current time, redrawn each minute (popover content: a TimelineView
                     // is fine here, unlike in the menu bar label).
-                    TimelineView(.everyMinute) { context in
-                        if context.date >= day.start, context.date < day.end {
+                    TimelineView(.everyMinute) { _ in
+                        // Clew's time, which the checks set (Gemini review 2026-12-03).
+                        let now = model.now()
+                        if now >= day.start, now < day.end {
                             Rectangle()
                                 .fill(Color.accentColor.opacity(0.7))
                                 .frame(width: g.size.width - labelWidth + TimelineMetrics.labelGap - TimelineMetrics.trailing, height: 1)
-                                .offset(x: labelWidth - TimelineMetrics.labelGap, y: TimelineMetrics.y(context.date, in: day))
+                                .offset(x: labelWidth - TimelineMetrics.labelGap, y: TimelineMetrics.y(now, in: day))
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
