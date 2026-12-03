@@ -67,6 +67,17 @@ public enum API {
         public var listCount: Int
     }
 
+    /// `GET /v1/lists` (scope `import`): each list the extension feeds, and whether the
+    /// user has it on (Settings › General › Lists).
+    public struct ListsResponse: Codable, Hashable, Sendable {
+        public var lists: [ListState]
+    }
+
+    public struct ListState: Codable, Hashable, Sendable {
+        public var source: Source
+        public var on: Bool
+    }
+
     public struct Failure: Codable, Hashable, Sendable {
         public var error: String
     }

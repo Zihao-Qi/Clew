@@ -34,6 +34,7 @@
     "default_title": "Clew"
   },
   "permissions": [
+    "alarms",
     "storage"
   ],
   "host_permissions": [

@@ -54,6 +54,12 @@ const clew: Server = async (url, init) => {
       listCount: 1,
     });
   }
+  if (url.pathname === "/v1/lists") {
+    const auth = (init?.headers as Record<string, string>).Authorization;
+    if (auth !== "Bearer tok") return json(401, { error: "unknown token" });
+    if (init?.method !== "GET" || init?.body !== undefined) return json(405, { error: "method not allowed" });
+    return json(200, { lists: [{ source: "extension.youtube", on: true }, { source: "extension.x", on: false }] });
+  }
   return json(404, { error: "not found" });
 };
 
@@ -122,6 +128,32 @@ describe("finding Clew", () => {
     await new Gateway(net.fetchFn).find({ ...pairing, port: PORTS[3] });
     expect(Number(net.calls[0]!.url.port)).toBe(PORTS[3]);
     expect(net.calls.length).toBe(1);
+  });
+});
+
+describe("lists", () => {
+  test("asks a Clew that proved itself, with the token, and reads which lists are on", async () => {
+    const net = network({ [PORTS[0]]: clew });
+    const { response, port } = await new Gateway(net.fetchFn).lists(pairing);
+    expect(response.lists).toEqual([{ source: "extension.youtube", on: true }, { source: "extension.x", on: false }]);
+    expect(port).toBe(PORTS[0]);
+    const asked = net.calls.find((c) => c.url.pathname === "/v1/lists");
+    expect(asked?.init?.method).toBe("GET");
+    expect((asked?.init?.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+  });
+
+  test("a squatter never gets the token for it", async () => {
+    const net = network({ [PORTS[0]]: impostor, [PORTS[1]]: clew });
+    await new Gateway(net.fetchFn).lists(pairing);
+    expect(net.calls.filter((c) => c.url.pathname === "/v1/lists").map((c) => Number(c.url.port))).toEqual([PORTS[1]]);
+  });
+
+  test("a malformed answer is refused", async () => {
+    const odd: Server = async (url, init) =>
+      url.pathname === "/v1/hello" ? clew(url, init) : json(200, { lists: [{ source: "extension.x", on: "no" }] });
+    await expect(new Gateway(network({ [PORTS[0]]: odd }).fetchFn).lists(pairing)).rejects.toMatchObject({
+      kind: "badAnswer",
+    });
   });
 });
 

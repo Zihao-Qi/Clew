@@ -4,6 +4,7 @@
 // - Anywhere on x.com, a click on a post's bookmark button is sent at once: one click
 //   listener, idle until you click.
 
+import { ListGate, chromeListStorage } from "./lists";
 import { BookmarkScan, applyClick, bookmarkClick, endRow, isBookmarks, readWindow } from "./x";
 
 const SETTLE_MS = 1500;
@@ -24,6 +25,8 @@ let sendTimer: ReturnType<typeof setTimeout> | undefined;
 let endTimer: ReturnType<typeof setTimeout> | undefined;
 /** When this visit to Bookmarks began. */
 let visitStart = 0;
+/** When this page was loaded or routed to: its scans' `pageLoadedAt`. */
+let pageAt = 0;
 /** Since when the end has been on screen, and what the page held then. */
 let endSince: number | undefined;
 let endKey = "";
@@ -88,18 +91,24 @@ function look(): void {
   lookTimer = setTimeout(() => {
     lookTimer = undefined;
     if (orphaned()) return stop();
+    // Which page this is, and since when, is followed even while off (only the address),
+    // so turning X bookmarks on again dates the page rightly (Gemini review).
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
-      scan = isBookmarks(page) ? new BookmarkScan(routeHref === page ? routeAt ?? Date.now() : Date.now()) : undefined;
-      visitStart = Date.now();
+      pageAt = routeHref === page ? routeAt ?? Date.now() : Date.now();
+      scan = gate.on && isBookmarks(page) ? new BookmarkScan(pageAt) : undefined;
+      // From when the page was opened, not when it was first looked at: a tab opened
+      // while off and turned on later is an old visit (Gemini review).
+      visitStart = pageAt;
       endSince = undefined;
     }
     // Always cleared: a route left and returned to before this ran must not leave its
     // time for a later visit (Gemini review).
     routeAt = undefined;
     routeHref = undefined;
-    if (!scan) return;
+    // X bookmarks turned off in Clew: Bookmarks is not read (SPEC 2026-12-02).
+    if (!gate.on || !scan) return;
     scan.add(readWindow(document, postBy));
     const current = scan;
     // The end of the list: it must stay on screen and unchanged for END_STILL_MS, then
@@ -125,7 +134,8 @@ function look(): void {
 
 function onClick(event: MouseEvent): void {
   if (orphaned()) return stop();
-  if (!(event.target instanceof Element)) return;
+  // Off: a bookmark click is not read either.
+  if (!gate.on || !(event.target instanceof Element)) return;
   const click = bookmarkClick(event.target, postBy);
   if (!click) return;
   applyClick(scan, click);
@@ -137,4 +147,21 @@ observer.observe(document.body, { childList: true, subtree: true });
 document.addEventListener("click", onClick, true);
 // Scrolling away from the end (or back to it) is seen even when no row changes.
 addEventListener("scroll", look, { passive: true });
+// Starts once the stored switch is read. Turned off, the visit is dropped; turned on
+// again, Bookmarks is read as a new visit (from the top, as the gap rule needs).
+// Turned off, the scan is dropped; turned on again on the same page, a new scan starts
+// with the page's own load time and visit (Gemini review: not the tab's first load, and
+// an old tab's visit is not made new), and reads from the top only if it is at the top.
+const gate = new ListGate("extension.x", chromeListStorage(), (on) => {
+  if (on) {
+    // The page as last followed; a navigation not yet seen is a new page in look().
+    if (isBookmarks(page) && location.href === page) scan = new BookmarkScan(pageAt);
+    return look();
+  }
+  scan = undefined;
+  endSince = undefined;
+  clearTimeout(sendTimer);
+  clearTimeout(endTimer);
+});
+// The page is followed from the start, on or off (only its address while off).
 look();

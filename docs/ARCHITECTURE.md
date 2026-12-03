@@ -468,6 +468,13 @@ replacing one is idempotent.
   (`redirect: "error"`), so a squatter cannot bounce `hello` to the real Clew and
   then receive the token on its own port. Pairing itself has no proof: it is a
   one-time, user-attended step;
+- **list switches (2026-12-02):** `GET /v1/lists` (scope `import`) answers which lists
+  are on in Settings › General › Lists. The extension's service worker asks once a
+  minute (`chrome.alarms`), after pairing and when its popup opens, and keeps the lists
+  that are off in `chrome.storage.local` (`listsOff`); a 409 from an import adds that
+  list at once. Content scripts read that copy through `ListGate` (`src/lists.ts`): shut
+  until storage is read, then they neither scan nor read clicks for a list that is off,
+  without asking Clew per page. Clew not running: the last answer stays;
 - **the listener runs only while a browser is paired or a code is shown**, and while
   it runs Clew holds a `ProcessInfo` activity (`userInitiatedAllowingIdleSystemSleep`)
   against App Nap. Whether App Nap would delay replies without it is still

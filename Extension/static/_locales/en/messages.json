@@ -73,5 +73,19 @@
         "content": "$1"
       }
     }
+  },
+  "listsOff": {
+    "message": "Off in Clew: $LISTS$. Turn it on in Clew's Settings › General › Lists.",
+    "placeholders": {
+      "lists": {
+        "content": "$1"
+      }
+    }
+  },
+  "listX": {
+    "message": "X bookmarks"
+  },
+  "listWatchLater": {
+    "message": "Watch Later"
   }
 }

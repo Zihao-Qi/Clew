@@ -1,7 +1,7 @@
 // The same files the Swift ContractTests decode (Contract/v1/README.md).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { isBookmarkResponse, isFailure, isHello, isImportResponse, isPairResponse, type ImportRequest, type PairRequest } from "../src/contract";
+import { isBookmarkResponse, isFailure, isHello, isImportResponse, isListsResponse, isPairResponse, type ImportRequest, type PairRequest } from "../src/contract";
 import { BookmarkScan, bookmarkClick, readWindow } from "../src/x";
 import { hmac } from "../src/gateway";
 import { scanWatchLater } from "../src/youtube";
@@ -25,6 +25,7 @@ describe("contract", () => {
     expect(isImportResponse(example("import-x-end.response.json"))).toBe(true);
     expect(isBookmarkResponse(example("bookmark.response.json"))).toBe(true);
     expect(isFailure(example("failure.response.json"))).toBe(true);
+    expect(isListsResponse(example("lists.response.json"))).toBe(true);
   });
 
   test("the checks reject answers that drift", () => {

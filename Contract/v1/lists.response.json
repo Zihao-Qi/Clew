@@ -1,0 +1,6 @@
+{
+  "lists": [
+    { "on": true, "source": "extension.youtube" },
+    { "on": false, "source": "extension.x" }
+  ]
+}

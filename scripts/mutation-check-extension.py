@@ -64,6 +64,21 @@ M = [
  ("E52 end always sent", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "reachedEnd: true,"),
  ("E53 no load time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", ""),
  ("E54 load time is the send time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", "      pageLoadedAt: Date.now(),\n"),
+ # List switches reach the extension (SPEC "Collections", 2026-12-02)
+ ("E55 off list still on", E+"lists.ts", "return !(Array.isArray(stored) && stored.includes(source));", "return true;"),
+ ("E56 on lists stored as off", E+"lists.ts", ".filter((l) => !l.on)", ".filter((l) => l.on)"),
+ ("E57 off added twice", E+"lists.ts", "return off.includes(source) ? off : [...off, source];", "return [...off, source];"),
+ ("E58 gate open before storage", E+"lists.ts", "  on = false;\n", "  on = true;\n"),
+ ("E59 gate calls without a flip", E+"lists.ts", "    if (flipped) this.changed(on);", "    this.changed(on);"),
+ ("E60 gate ignores changes", E+"lists.ts", "      heard = true;\n      this.set(stored);\n", "      heard = true;\n"),
+ ("E61 lists posted", E+"gateway.ts", "? { method: \"GET\", headers: auth }", "? { method: \"POST\", headers: auth, body: \"{}\" }"),
+ ("E62 lists answer lax", E+"contract.ts", "v.lists.every((l) => isObject(l) && typeof l.source === \"string\" && typeof l.on === \"boolean\")", "v.lists.every((l) => isObject(l))"),
+ ("E63 stale read wins", E+"lists.ts", "      (stored) => heard || this.set(stored),", "      (stored) => this.set(stored),"),
+ ("E64 failed read stays shut", E+"lists.ts", "      () => heard || this.set(undefined),", "      () => {},"),
+ ("E65 any list is Watch Later", E+"lists.ts", "[source];\n}", "[source] ?? \"listWatchLater\";\n}"),
+ ("E66 unpair ignored", E+"lists.ts", "  if (still?.clientId !== pairing.clientId || still.token !== pairing.token) return;\n", ""),
+ ("E67 new token ignored", E+"lists.ts", "still?.clientId !== pairing.clientId || still.token !== pairing.token", "still?.clientId !== pairing.clientId"),
+ ("E68 unreachable clears", E+"lists.ts", "  } catch {\n    return;\n  }", "  } catch {\n    return deps.store([]);\n  }"),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

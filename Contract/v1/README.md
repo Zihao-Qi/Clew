@@ -13,6 +13,7 @@ test suites must pass again.
 | `import.request.json`, `import.response.json` | `POST /v1/import`, `Authorization: Bearer <token>` (YouTube: `listTotal`) |
 | `import-x.request.json`, `import-x.response.json` | `POST /v1/import` for X bookmarks: no `listTotal`; `fromTop` is the unbroken run from the top; `pageLoadedAt` (ms since 1970, optional) when the page loaded |
 | `bookmark.request.json`, `bookmark.response.json` | `POST /v1/bookmark`, `Authorization: Bearer <token>`: the bookmark button was clicked (`bookmarked` false = removed) |
+| `lists.response.json` | `GET /v1/lists`, `Authorization: Bearer <token>`: each list and whether it is on in Clew's Settings (the extension stops for a list that is off) |
 | `failure.response.json` | any error: `{"error": "…"}` with a 4xx/5xx status |
 
 Every request must carry `Host: 127.0.0.1:<port>`; an `Origin`, if present, must be

@@ -7,12 +7,14 @@ import {
   isFailure,
   isHello,
   isImportResponse,
+  isListsResponse,
   isPairResponse,
   PORTS,
   type BookmarkRequest,
   type BookmarkResponse,
   type ImportRequest,
   type ImportResponse,
+  type ListsResponse,
   type PairResponse,
 } from "./contract";
 
@@ -124,13 +126,26 @@ export class Gateway {
     return { response: body, port };
   }
 
-  private async post(pairing: Pairing, path: string, request: unknown): Promise<{ body: unknown; port: number }> {
+  /** Which lists are on in Clew's Settings (the extension stops for one that is off). */
+  async lists(pairing: Pairing): Promise<{ response: ListsResponse; port: number }> {
+    const { body, port } = await this.send(pairing, "/v1/lists");
+    if (!isListsResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
+    return { response: body, port };
+  }
+
+  private post(pairing: Pairing, path: string, request: unknown): Promise<{ body: unknown; port: number }> {
+    return this.send(pairing, path, request);
+  }
+
+  /** GET without a body, POST with one; always with the token, to a Clew that proved itself. */
+  private async send(pairing: Pairing, path: string, request?: unknown): Promise<{ body: unknown; port: number }> {
     const port = await this.find(pairing);
+    const auth = { Authorization: `Bearer ${pairing.token}` };
     const r = await this.fetchFn(`http://127.0.0.1:${port}${path}`, {
       ...NO_REDIRECTS,
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${pairing.token}` },
-      body: JSON.stringify(request),
+      ...(request === undefined
+        ? { method: "GET", headers: auth }
+        : { method: "POST", headers: { "Content-Type": "application/json", ...auth }, body: JSON.stringify(request) }),
     });
     const body: unknown = await r.json().catch(() => undefined);
     if (r.status === 401) throw new GatewayError("revoked", "Clew doesn't know this browser anymore", 401);

@@ -1,6 +1,7 @@
 // Runs on youtube.com. YouTube is a single-page app, so it watches navigation and
 // scans only on the Watch Later page, again as more rows load while scrolling.
 
+import { ListGate, chromeListStorage } from "./lists";
 import { isWatchLater, scanWatchLater } from "./youtube";
 
 const SETTLE_MS = 1500;
@@ -25,7 +26,7 @@ function scanSoon(): void {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (orphaned()) return stop();
-    if (!isWatchLater(location.href)) return;
+    if (!gate.on || !isWatchLater(location.href)) return;
     try {
       chrome.runtime.sendMessage({ type: "watchLater", scan: scanWatchLater(document) }).catch(() => {});
     } catch {
@@ -38,12 +39,14 @@ function onPage(): void {
   if (orphaned()) return stop();
   observer?.disconnect();
   observer = undefined;
-  if (!isWatchLater(location.href)) return;
+  // Watch Later turned off in Clew: the page is not read at all (SPEC 2026-12-02).
+  if (!gate.on || !isWatchLater(location.href)) return;
   scanSoon();
   // Rows arrive in batches of 100 as the page scrolls; rescan once they settle.
   observer = new MutationObserver(scanSoon);
   observer.observe(document.body, { childList: true, subtree: true });
 }
 
+// Starts once the stored switch is read, and again each time Clew turns it back on.
+const gate = new ListGate("extension.youtube", chromeListStorage(), () => onPage());
 document.addEventListener("yt-navigate-finish", onPage);
-onPage();
