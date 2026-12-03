@@ -436,6 +436,8 @@ M = [
  ("FR19 old exports refused", C+"ClewStore.swift", "focusSessions: try c.decodeIfPresent([FocusSession].self, forKey: .focusSessions) ?? []", "focusSessions: try c.decode([FocusSession].self, forKey: .focusSessions)", "SQLiteStoreTests"),
  ("FR20 deleted task recorded", C+"Focus.swift", "let item = try w.item(id: timer.itemId), item.deletedAt == nil else { return }", "let item = try w.item(id: timer.itemId) else { return }", "FocusRecordTests|FocusTests"),
  ("W24 stop is a no-op", W+"Listener.swift", "            listener?.cancel()\n", "", "ClewGatewayTests"),
+ ("W25 lists ignore the switches", W+"Gateway.swift", "API.ListState(source: $0, on: !off.contains($0))", "API.ListState(source: $0, on: true)", "ClewGatewayTests"),
+ ("W26 lists for anyone", W+"Gateway.swift", "        if let denied = authorize(request, .import) { return denied }\n        guard let clew, let off", "        guard let clew, let off", "ClewGatewayTests"),
  # Day timeline (SPEC 2026-11-10)
  ("TL1 decides before end", C+"Timeline.swift", "for b in try w.pendingTimeBlocks() where b.localDay == today && b.end <= now {", "for b in try w.pendingTimeBlocks() where b.localDay == today {", TL),
  ("TL2 never decided", C+"Timeline.swift", "        b.decidedAt = now\n        switch result {\n        case .skip: break", "        switch result {\n        case .skip: break", TL),

@@ -1,6 +1,7 @@
 // The toolbar popup: pair with a code from Clew's Settings, then show the last import.
 
 import type { StatusAnswer, Status } from "./background";
+import type { ListSource } from "./contract";
 
 const t = (key: string, ...subs: string[]) => chrome.i18n.getMessage(key, subs) || key;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -18,11 +19,21 @@ function describe(status: Status | undefined): string {
   return t(x ? "statusImportedX" : "statusImported", String(status.added ?? 0), String(status.listCount ?? 0));
 }
 
+/** "Off in Clew: X bookmarks" for the lists turned off in Clew's Settings. */
+function describeOff(off: ListSource[] | undefined): string {
+  const names = (off ?? []).map((s) => t(s === "extension.x" ? "listX" : "listWatchLater"));
+  return names.length ? t("listsOff", names.join(", ")) : "";
+}
+
 async function render(): Promise<void> {
   const answer = (await chrome.runtime.sendMessage({ type: "status" })) as StatusAnswer;
   $("unpaired").hidden = answer.paired;
   $("paired").hidden = !answer.paired;
   $("statusLine").textContent = describe(answer.status);
+  const off = describeOff(answer.listsOff);
+  $("offLine").textContent = off;
+  $("offLine").hidden = off === "";
+  $("openWatchLater").hidden = answer.listsOff?.includes("extension.youtube") ?? false;
 }
 
 $("pairHint").textContent = t("pairHint");
@@ -54,4 +65,5 @@ $("forget").addEventListener("click", async () => {
   await render();
 });
 
-render();
+// Shown at once from what is kept, then again once Clew has been asked.
+render().then(() => chrome.runtime.sendMessage({ type: "lists" })).then(render, () => {});

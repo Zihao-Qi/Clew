@@ -87,6 +87,30 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         return body
     }
 
+    // MARK: Lists
+
+    @Test func listsSayWhichListsAreOn() throws {
+        let client = try pairClient()
+        func lists() throws -> [Source: Bool] {
+            let r = request("GET", "/v1/lists", token: client.token)
+            #expect(r.status == 200)
+            return Dictionary(uniqueKeysWithValues: try decode(API.ListsResponse.self, r).lists.map { ($0.source, $0.on) })
+        }
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: true])
+        try clew.setCollection(.extensionX, on: false)
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: false])
+        try clew.setCollection(.extensionYouTube, on: false)
+        try clew.setCollection(.extensionX, on: true)
+        #expect(try lists() == [.extensionYouTube: false, .extensionX: true])
+    }
+
+    @Test func listsNeedAPairedClient() throws {
+        #expect(request("GET", "/v1/lists").status == 401)
+        #expect(request("GET", "/v1/lists", token: "not-a-token").status == 401)
+        _ = try pairClient()
+        #expect(request("POST", "/v1/lists", body: [:]).status == 405)
+    }
+
     // MARK: Host and Origin
 
     @Test func onlyTheExactLoopbackHostIsServed() {

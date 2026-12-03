@@ -64,6 +64,15 @@ M = [
  ("E52 end always sent", E+"x.ts", "...(reachedEnd && this.whole ? { reachedEnd: true } : {}),", "reachedEnd: true,"),
  ("E53 no load time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", ""),
  ("E54 load time is the send time", E+"x.ts", "      pageLoadedAt: this.loadedAt,\n", "      pageLoadedAt: Date.now(),\n"),
+ # List switches reach the extension (SPEC "Collections", 2026-12-02)
+ ("E55 off list still on", E+"lists.ts", "return !(Array.isArray(stored) && stored.includes(source));", "return true;"),
+ ("E56 on lists stored as off", E+"lists.ts", ".filter((l) => !l.on)", ".filter((l) => l.on)"),
+ ("E57 off added twice", E+"lists.ts", "return off.includes(source) ? off : [...off, source];", "return [...off, source];"),
+ ("E58 gate open before storage", E+"lists.ts", "  on = false;\n", "  on = true;\n"),
+ ("E59 gate calls without a flip", E+"lists.ts", "    if (flipped) this.changed(on);", "    this.changed(on);"),
+ ("E60 gate ignores changes", E+"lists.ts", "    storage.onChange((stored) => this.set(stored));\n", ""),
+ ("E61 lists posted", E+"gateway.ts", "? { method: \"GET\", headers: auth }", "? { method: \"POST\", headers: auth, body: \"{}\" }"),
+ ("E62 lists answer lax", E+"contract.ts", "v.lists.every((l) => isObject(l) && typeof l.source === \"string\" && typeof l.on === \"boolean\")", "v.lists.every((l) => isObject(l))"),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

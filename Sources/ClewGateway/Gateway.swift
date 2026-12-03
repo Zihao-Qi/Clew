@@ -119,7 +119,8 @@ public final class Gateway: @unchecked Sendable {
         case ("POST", "/v1/pair"): response = pair(request)
         case ("POST", "/v1/import"): response = importList(request)
         case ("POST", "/v1/bookmark"): response = bookmark(request)
-        case (_, "/v1/hello"), (_, "/v1/pair"), (_, "/v1/import"), (_, "/v1/bookmark"):
+        case ("GET", "/v1/lists"): response = lists(request)
+        case (_, "/v1/hello"), (_, "/v1/pair"), (_, "/v1/import"), (_, "/v1/bookmark"), (_, "/v1/lists"):
             response = failure(405, "method not allowed")
         default: response = failure(404, "not found")
         }
@@ -221,6 +222,14 @@ public final class Gateway: @unchecked Sendable {
         }
         if response.status == 200 { changed() }
         return response
+    }
+
+    /// Which lists are on (SPEC "Collections": a list turned off stops the extension
+    /// too). Only for a paired client: the switches are the user's settings.
+    private func lists(_ request: HTTPRequest) -> HTTPResponse {
+        if let denied = authorize(request, .import) { return denied }
+        guard let clew, let off = try? clew.collectionsOff() else { return failure(503, "Clew is busy; try again") }
+        return json(200, API.ListsResponse(lists: Clew.collectionSources.map { API.ListState(source: $0, on: !off.contains($0)) }))
     }
 
     private func importFailure(_ error: any Error) -> HTTPResponse {

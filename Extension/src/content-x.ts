@@ -4,6 +4,7 @@
 // - Anywhere on x.com, a click on a post's bookmark button is sent at once: one click
 //   listener, idle until you click.
 
+import { ListGate, chromeListStorage } from "./lists";
 import { BookmarkScan, applyClick, bookmarkClick, endRow, isBookmarks, readWindow } from "./x";
 
 const SETTLE_MS = 1500;
@@ -88,6 +89,8 @@ function look(): void {
   lookTimer = setTimeout(() => {
     lookTimer = undefined;
     if (orphaned()) return stop();
+    // X bookmarks turned off in Clew: Bookmarks is not read (SPEC 2026-12-02).
+    if (!gate.on) return;
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
@@ -125,7 +128,8 @@ function look(): void {
 
 function onClick(event: MouseEvent): void {
   if (orphaned()) return stop();
-  if (!(event.target instanceof Element)) return;
+  // Off: a bookmark click is not read either.
+  if (!gate.on || !(event.target instanceof Element)) return;
   const click = bookmarkClick(event.target, postBy);
   if (!click) return;
   applyClick(scan, click);
@@ -137,4 +141,13 @@ observer.observe(document.body, { childList: true, subtree: true });
 document.addEventListener("click", onClick, true);
 // Scrolling away from the end (or back to it) is seen even when no row changes.
 addEventListener("scroll", look, { passive: true });
-look();
+// Starts once the stored switch is read. Turned off, the visit is dropped; turned on
+// again, Bookmarks is read as a new visit (from the top, as the gap rule needs).
+const gate = new ListGate("extension.x", chromeListStorage(), (on) => {
+  if (on) return look();
+  scan = undefined;
+  page = "";
+  endSince = undefined;
+  clearTimeout(sendTimer);
+  clearTimeout(endTimer);
+});

@@ -83,6 +83,16 @@ export interface BookmarkResponse {
   listCount: number;
 }
 
+/** `GET /v1/lists`: each list and whether it is on in Clew's Settings. */
+export interface ListState {
+  source: ListSource;
+  on: boolean;
+}
+
+export interface ListsResponse {
+  lists: ListState[];
+}
+
 export interface Failure {
   error: string;
 }
@@ -121,6 +131,14 @@ export function isImportResponse(v: unknown): v is ImportResponse {
 
 export function isBookmarkResponse(v: unknown): v is BookmarkResponse {
   return isObject(v) && isInt(v.listCount) && isImportResult(v.result);
+}
+
+export function isListsResponse(v: unknown): v is ListsResponse {
+  return (
+    isObject(v) &&
+    Array.isArray(v.lists) &&
+    v.lists.every((l) => isObject(l) && typeof l.source === "string" && typeof l.on === "boolean")
+  );
 }
 
 export function isFailure(v: unknown): v is Failure {

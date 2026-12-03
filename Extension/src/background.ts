@@ -3,6 +3,7 @@
 
 import type { BookmarkRequest, ImportRequest, ListSource } from "./contract";
 import { Gateway, GatewayError, type Pairing } from "./gateway";
+import { LISTS_KEY, offFrom, withOff } from "./lists";
 
 export interface Status {
   at: number;
@@ -23,15 +24,49 @@ export type Message =
   | { type: "bookmark"; click: BookmarkRequest }
   | { type: "pair"; code: string }
   | { type: "forget" }
-  | { type: "status" };
+  | { type: "status" }
+  | { type: "lists" };
 
-export type StatusAnswer = { paired: boolean; status?: Status };
+export type StatusAnswer = { paired: boolean; status?: Status; listsOff?: ListSource[] };
 
 const gateway = new Gateway((url, init) => fetch(url, init));
 
-async function load(): Promise<{ pairing?: Pairing; status?: Status; lastScan?: string; lastScanAt?: number }> {
-  return (await chrome.storage.local.get(["pairing", "status", "lastScan", "lastScanAt"])) as never;
+async function load(): Promise<{
+  pairing?: Pairing;
+  status?: Status;
+  lastScan?: string;
+  lastScanAt?: number;
+  listsOff?: ListSource[];
+}> {
+  return (await chrome.storage.local.get(["pairing", "status", "lastScan", "lastScanAt", LISTS_KEY])) as never;
 }
+
+/** Asks Clew which lists are on and keeps the answer for the content scripts (SPEC
+ * "Collections", 2026-12-02). Clew not running: the last answer stays. */
+async function refreshLists(): Promise<void> {
+  const { pairing } = await load();
+  if (!pairing) return;
+  try {
+    const { response, port } = await gateway.lists(pairing);
+    await chrome.storage.local.set({ [LISTS_KEY]: offFrom(response), pairing: { ...pairing, port } });
+  } catch {
+    // Unreachable, revoked or an older Clew: keep what was known.
+  }
+}
+
+/** Clew refused an import because the list is off: stop for it now, not at the next check. */
+async function noteTurnedOff(source: ListSource): Promise<void> {
+  const { listsOff } = await load();
+  await chrome.storage.local.set({ [LISTS_KEY]: withOff(listsOff, source) });
+}
+
+// Once a minute while Chrome is open: a switch changed in Clew reaches the extension
+// within a minute, either way.
+chrome.alarms.create("lists", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "lists") void refreshLists();
+});
+void refreshLists();
 
 /** The same scan again within a minute is not sent twice (the list re-renders often). */
 const RESEND_AFTER_MS = 60_000;
@@ -57,6 +92,7 @@ async function sendScan(scan: ImportRequest): Promise<Status | undefined> {
   } catch (e) {
     const problem = e instanceof GatewayError ? e.kind : "unreachable";
     status = { at: Date.now(), ok: false, source: scan.source, problem };
+    if (problem === "turnedOff") await noteTurnedOff(scan.source);
   }
   await chrome.storage.local.set({ status });
   return status;
@@ -73,6 +109,7 @@ async function sendBookmark(click: BookmarkRequest): Promise<Status | undefined>
     await chrome.storage.local.set({ pairing: { ...pairing, port } });
   } catch (e) {
     status = { at: Date.now(), ok: false, source: click.source, problem: e instanceof GatewayError ? e.kind : "unreachable" };
+    if (status.problem === "turnedOff") await noteTurnedOff(click.source);
   }
   await chrome.storage.local.set({ status });
   return status;
@@ -90,6 +127,7 @@ async function handle(message: Message): Promise<unknown> {
         const pairing = await gateway.pair(message.code, "Chrome");
         await chrome.storage.local.set({ pairing });
         await chrome.storage.local.remove(["status", "lastScan", "lastScanAt"]);
+        await refreshLists();
         return { ok: true };
       } catch (e) {
         if (e instanceof GatewayError && e.kind === "refused") return { ok: false, problem: "code", status: e.status };
@@ -100,9 +138,12 @@ async function handle(message: Message): Promise<unknown> {
       await chrome.storage.local.clear();
       return { ok: true };
     case "status": {
-      const { pairing, status } = await load();
-      return { paired: !!pairing, status } satisfies StatusAnswer;
+      const { pairing, status, listsOff } = await load();
+      return { paired: !!pairing, status, listsOff } satisfies StatusAnswer;
     }
+    case "lists":
+      await refreshLists();
+      return { ok: true };
   }
 }
 
