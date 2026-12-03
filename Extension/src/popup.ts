@@ -110,5 +110,10 @@ $("forget").addEventListener("click", async () => {
   await render();
 });
 
+// A switch heard while the popup is open (the minute's check) shows at once.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && "listsOff" in changes) void render();
+});
+
 // Shown at once from what is kept, then again once Clew has been asked.
 render().then(() => chrome.runtime.sendMessage({ type: "lists" })).then(render, () => {});

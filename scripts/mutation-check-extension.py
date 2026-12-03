@@ -90,6 +90,7 @@ M = [
  ("E77 PDF name encoded", E+"articles.ts", "    return decodeURIComponent(last);", "    return last;"),
  ("E78 article answer lax", E+"contract.ts", "[\"added\", \"already\", \"alreadyRead\", \"restored\"].includes(v.saved as string)", "typeof v.saved === \"string\""),
  ("E79 articles unnamed", E+"lists.ts", ", \"extension.articles\": \"listArticles\" }", " }"),
+ ("E80 saved while off", E+"articles.ts", "  if (listsOff?.includes(\"extension.articles\")) return Promise.resolve({ ok: false, problem: \"turnedOff\" });\n", ""),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

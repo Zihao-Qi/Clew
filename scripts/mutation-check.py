@@ -1153,6 +1153,11 @@ M = [
  ("W29 articles for anyone", W+"Gateway.swift", "        if let denied = authorize(request, .import) { return denied }\n        guard isJSON(request) else { return failure(415, \"JSON only\") }\n        guard let body = try? JSONDecoder().decode(API.ArticleRequest", "        guard isJSON(request) else { return failure(415, \"JSON only\") }\n        guard let body = try? JSONDecoder().decode(API.ArticleRequest", "ClewGatewayTests"),
  ("W30 bad address is 500", W+"Gateway.swift", "        case ClewError.invalidURL:\n            failure(400, \"not an http or https address\")\n", "", "ClewGatewayTests"),
  ("W31 articles GET not 405", W+"Gateway.swift", " (_, \"/v1/lists\"),\n             (_, \"/v1/articles\"):", " (_, \"/v1/lists\"):", "ClewGatewayTests"),
+ ("AR22 gclid kept", C+"Articles.swift", " && name != \"gclid\"", "", "ArticleTests"),
+ ("AR23 stray & kept", C+"Articles.swift", " && !(name.isEmpty && item.value == nil)", "", "ArticleTests"),
+ ("AR24 default port kept", C+"Articles.swift", "        if parts.port == (scheme == \"https\" ? 443 : 80) { parts.port = nil }\n", "", "ArticleTests"),
+ ("AR25 // not home", C+"Articles.swift", "return path.allSatisfy { $0 == \"/\" } && url.query == nil", "return (path.isEmpty || path == \"/\") && url.query == nil", "ArticleTests"),
+ ("W32 save beside an import", W+"Gateway.swift", "        let response: HTTPResponse = importLock.withLock {\n            guard let clew else { return failure(503, \"Clew is busy; try again\") }\n            do {\n                let saved", "        let response: HTTPResponse = NSLock().withLock {\n            guard let clew else { return failure(503, \"Clew is busy; try again\") }\n            do {\n                let saved", "ClewGatewayTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

@@ -3,7 +3,7 @@
 // sent; Clew applies the address rules again itself.
 
 import type { SaveAnswer } from "./background";
-import type { ArticleRequest } from "./contract";
+import type { ArticleRequest, ListSource } from "./contract";
 
 /** What the popup knows about the tab, and what readPage could read from it. */
 export interface PageInfo {
@@ -73,4 +73,14 @@ export function saveMessageKey(answer: SaveAnswer | undefined): string {
   if (answer.problem === "revoked" || answer.problem === "unpaired") return "statusRevoked";
   if (answer.problem === "turnedOff") return "";
   return "saveFailed";
+}
+
+/** Sends the page unless Articles is off as last heard: a popup opened just before the
+ * switch reached it must not save (Gemini review). */
+export function saveIfOn(
+  listsOff: ListSource[] | undefined,
+  send: () => Promise<SaveAnswer>,
+): Promise<SaveAnswer> {
+  if (listsOff?.includes("extension.articles")) return Promise.resolve({ ok: false, problem: "turnedOff" });
+  return send();
 }

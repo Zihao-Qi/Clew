@@ -30,12 +30,14 @@ import Testing
     @Test func savingAgainChangesNothing() throws {
         try save("https://example.com/post")
         // http as https, www., a trailing /, a #place and tracking parameters are ignored.
-        for again in ["http://www.example.com/post/", "https://example.com/post#top", "https://example.com/post?utm_medium=a"] {
+        for again in ["http://www.example.com/post/", "https://example.com/post#top", "https://example.com/post?utm_medium=a",
+                      "https://example.com/post?gclid=1", "https://example.com/post?utm_source=x&", "https://example.com:443/post"] {
             #expect(try save(again, "Another title") == .already)
         }
         #expect(articles.count == 1 && articles[0].title == "An article")
         // Another path or query is another article.
         #expect(try save("https://example.com/post?page=2") == .added)
+        #expect(try save("https://example.com/post?page=2&") == .already)   // a stray & is nothing
         #expect(try save("https://blog.example.com/post") == .added)
     }
 
@@ -60,10 +62,12 @@ import Testing
     @Test func aCanonicalOnAnotherSiteOrTheHomePageIsIgnored() throws {
         try save("https://example.com/a", canonical: "https://other.com/a")
         try save("https://example.com/b", canonical: "https://example.com/")
+        try save("https://example.com/b2", canonical: "https://example.com//?utm_source=x&")
         try save("https://example.com/c", canonical: "https://sub.example.com/c")
         try save("https://example.com/d", canonical: "javascript:alert(1)")
         #expect(Set(articles.compactMap { $0.url?.absoluteString })
-                == ["https://example.com/a", "https://example.com/b", "https://example.com/c", "https://example.com/d"])
+                == ["https://example.com/a", "https://example.com/b", "https://example.com/b2", "https://example.com/c",
+                   "https://example.com/d"])
     }
 
     @Test func onlyWebAddressesAreSaved() throws {

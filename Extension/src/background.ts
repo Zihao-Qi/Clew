@@ -4,6 +4,7 @@
 import type { ArticleRequest, ArticleSaved, BookmarkRequest, ImportRequest, ListSource } from "./contract";
 import { Gateway, GatewayError, type Pairing } from "./gateway";
 import { LISTS_KEY, refreshLists as refresh, withOff } from "./lists";
+import { saveIfOn } from "./articles";
 
 export interface Status {
   at: number;
@@ -122,16 +123,18 @@ async function sendBookmark(click: BookmarkRequest): Promise<Status | undefined>
 
 /** Saves a page to Articles (SPEC "Articles"): only when the user pressed Save. */
 async function saveArticle(article: ArticleRequest): Promise<SaveAnswer> {
-  const { pairing } = await load();
+  const { pairing, listsOff } = await load();
   if (!pairing) return { ok: false, problem: "unpaired" };
-  try {
-    const { response } = await gateway.saveArticle(pairing, article);
-    return { ok: true, saved: response.saved };
-  } catch (e) {
-    const problem = e instanceof GatewayError ? e.kind : "unreachable";
-    if (problem === "turnedOff") await noteTurnedOff("extension.articles");
-    return { ok: false, problem };
-  }
+  return saveIfOn(listsOff, async () => {
+    try {
+      const { response } = await gateway.saveArticle(pairing, article);
+      return { ok: true, saved: response.saved };
+    } catch (e) {
+      const problem = e instanceof GatewayError ? e.kind : "unreachable";
+      if (problem === "turnedOff") await noteTurnedOff("extension.articles");
+      return { ok: false, problem };
+    }
+  });
 }
 
 async function handle(message: Message): Promise<unknown> {

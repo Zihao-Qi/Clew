@@ -1,6 +1,6 @@
 // SPEC "Articles" (2026-12-02): what the popup sends when Save to Clew is pressed.
 import { describe, expect, test } from "bun:test";
-import { isSaveable, pageToSave, saveMessageKey } from "../src/articles";
+import { isSaveable, pageToSave, saveIfOn, saveMessageKey } from "../src/articles";
 
 const url = "https://www.example.com/amp/post?id=3";
 
@@ -41,7 +41,7 @@ describe("what is saved", () => {
     expect(
       pageToSave({
         url: "https://example.com/view?id=9",
-        tabTitle: "view",
+        tabTitle: "Chrome's PDF viewer",
         page: { contentType: "application/pdf", canonical: "https://example.com/x", ogTitle: "x" },
       }),
     ).toEqual({ address: "https://example.com/view?id=9", title: "view" });
@@ -75,5 +75,17 @@ describe("the line after Save", () => {
     expect(saveMessageKey({ ok: false, problem: "turnedOff" })).toBe("");
     expect(saveMessageKey({ ok: false, problem: "refused" })).toBe("saveFailed");
     expect(saveMessageKey(undefined)).toBe("saveFailed");
+  });
+});
+
+describe("saving while Articles is off", () => {
+  test("nothing is sent; another list off does not stop it", async () => {
+    let sent = 0;
+    const send = async () => ((sent += 1), { ok: true as const, saved: "added" as const });
+    expect(await saveIfOn(["extension.articles"], send)).toEqual({ ok: false, problem: "turnedOff" });
+    expect(sent).toBe(0);
+    expect(await saveIfOn(["extension.x"], send)).toEqual({ ok: true, saved: "added" });
+    expect(await saveIfOn(undefined, send)).toEqual({ ok: true, saved: "added" });
+    expect(sent).toBe(2);
   });
 });

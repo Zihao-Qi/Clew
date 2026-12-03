@@ -41,7 +41,7 @@ extension Snapshot {
                            && CollectionStyle.notDone(.extensionArticles) == "Not read")
                 let page = model.collection(.extensionArticles)
                 report("its page lists them newest first", page?.notStarted.map(\.item.title) == ["Second", "First"])
-                report("Settings › Lists has its switch", Clew.collectionSources.contains(.extensionArticles))
+                report("Articles is among the lists with a switch (Settings › Lists lists them)", Clew.collectionSources.contains(.extensionArticles))
                 model.setCollection(.extensionArticles, on: false)
                 model.refresh()
                 report("turned off, it leaves the menu",

@@ -394,6 +394,30 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(answered.wait(timeout: .now() + 5) == .success)
     }
 
+    /// Saving runs under the import lock too, so a restore never swaps the database
+    /// under it (Gemini review).
+    @Test func savingWaitsForARunningImport() throws {
+        let paired = try pairClient()
+        let gate = GateClock(Now())
+        gateway.use(Clew(store: store, clock: gate, zones: UTCZone()))
+        let headers = ["host": "127.0.0.1:\(port)", "authorization": "Bearer \(paired.token)", "content-type": "application/json"]
+        let importing = HTTPRequest(method: "POST", path: "/v1/import", headers: headers,
+                                    body: try JSONSerialization.data(withJSONObject: importBody(["aaaaaaaaaaa"], total: 1)))
+        let saving = HTTPRequest(method: "POST", path: "/v1/articles", headers: headers,
+                                 body: try JSONSerialization.data(withJSONObject: ["address": "https://example.com/a", "title": "A"]))
+        let gateway = self.gateway
+        gate.arm()
+        let imported = DispatchSemaphore(value: 0), saved = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { _ = gateway.handle(importing); imported.signal() }
+        defer { gate.release.signal() }
+        try #require(gate.entered.wait(timeout: .now() + 5) == .success)
+        DispatchQueue.global().async { _ = gateway.handle(saving); saved.signal() }
+        #expect(saved.wait(timeout: .now() + 0.3) == .timedOut)   // waits for the import
+        gate.release.signal()
+        #expect(imported.wait(timeout: .now() + 5) == .success)
+        #expect(saved.wait(timeout: .now() + 5) == .success)
+    }
+
     @Test func importsAreRefusedWhileTheDatabaseIsClosed() throws {
         let paired = try pairClient()
         gateway.use(nil)

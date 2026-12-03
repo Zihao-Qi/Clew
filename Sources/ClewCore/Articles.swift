@@ -84,12 +84,17 @@ extension Clew {
         parts.user = nil
         parts.password = nil
         if let query = parts.percentEncodedQueryItems {
+            // An empty part (a stray `&`) goes too, so `?utm_source=x&` leaves no `?`
+            // (Gemini review).
             let kept = query.filter { item in
                 let name = item.name.lowercased()
-                return !name.hasPrefix("utm_") && name != "fbclid" && name != "gclid"
+                return !name.hasPrefix("utm_") && name != "fbclid" && name != "gclid" && !(name.isEmpty && item.value == nil)
             }
             parts.percentEncodedQueryItems = kept.isEmpty ? nil : kept
         }
+        if parts.percentEncodedQuery?.isEmpty == true { parts.percentEncodedQuery = nil }
+        // The scheme's own port is no port (`:443` on https).
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
         return parts.url
     }
 
@@ -100,8 +105,9 @@ extension Clew {
     }
 
     static func isHomePage(_ url: URL) -> Bool {
+        // Only slashes, as the key sees it (`//` too; Gemini review).
         let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? ""
-        return (path.isEmpty || path == "/") && url.query == nil
+        return path.allSatisfy { $0 == "/" } && url.query == nil
     }
 
     /// How saved articles are matched: `http` as `https`, `www.` and a trailing `/`
