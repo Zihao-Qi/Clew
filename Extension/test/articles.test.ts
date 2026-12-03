@@ -47,8 +47,10 @@ describe("what is saved", () => {
     ).toEqual({ address: "https://example.com/view?id=9", title: "view" });
   });
 
-  test("no title at all: the address", () => {
-    expect(pageToSave({ url, tabTitle: "  ", page: { ogTitle: "" } })?.title).toBe(url);
+  // Not the raw address: it may hold a user name and password; Clew names it from the
+  // clean one (GPT review 2026-12-03).
+  test("no title at all: none, for Clew to name", () => {
+    expect(pageToSave({ url: "https://u:p@example.com/x#y", tabTitle: "  ", page: { ogTitle: "" } })?.title).toBe("");
   });
 
   test("only http and https pages", () => {

@@ -87,6 +87,19 @@ private struct Sandbox {
         #expect(kept == Array(made.suffix(3).reversed()))               // the newest three, newest first
     }
 
+    /// GPT review 2026-12-03: with the clock set back a day, the new copy has the oldest
+    /// date; it is still the newest, and kept.
+    @Test func theNewestSafetyCopyIsKeptWhenTheClockWentBack() throws {
+        let box = Sandbox()
+        let store = try SQLiteStore.open(at: box.db)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-11-10")) }
+        let made = try box.backups.safetyCopy(store, today: day("2026-11-09")).lastPathComponent
+        let kept = box.backups.list().filter(\.isSafetyCopy).map(\.url.lastPathComponent)
+        #expect(kept.count == Backups.safetyCopiesKept && kept.contains(made))
+        #expect(!kept.contains("clew-2026-11-10-before-restore-001.backup"))   // the oldest went
+    }
+
     @Test func aDamagedBackupIsRefusedAndNothingChanges() throws {
         let box = Sandbox()
         let store = try SQLiteStore.open(at: box.db)

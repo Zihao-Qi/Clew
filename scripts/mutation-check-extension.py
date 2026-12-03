@@ -92,6 +92,7 @@ M = [
  ("E79 articles unnamed", E+"lists.ts", ", \"extension.articles\": \"listArticles\" }", " }"),
  ("E80 saved while off", E+"articles.ts", "  if (listsOff?.includes(\"extension.articles\")) return Promise.resolve({ ok: false, problem: \"turnedOff\" });\n", ""),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
+ ("E81 raw address as title", E+"articles.ts", "info.tabTitle.trim() || \"\";", "info.tabTitle.trim() || info.url;"),
 ]
 results = []
 for name, path, old, new in M:

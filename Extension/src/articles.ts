@@ -47,7 +47,7 @@ export function pageToSave(info: PageInfo): ArticleRequest | undefined {
   const loadedHere = facts?.loadedAt === undefined || withoutPlace(facts.loadedAt) === withoutPlace(info.url);
   const trusted = facts && loadedHere ? facts : undefined;
   const pdf = facts ? facts.contentType === "application/pdf" : /\.pdf$/i.test(new URL(info.url).pathname);
-  const title = (pdf ? fileName(info.url) : trusted?.ogTitle?.trim()) || info.tabTitle.trim() || info.url;
+  const title = (pdf ? fileName(info.url) : trusted?.ogTitle?.trim()) || info.tabTitle.trim() || "";
   const canonical = pdf ? undefined : trusted?.canonical || undefined;
   return canonical ? { address: info.url, canonical, title } : { address: info.url, title };
 }

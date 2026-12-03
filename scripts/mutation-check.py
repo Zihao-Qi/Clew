@@ -222,7 +222,7 @@ M = [
  ("B18 an old staged file stays", S+"Backups.swift", "        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }\n", "", "ClewStoreTests"),
  ("B11 uncompressed", S+"Backups.swift", "try Self.compress(try Data(contentsOf: raw)).write(to: target, options: .atomic)", "try Data(contentsOf: raw).write(to: target, options: .atomic)", "ClewStoreTests"),
  ("B12 any name listed", S+"Backups.swift", "        return rest.hasPrefix(\"-before-restore\") ? (day, true) : nil", "        return (day, true)", "ClewStoreTests"),
- ("B13 count-based names", S+"Backups.swift", "let n = (used.max() ?? 0) + 1", "let n = list().filter { $0.isSafetyCopy && $0.day == today }.count + 1 + 0 * used.count", "ClewStoreTests"),
+ ("B13 count-based names", S+"Backups.swift", "let n = (list().filter(\\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1", "let n = list().filter { $0.isSafetyCopy && $0.day == today }.count + 1", "ClewStoreTests"),
  ("G1 on by default", C+"Ratings.swift", "guard let json = try r.setting(Self.ratingsKey) else { return false }", "guard let json = try r.setting(Self.ratingsKey) else { return true }", "ClewCoreTests"),
  ("G2 any rating", C+"Ratings.swift", "guard Self.ratingScale.contains(rating) else { throw ClewError.notAllowed }", "_ = rating", "ClewCoreTests"),
  ("G3 rate voided", C+"Ratings.swift", "guard !checkIn.isVoided else { throw ClewError.notAllowed }", "_ = checkIn", "ClewCoreTests"),
@@ -1144,7 +1144,7 @@ M = [
  ("AR13 saved while off", C+"Articles.swift", "        guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }\n", "", "ArticleTests"),
  ("AR14 any scheme", C+"Articles.swift", "scheme == \"http\" || scheme == \"https\"", "!scheme.isEmpty", "ArticleTests"),
  ("AR15 any length", C+"Articles.swift", "guard raw.utf8.count <= maxArticleAddress, var parts", "guard var parts", "ArticleTests"),
- ("AR16 untitled", C+"Articles.swift", "Self.importedTitle(title) ?? Self.importedTitle(ref) ?? ref", "Self.importedTitle(title) ?? \"Untitled\"", "ArticleTests"),
+ ("AR16 untitled", C+"Articles.swift", "let title = given ?? Self.importedTitle(ref) ?? ref", "let title = given ?? \"Untitled\"", "ArticleTests"),
  ("AR17 password kept", C+"Articles.swift", "        parts.user = nil\n        parts.password = nil\n", "", "ArticleTests"),
  ("AR18 articles no collection", C+"Imports.swift", "public static let collectionSources: [Source] = [.extensionYouTube, .extensionX, .extensionArticles]", "public static let collectionSources: [Source] = [.extensionYouTube, .extensionX]", "ArticleTests"),
  ("AR19 read is posts only", D+"WeekRecap.swift", "let read = posts == nil && articles == nil ? nil : (posts ?? 0) + (articles ?? 0)", "let read = posts", "WeekRecapTests"),
@@ -1163,6 +1163,14 @@ M = [
  ("AR28 article Not read refused", C+"Collections.swift", "let liveArticle = item.source == .extensionArticles && item.deletedAt == nil", "let liveArticle = false", "ArticleTests"),
  ("AR29 deleted article Not read", C+"Collections.swift", "let liveArticle = item.source == .extensionArticles && item.deletedAt == nil", "let liveArticle = item.source == .extensionArticles", "ArticleTests"),
  ("AR30 Not read only today", C+"Collections.swift", "            for tick in try w.checkIns(itemIds: [itemId], from: allTime) {\n                try w.voidCheckIn(id: tick.id, at: now, reason: \"not finished\")", "            for tick in try w.checkIns(itemIds: [itemId], from: allTime) where tick.localDay == currentDay() {\n                try w.voidCheckIn(id: tick.id, at: now, reason: \"not finished\")", "ArticleTests"),
+ ("AR31 aliases not looked up", C+"Articles.swift", "let known = keys.union(keys.compactMap { aliases[$0] })", "let known = keys", "ArticleTests"),
+ ("AR32 added forgets its other address", C+"Articles.swift", "try remember(ref)\n", "", "ArticleTests"),
+ ("AR33 already forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                return ticked", "                return ticked", "ArticleTests"),
+ ("AR34 restored forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                outcome = .restored", "                outcome = .restored", "ArticleTests"),
+ ("AR35 address title kept", C+"Articles.swift", "return url.map { articleKey($0) == articleKey(own) } ?? false", "return false", "ArticleTests"),
+ ("AR36 any title on the site replaced", C+"Articles.swift", "return url.map { articleKey($0) == articleKey(own) } ?? false", "return url.map { articleSite($0) == articleSite(own) } ?? false", "ArticleTests"),
+ ("AR37 address title without scheme kept", C+"Articles.swift", "let url = articleAddress(title) ?? articleAddress(\"https://\" + title)", "let url = articleAddress(title)", "ArticleTests"),
+ ("B15 safety copies pruned by date", S+"Backups.swift", ".sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }", "", "BackupTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

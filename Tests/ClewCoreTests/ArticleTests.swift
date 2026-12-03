@@ -92,6 +92,43 @@ import Testing
         #expect(articles.first?.title == "example.com/post")
     }
 
+    /// GPT review 2026-12-03: Chrome's title for a page without one is its address, which
+    /// can hold a user name and password.
+    @Test func aTitleThatIsTheAddressIsReplacedByTheCleanOne() throws {
+        let raw = "https://me:secret@example.org/untitled?utm_source=feed#chapter"
+        try save(raw, raw)
+        try save("https://example.org/two", "me:secret@www.example.org/two")
+        #expect(Set(articles.map(\.title)) == ["example.org/untitled", "example.org/two"])
+        // Not an address on this site: kept as it is.
+        try save("https://example.org/three", "other.com/page")
+        try save("https://example.org/four", "Example.org")
+        #expect(articles.filter { ["other.com/page", "Example.org"].contains($0.title) }.count == 2)
+    }
+
+    /// GPT review 2026-12-03: saved with its canonical address, then found again without it.
+    @Test func bothAddressesFindTheSamePage() throws {
+        #expect(try save("https://example.com/amp/story", canonical: "https://example.com/story") == .added)
+        #expect(try save("https://example.com/amp/story") == .already)
+        #expect(articles.count == 1)
+        // Deleted, then saved by that address: it comes back rather than a second one.
+        try clew.deleteItem(itemId: try #require(articles.first).id)
+        later(60)
+        #expect(try save("https://www.example.com/amp/story/") == .restored)
+        #expect(articles.count == 1 && articles.first?.deletedAt == nil)
+        // Saved by its own address first, then found with a canonical one: remembered too.
+        try save("https://example.com/p")
+        #expect(try save("https://example.com/amp/p", canonical: "https://example.com/p") == .already)
+        #expect(try save("https://example.com/amp/p") == .already)
+        // Deleted, then brought back with a canonical one: remembered too.
+        let q = try #require(articles.first { $0.url?.path == "/p" })
+        try save("https://example.com/q")
+        try clew.deleteItem(itemId: try #require(articles.first { $0.url?.path == "/q" }).id)
+        later(60)
+        #expect(try save("https://example.com/amp/q", canonical: "https://example.com/q") == .restored)
+        #expect(try save("https://example.com/amp/q") == .already)
+        #expect(articles.count == 3 && q.deletedAt == nil)
+    }
+
     @Test func newestSavedFirst() throws {
         try save("https://example.com/1"); later(60)
         try save("https://example.com/2"); later(60)

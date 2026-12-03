@@ -31,12 +31,28 @@ extension Clew {
         let saved = canonical ?? own
         let keys = Set([own, saved].map(Self.articleKey))
         let ref = Self.articleKey(saved)
-        let title = Self.importedTitle(title) ?? Self.importedTitle(ref) ?? ref
+        // A title that is the page's own address (Chrome's tab title for a page without
+        // one) could carry its user name and password: the clean address stands in
+        // (GPT review 2026-12-03).
+        let given = Self.importedTitle(title).flatMap { Self.isAddress($0, of: own) ? nil : $0 }
+        let title = given ?? Self.importedTitle(ref) ?? ref
 
         let now = clockForQueries.now()
         return try storeForQueries.write { w in
             let all = try w.items(source: .extensionArticles)
-            let matches = all.filter { $0.externalRef.map(keys.contains) ?? false }
+            // Both addresses a page was saved under find it again, even when it comes back
+            // without its canonical one (GPT review 2026-12-03).
+            var aliases = try Self.articleAliases(w)
+            let known = keys.union(keys.compactMap { aliases[$0] })
+            let matches = all.filter { $0.externalRef.map(known.contains) ?? false }
+            func remember(_ itemRef: String?) throws {
+                guard let itemRef else { return }
+                let before = aliases
+                for key in keys where key != itemRef { aliases[key] = itemRef }
+                guard aliases != before else { return }
+                let json = String(decoding: try JSONEncoder().encode(aliases), as: UTF8.self)
+                try w.saveSetting(Self.articleAliasesKey, json: json, updatedAt: now)
+            }
             let live = Set(all.filter { $0.deletedAt == nil }.compactMap(\.externalRef))
             var order = try Self.listOrder(.extensionArticles, w).filter { live.contains($0) }
             let allTime = LocalDay(year: 1, month: 1, day: 1)!
@@ -44,6 +60,7 @@ extension Clew {
             if let item = matches.first(where: { $0.deletedAt == nil }) {
                 // Saved before: nothing changes.
                 let ticked = try !w.checkIns(itemIds: [item.id], from: allTime).isEmpty
+                try remember(item.externalRef)
                 return ticked ? .alreadyRead : .already
             } else if var item = matches.max(by: { $0.updatedAt < $1.updatedAt }) {
                 // Deleted in Clew: saving it again is a fresh choice, as a bookmark
@@ -56,6 +73,7 @@ extension Clew {
                 try w.update(item)
                 order.removeAll { $0 == item.externalRef }
                 if let back = item.externalRef { order.insert(back, at: 0) }
+                try remember(item.externalRef)
                 outcome = .restored
             } else {
                 try w.insert(Item(
@@ -64,6 +82,7 @@ extension Clew {
                     source: .extensionArticles, externalRef: ref, createdAt: now, updatedAt: now
                 ))
                 order.insert(ref, at: 0)   // newest saved first
+                try remember(ref)
                 outcome = .added
             }
             try Self.saveListOrder(order, .extensionArticles, now: now, w)
@@ -96,6 +115,21 @@ extension Clew {
         // The scheme's own port is no port (`:443` on https).
         if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
         return parts.url
+    }
+
+    /// Other addresses saved pages were saved under, by key: alias → the item's own key.
+    static let articleAliasesKey = "articleAliases"
+
+    static func articleAliases(_ r: any StoreReader) throws -> [String: String] {
+        guard let json = try r.setting(articleAliasesKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
+    }
+
+    /// Whether `title` is `own`'s address itself (with or without `https://`); a site's
+    /// name ("Example.org") is a title.
+    static func isAddress(_ title: String, of own: URL) -> Bool {
+        let url = articleAddress(title) ?? articleAddress("https://" + title)
+        return url.map { articleKey($0) == articleKey(own) } ?? false
     }
 
     /// A site is its host with and without `www.` (another subdomain is another site).
