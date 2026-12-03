@@ -98,7 +98,9 @@ function look(): void {
       // A new visit to Bookmarks starts a new scan, from the top.
       pageAt = routeHref === page ? routeAt ?? Date.now() : Date.now();
       scan = gate.on && isBookmarks(page) ? new BookmarkScan(pageAt) : undefined;
-      visitStart = Date.now();
+      // From when the page was opened, not when it was first looked at: a tab opened
+      // while off and turned on later is an old visit (Gemini review).
+      visitStart = pageAt;
       endSince = undefined;
     }
     // Always cleared: a route left and returned to before this ran must not leave its
@@ -161,3 +163,5 @@ const gate = new ListGate("extension.x", chromeListStorage(), (on) => {
   clearTimeout(sendTimer);
   clearTimeout(endTimer);
 });
+// The page is followed from the start, on or off (only its address while off).
+look();
