@@ -31,7 +31,8 @@ import Testing
         try save("https://example.com/post")
         // http as https, www., a trailing /, a #place and tracking parameters are ignored.
         for again in ["http://www.example.com/post/", "https://example.com/post#top", "https://example.com/post?utm_medium=a",
-                      "https://example.com/post?gclid=1", "https://example.com/post?utm_source=x&", "https://example.com:443/post"] {
+                      "https://example.com/post?gclid=1", "https://example.com/post?utm_source=x&", "https://example.com:443/post",
+                      "http://example.com:80/post"] {
             #expect(try save(again, "Another title") == .already)
         }
         #expect(articles.count == 1 && articles[0].title == "An article")
@@ -39,6 +40,9 @@ import Testing
         #expect(try save("https://example.com/post?page=2") == .added)
         #expect(try save("https://example.com/post?page=2&") == .already)   // a stray & is nothing
         #expect(try save("https://blog.example.com/post") == .added)
+        // Another port is another address.
+        #expect(try save("https://example.com:8443/post") == .added)
+        #expect(try save("http://example.com:443/post") == .added)
     }
 
     @Test func aReadArticleSaysSo() throws {

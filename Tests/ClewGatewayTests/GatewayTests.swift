@@ -32,6 +32,11 @@ final class GateClock: ClewDomain.Clock, @unchecked Sendable {
     }
 }
 
+/// Blocking work on a thread of its own: on a small CI runner, GCD's global queue can be
+/// full of other tests' work, so a gated import queued there may never start (2026-12-03:
+/// three lock tests timed out together on macOS CI).
+func onOwnThread(_ body: @escaping @Sendable () -> Void) { Thread(block: body).start() }
+
 struct UTCZone: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "UTC")! } }
 struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Date { source.get() } }
 
@@ -359,11 +364,11 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         let gateway = self.gateway
         gate.arm()
         let imported = DispatchSemaphore(value: 0), swapped = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = gateway.handle(req); imported.signal() }
+        onOwnThread { _ = gateway.handle(req); imported.signal() }
         defer { gate.release.signal() }                         // never leave the import stuck
         // The import is inside Clew now (bounded, so a broken Gateway fails, not hangs).
         try #require(gate.entered.wait(timeout: .now() + 5) == .success)
-        DispatchQueue.global().async { gateway.use(nil); swapped.signal() }
+        onOwnThread { gateway.use(nil); swapped.signal() }
         #expect(swapped.wait(timeout: .now() + 0.3) == .timedOut)   // the swap waits for it
         gate.release.signal()
         #expect(imported.wait(timeout: .now() + 5) == .success)
@@ -384,10 +389,10 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         let gateway = self.gateway
         gate.arm()
         let imported = DispatchSemaphore(value: 0), answered = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = gateway.handle(importing); imported.signal() }
+        onOwnThread { _ = gateway.handle(importing); imported.signal() }
         defer { gate.release.signal() }
         try #require(gate.entered.wait(timeout: .now() + 5) == .success)
-        DispatchQueue.global().async { _ = gateway.handle(asking); answered.signal() }
+        onOwnThread { _ = gateway.handle(asking); answered.signal() }
         #expect(answered.wait(timeout: .now() + 0.3) == .timedOut)   // waits for the import
         gate.release.signal()
         #expect(imported.wait(timeout: .now() + 5) == .success)
@@ -408,10 +413,10 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         let gateway = self.gateway
         gate.arm()
         let imported = DispatchSemaphore(value: 0), saved = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = gateway.handle(importing); imported.signal() }
+        onOwnThread { _ = gateway.handle(importing); imported.signal() }
         defer { gate.release.signal() }
         try #require(gate.entered.wait(timeout: .now() + 5) == .success)
-        DispatchQueue.global().async { _ = gateway.handle(saving); saved.signal() }
+        onOwnThread { _ = gateway.handle(saving); saved.signal() }
         #expect(saved.wait(timeout: .now() + 0.3) == .timedOut)   // waits for the import
         gate.release.signal()
         #expect(imported.wait(timeout: .now() + 5) == .success)

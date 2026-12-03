@@ -1158,6 +1158,8 @@ M = [
  ("AR24 default port kept", C+"Articles.swift", "        if parts.port == (scheme == \"https\" ? 443 : 80) { parts.port = nil }\n", "", "ArticleTests"),
  ("AR25 // not home", C+"Articles.swift", "return path.allSatisfy { $0 == \"/\" } && url.query == nil", "return (path.isEmpty || path == \"/\") && url.query == nil", "ArticleTests"),
  ("W32 save beside an import", W+"Gateway.swift", "        let response: HTTPResponse = importLock.withLock {\n            guard let clew else { return failure(503, \"Clew is busy; try again\") }\n            do {\n                let saved", "        let response: HTTPResponse = NSLock().withLock {\n            guard let clew else { return failure(503, \"Clew is busy; try again\") }\n            do {\n                let saved", "ClewGatewayTests"),
+ ("AR26 only 443 dropped", C+"Articles.swift", "        if parts.port == (scheme == \"https\" ? 443 : 80) { parts.port = nil }", "        if parts.port == 443 { parts.port = nil }", "ArticleTests"),
+ ("AR27 every port dropped", C+"Articles.swift", "        if parts.port == (scheme == \"https\" ? 443 : 80) { parts.port = nil }", "        parts.port = nil", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
