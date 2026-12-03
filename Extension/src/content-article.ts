@@ -55,15 +55,19 @@ class Session {
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
   }
 
-  /** The text again, for text that loads late. Parts keep their place. */
+  /** The text again, for text that loads late: parts added after the ones counted keep
+   * their places. Text replaced in place (a page that changed without loading) is
+   * counted afresh from what was kept (Gemini review). */
   private measure(): void {
     this.lastMeasure = performance.now();
     const root = textRoot(document);
     const parts = root ? textParts(root) : [];
-    if (parts.length === this.parts.length && this.clock) return;
+    const same = parts.length === this.parts.length && parts.every((el, i) => el === this.parts[i]);
+    if (same && this.clock) return;
+    const grown = parts.length > this.parts.length && this.parts.every((el, i) => el === parts[i]);
     this.parts = parts;
     const sizes = parts.map((el) => partSize(el.textContent ?? ""));
-    if (this.clock) this.clock.resize(sizes);
+    if (this.clock && grown) this.clock.resize(sizes);
     else this.clock = new ReadingClock(sizes, this.match.state);
   }
 
@@ -77,7 +81,7 @@ class Session {
     const views: PartView[] = this.parts.map((el) => {
       const rect = el.getBoundingClientRect();
       const shown = Math.max(0, Math.min(rect.bottom, windowHeight) - Math.max(rect.top, 0));
-      return { height: rect.height, shown, reach: Math.min(rect.bottom, windowHeight) - rect.top };
+      return { height: rect.height, shown, reach: Math.min(rect.bottom, windowHeight) - rect.top, from: Math.max(0, -rect.top) };
     });
     // The tab is shown and its window is the one in front.
     const inFront = document.visibilityState === "visible" && document.hasFocus();
@@ -91,9 +95,12 @@ class Session {
     this.changed = false;
     this.lastReport = performance.now();
     const { ref, round } = this.match;
+    const clock = this.clock;
     void chrome.runtime
-      .sendMessage({ type: "articleRead", ref, round, state: this.clock.state(), fraction: this.clock.fraction() })
-      .catch(() => {});
+      .sendMessage({ type: "articleRead", ref, round, state: clock.state(), weights: clock.weights(), fraction: clock.fraction() })
+      .catch(() => {
+        this.changed = true; // sent again with the next report
+      });
   }
 
   stop(): void {
@@ -101,24 +108,29 @@ class Session {
     window.clearInterval(this.timer);
   }
 
-  get ref(): string {
-    return this.match.ref;
+  /** The same article, in the same reading round. */
+  isFor(match: ArticleMatch): boolean {
+    return match.ref === this.match.ref && match.round === this.match.round;
   }
 }
 
 let session: Session | undefined;
 let address = location.href.split("#")[0];
 
-/** Starts counting when this page is a saved, unread article; stops when it is not. */
+let asked = 0;
+
+/** Starts counting when this page is a saved, unread article, and stops when it no
+ * longer is (read, deleted, "Not read", Articles off); an unchanged answer leaves the
+ * count going. Only the latest question's answer is used (Gemini review). */
 async function look(): Promise<void> {
+  const question = ++asked;
   const match = (await chrome.runtime.sendMessage({ type: "articleFor", keys: pageKeys() }).catch(() => undefined)) as
     | ArticleMatch
     | undefined;
-  if (session && (!match || match.ref !== session.ref)) {
-    session.stop();
-    session = undefined;
-  }
-  if (match && !session) session = new Session(match);
+  if (question !== asked) return;
+  if (session && match && session.isFor(match)) return;
+  session?.stop();
+  session = match ? new Session(match) : undefined;
 }
 
 if (!window.__clewReading) {
@@ -136,10 +148,7 @@ if (!window.__clewReading) {
   // Saved, read, "Not read" or deleted in Clew: the list changes, so look again (a new
   // round starts from what the background keeps for it).
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !("savedArticles" in changes)) return;
-    session?.stop();
-    session = undefined;
-    void look();
+    if (area === "local" && ("savedArticles" in changes || "listsOff" in changes)) void look();
   });
   // Leaving the page or its tab: what was read is sent now.
   document.addEventListener("visibilitychange", () => {

@@ -77,8 +77,9 @@ extension Clew {
     @discardableResult
     public func articleProgress(ref: String, round: Int, fraction: Double) throws -> ArticleProgressResult {
         guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }
-        guard fraction.isFinite, (0...1).contains(fraction) else { throw ClewError.notAllowed }
-        let fraction = (fraction * 100).rounded(.down) / 100   // steps of 0.01, as video progress
+        guard fraction.isFinite, (0...1).contains(fraction), round >= 0 else { throw ClewError.notAllowed }
+        // Steps of 0.01, as video progress; 0.29 stays 0.29 (not 0.28: Gemini review).
+        let fraction = (fraction * 100 + 1e-6).rounded(.down) / 100
         let now = clockForQueries.now()
         let zone = zonesForQueries.current()
         let day = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
@@ -106,8 +107,10 @@ extension Clew {
         rounds[ref, default: 0] += 1
         let json = String(decoding: try JSONEncoder().encode(rounds), as: UTF8.self)
         try w.saveSetting(articleRoundsKey, json: json, updatedAt: now)
-        if (try w.watchProgress(itemIds: [item.id])[item.id]?.fraction ?? 0) > 0 {
-            try w.save(WatchProgress(itemId: item.id, fraction: 0, observedAt: now, source: .extensionArticles))
+        if let kept = try w.watchProgress(itemIds: [item.id])[item.id], kept.fraction > 0 {
+            // Never dated before the progress it replaces (the clock may have gone back), or
+            // the store keeps the old one (Gemini review).
+            try w.save(WatchProgress(itemId: item.id, fraction: 0, observedAt: max(now, kept.observedAt), source: .extensionArticles))
         }
     }
 

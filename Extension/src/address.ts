@@ -9,10 +9,19 @@ function isTracking(name: string): boolean {
   return n.startsWith("utm_") || n === "fbclid" || n === "gclid";
 }
 
+/** Characters Chrome leaves as they are in an address and Clew writes encoded (its
+ * URLComponents), so both keys read alike (Gemini review). */
+const encodeAsClew = (s: string) =>
+  s.replace(/[[\]{}|^`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+
+/** Clew refuses longer addresses. */
+const MAX_ADDRESS = 2_048;
+
 /** The key an address is matched by: its site (host without `www.`), port, path without
  * trailing `/` and query without tracking parameters; `http` and `https` alike. Nothing
  * for an address that is not http or https. */
 export function articleKey(address: string): string | undefined {
+  if (new TextEncoder().encode(address).length > MAX_ADDRESS) return undefined;
   let url: URL;
   try {
     url = new URL(address);
@@ -24,12 +33,12 @@ export function articleKey(address: string): string | undefined {
   if (!host) return undefined;
   const site = host.startsWith("www.") ? host.slice(4) : host;
   const port = url.port ? `:${url.port}` : "";
-  const path = url.pathname.replace(/\/+$/, "");
+  const path = encodeAsClew(url.pathname.replace(/\/+$/, ""));
   const kept = url.search
     .replace(/^\?/, "")
     .split("&")
     .filter((part) => part !== "" && !isTracking(part.split("=")[0] ?? ""));
-  const query = kept.length ? `?${kept.join("&")}` : "";
+  const query = kept.length ? `?${encodeAsClew(kept.join("&"))}` : "";
   return site + port + path + query;
 }
 

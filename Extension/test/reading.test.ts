@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ChromeArticle } from "../src/contract";
 import {
   articleFor,
+  isOwnSite,
   mergeReading,
   partSize,
   pruneReading,
@@ -13,8 +14,8 @@ import {
 
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 /** A part fully on screen, one off it. */
-const on = (height = 100): PartView => ({ height, shown: height, reach: height });
-const off = (height = 100): PartView => ({ height, shown: 0, reach: 0 });
+const on = (height = 100): PartView => ({ height, shown: height, reach: height, from: 0 });
+const off = (height = 100): PartView => ({ height, shown: 0, reach: 0, from: 0 });
 const WINDOW = 800;
 
 describe("part sizes", () => {
@@ -27,6 +28,9 @@ describe("part sizes", () => {
   test("text without spaces at 1,200 characters a minute", () => {
     const chinese = "这是一个没有空格的句子".repeat(12); // 132 characters, one "word"
     expect(partSize(chinese).needMs).toBe(6_600);
+    // A short heading, and text mixing both, count by what they hold (Gemini review).
+    expect(partSize("第一章").weight).toBe(150);
+    expect(partSize("我们用 Swift 写 2 个 app").weight).toBe(550); // 5 characters, 3 words
   });
 });
 
@@ -62,9 +66,9 @@ describe("the reading clock", () => {
 
   test("half shown is on screen; less is not", () => {
     const clock = new ReadingClock([partSize(words(10))]);
-    clock.tick(1_000, [{ height: 100, shown: 40, reach: 40 }], WINDOW, true);
+    clock.tick(1_000, [{ height: 100, shown: 40, reach: 40, from: 0 }], WINDOW, true);
     expect(clock.fraction()).toBe(0);
-    clock.tick(1_000, [{ height: 100, shown: 50, reach: 50 }], WINDOW, true);
+    clock.tick(1_000, [{ height: 100, shown: 50, reach: 50, from: 0 }], WINDOW, true);
     expect(clock.fraction()).toBe(1);
   });
 
@@ -74,13 +78,36 @@ describe("the reading clock", () => {
     expect(clock.fraction()).toBe(0);
   });
 
-  test("a part taller than the window counts by the share of it shown", () => {
+  const tall = (from: number): PartView => ({ height: 2_000, shown: WINDOW, reach: from + WINDOW, from });
+
+  test("a part taller than the window counts by the share of it shown, from its top on", () => {
     const clock = new ReadingClock([partSize(words(100))]); // 10 s
-    const tall = (reach: number): PartView => ({ height: 2_000, shown: WINDOW, reach });
-    for (let s = 0; s < 10; s++) clock.tick(1_000, [tall(800)], WINDOW, true);
+    for (let s = 0; s < 10; s++) clock.tick(1_000, [tall(0)], WINDOW, true);
     expect(clock.fraction()).toBeCloseTo(0.4); // all its time, but only 40% of it shown
-    clock.tick(1_000, [tall(2_000)], WINDOW, true);
+    clock.tick(1_000, [tall(1_200)], WINDOW, true); // a jump past what was shown
+    expect(clock.fraction()).toBeCloseTo(0.4);
+    clock.tick(1_000, [tall(800)], WINDOW, true);
+    clock.tick(1_000, [tall(1_200)], WINDOW, true);
     expect(clock.fraction()).toBe(1);
+    expect(clock.state()).toEqual({ read: [0], partly: {} });
+  });
+
+  test("jumping to the bottom of a tall part reads none of it", () => {
+    const clock = new ReadingClock([partSize(words(100))]);
+    for (let s = 0; s < 20; s++) clock.tick(1_000, [tall(1_200)], WINDOW, true);
+    expect(clock.fraction()).toBe(0);
+  });
+
+  test("a tall part read partly before goes on from there", () => {
+    const clock = new ReadingClock([partSize(words(100))], { read: [], partly: { "0": 0.5 } });
+    expect(clock.fraction()).toBeCloseTo(0.5);
+    clock.tick(1_000, [tall(1_000)], WINDOW, true);
+    expect(clock.fraction()).toBeCloseTo(0.6); // its 5 s before, and 1 s more
+  });
+
+  test("a part read partly before that now fits the window is read in the rest of its time", () => {
+    const clock = new ReadingClock([partSize(words(100))], { read: [], partly: { "0": 0.5 } });
+    for (let s = 0; s < 5; s++) clock.tick(1_000, [on()], WINDOW, true);
     expect(clock.state()).toEqual({ read: [0], partly: {} });
   });
 
@@ -93,22 +120,27 @@ describe("the reading clock", () => {
 });
 
 describe("what the background keeps", () => {
+  const weights = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
   const reading = (round: number, read: number[], fraction: number, sent?: number) => ({
     round,
     state: { read, partly: {} },
+    weights,
     fraction,
     sent,
   });
 
   test("two counts of a round add up; another round replaces or is dropped", () => {
-    expect(mergeReading(reading(0, [0, 1], 0.4, 0.4), reading(0, [1, 2], 0.3))).toEqual(reading(0, [0, 1, 2], 0.4, 0.4));
-    expect(mergeReading(reading(0, [0, 1], 0.4, 0.4), reading(1, [3], 0.1))).toEqual(reading(1, [3], 0.1));
-    expect(mergeReading(reading(1, [3], 0.1), reading(0, [0, 1], 0.4))).toEqual(reading(1, [3], 0.1));
+    expect(mergeReading(reading(0, [0, 1], 0.2, 0.2), reading(0, [1, 2], 0.2))).toEqual(reading(0, [0, 1, 2], 0.3, 0.2));
+    expect(mergeReading(reading(0, [0, 1], 0.2, 0.2), reading(1, [3], 0.1))).toEqual(reading(1, [3], 0.1));
+    expect(mergeReading(reading(1, [3], 0.1), reading(0, [0, 1], 0.2))).toEqual(reading(1, [3], 0.1));
+    // Never less than either said (a page measured since with more text).
+    expect(mergeReading(reading(0, [0], 0.5), reading(0, [0], 0.1)).fraction).toBe(0.5);
     const partly = mergeReading(
-      { round: 0, state: { read: [], partly: { "2": 0.3 } }, fraction: 0.1 },
-      { round: 0, state: { read: [2], partly: { "4": 0.5 } }, fraction: 0.2 },
+      { round: 0, state: { read: [], partly: { "2": 0.3, "5": 0.6 } }, weights, fraction: 0.09 },
+      { round: 0, state: { read: [2], partly: { "4": 0.5, "5": 0.2 } }, weights, fraction: 0.17 },
     );
-    expect(partly.state).toEqual({ read: [2], partly: { "4": 0.5 } });
+    expect(partly.state).toEqual({ read: [2], partly: { "4": 0.5, "5": 0.6 } });
+    expect(partly.fraction).toBeCloseTo(0.21); // 1 + 0.5 + 0.6 of 10
   });
 
   const article = (ref: string, round = 0, read = false, keys = [ref]): ChromeArticle => ({ ref, keys, read, progress: 0, round });
@@ -130,9 +162,11 @@ describe("what the background keeps", () => {
     expect(articleFor(["example.com/other"], saved)).toBeUndefined();
   });
 
-  test("only the sites the user allowed are tracked", () => {
-    expect(trackedOrigins(["http://127.0.0.1/*", "https://x.com/*", "*://medium.com/*"], ["http://127.0.0.1/*", "https://x.com/*"])).toEqual([
-      "*://medium.com/*",
-    ]);
+  test("only the sites the user allowed one by one are tracked, never the extension's own", () => {
+    const granted = ["http://127.0.0.1/*", "https://x.com/*", "*://medium.com/*", "*://www.medium.com/*", "*://*/*", "https://*/*",
+      "*://www.youtube.com/*", "*://x.com/*", "*://*.substack.com/*"];
+    expect(trackedOrigins(granted)).toEqual(["*://medium.com/*", "*://www.medium.com/*"]);
+    expect(["youtube.com", "www.youtube.com", "x.com", "127.0.0.1", "localhost"].every(isOwnSite)).toBe(true);
+    expect(isOwnSite("medium.com")).toBe(false);
   });
 });

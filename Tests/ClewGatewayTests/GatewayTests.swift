@@ -153,6 +153,11 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(request("POST", "/v1/articles/progress", body: ["ref": "x"], token: client.token).status == 400)
         #expect(request("POST", "/v1/articles/progress", body: ["ref": "x", "round": 0, "fraction": 0.5], token: client.token,
                         contentType: "text/plain").status == 415)
+        #expect(request("POST", "/v1/articles/progress", body: ["ref": "example.com/post", "round": 0, "fraction": 0.5]).status == 401)
+        gateway.use(nil)
+        #expect(request("GET", "/v1/articles", token: client.token).status == 503)
+        #expect(try read(0.5).0 == 503)
+        gateway.use(clew)
         try clew.setCollection(.extensionArticles, on: false)
         #expect(request("GET", "/v1/articles", token: client.token).status == 409)
         #expect(try read(0.5).0 == 409)

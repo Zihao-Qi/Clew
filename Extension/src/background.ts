@@ -35,7 +35,7 @@ export type Message =
   | { type: "lists" }
   | { type: "saveArticle"; article: ArticleRequest }
   | { type: "articleFor"; keys: string[] }
-  | { type: "articleRead"; ref: string; round: number; state: ReadState; fraction: number }
+  | { type: "articleRead"; ref: string; round: number; state: ReadState; weights: number[]; fraction: number }
   | { type: "trackNow"; tabId: number };
 
 /** What saving the page did, or why it did not. */
@@ -59,19 +59,34 @@ async function load(): Promise<{
 
 // MARK: Reading articles (SPEC "Articles": Progress, Read by reading, What stays in Chrome)
 
+/** Changes to what is kept about reading happen one at a time: two tabs, the minute's
+ * check and Clew's answers never write over each other (Gemini review). */
+let keeping: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(change: () => Promise<T>): Promise<T> {
+  const next = keeping.then(change, change);
+  keeping = next.catch(() => {});
+  return next;
+}
+
 /** Asks Clew for the saved articles (and drops what was read of ones gone or in an
  * earlier round), then sends what Clew does not have yet. Nothing while Articles is off. */
 async function refreshArticles(): Promise<void> {
   const { pairing, listsOff } = await load();
   if (!pairing || listsOff?.includes("extension.articles")) return;
+  let articles: ChromeArticle[];
   try {
-    const { response } = await gateway.savedArticles(pairing);
-    const { reading } = await load();
-    await chrome.storage.local.set({ [ARTICLES_KEY]: response.articles, [READING_KEY]: pruneReading(reading ?? {}, response.articles) });
+    articles = (await gateway.savedArticles(pairing)).response.articles;
   } catch (e) {
     if (e instanceof GatewayError && e.kind === "turnedOff") await noteTurnedOff("extension.articles");
     return;
   }
+  await oneAtATime(async () => {
+    const { reading, savedArticles } = await load();
+    const update: Record<string, unknown> = { [READING_KEY]: pruneReading(reading ?? {}, articles) };
+    // Only a real change wakes the pages (their clocks keep going otherwise).
+    if (JSON.stringify(savedArticles) !== JSON.stringify(articles)) update[ARTICLES_KEY] = articles;
+    await chrome.storage.local.set(update);
+  });
   await sendReading();
 }
 
@@ -83,6 +98,7 @@ async function sendReading(): Promise<void> {
   try {
     const { pairing, listsOff, reading } = await load();
     if (!pairing || listsOff?.includes("extension.articles")) return;
+    let refresh = false;
     for (const [ref, r] of toSend(reading ?? {})) {
       let result: string;
       try {
@@ -91,24 +107,30 @@ async function sendReading(): Promise<void> {
         if (e instanceof GatewayError && e.kind === "turnedOff") await noteTurnedOff("extension.articles");
         return; // Clew is not there: kept, and sent with the next minute's check
       }
-      const now = (await load()).reading ?? {};
-      if (result === "stale" || result === "gone") delete now[ref];
-      else if (now[ref]?.round === r.round) now[ref] = { ...now[ref], sent: Math.max(now[ref].sent ?? 0, r.fraction) };
-      await chrome.storage.local.set({ [READING_KEY]: now });
-      if (result !== "counted") await refreshArticlesListOnly();
+      await oneAtATime(async () => {
+        const now = (await load()).reading ?? {};
+        const kept = now[ref];
+        // Only the round this answer is about (a newer one may have started meanwhile).
+        if (!kept || kept.round !== r.round) return;
+        if (result === "stale" || result === "gone") delete now[ref];
+        else now[ref] = { ...kept, sent: Math.max(kept.sent ?? 0, r.fraction) };
+        await chrome.storage.local.set({ [READING_KEY]: now });
+      });
+      if (result !== "counted") refresh = true;
     }
+    // Read (or gone) in Clew: the list again, so its pages stop counting.
+    if (refresh) await refreshArticlesList();
   } finally {
     sending = false;
   }
 }
 
-/** The list again after Clew marked one read (or it was gone), so its page stops counting. */
-async function refreshArticlesListOnly(): Promise<void> {
+async function refreshArticlesList(): Promise<void> {
   const { pairing } = await load();
   if (!pairing) return;
   try {
-    const { response } = await gateway.savedArticles(pairing);
-    await chrome.storage.local.set({ [ARTICLES_KEY]: response.articles });
+    const articles = (await gateway.savedArticles(pairing)).response.articles;
+    await oneAtATime(() => chrome.storage.local.set({ [ARTICLES_KEY]: articles }));
   } catch {
     // The next minute's check
   }
@@ -124,22 +146,30 @@ async function matchArticle(keys: string[]): Promise<ArticleMatch | undefined> {
   return { ref: article.ref, round: article.round, state: kept?.round === article.round ? kept.state : emptyState() };
 }
 
-async function noteReading(ref: string, round: number, state: ReadState, fraction: number): Promise<void> {
-  const { reading, savedArticles } = await load();
-  // Only for an article still saved, in its current round.
-  if (!savedArticles?.some((a) => a.ref === ref && a.round === round)) return;
-  const all = reading ?? {};
-  all[ref] = mergeReading(all[ref], { round, state, fraction });
-  await chrome.storage.local.set({ [READING_KEY]: all });
-  await sendReading();
+async function noteReading(ref: string, round: number, state: ReadState, weights: number[], fraction: number): Promise<void> {
+  const kept = await oneAtATime(async () => {
+    const { reading, savedArticles, listsOff } = await load();
+    // Only for an article still saved, in its current round, while Articles is on.
+    if (listsOff?.includes("extension.articles")) return false;
+    if (!savedArticles?.some((a) => a.ref === ref && a.round === round && !a.read)) return false;
+    const all = reading ?? {};
+    all[ref] = mergeReading(all[ref], { round, state, weights, fraction });
+    await chrome.storage.local.set({ [READING_KEY]: all });
+    return true;
+  });
+  if (kept) await sendReading();
 }
 
-/** The page script runs on the sites the user allowed, and nowhere else. */
-async function syncTracking(): Promise<void> {
-  const manifest = chrome.runtime.getManifest();
-  const fixed = [...(manifest.host_permissions ?? []), ...(manifest.content_scripts ?? []).flatMap((c) => c.matches ?? [])];
+/** The page script runs on the sites the user allowed, and nowhere else; one change at
+ * a time (two at once would register it twice: Gemini review). */
+let tracking: Promise<unknown> = Promise.resolve();
+function syncTracking(): Promise<unknown> {
+  tracking = tracking.then(registerTracking, registerTracking);
+  return tracking;
+}
+async function registerTracking(): Promise<void> {
   const { origins = [] } = await chrome.permissions.getAll();
-  const sites = trackedOrigins(origins, fixed);
+  const sites = trackedOrigins(origins);
   const registered = await chrome.scripting.getRegisteredContentScripts({ ids: ["articles"] });
   if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: ["articles"] });
   if (sites.length) {
@@ -281,7 +311,7 @@ async function handle(message: Message): Promise<unknown> {
     case "articleFor":
       return matchArticle(message.keys);
     case "articleRead":
-      await noteReading(message.ref, message.round, message.state, message.fraction);
+      await noteReading(message.ref, message.round, message.state, message.weights, message.fraction);
       return { ok: true };
     case "trackNow":
       // Just allowed from the popup: count on this page now, without loading it again.

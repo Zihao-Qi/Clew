@@ -5,6 +5,7 @@ import { isSaveable, pageToSave, readPage, saveMessageKey, type PageFacts } from
 import type { ListSource } from "./contract";
 import { listNameKey } from "./lists";
 import { siteOf, siteOrigins } from "./address";
+import { isOwnSite } from "./reading";
 
 const t = (key: string, ...subs: string[]) => chrome.i18n.getMessage(key, subs) || key;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -86,7 +87,7 @@ $("saveButton").addEventListener("click", async () => {
  * (SPEC "Tracking a site"): Chrome's own question, for that site only. */
 async function offerTracking(tab: chrome.tabs.Tab): Promise<void> {
   const site = tab.url ? siteOf(tab.url) : undefined;
-  if (!site || tab.id === undefined) return;
+  if (!site || tab.id === undefined || isOwnSite(site)) return;
   const origins = siteOrigins(site);
   if (await chrome.permissions.contains({ origins })) return;
   const track = $<HTMLButtonElement>("trackButton");

@@ -264,6 +264,8 @@ import Testing
         #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.5) == .counted)
         #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.3) == .counted)
         #expect(try page().inProgress.map(\.watched) == [0.5])
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.57) == .counted)
+        #expect(try page().inProgress.map(\.watched) == [0.57])   // not 0.56
         #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.899) == .counted)   // 0.89
         #expect(try page().done.isEmpty)
         #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.9) == .read)
@@ -279,9 +281,20 @@ import Testing
         #expect(try chrome("example.com/post") == ChromeArticle(ref: "example.com/post", keys: ["example.com/post"], read: false, progress: 0, round: 1))
         #expect(try page().notStarted.count == 1)
         // An older sitting's reading still on its way is not counted.
+        #expect(throws: ClewError.notAllowed) { try clew.articleProgress(ref: "example.com/post", round: -1, fraction: 0.5) }
         #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.95) == .stale)
         #expect(try page().done.isEmpty && page().inProgress.isEmpty)
         #expect(try clew.articleProgress(ref: "example.com/post", round: 1, fraction: 0.95) == .read)
+    }
+
+    /// Gemini review: with the clock set back, "Not read" still starts again from 0.
+    @Test func notReadStartsAgainWhenTheClockWentBack() throws {
+        try save("https://example.com/post")
+        try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.95)
+        later(-86_400)
+        try clew.markNotFinished(itemId: try #require(articles.first).id)
+        #expect(try chrome("example.com/post").progress == 0)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 1, fraction: 0.01) == .counted)
     }
 
     @Test func savingADeletedArticleAgainStartsItsReadingAgain() throws {
@@ -319,7 +332,7 @@ import Testing
         let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).keys
         #expect(cases.count >= 10)
         for c in cases {
-            #expect(Clew.articleKey(of: c.address) == c.key, "\(c.address)")
+            #expect(Clew.articleKey(of: c.address) == c.key, "\(c.address) → \(Clew.articleKey(of: c.address) ?? "nil")")
         }
     }
 }

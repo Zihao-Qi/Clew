@@ -14,16 +14,17 @@ export interface PartSize {
   weight: number;
 }
 
-/** A part's text: its words at 600 a minute, or, without spaces, its characters at
- * 1,200 a minute. The weight is the same measure without the one-second floor. */
+/** Characters of scripts written without spaces (Chinese, Japanese). */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+
+/** A part's text: its characters written without spaces at 1,200 a minute, and its
+ * other words at 600 a minute (so a short heading or mixed text counts by what it holds:
+ * Gemini review). The weight is the same measure without the one-second floor. */
 export function partSize(text: string): PartSize {
-  const trimmed = text.trim();
-  const words = trimmed ? trimmed.split(/\s+/).length : 0;
-  const characters = trimmed.replace(/\s+/g, "").length;
-  // Long runs without spaces: text written without them.
-  const unspaced = words > 0 && characters / words > 12;
-  const minutes = unspaced ? characters / CHARACTERS_A_MINUTE : words / WORDS_A_MINUTE;
-  const weight = minutes * 60_000;
+  const characters = (text.match(UNSPACED) ?? []).length;
+  const rest = text.replace(UNSPACED, " ").trim();
+  const words = rest ? rest.split(/\s+/).length : 0;
+  const weight = (characters / CHARACTERS_A_MINUTE + words / WORDS_A_MINUTE) * 60_000;
   return { needMs: Math.max(1_000, weight), weight };
 }
 
@@ -34,6 +35,8 @@ export interface PartView {
   shown: number;
   /** How far from its top the window reaches into it (for a part taller than the window). */
   reach: number;
+  /** How far from its top the window starts showing it (0 when its top is shown). */
+  from: number;
 }
 
 /** What has been read of an article, kept across sittings. */
@@ -80,16 +83,21 @@ export class ReadingClock {
     const size = this.sizes[i];
     if (!view || !size) return false;
     const need = size.needMs;
-    const spent = (this.spent.get(i) ?? 0) + dt;
+    // A part read partly in an earlier sitting goes on from there (Gemini review).
+    const before = this.partly.get(i) ?? 0;
+    const spent = (this.spent.get(i) ?? before * need) + dt;
     this.spent.set(i, spent);
     if (view.height <= windowHeight) {
       if (spent < need) return false;
       this.read.add(i);
       this.spent.delete(i);
+      this.partly.delete(i);
       return true;
     }
-    // Taller than the window: counted by the share of it shown so far, read in its time.
-    const seen = Math.max(this.seen.get(i) ?? 0, Math.min(1, view.reach / view.height));
+    // Taller than the window: counted by the share of it shown so far, from its top on
+    // (a jump to its bottom does not show what is above: Gemini review), read in its time.
+    const seenBefore = this.seen.get(i) ?? before;
+    const seen = view.from <= seenBefore * view.height + 1 ? Math.max(seenBefore, Math.min(1, view.reach / view.height)) : seenBefore;
     this.seen.set(i, seen);
     const share = Math.min(seen, spent / need);
     if (share <= (this.partly.get(i) ?? 0)) return false;
@@ -104,19 +112,29 @@ export class ReadingClock {
 
   /** The share of the text read (0–1). */
   fraction(): number {
-    const total = this.sizes.reduce((sum, size) => sum + size.weight, 0);
-    if (total <= 0) return 0;
-    let done = 0;
-    this.sizes.forEach((size, i) => {
-      if (this.read.has(i)) done += size.weight;
-      else done += size.weight * (this.partly.get(i) ?? 0);
-    });
-    return Math.min(1, done / total);
+    return shareRead(this.sizes.map((s) => s.weight), this.state());
+  }
+
+  /** Each part's share of the text, for the background to add up two tabs' reading. */
+  weights(): number[] {
+    return this.sizes.map((s) => s.weight);
   }
 
   state(): ReadState {
     return { read: [...this.read].sort((a, b) => a - b), partly: Object.fromEntries(this.partly) };
   }
+}
+
+/** The share of the text `state` has read, parts weighing `weights`. */
+export function shareRead(weights: number[], state: ReadState): number {
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  if (total <= 0) return 0;
+  const read = new Set(state.read);
+  let done = 0;
+  weights.forEach((w, i) => {
+    done += read.has(i) ? w : w * (state.partly[String(i)] ?? 0);
+  });
+  return Math.min(1, done / total);
 }
 
 /** On screen: half of it, or, for a part taller than the window, half the window. */
@@ -130,6 +148,8 @@ function onScreen(view: PartView, windowHeight: number): boolean {
 export interface Reading {
   round: number;
   state: ReadState;
+  /** Each part's share of the text, as the page last measured it. */
+  weights: number[];
   fraction: number;
   /** The share Clew last took. */
   sent?: number;
@@ -144,7 +164,11 @@ export function mergeReading(kept: Reading | undefined, next: Reading): Reading 
   for (const [i, share] of Object.entries(next.state.partly)) partly[i] = Math.max(partly[i] ?? 0, share);
   const read = [...new Set([...kept.state.read, ...next.state.read])].sort((a, b) => a - b);
   for (const i of read) delete partly[String(i)];
-  return { round: kept.round, state: { read, partly }, fraction: Math.max(kept.fraction, next.fraction), sent: kept.sent };
+  const state = { read, partly };
+  const weights = next.weights.length ? next.weights : kept.weights;
+  // What both read together, never less than either said (Gemini review).
+  const fraction = Math.max(kept.fraction, next.fraction, shareRead(weights, state));
+  return { round: kept.round, state, weights, fraction, sent: kept.sent };
 }
 
 /** Keeps only the reading of articles still saved and in their current round. */
@@ -163,9 +187,19 @@ export function articleFor(keys: string[], saved: ChromeArticle[]): ChromeArticl
   return saved.find((a) => !a.read && a.keys.some((k) => keys.includes(k)));
 }
 
-/** The extension's own sites (YouTube, X, Clew itself) are never tracked as articles:
- * what Chrome lists beyond them is what the user allowed. */
-export function trackedOrigins(granted: string[], fixed: string[]): string[] {
-  const own = new Set(fixed);
-  return granted.filter((o) => !own.has(o));
+/** The extension's own sites: never tracked as articles. */
+export const OWN_SITES = ["youtube.com", "x.com", "127.0.0.1", "localhost"];
+
+export function isOwnSite(site: string): boolean {
+  return OWN_SITES.includes(site.replace(/^www\./, ""));
+}
+
+/** The sites asked for one at a time from the popup (`*://medium.com/*`), and only
+ * those: never a pattern for many sites (one allowed in Chrome's settings, as "On all
+ * sites"), never the extension's own sites (Gemini review). */
+export function trackedOrigins(granted: string[]): string[] {
+  return granted.filter((o) => {
+    const host = /^\*:\/\/([^/*]+)\/\*$/.exec(o)?.[1];
+    return !!host && !isOwnSite(host);
+  });
 }
