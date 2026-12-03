@@ -134,13 +134,43 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(try save("https://example.com/other").0 == 409)
     }
 
+    @Test func readingIsCountedThroughTheGateway() throws {
+        let client = try pairClient()
+        #expect(request("GET", "/v1/articles").status == 401)
+        #expect(request("POST", "/v1/articles", body: ["address": "https://example.com/post", "title": "A"], token: client.token).status == 200)
+        let list = request("GET", "/v1/articles", token: client.token)
+        #expect(list.status == 200)
+        #expect(try decode(API.SavedArticlesResponse.self, list).articles.map(\.ref) == ["example.com/post"])
+        func read(_ fraction: Any, round: Int = 0) throws -> (Int, ArticleProgressResult?) {
+            let r = request("POST", "/v1/articles/progress", body: ["ref": "example.com/post", "round": round, "fraction": fraction], token: client.token)
+            return (r.status, r.status == 200 ? try decode(API.ArticleProgressResponse.self, r).result : nil)
+        }
+        #expect(try read(0.5) == (200, .counted))
+        #expect(try read(0.5, round: 3) == (200, .stale))
+        #expect(try read(1.5).0 == 400)
+        #expect(try read(0.95) == (200, .read))
+        #expect(try clew.collection(.extensionArticles)?.done.count == 1)
+        #expect(request("POST", "/v1/articles/progress", body: ["ref": "x"], token: client.token).status == 400)
+        #expect(request("POST", "/v1/articles/progress", body: ["ref": "x", "round": 0, "fraction": 0.5], token: client.token,
+                        contentType: "text/plain").status == 415)
+        #expect(request("POST", "/v1/articles/progress", body: ["ref": "example.com/post", "round": 0, "fraction": 0.5]).status == 401)
+        gateway.use(nil)
+        #expect(request("GET", "/v1/articles", token: client.token).status == 503)
+        #expect(try read(0.5).0 == 503)
+        gateway.use(clew)
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(request("GET", "/v1/articles", token: client.token).status == 409)
+        #expect(try read(0.5).0 == 409)
+    }
+
     @Test func articlesNeedAPairedClientAndJSON() throws {
         let body: [String: Any] = ["address": "https://example.com/post", "title": "A"]
         #expect(request("POST", "/v1/articles", body: body).status == 401)
         let client = try pairClient()
         #expect(request("POST", "/v1/articles", body: body, token: client.token, contentType: "text/plain").status == 415)
         #expect(request("POST", "/v1/articles", body: ["title": "no address"], token: client.token).status == 400)
-        #expect(request("GET", "/v1/articles", token: client.token).status == 405)
+        #expect(request("PUT", "/v1/articles", token: client.token).status == 405)
+        #expect(request("GET", "/v1/articles/progress", token: client.token).status == 405)
         gateway.use(nil)
         #expect(request("POST", "/v1/articles", body: body, token: client.token).status == 503)
         gateway.use(clew)

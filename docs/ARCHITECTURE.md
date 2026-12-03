@@ -487,6 +487,21 @@ replacing one is idempotent.
   address a page was saved under (its own beside a canonical) is remembered in the
   `articleAliases` setting, so the page is found again without its canonical one; a
   title that is the page's own address is replaced by the clean one (2026-12-03);
+- **Articles, reading (2026-12-03):** Chrome matches pages itself, so Clew hears only
+  about saved ones: `GET /v1/articles` lists the saved articles (their keys, read or
+  not, progress and reading round), refreshed with the minute's list check, on the
+  popup and after a save. `src/address.ts` computes keys by Clew's rule, both checked
+  against `Contract/v1/article-keys.json`. The page script (`content-article.ts`) is
+  registered with `chrome.scripting.registerContentScripts` only for the sites the user
+  allowed from the popup (`optional_host_permissions`, one site at a time; the
+  extension's own sites excluded). It finds the text (`page-text.ts`) and counts it
+  with `ReadingClock` (`reading.ts`: the first unread part on screen, its words at 600 a
+  minute, only while the tab and window are in front); the background merges what each
+  page read per article and round, keeps it in `chrome.storage.local` and sends the
+  share with `POST /v1/articles/progress` when it grows by a point. Clew keeps it as
+  the item's `WatchProgress` (only growing), ticks the article at 90%, and refuses a
+  share from an earlier round: "Not read" and saving again after a delete start a new
+  round (the `articleRounds` setting) at 0;
 - **the listener runs only while a browser is paired or a code is shown**, and while
   it runs Clew holds a `ProcessInfo` activity (`userInitiatedAllowingIdleSystemSleep`)
   against App Nap. Whether App Nap would delay replies without it is still

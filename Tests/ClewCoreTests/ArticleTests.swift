@@ -253,4 +253,87 @@ import Testing
             try clew.bookmarkChanged(source: .extensionArticles, entry: ExternalEntry(externalRef: "a", title: "a"), bookmarked: true)
         }
     }
+
+    // MARK: Reading (SPEC "Progress", "Read by reading")
+
+    private func chrome(_ ref: String) throws -> ChromeArticle { try #require(try clew.savedArticles().first { $0.ref == ref }) }
+
+    @Test func progressOnlyGrowsAndNinetyPercentIsRead() throws {
+        try save("https://example.com/post")
+        #expect(try chrome("example.com/post") == ChromeArticle(ref: "example.com/post", keys: ["example.com/post"], read: false, progress: 0, round: 0))
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.5) == .counted)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.3) == .counted)
+        #expect(try page().inProgress.map(\.watched) == [0.5])
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.57) == .counted)
+        #expect(try page().inProgress.map(\.watched) == [0.57])   // not 0.56
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.899) == .counted)   // 0.89
+        #expect(try page().done.isEmpty)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.9) == .read)
+        #expect(try page().done.first?.doneToday == true && chrome("example.com/post").read)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 1) == .read)
+        #expect(try page().finishedAllTime == 1)   // one tick, not two
+    }
+
+    @Test func notReadStartsTheReadingAgain() throws {
+        try save("https://example.com/post")
+        try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.95)
+        try clew.markNotFinished(itemId: try #require(articles.first).id)
+        #expect(try chrome("example.com/post") == ChromeArticle(ref: "example.com/post", keys: ["example.com/post"], read: false, progress: 0, round: 1))
+        #expect(try page().notStarted.count == 1)
+        // An older sitting's reading still on its way is not counted.
+        #expect(throws: ClewError.notAllowed) { try clew.articleProgress(ref: "example.com/post", round: -1, fraction: 0.5) }
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.95) == .stale)
+        #expect(try page().done.isEmpty && page().inProgress.isEmpty)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 1, fraction: 0.95) == .read)
+    }
+
+    /// Gemini review: with the clock set back, "Not read" still starts again from 0.
+    @Test func notReadStartsAgainWhenTheClockWentBack() throws {
+        try save("https://example.com/post")
+        try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.95)
+        later(-86_400)
+        try clew.markNotFinished(itemId: try #require(articles.first).id)
+        #expect(try chrome("example.com/post").progress == 0)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 1, fraction: 0.01) == .counted)
+        #expect(try chrome("example.com/post").progress == 0.01)
+    }
+
+    @Test func savingADeletedArticleAgainStartsItsReadingAgain() throws {
+        try save("https://example.com/post")
+        try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.5)
+        try clew.deleteItem(itemId: try #require(articles.first).id)
+        #expect(try clew.savedArticles().isEmpty)
+        #expect(try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.6) == .gone)
+        #expect(try clew.articleProgress(ref: "example.com/other", round: 0, fraction: 0.6) == .gone)
+        later(60)
+        try save("https://example.com/post")
+        #expect(try chrome("example.com/post").round == 1 && chrome("example.com/post").progress == 0)
+    }
+
+    @Test func chromeGetsEveryAddressOfAnArticle() throws {
+        try save("https://example.com/amp/story", canonical: "https://example.com/story")
+        #expect(try chrome("example.com/story").keys == ["example.com/story", "example.com/amp/story"])
+    }
+
+    @Test func readingIsRefusedWhenOffOrOutOfRange() throws {
+        try save("https://example.com/post")
+        for bad in [Double.nan, -0.1, 1.5] {
+            #expect(throws: ClewError.notAllowed) { try clew.articleProgress(ref: "example.com/post", round: 0, fraction: bad) }
+        }
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(throws: ClewError.listTurnedOff) { try clew.savedArticles() }
+        #expect(throws: ClewError.listTurnedOff) { try clew.articleProgress(ref: "example.com/post", round: 0, fraction: 0.5) }
+    }
+
+    /// The extension matches pages by the same rule (Contract/v1/article-keys.json).
+    @Test func keysMatchTheSharedCases() throws {
+        struct Case: Decodable { let address: String; let key: String? }
+        struct Cases: Decodable { let keys: [Case] }
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Contract/v1/article-keys.json")
+        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file)).keys
+        #expect(cases.count >= 10)
+        for c in cases {
+            #expect(Clew.articleKey(of: c.address) == c.key, "\(c.address) → \(Clew.articleKey(of: c.address) ?? "nil")")
+        }
+    }
 }

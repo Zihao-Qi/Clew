@@ -1,7 +1,7 @@
 // The same files the Swift ContractTests decode (Contract/v1/README.md).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { isArticleResponse, isBookmarkResponse, isFailure, isHello, isImportResponse, isListsResponse, isPairResponse, type ArticleRequest, type ImportRequest, type PairRequest } from "../src/contract";
+import { isArticleProgressResponse, isSavedArticlesResponse, isArticleResponse, isBookmarkResponse, isFailure, isHello, isImportResponse, isListsResponse, isPairResponse, type ArticleRequest, type ImportRequest, type PairRequest } from "../src/contract";
 import { BookmarkScan, bookmarkClick, readWindow } from "../src/x";
 import { hmac } from "../src/gateway";
 import { pageToSave } from "../src/articles";
@@ -27,6 +27,11 @@ describe("contract", () => {
     expect(isBookmarkResponse(example("bookmark.response.json"))).toBe(true);
     expect(isFailure(example("failure.response.json"))).toBe(true);
     expect(isListsResponse(example("lists.response.json"))).toBe(true);
+    expect(isSavedArticlesResponse(example("articles.list.response.json"))).toBe(true);
+    expect(isSavedArticlesResponse({ articles: [{ ref: "a", keys: ["a"], read: false, progress: 0, round: 0.5 }] })).toBe(false);
+    expect(isSavedArticlesResponse({ articles: [{ ref: "a", keys: "a", read: false, progress: 0, round: 0 }] })).toBe(false);
+    expect(isArticleProgressResponse(example("articles.progress.response.json"))).toBe(true);
+    expect(isArticleProgressResponse({ result: "maybe" })).toBe(false);
     expect(isArticleResponse(example("articles.response.json"))).toBe(true);
   });
 

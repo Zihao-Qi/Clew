@@ -1,0 +1,124 @@
+{
+  "keys": [
+    {
+      "address": "https://www.Example.com/post/?utm_source=x&id=3#c",
+      "key": "example.com/post?id=3"
+    },
+    {
+      "address": "http://example.com:80/a",
+      "key": "example.com/a"
+    },
+    {
+      "address": "https://example.com:443/a",
+      "key": "example.com/a"
+    },
+    {
+      "address": "https://example.com:8443/a/",
+      "key": "example.com:8443/a"
+    },
+    {
+      "address": "https://me:pw@blog.example.com/p?fbclid=1&gclid=2",
+      "key": "blog.example.com/p"
+    },
+    {
+      "address": "https://example.com/",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com//",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com/?utm_medium=x&",
+      "key": "example.com"
+    },
+    {
+      "address": "https://example.com/p?page=2&",
+      "key": "example.com/p?page=2"
+    },
+    {
+      "address": "https://example.com/p?UTM_Campaign=a&b",
+      "key": "example.com/p?b"
+    },
+    {
+      "address": "https://example.com/caf%c3%a9?q=%C3%A9",
+      "key": "example.com/caf%c3%a9?q=%C3%A9"
+    },
+    {
+      "address": "HTTPS://EXAMPLE.COM/Post",
+      "key": "example.com/Post"
+    },
+    {
+      "address": "ftp://example.com/x",
+      "key": null
+    },
+    {
+      "address": "not an address",
+      "key": null
+    },
+    {
+      "address": "https://example.com/p?filter[tag]=swift",
+      "key": "example.com/p?filter%5Btag%5D=swift"
+    },
+    {
+      "address": "https://example.com/p?q=a|b&r={1}&s=^x`",
+      "key": "example.com/p?q=a%7Cb&r=%7B1%7D&s=%5Ex%60"
+    },
+    {
+      "address": "https://example.com/p/[id]|x",
+      "key": "example.com/p/%5Bid%5D%7Cx"
+    },
+    {
+      "address": "https://example.com/p?q=a%27b",
+      "key": "example.com/p?q=a%27b"
+    },
+    {
+      "address": "https://example.com/p?q=%5Btag%5D",
+      "key": "example.com/p?q=%5Btag%5D"
+    },
+    {
+      "address": "https://example.com/p/café",
+      "key": "example.com/p/caf%C3%A9"
+    },
+    {
+      "address": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "key": null
+    },
+    {
+      "address": "https://example.com/p?q=a\\b",
+      "key": "example.com/p?q=a%5Cb"
+    },
+    {
+      "address": "https://example.com/p?q=a%b&r=%zz",
+      "key": "example.com/p?q=a%25b&r=%25zz"
+    },
+    {
+      "address": "https://example.com/50%off",
+      "key": "example.com/50%25off"
+    },
+    {
+      "address": "https://example.com/p?q=100%25",
+      "key": "example.com/p?q=100%25"
+    },
+    {
+      "address": "https://example.com/p?q=100%25&r=50%",
+      "key": "example.com/p?q=100%25&r=50%25"
+    },
+    {
+      "address": "https://example.com/p?q=a%20b&r=a\\b",
+      "key": "example.com/p?q=a%20b&r=a%5Cb"
+    },
+    {
+      "address": "https://example.com/p/a%20b/50%off",
+      "key": "example.com/p/a%20b/50%25off"
+    },
+    {
+      "address": "https://example.com/p?q=a%20b&utm_source=x%zz",
+      "key": "example.com/p?q=a%20b"
+    },
+    {
+      "address": "https://example.com/p/a%20b?f[x]=1",
+      "key": "example.com/p/a%20b?f%5Bx%5D=1"
+    }
+  ]
+}

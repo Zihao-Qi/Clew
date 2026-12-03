@@ -79,6 +79,24 @@ public enum API {
         public var saved: ArticleSaved
     }
 
+    /// `GET /v1/articles` (scope `import`): the saved articles, so Chrome matches pages
+    /// itself and tells Clew only about saved ones (SPEC "What stays in Chrome").
+    public struct SavedArticlesResponse: Codable, Hashable, Sendable {
+        public var articles: [ChromeArticle]
+    }
+
+    /// `POST /v1/articles/progress` (scope `import`): how much of a saved article has
+    /// been read in Chrome, in reading `round`.
+    public struct ArticleProgressRequest: Codable, Hashable, Sendable {
+        public var ref: String
+        public var round: Int
+        public var fraction: Double
+    }
+
+    public struct ArticleProgressResponse: Codable, Hashable, Sendable {
+        public var result: ArticleProgressResult
+    }
+
     /// `GET /v1/lists` (scope `import`): each list the extension feeds, and whether the
     /// user has it on (Settings › General › Lists).
     public struct ListsResponse: Codable, Hashable, Sendable {

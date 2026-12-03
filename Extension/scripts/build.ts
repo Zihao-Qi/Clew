@@ -17,6 +17,7 @@ await run("background.ts", "esm");
 await run("popup.ts", "esm");
 await run("content.ts", "iife"); // content scripts can't be modules
 await run("content-x.ts", "iife");
+await run("content-article.ts", "iife");
 cpSync(`${root}static`, `${root}dist`, { recursive: true });
 // A release stamps its version (CLEW_VERSION, e.g. 1.4.0) into the built manifest, so the
 // extension and the app it ships with carry the same number (.github/workflows/release.yml).

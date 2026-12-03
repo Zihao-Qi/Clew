@@ -34,6 +34,7 @@
     "%lld of %lld steps" : {},
     "%lld of %lld steps done" : {},
     "%lld of the last 7 · %lld of the last 14" : {},
+    "%lld percent read" : {},
     "%lld percent watched" : {},
     "%lld read" : {},
     "%lld removed" : {},

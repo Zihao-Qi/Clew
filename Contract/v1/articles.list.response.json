@@ -1,0 +1,14 @@
+{
+  "articles": [
+    {
+      "ref": "example.com/post",
+      "keys": [
+        "example.com/post",
+        "example.com/amp/post"
+      ],
+      "read": false,
+      "progress": 0.42,
+      "round": 1
+    }
+  ]
+}

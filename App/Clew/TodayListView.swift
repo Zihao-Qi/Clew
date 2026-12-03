@@ -1396,7 +1396,7 @@ struct RowView: View {
     /// "40 percent watched" for a started video, read with the title.
     private var watchedValue: Text {
         guard item.progress.target == nil, let watched = model.watched[row.id], watched > 0 else { return Text(verbatim: "") }
-        return Text("\(Int((watched * 100).rounded())) percent watched")
+        return Text(verbatim: CollectionStyle.progress(watched, item.source))
     }
 
     private var tapLabel: Text {

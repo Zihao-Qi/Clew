@@ -15,6 +15,9 @@ test suites must pass again.
 | `bookmark.request.json`, `bookmark.response.json` | `POST /v1/bookmark`, `Authorization: Bearer <token>`: the bookmark button was clicked (`bookmarked` false = removed) |
 | `lists.response.json` | `GET /v1/lists`, `Authorization: Bearer <token>`: each list and whether it is on in Clew's Settings (the extension stops for a list that is off) |
 | `articles.request.json`, `articles.response.json` | `POST /v1/articles`, `Authorization: Bearer <token>`: a page saved to Articles; `canonical` optional (only when the page's own, not after its address changed in place); `saved` is `added`, `already`, `alreadyRead` or `restored`. Clew applies the address rules itself |
+| `articles.list.response.json` | `GET /v1/articles`, `Authorization: Bearer <token>`: the saved articles (not deleted), so Chrome matches pages itself; `keys` are every address key that is the article (its `ref` first); `round` grows with "Not read" and with saving it again after a delete. 409 when Articles is off |
+| `article-keys.json` | Not a message: addresses and the key each is matched by (`null`: not saveable). Clew (`Articles.swift`) and the extension (`src/address.ts`) both check every row, so a page in Chrome is matched as Clew matches it |
+| `articles.progress.request.json`, `articles.progress.response.json` | `POST /v1/articles/progress`, `Authorization: Bearer <token>`: the share of an article read in Chrome (0–1) in reading `round`; `result` is `counted`, `read` (90% or more: a tick dated today, or read already), `stale` (an earlier round) or `gone` (not saved). 400 for a share outside 0–1, 409 when Articles is off |
 | `failure.response.json` | any error: `{"error": "…"}` with a 4xx/5xx status |
 
 Every request must carry `Host: 127.0.0.1:<port>`; an `Origin`, if present, must be

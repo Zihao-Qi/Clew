@@ -3,14 +3,18 @@
 // A process squatting on the port cannot, so it never sees the token.
 
 import {
+  isArticleProgressResponse,
   isArticleResponse,
   isBookmarkResponse,
   isFailure,
   isHello,
   isImportResponse,
   isListsResponse,
+  isSavedArticlesResponse,
   isPairResponse,
   PORTS,
+  type ArticleProgressRequest,
+  type ArticleProgressResponse,
   type ArticleRequest,
   type ArticleResponse,
   type BookmarkRequest,
@@ -19,6 +23,7 @@ import {
   type ImportResponse,
   type ListsResponse,
   type PairResponse,
+  type SavedArticlesResponse,
 } from "./contract";
 
 export interface Pairing {
@@ -133,6 +138,23 @@ export class Gateway {
   async saveArticle(pairing: Pairing, request: ArticleRequest): Promise<{ response: ArticleResponse; port: number }> {
     const { body, port } = await this.post(pairing, "/v1/articles", request);
     if (!isArticleResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
+    return { response: body, port };
+  }
+
+  /** The saved articles, so pages are matched in Chrome (SPEC "What stays in Chrome"). */
+  async savedArticles(pairing: Pairing): Promise<{ response: SavedArticlesResponse; port: number }> {
+    const { body, port } = await this.send(pairing, "/v1/articles");
+    if (!isSavedArticlesResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
+    return { response: body, port };
+  }
+
+  /** How much of a saved article has been read. */
+  async articleProgress(
+    pairing: Pairing,
+    request: ArticleProgressRequest,
+  ): Promise<{ response: ArticleProgressResponse; port: number }> {
+    const { body, port } = await this.post(pairing, "/v1/articles/progress", request);
+    if (!isArticleProgressResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
     return { response: body, port };
   }
 
