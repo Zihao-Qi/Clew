@@ -16,7 +16,8 @@ extension AppModel {
     /// The task a note is written during, chosen when the box opens (SPEC "Notes"): the
     /// focus timer's task if a focus (not a break) is running and its time is not up; else,
     /// with the timeline on, a block running now that still needs something.
-    func noteContext(now: Date = Date()) -> NoteContext? {
+    func noteContext(now given: Date? = nil) -> NoteContext? {
+        let now = given ?? self.now()
         if let timer = focus, timer.phase == .focus, !timer.isOver(at: now), let task = item(timer.itemId) {
             let detail: String
             if timer.isPaused {

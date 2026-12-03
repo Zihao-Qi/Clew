@@ -37,7 +37,7 @@ COVERS = {
     # The timeline and the event page.
     "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT},
     "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT},
-    "App/Clew/Snapshot.swift": {NEWTASK, EVENT},
+    "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES},   # MiddayClock is used by the steps and notes checks
     "App/Clew/EventEditView.swift": {EVENT}, "App/Clew/CalendarSource.swift": {EVENT},
     "App/Clew/TimePicker.swift": {EVENT},
     # No check covers these (Settings panes, the live EventKit check): check by hand.

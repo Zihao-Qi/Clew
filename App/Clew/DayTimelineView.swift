@@ -312,7 +312,7 @@ struct DayTimelineView: View {
     /// day's last one if none is left), with now in view.
     private func openNewTaskAtNextQuarter() {
         centreOnNow()
-        let minutes = Date().timeIntervalSince(day.start) / 60
+        let minutes = model.now().timeIntervalSince(day.start) / 60
         let next = (minutes / Double(TimelineMetrics.quarter)).rounded(.down) + 1
         newTask = NewTaskDraft(minutesIn: next * Double(TimelineMetrics.quarter), day: day)
     }
@@ -512,12 +512,14 @@ struct DayTimelineView: View {
                     }
                     // The current time, redrawn each minute (popover content: a TimelineView
                     // is fine here, unlike in the menu bar label).
-                    TimelineView(.everyMinute) { context in
-                        if context.date >= day.start, context.date < day.end {
+                    TimelineView(.everyMinute) { _ in
+                        // Clew's time, which the checks set (Gemini review 2026-12-03).
+                        let now = model.now()
+                        if now >= day.start, now < day.end {
                             Rectangle()
                                 .fill(Color.accentColor.opacity(0.7))
                                 .frame(width: g.size.width - labelWidth + TimelineMetrics.labelGap - TimelineMetrics.trailing, height: 1)
-                                .offset(x: labelWidth - TimelineMetrics.labelGap, y: TimelineMetrics.y(context.date, in: day))
+                                .offset(x: labelWidth - TimelineMetrics.labelGap, y: TimelineMetrics.y(now, in: day))
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -546,7 +548,7 @@ struct DayTimelineView: View {
     }
 
     private func centreOnNow() {
-        let minutes = Int(Date().timeIntervalSince(day.start) / 60)
+        let minutes = Int(model.now().timeIntervalSince(day.start) / 60)
         let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
         topQuarter = max(0, min(minutes / TimelineMetrics.quarter - TimelineMetrics.quartersBeforeNow,
                                 TimelineMetrics.quarters(day) - visible))
@@ -640,7 +642,10 @@ struct TimelineBlockView: View {
     private var start: Date { b.start.addingTimeInterval(TimeInterval(startBy * 60)) }
     /// Running now: it stands out a little (user, 2026-11-11). Redrawn at each block's start
     /// and end, when the app refreshes.
-    private var isNow: Bool { block.state == .pending && !looksDone && b.start <= Date() && Date() < b.end }
+    private var isNow: Bool {
+        let now = model.now()
+        return block.state == .pending && !looksDone && b.start <= now && now < b.end
+    }
     private var height: CGFloat { CGFloat(minutes) * TimelineMetrics.pointsPerMinute }
 
     var body: some View {
@@ -995,7 +1000,7 @@ struct TimelineBlockView: View {
             Button("Details", action: onOpen)
             Button("Edit…") { onEdit(row.item) }
             if let timer {
-                if timer.phase == .focus, timer.isOver(at: Date()) {
+                if timer.phase == .focus, timer.isOver(at: model.now()) {
                     if !row.isGoalReached {
                         Button(row.item.kind == .goal ? "+1 and stop" : "Done and stop") { model.finishFocus(row) }
                     }
@@ -1291,7 +1296,7 @@ struct PlaceView: View {
         guard let day else { return }
         let block = day.blocks.first { $0.id == blockId }?.block
         // A new block starts at the next quarter hour; a moved one where it is.
-        time = day.nextQuarter(after: block?.start ?? Date())
+        time = day.nextQuarter(after: block?.start ?? model.now())
         minutes = block?.minutes ?? Clew.blockDefaultMinutes
     }
 

@@ -173,7 +173,7 @@ final class NoteBox: NSObject, NSWindowDelegate {
     /// A running focus (not a break, not one already paused, its time not up) stops.
     private func pauseFocusForNote() {
         guard pausedFocus == nil, let model, let timer = model.focus, timer.phase == .focus,
-              !timer.isPaused, !timer.isOver(at: Date()) else { return }
+              !timer.isPaused, !timer.isOver(at: model.now()) else { return }
         model.pauseFocus()
         if model.focus?.isPaused == true { pausedFocus = (timer.itemId, timer.startedAt) }
     }

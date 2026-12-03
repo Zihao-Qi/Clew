@@ -216,7 +216,7 @@ struct NotesView: View {
                         .onTapGesture { startEditing(note) }
                         .debugFrame("note:\(note.id)")
                 }
-                Text(verbatim: NoteTime.caption(note)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(verbatim: NoteTime.caption(note, now: model.now())).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             // While the pointer is on it: ✨ suggests a task (SPEC "Notes to tasks"), and one
             // click makes it a task in Today. Always laid out, shown only then: hovering never
@@ -254,7 +254,7 @@ struct NotesView: View {
         }
         // While editing, VoiceOver reaches the field itself (review).
         .accessibilityElement(children: editing == note.id ? .contain : .combine)
-        .accessibilityLabel(editing == note.id ? Text("Edit note") : Text(verbatim: "\(note.text), \(NoteTime.caption(note))"))
+        .accessibilityLabel(editing == note.id ? Text("Edit note") : Text(verbatim: "\(note.text), \(NoteTime.caption(note, now: model.now()))"))
         .accessibilityActions {
             Button("Edit") { startEditing(note) }
             if canSuggest, !asks.isBusy, editing != note.id {
@@ -282,9 +282,9 @@ struct NotesView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Group {
                     if let made = note.madeTo {
-                        Text(verbatim: "\(NoteTime.caption(note)) · ") + (made == .today ? Text("→ Today") : Text("→ Later"))
+                        Text(verbatim: "\(NoteTime.caption(note, now: model.now())) · ") + (made == .today ? Text("→ Today") : Text("→ Later"))
                     } else {
-                        Text(verbatim: NoteTime.caption(note))
+                        Text(verbatim: NoteTime.caption(note, now: model.now()))
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -309,7 +309,7 @@ struct NotesView: View {
     }
 
     private func doneLabel(_ note: QuickNote) -> Text {
-        let base = Text(verbatim: "\(note.text), \(NoteTime.caption(note))")
+        let base = Text(verbatim: "\(note.text), \(NoteTime.caption(note, now: model.now()))")
         switch note.madeTo {
         case .today?: return base + Text(verbatim: ", ") + Text("made a task in Today")
         case .later?: return base + Text(verbatim: ", ") + Text("made a task in Later")

@@ -343,7 +343,7 @@ struct EditView: View {
         openBlock = open
         _onTimeline = State(initialValue: open != nil)
         _time = State(initialValue: open.map { TimeOfDay(pickerDate: $0.start) }
-            ?? model.timeline?.nextQuarter(after: Date()) ?? TimeOfDay(hour: 9, minute: 0)!)
+            ?? model.timeline?.nextQuarter(after: model.now()) ?? TimeOfDay(hour: 9, minute: 0)!)
         _blockMinutes = State(initialValue: open?.minutes ?? Clew.blockDefaultMinutes)
         canBePriority = model.canBePriority(item)
         _priority = State(initialValue: item.priority)
