@@ -194,18 +194,30 @@ chrome.permissions.onRemoved.addListener(() => void syncTracking());
 
 /** Asks Clew which lists are on and keeps the answer for the content scripts (SPEC
  * "Collections", 2026-12-02; see lists.ts). */
+/** Bumped when Clew refuses something because a list is off: a list answer asked for
+ * before that is older than it, and is dropped (Gemini review). */
+let offNoted = 0;
+
 function refreshLists(): Promise<void> {
+  const noted = offNoted;
   return refresh({
     pairing: async () => (await load()).pairing,
     lists: (pairing) => gateway.lists(pairing),
-    store: (off) => chrome.storage.local.set({ [LISTS_KEY]: off }),
+    // In order with the rest of what is kept: not after unpairing, nor over a newer "off".
+    store: (off) =>
+      oneAtATime(async () => {
+        if (noted !== offNoted || !(await load()).pairing) return;
+        await chrome.storage.local.set({ [LISTS_KEY]: off });
+      }),
   });
 }
 
 /** Clew refused an import because the list is off: stop for it now, not at the next check. */
 async function noteTurnedOff(source: ListSource): Promise<void> {
+  offNoted++;
   await oneAtATime(async () => {
-    const { listsOff } = await load();
+    const { listsOff, pairing } = await load();
+    if (!pairing) return;
     await chrome.storage.local.set({ [LISTS_KEY]: withOff(listsOff, source) });
   });
 }

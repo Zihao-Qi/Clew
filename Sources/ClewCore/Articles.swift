@@ -222,7 +222,7 @@ extension Clew {
     /// The address as saved: http or https only, without its `#` part, its user name
     /// and password, or tracking parameters (`utm_*`, `fbclid`, `gclid`).
     static func articleAddress(_ raw: String, limit: Int = maxArticleAddress) -> URL? {
-        guard raw.utf8.count <= limit, var parts = URLComponents(string: raw),
+        guard raw.utf8.count <= limit, var parts = URLComponents(string: encodedAsChrome(raw)),
               let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = parts.host?.lowercased(), !host.isEmpty
         else { return nil }
@@ -264,6 +264,28 @@ extension Clew {
         // Ignoring case: `%c3%a9` and `%C3%A9` are one address (Gemini review).
         let key = articleKey(own).lowercased()
         return [title, "https://" + title, "http://" + title].contains { articleAddress($0, limit: .max).map(articleKey)?.lowercased() == key }
+    }
+
+    /// After the host, the characters Chrome leaves as they are and URLComponents would
+    /// encode written encoded first (`[ ] { } | ^` backtick, backslash, a `%` that starts
+    /// no escape): URLComponents then encodes nothing again (it would turn every `%20` of
+    /// such an address into `%2520`: Gemini review). The extension writes them alike.
+    static func encodedAsChrome(_ raw: String) -> String {
+        guard let scheme = raw.range(of: "://") else { return raw }
+        let rest = raw[scheme.upperBound...]
+        guard let cut = rest.firstIndex(where: { "/?#".contains($0) }) else { return raw }
+        var out = String(raw[..<cut])
+        let tail = Array(raw[cut...])
+        for (i, c) in tail.enumerated() {
+            if "[]{}|^`\\".contains(c) {
+                out += String(format: "%%%02X", c.asciiValue ?? 0)
+            } else if c == "%", !(i + 2 < tail.count && tail[i + 1].isHexDigit && tail[i + 2].isHexDigit) {
+                out += "%25"
+            } else {
+                out.append(c)
+            }
+        }
+        return out
     }
 
     /// A site is its host with and without `www.` (another subdomain is another site).

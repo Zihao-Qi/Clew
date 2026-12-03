@@ -1202,6 +1202,8 @@ M = [
  ("AR65 reset dated now", C+"Articles.swift", "observedAt: max(now, kept.observedAt)", "observedAt: now", "ArticleTests"),
  ("W35 progress without a token", W+"Gateway.swift", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n        if let denied = authorize(request, .import) { return denied }\n", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n", "GatewayTests"),
  ("AR66 progress dated now", C+"Articles.swift", "let at = max(now, kept?.observedAt ?? now)", "let at = now", "ArticleTests"),
+ ("AR67 parsed as given", C+"Articles.swift", "URLComponents(string: encodedAsChrome(raw))", "URLComponents(string: raw)", "ArticleTests"),
+ ("AR68 valid escapes encoded again", C+"Articles.swift", "tail[i + 1].isHexDigit && tail[i + 2].isHexDigit", "false", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
