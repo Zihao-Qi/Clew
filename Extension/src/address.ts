@@ -12,7 +12,10 @@ function isTracking(name: string): boolean {
 /** Characters Chrome leaves as they are in an address and Clew writes encoded (its
  * URLComponents), so both keys read alike (Gemini review). */
 const encodeAsClew = (s: string) =>
-  s.replace(/[[\]{}|^`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+  s
+    .replace(/[[\]{}|^`\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`)
+    // A `%` that starts no escape is a `%` itself.
+    .replace(/%(?![0-9A-Fa-f]{2})/g, "%25");
 
 /** Clew refuses longer addresses. */
 const MAX_ADDRESS = 2_048;

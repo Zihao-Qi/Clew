@@ -31,6 +31,7 @@ describe("part sizes", () => {
     // A short heading, and text mixing both, count by what they hold (Gemini review).
     expect(partSize("第一章").weight).toBe(150);
     expect(partSize("我们用 Swift 写 2 个 app").weight).toBe(550); // 5 characters, 3 words
+    expect(partSize("第一，第二。").weight).toBe(200); // punctuation is not a word
   });
 });
 
@@ -92,10 +93,23 @@ describe("the reading clock", () => {
     expect(clock.state()).toEqual({ read: [0], partly: {} });
   });
 
-  test("jumping to the bottom of a tall part reads none of it", () => {
+  test("jumping to the bottom of a tall part reads none of it, however long it stays", () => {
     const clock = new ReadingClock([partSize(words(100))]);
     for (let s = 0; s < 20; s++) clock.tick(1_000, [tall(1_200)], WINDOW, true);
     expect(clock.fraction()).toBe(0);
+    // Then up to its top and down again quickly: only the time spent there counts.
+    clock.tick(1_000, [tall(0)], WINDOW, true);
+    clock.tick(500, [tall(800)], WINDOW, true);
+    clock.tick(500, [tall(1_200)], WINDOW, true);
+    expect(clock.fraction()).toBeCloseTo(0.2);
+  });
+
+  test("what was shown of a tall part stays shown when scrolling back up", () => {
+    const clock = new ReadingClock([partSize(words(100))]); // 10 s
+    clock.tick(1_000, [tall(0)], WINDOW, true);
+    clock.tick(1_000, [tall(800)], WINDOW, true); // 80% shown
+    for (let s = 0; s < 8; s++) clock.tick(1_000, [tall(0)], WINDOW, true);
+    expect(clock.fraction()).toBeCloseTo(0.8);
   });
 
   test("a tall part read partly before goes on from there", () => {
@@ -141,6 +155,11 @@ describe("what the background keeps", () => {
     );
     expect(partly.state).toEqual({ read: [2], partly: { "4": 0.5, "5": 0.6 } });
     expect(partly.fraction).toBeCloseTo(0.21); // 1 + 0.5 + 0.6 of 10
+    // What the page last said counts too.
+    expect(mergeReading(reading(0, [0], 0.1), reading(0, [0], 0.5)).fraction).toBe(0.5);
+    // A tab that loaded fewer parts neither shrinks the page nor drops parts read.
+    const short = { round: 0, state: { read: [1], partly: {} }, weights: [1, 1], fraction: 0.5 };
+    expect(mergeReading(reading(0, [0, 5, 6, 7, 8, 9], 0.6), short).fraction).toBeCloseTo(0.7);
   });
 
   const article = (ref: string, round = 0, read = false, keys = [ref]): ChromeArticle => ({ ref, keys, read, progress: 0, round });
@@ -151,8 +170,8 @@ describe("what the background keeps", () => {
   });
 
   test("a new point of progress is sent; less is not", () => {
-    const kept = { a: reading(0, [], 0.425, 0.42), b: reading(0, [], 0.43, 0.42), c: reading(0, [], 0.001) };
-    expect(toSend(kept).map(([ref]) => ref)).toEqual(["b", "c"]);
+    const kept = { a: reading(0, [], 0.425, 0.42), b: reading(0, [], 0.43, 0.42), c: reading(0, [], 0.001), d: reading(0, [], 0.29, 0.28) };
+    expect(toSend(kept).map(([ref]) => ref)).toEqual(["b", "c", "d"]);
   });
 
   test("a page is a saved, unread article by any of its keys", () => {
@@ -166,7 +185,9 @@ describe("what the background keeps", () => {
     const granted = ["http://127.0.0.1/*", "https://x.com/*", "*://medium.com/*", "*://www.medium.com/*", "*://*/*", "https://*/*",
       "*://www.youtube.com/*", "*://x.com/*", "*://*.substack.com/*"];
     expect(trackedOrigins(granted)).toEqual(["*://medium.com/*", "*://www.medium.com/*"]);
-    expect(["youtube.com", "www.youtube.com", "x.com", "127.0.0.1", "localhost"].every(isOwnSite)).toBe(true);
-    expect(isOwnSite("medium.com")).toBe(false);
+    expect(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "mobile.x.com", "x.com", "127.0.0.1", "127.0.0.1:39271",
+      "localhost"].every(isOwnSite)).toBe(true);
+    expect(["medium.com", "notyoutube.com", "box.com"].some(isOwnSite)).toBe(false);
+    expect(trackedOrigins(["*://m.youtube.com/*", "*://127.0.0.1:39271/*"])).toEqual([]);
   });
 });

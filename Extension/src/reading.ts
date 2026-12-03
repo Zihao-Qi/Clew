@@ -22,8 +22,8 @@ const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
  * Gemini review). The weight is the same measure without the one-second floor. */
 export function partSize(text: string): PartSize {
   const characters = (text.match(UNSPACED) ?? []).length;
-  const rest = text.replace(UNSPACED, " ").trim();
-  const words = rest ? rest.split(/\s+/).length : 0;
+  // Words hold a letter or a digit: punctuation between characters is not a word.
+  const words = text.replace(UNSPACED, " ").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const weight = (characters / CHARACTERS_A_MINUTE + words / WORDS_A_MINUTE) * 60_000;
   return { needMs: Math.max(1_000, weight), weight };
 }
@@ -85,9 +85,14 @@ export class ReadingClock {
     const need = size.needMs;
     // A part read partly in an earlier sitting goes on from there (Gemini review).
     const before = this.partly.get(i) ?? 0;
+    const tall = view.height > windowHeight;
+    const seenBefore = this.seen.get(i) ?? before;
+    // A tall part shown below what was seen of it is not being read: no time counts
+    // (time waited at its bottom would read it at once later: Gemini review).
+    if (tall && view.from > seenBefore * view.height + 1) return false;
     const spent = (this.spent.get(i) ?? before * need) + dt;
     this.spent.set(i, spent);
-    if (view.height <= windowHeight) {
+    if (!tall) {
       if (spent < need) return false;
       this.read.add(i);
       this.spent.delete(i);
@@ -96,8 +101,7 @@ export class ReadingClock {
     }
     // Taller than the window: counted by the share of it shown so far, from its top on
     // (a jump to its bottom does not show what is above: Gemini review), read in its time.
-    const seenBefore = this.seen.get(i) ?? before;
-    const seen = view.from <= seenBefore * view.height + 1 ? Math.max(seenBefore, Math.min(1, view.reach / view.height)) : seenBefore;
+    const seen = Math.max(seenBefore, Math.min(1, view.reach / view.height));
     this.seen.set(i, seen);
     const share = Math.min(seen, spent / need);
     if (share <= (this.partly.get(i) ?? 0)) return false;
@@ -165,7 +169,8 @@ export function mergeReading(kept: Reading | undefined, next: Reading): Reading 
   const read = [...new Set([...kept.state.read, ...next.state.read])].sort((a, b) => a - b);
   for (const i of read) delete partly[String(i)];
   const state = { read, partly };
-  const weights = next.weights.length ? next.weights : kept.weights;
+  // The page as measured with the most parts (a tab that loaded less knows fewer: Gemini review).
+  const weights = next.weights.length >= kept.weights.length ? next.weights : kept.weights;
   // What both read together, never less than either said (Gemini review).
   const fraction = Math.max(kept.fraction, next.fraction, shareRead(weights, state));
   return { round: kept.round, state, weights, fraction, sent: kept.sent };
@@ -179,7 +184,8 @@ export function pruneReading(reading: Record<string, Reading>, saved: ChromeArti
 
 /** Reading Clew has not taken yet (a share at least one point more than it has). */
 export function toSend(reading: Record<string, Reading>): [string, Reading][] {
-  return Object.entries(reading).filter(([, r]) => Math.floor(r.fraction * 100) > Math.floor((r.sent ?? -0.01) * 100));
+  const points = (share: number) => Math.floor(share * 100 + 1e-6); // 0.29 is 29 points, not 28
+  return Object.entries(reading).filter(([, r]) => points(r.fraction) > (r.sent === undefined ? -1 : points(r.sent)));
 }
 
 /** The saved, unread article a page is, by any of its keys. */
@@ -190,8 +196,10 @@ export function articleFor(keys: string[], saved: ChromeArticle[]): ChromeArticl
 /** The extension's own sites: never tracked as articles. */
 export const OWN_SITES = ["youtube.com", "x.com", "127.0.0.1", "localhost"];
 
+/** One of them, any of its subdomains (m.youtube.com), on any port. */
 export function isOwnSite(site: string): boolean {
-  return OWN_SITES.includes(site.replace(/^www\./, ""));
+  const host = site.toLowerCase().replace(/:\d+$/, "");
+  return OWN_SITES.some((own) => host === own || host.endsWith(`.${own}`));
 }
 
 /** The sites asked for one at a time from the popup (`*://medium.com/*`), and only

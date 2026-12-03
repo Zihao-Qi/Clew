@@ -6,7 +6,8 @@ import { Gateway, GatewayError, type Pairing } from "./gateway";
 import { LISTS_KEY, refreshLists as refresh, withOff } from "./lists";
 import { saveIfOn } from "./articles";
 import type { ArticleMatch } from "./content-article";
-import { articleFor, emptyState, mergeReading, pruneReading, toSend, trackedOrigins, type Reading, type ReadState } from "./reading";
+import { articleFor, emptyState, isOwnSite, mergeReading, pruneReading, toSend, trackedOrigins, type Reading, type ReadState } from "./reading";
+import { siteOf, siteOrigins } from "./address";
 
 /** The saved articles, as Clew last listed them, and what was read of them. */
 const ARTICLES_KEY = "savedArticles";
@@ -70,9 +71,11 @@ function oneAtATime<T>(change: () => Promise<T>): Promise<T> {
 
 /** Asks Clew for the saved articles (and drops what was read of ones gone or in an
  * earlier round), then sends what Clew does not have yet. Nothing while Articles is off. */
+let asked = 0;
 async function refreshArticles(): Promise<void> {
   const { pairing, listsOff } = await load();
   if (!pairing || listsOff?.includes("extension.articles")) return;
+  const question = ++asked;
   let articles: ChromeArticle[];
   try {
     articles = (await gateway.savedArticles(pairing)).response.articles;
@@ -81,7 +84,10 @@ async function refreshArticles(): Promise<void> {
     return;
   }
   await oneAtATime(async () => {
-    const { reading, savedArticles } = await load();
+    const { reading, savedArticles, pairing: now, listsOff: off } = await load();
+    // Only the latest answer, and not after unpairing or turning Articles off meanwhile
+    // (an older list would drop a newer round's reading: Gemini review).
+    if (question !== asked || now?.token !== pairing.token || off?.includes("extension.articles")) return;
     const update: Record<string, unknown> = { [READING_KEY]: pruneReading(reading ?? {}, articles) };
     // Only a real change wakes the pages (their clocks keep going otherwise).
     if (JSON.stringify(savedArticles) !== JSON.stringify(articles)) update[ARTICLES_KEY] = articles;
@@ -128,9 +134,14 @@ async function sendReading(): Promise<void> {
 async function refreshArticlesList(): Promise<void> {
   const { pairing } = await load();
   if (!pairing) return;
+  const question = ++asked;
   try {
     const articles = (await gateway.savedArticles(pairing)).response.articles;
-    await oneAtATime(() => chrome.storage.local.set({ [ARTICLES_KEY]: articles }));
+    await oneAtATime(async () => {
+      const { pairing: now, listsOff } = await load();
+      if (question !== asked || now?.token !== pairing.token || listsOff?.includes("extension.articles")) return;
+      await chrome.storage.local.set({ [ARTICLES_KEY]: articles });
+    });
   } catch {
     // The next minute's check
   }
@@ -193,8 +204,10 @@ function refreshLists(): Promise<void> {
 
 /** Clew refused an import because the list is off: stop for it now, not at the next check. */
 async function noteTurnedOff(source: ListSource): Promise<void> {
-  const { listsOff } = await load();
-  await chrome.storage.local.set({ [LISTS_KEY]: withOff(listsOff, source) });
+  await oneAtATime(async () => {
+    const { listsOff } = await load();
+    await chrome.storage.local.set({ [LISTS_KEY]: withOff(listsOff, source) });
+  });
 }
 
 // Once a minute while Chrome is open: a switch changed in Clew reaches the extension
@@ -296,7 +309,7 @@ async function handle(message: Message): Promise<unknown> {
       }
     }
     case "forget":
-      await chrome.storage.local.clear();
+      await oneAtATime(() => chrome.storage.local.clear());
       return { ok: true };
     case "status": {
       const { pairing, status, listsOff } = await load();
@@ -313,11 +326,16 @@ async function handle(message: Message): Promise<unknown> {
     case "articleRead":
       await noteReading(message.ref, message.round, message.state, message.weights, message.fraction);
       return { ok: true };
-    case "trackNow":
-      // Just allowed from the popup: count on this page now, without loading it again.
+    case "trackNow": {
+      // Just allowed from the popup: count on this page now, without loading it again;
+      // only if the tab is still on that site (it may have moved on: Gemini review).
       await syncTracking();
+      const tab = await chrome.tabs.get(message.tabId).catch(() => undefined);
+      const site = tab?.url ? siteOf(tab.url) : undefined;
+      if (!site || isOwnSite(site) || !(await chrome.permissions.contains({ origins: siteOrigins(site) }))) return { ok: false };
       await chrome.scripting.executeScript({ target: { tabId: message.tabId }, files: ["content-article.js"] }).catch(() => {});
       return { ok: true };
+    }
   }
 }
 

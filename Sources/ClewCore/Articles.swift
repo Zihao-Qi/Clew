@@ -88,9 +88,13 @@ extension Clew {
             else { return .gone }
             guard (try Self.articleRounds(w)[ref] ?? 0) == round else { return .stale }
             guard try w.checkIns(itemIds: [item.id], from: LocalDay(year: 1, month: 1, day: 1)!).isEmpty else { return .read }
-            let before = try w.watchProgress(itemIds: [item.id])[item.id]?.fraction ?? 0
+            let kept = try w.watchProgress(itemIds: [item.id])[item.id]
+            let before = kept?.fraction ?? 0
             if fraction > before {
-                try w.save(WatchProgress(itemId: item.id, fraction: fraction, observedAt: now, source: .extensionArticles))
+                // Never dated before what it replaces, or the store keeps the old one
+                // (the clock set back after a reset: Gemini review).
+                let at = max(now, kept?.observedAt ?? now)
+                try w.save(WatchProgress(itemId: item.id, fraction: fraction, observedAt: at, source: .extensionArticles))
             }
             guard max(before, fraction) >= Self.articleReadAt else { return .counted }
             try w.insert(CheckIn(id: newID(), itemId: item.id, localDay: day, at: now, timeZoneId: zone.identifier,

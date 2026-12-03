@@ -295,6 +295,7 @@ import Testing
         try clew.markNotFinished(itemId: try #require(articles.first).id)
         #expect(try chrome("example.com/post").progress == 0)
         #expect(try clew.articleProgress(ref: "example.com/post", round: 1, fraction: 0.01) == .counted)
+        #expect(try chrome("example.com/post").progress == 0.01)
     }
 
     @Test func savingADeletedArticleAgainStartsItsReadingAgain() throws {

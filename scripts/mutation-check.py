@@ -1201,6 +1201,7 @@ M = [
  ("AR64 negative round", C+"Articles.swift", "(0...1).contains(fraction), round >= 0 else", "(0...1).contains(fraction) else", "ArticleTests"),
  ("AR65 reset dated now", C+"Articles.swift", "observedAt: max(now, kept.observedAt)", "observedAt: now", "ArticleTests"),
  ("W35 progress without a token", W+"Gateway.swift", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n        if let denied = authorize(request, .import) { return denied }\n", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n", "GatewayTests"),
+ ("AR66 progress dated now", C+"Articles.swift", "let at = max(now, kept?.observedAt ?? now)", "let at = now", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
