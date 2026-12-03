@@ -251,7 +251,7 @@ struct TodayListView: View {
                 if isOverTimeline(value.location.y), let day = model.timeline {
                     let start = TimelineMetrics.start(atContentY: value.location.y - timelineGeo.contentTop, in: day)
                     let open = day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
-                                                  && $0.block.end > Date() }?.block.minutes
+                                                  && $0.block.end > model.now() }?.block.minutes
                     let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: true,
                                     frame: blockFrame(start: start, minutes: minutes), start: start, minutes: minutes)
@@ -436,7 +436,7 @@ struct TodayListView: View {
             return false
         }
         let start = TimelineMetrics.start(atContentY: point.y - timelineGeo.contentTop, in: day)
-        let open = day.blocks.first { $0.block.stepId == entry.id && $0.block.end > Date() }?.block.minutes
+        let open = day.blocks.first { $0.block.stepId == entry.id && $0.block.end > model.now() }?.block.minutes
         let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
         lifted = Lifted(itemId: row.id, blockId: nil, title: "\(row.item.title) - \(entry.step.title)",
                         overTimeline: true, frame: blockFrame(start: start, minutes: minutes), start: start,
@@ -1027,7 +1027,7 @@ struct RowView: View {
         if timer != nil {
             content(now: model.clockTick)
         } else {
-            content(now: Date())
+            content(now: model.now())
         }
     }
 

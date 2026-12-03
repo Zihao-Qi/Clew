@@ -131,7 +131,12 @@ final class AppModel {
     private(set) var revealRequests = 0
     private(set) var revealing: UUID?
     private(set) var revealedBlock: UUID?
-    func requestReveal(_ itemId: UUID, now: Date = Date()) {
+    /// The time Clew's clock says: the wall clock in the app, a chosen one in its checks
+    /// (2026-12-03: the timeline checks failed in the last hours before 4 a.m.).
+    func now() -> Date { clew?.now() ?? Date() }
+
+    func requestReveal(_ itemId: UUID, now given: Date? = nil) {
+        let now = given ?? self.now()
         revealing = itemId
         if listRows.contains(where: { $0.id == itemId }) {
             highlightedRow = itemId
@@ -265,7 +270,7 @@ final class AppModel {
             if let running = focus {
                 // A break that is over simply ends; a timer whose task left Today (done
                 // elsewhere, deleted, moved to Later) ends with it.
-                let over = running.phase == .rest && running.isOver(at: Date())
+                let over = running.phase == .rest && running.isOver(at: now())
                 if over || !list.rows.contains(where: { $0.id == running.itemId }) {
                     _ = try? clew.stopFocus()
                     focus = nil
@@ -622,7 +627,7 @@ final class AppModel {
     /// Focus time ended, in whole minutes, if a focus (not a break) was running.
     private func rememberFocus(_ timer: FocusTimer?) {
         guard let timer, timer.phase == .focus, let item = item(timer.itemId) else { return }
-        let spent = (timer.pausedAt ?? Date()).timeIntervalSince(timer.startedAt) - timer.pausedFor
+        let spent = (timer.pausedAt ?? now()).timeIntervalSince(timer.startedAt) - timer.pausedFor
         let minutes = Int((min(spent, timer.length) / 60).rounded())
         if minutes > 0 { remember(.focusEnded, item, value: minutes) }
     }
@@ -760,7 +765,7 @@ final class AppModel {
     /// none is left), 30 minutes cut at the day's end.
     func placeStepAtNextQuarter(_ stepId: UUID) {
         guard let day = timeline else { return }
-        let minutes = Date().timeIntervalSince(day.start) / 60
+        let minutes = now().timeIntervalSince(day.start) / 60
         let next = (minutes / Double(Clew.blockStepMinutes)).rounded(.down) + 1
         placeStep(stepId, at: Clew.quarterStart(minutesIn: next * Double(Clew.blockStepMinutes), day: day))
     }
@@ -1282,7 +1287,8 @@ final class AppModel {
     private func scheduleRollover() {
         guard let clew else { return }
         rolloverTimer?.invalidate()
-        let fireAt = clew.nextRolloverInstant().addingTimeInterval(1)
+        // In so many seconds by Clew's clock, as the other timers.
+        let fireAt = Date().addingTimeInterval(clew.nextRolloverInstant().timeIntervalSince(now()) + 1)
         let timer = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
@@ -1296,8 +1302,11 @@ final class AppModel {
     private func scheduleFocusEnd() {
         focusEndTimer?.invalidate()
         focusEndTimer = nil
-        guard let endsAt = focus?.endsAt, endsAt > Date() else { return }
-        let timer = Timer(fire: endsAt.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
+        let now = now()
+        guard let endsAt = focus?.endsAt, endsAt > now else { return }
+        // In so many seconds, not at a wall-clock date: Clew's clock may differ from it.
+        let timer = Timer(fire: Date().addingTimeInterval(endsAt.timeIntervalSince(now) + 0.5), interval: 0,
+                          repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
         timer.tolerance = 1
@@ -1310,10 +1319,11 @@ final class AppModel {
     private func scheduleBlockEdge() {
         blockEdgeTimer?.invalidate()
         blockEdgeTimer = nil
-        let now = Date()
+        let now = now()
         let edges = (timeline?.blocks ?? []).flatMap { [$0.block.start, $0.block.end] }.filter { $0 > now }
         guard let next = edges.min() else { return }
-        let timer = Timer(fire: next.addingTimeInterval(0.5), interval: 0, repeats: false) { [weak self] _ in
+        let timer = Timer(fire: Date().addingTimeInterval(next.timeIntervalSince(now) + 0.5), interval: 0,
+                          repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
         timer.tolerance = 1
@@ -1327,10 +1337,10 @@ final class AppModel {
             focusTick = nil
             return
         }
-        clockTick = Date()
+        clockTick = now()
         guard focusTick == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.clockTick = Date() }
+            Task { @MainActor in if let self { self.clockTick = self.now() } }
         }
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)

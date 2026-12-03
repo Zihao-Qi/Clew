@@ -132,6 +132,10 @@ public final class Clew: Sendable {
 
     // MARK: - Time
 
+    /// The time, from the clock Clew was given: the app reads it rather than the wall
+    /// clock, so its checks can run at a time of their choosing.
+    public func now() -> Date { clock.now() }
+
     public func currentDay() -> LocalDay {
         LocalDay(of: clock.now(), in: zones.current(), rolloverHour: rolloverHour)
     }

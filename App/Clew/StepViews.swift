@@ -198,7 +198,7 @@ struct StepsList: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(Text("\(entry.step.title), step of \(row.item.title)"))
                     .accessibilityAddTraits(entry.isDone ? .isSelected : [])
-                if model.timelineShown, let start = model.timeline?.nextStart(ofStep: entry.id, now: Date()) {
+                if model.timelineShown, let start = model.timeline?.nextStart(ofStep: entry.id, now: model.now()) {
                     // Its block's start, until the block ends (SPEC 2026-11-22).
                     Text(start, format: .dateTime.hour().minute())
                         .font(.caption)
@@ -265,7 +265,7 @@ struct StepsList: View {
             // Not for a step already planned: its block offers Move to… (review). Done steps
             // too (user, 2026-11-22).
             if model.timelineShown, let day = model.timeline,
-               day.nextStart(ofStep: entry.id, now: Date()) == nil {
+               day.nextStart(ofStep: entry.id, now: model.now()) == nil {
                 Button("Put on timeline") { model.placeStepAtNextQuarter(entry.id) }
             }
         }
