@@ -31,24 +31,34 @@ extension Clew {
         let saved = canonical ?? own
         let keys = Set([own, saved].map(Self.articleKey))
         let ref = Self.articleKey(saved)
+        let ownKey = Self.articleKey(own)
         // A title that is the page's own address (Chrome's tab title for a page without
         // one) could carry its user name and password: the clean address stands in
-        // (GPT review 2026-12-03).
-        let given = Self.importedTitle(title).flatMap { Self.isAddress($0, of: own) ? nil : $0 }
+        // (GPT review 2026-12-03). Checked before a long title is shortened (Gemini review).
+        let raw = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let given = Self.isAddress(raw, of: own) ? nil : Self.importedTitle(title)
         let title = given ?? Self.importedTitle(ref) ?? ref
 
         let now = clockForQueries.now()
         return try storeForQueries.write { w in
             let all = try w.items(source: .extensionArticles)
-            // Both addresses a page was saved under find it again, even when it comes back
-            // without its canonical one (GPT review 2026-12-03).
+            // A page saved beside a canonical address is found again by its own address
+            // when it comes back without one (GPT review 2026-12-03). Only then: a canonical
+            // given now is the page's word for itself, and a reused address such as
+            // `/latest` moves on to the next page (Gemini review).
             var aliases = try Self.articleAliases(w)
-            let known = keys.union(keys.compactMap { aliases[$0] })
-            let matches = all.filter { $0.externalRef.map(known.contains) ?? false }
+            let known = canonical == nil ? keys.union([aliases[ownKey]].compactMap { $0 }) : keys
+            // The page it calls itself first, then its own address, then an alias.
+            func rank(_ item: Item) -> Int { item.externalRef == ref ? 0 : item.externalRef == ownKey ? 1 : 2 }
+            let matches = all.filter { $0.externalRef.map(known.contains) ?? false }.sorted { rank($0) < rank($1) }
             func remember(_ itemRef: String?) throws {
                 guard let itemRef else { return }
                 let before = aliases
-                for key in keys where key != itemRef { aliases[key] = itemRef }
+                aliases[itemRef] = nil   // a page's own address is never another's alias
+                // Its own address beside the canonical one, unless that is another saved page.
+                if canonical != nil, ownKey != itemRef, !all.contains(where: { $0.externalRef == ownKey }) {
+                    aliases[ownKey] = itemRef
+                }
                 guard aliases != before else { return }
                 let json = String(decoding: try JSONEncoder().encode(aliases), as: UTF8.self)
                 try w.saveSetting(Self.articleAliasesKey, json: json, updatedAt: now)
@@ -117,7 +127,9 @@ extension Clew {
         return parts.url
     }
 
-    /// Other addresses saved pages were saved under, by key: alias → the item's own key.
+    /// The own address a page was last saved under beside its canonical one, by key:
+    /// alias → the item's key. One entry per distinct address saved that way, so it grows
+    /// only with the user's own clicks.
     static let articleAliasesKey = "articleAliases"
 
     static func articleAliases(_ r: any StoreReader) throws -> [String: String] {
@@ -125,11 +137,12 @@ extension Clew {
         return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
     }
 
-    /// Whether `title` is `own`'s address itself (with or without `https://`); a site's
-    /// name ("Example.org") is a title.
+    /// Whether `title` is `own`'s address itself, with or without its scheme. Only text
+    /// with a `/` or `@`: a site's name ("Example.org") on its home page is a title.
     static func isAddress(_ title: String, of own: URL) -> Bool {
-        let url = articleAddress(title) ?? articleAddress("https://" + title)
-        return url.map { articleKey($0) == articleKey(own) } ?? false
+        guard title.contains("/") || title.contains("@") else { return false }
+        let key = articleKey(own)
+        return [title, "https://" + title, "http://" + title].contains { articleAddress($0).map(articleKey) == key }
     }
 
     /// A site is its host with and without `www.` (another subdomain is another site).
