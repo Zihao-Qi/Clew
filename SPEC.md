@@ -297,8 +297,8 @@ stopped daily use, not adding features.
   one step: a task can wait in Goals & Later for a day, then come to Today **for that
   day** by itself, as if moved there by hand that morning (Distractibility delay:
   park it with a day, so it is not forgotten).
-  - **What can have a day:** once tasks and links (not habits, goals, YouTube or X
-    items). The day is a Clew day (it starts at the rollover, 4 a.m.), from tomorrow
+  - **What can have a day:** once tasks and links (not habits, goals, YouTube, X or
+    Articles items). The day is a Clew day (it starts at the rollover, 4 a.m.), from tomorrow
     on; today or an earlier day cannot be chosen. One day at a time: choosing another
     replaces it.
   - **Where it is set:**
@@ -401,8 +401,8 @@ stopped daily use, not adding features.
       sum of tick amounts). It equals the rise of "Done so far" over that week. "N
       done" is left out when 0;
     - when the week had any, one line for the collections: "4 watched · 2 read"
-      (YouTube and X items, by the item's own source, ticked or counted finished that
-      week; as on the collection page, items the user deleted are left out, items that
+      (YouTube, X and Articles items, by the item's own source, articles with X posts as
+      "read"; ticked or counted finished that week; as on the collection page, items the user deleted are left out, items that
       left the site's list are kept). A list turned off in Settings has no number;
     - up to two highlights: the habits and goals done on the most days that week, at
       least two days each ("Exercise 4× · Read papers 3×"; *changed* 2026-11-18: a goal
@@ -426,7 +426,7 @@ stopped daily use, not adding features.
   what got done; it never dips, so a quiet week costs nothing).
   - **Counting** (*user*): each item counts **once on each day it has a tick**: a once
     task or link the day it is ticked, a habit each day it is done, a goal on each day
-    it got any +1 (1 page or 40 pages: 1). YouTube and X items are left out (they have
+    it got any +1 (1 page or 40 pages: 1). YouTube, X and Articles items are left out (they have
     their own pages), as in last week's card. Undone (voided) ticks never count; ticks
     of items deleted since still count (history is kept). Days are Clew days (the
     rollover rule). Last week's card counts the same way.
@@ -634,33 +634,58 @@ stopped daily use, not adding features.
 - **Articles (2026-12-02, user):** the third collection ("Articles  4 to read ›"):
   pages saved from Chrome with the extension, for reading later, and where the
   reading got to.
-  - **Saving:** the extension's button shows "Save to Clew" with the page's title,
-    and right-clicking any page offers "Save to Clew". Any http or https page; the
-    title is the page's own (its og:title, else its tab title), the address the page's
-    canonical one, else its own without the `#` part. Saving a page already saved
-    changes nothing and says "Already in Clew"; saving one deleted in Clew brings it
-    back (as a bookmark click does for X). With Clew not running or not paired, the
-    button says so and nothing is saved.
+  - **Saving:** the extension's button shows the page's title and "Save to Clew"
+    (no right-click item: Chrome cannot hide one while Articles is off). Any http or
+    https page. The title is the page's own (its og:title, else its tab title). The
+    address is the page's canonical one when it is on the same site, else its own;
+    either way without the `#` part, without tracking parameters (`utm_*`, `fbclid`,
+    `gclid`), and with `http` read as `https`, `www.` and a trailing `/` ignored when
+    matching. Saving a page already saved changes nothing and says "Already in Clew"
+    ("Already read" when it is in Done); saving one deleted in Clew brings it back to
+    To read (as a bookmark click does for X). With Clew not running or not paired, the
+    button says so and nothing is saved. A PDF is saved by its file name, with no
+    progress or resume.
   - **The collection:** as the others (Collections, below): To read (newest saved
     first), In progress (most read first), Done; a heatmap of days an article was
     read. In the week's card they count as "read", with X posts.
-  - **Progress:** how far the article has been read: the farthest point of its text
-    that reached the bottom of the window, 0 to 1, kept while the saved page is open
-    and in front in Chrome, and shown as a video's watch progress is. Only for pages
-    saved in Clew; nothing else about the page leaves Chrome (no text, no history).
-    Chrome asks once per site, the first time a page is saved from it ("Allow on
-    medium.com"; Chrome's own question): without that, the page is still saved, with
-    no progress or resume on that site.
-  - **Read by reading:** reaching the end of its text (the last of it has been in the
-    window) marks it read at once: a tick dated that day, and it moves to Done. "Not
-    read" (right-click) undoes it, progress kept. Reading it again changes nothing.
+  - **Tracking a site:** after saving, the button offers "Track reading on
+    medium.com" until that is allowed: Chrome's own question for that site only (it
+    reads "Read and change your data on medium.com"). Without it the page is still
+    saved, with no progress or resume there. The extension never asks for all sites.
+    Allowing it again, or taking it back, is in Chrome's own extension settings too.
+  - **Progress:** the share of the article's text that has been in the window long
+    enough to be read: each part counts once it has been on screen, in front in
+    Chrome, for as long as reading its words takes at 600 words a minute (at least a
+    second). The text is the page's article (its `article` element, or the block
+    holding most of its paragraphs), not comments or what comes after it. Progress
+    only grows, and only while the page is visible and the Chrome window is in front.
+    Shown as a video's watch progress is. Only for saved pages on tracked sites.
+  - **Read by reading:** 90% of the text read that way marks it read: a tick dated
+    that day, and it moves to Done. Jumping to the end (End, a link to the comments, a
+    page opened at its bottom) reads only what was on screen long enough; a short page
+    is read after about the time its words take. "Not read" (right-click, on any
+    article in Done) undoes the tick and starts its progress again from 0. Reading it
+    again after that counts again.
   - **Resume by default:** a saved article not yet read opens where the reading
-    stopped, from Clew or any other way, in Chrome: the page scrolls there once it has
-    loaded, and a small "Back where you left off · Start over" shows for a few seconds
-    at the top (Start over: back to the top; progress is not lowered). A read one
-    opens at the top. Clew opens articles in Chrome when it is installed, else in the
-    default browser (then without resume). A page whose text changed shape since
-    (another layout, or another device's window size) may land a little off.
+    stopped, from Clew or any other way, in Chrome on a tracked site: the window
+    scrolls to where its top last was, once the page has grown that far (waiting up to
+    10 seconds for text that loads late), and a small "Back where you left off · Start
+    over" shows at the top for a few seconds (Start over: back to the top; progress
+    stays). Not when the address has its own `#` place, nor for an article in Done.
+    Clew opens articles in the default browser, as other links; there is resume only
+    in Chrome, where the extension is.
+  - **What stays in Chrome:** the extension keeps the saved articles' addresses
+    itself (it gets them from Clew), so a page is matched in Chrome: Clew is told only
+    about pages that are saved, never which other pages were visited, and nothing of a
+    page but its title and progress. Progress made while Clew is not running is kept
+    in Chrome and sent when Clew is back; resume works from what Chrome kept. A page
+    that changes its address without loading again (as on Substack or Medium) is
+    matched again at its new address.
+  - **Known limits:** the same article under two addresses the rules above do not
+    join is saved twice; a page behind a login or paywall is saved as it showed then
+    (its title and text); pages that keep adding articles as you scroll count only
+    the first; a page laid out differently since (another window size, an edit) may
+    resume a little off.
 - **Collections (v1.1, 2026-11-09):** an imported list is **one collection**, not one
   task per video: a row below the tasks, after a thin divider and with no heading
   ("YouTube Watch Later  9 to watch ›", "X bookmarks  5 to read ›"; *changed* 2026-11-10 from
@@ -711,9 +736,10 @@ stopped daily use, not adding features.
   too** (*changed* 2026-12-02, user: before, it still read the pages and Clew refused
   them): with Watch Later off it does not read the Watch Later page; with X bookmarks off,
   neither Bookmarks nor bookmark clicks; with Articles off, no Save button or right-click
-  item (the button says Articles are off in Clew), no progress and no resume. It asks
-  Clew before each of these, so a switch takes effect the next time; with Clew not
-  running it does nothing for any of them, as now.
+  (the button says Articles are off in Clew), no progress and no resume. The extension
+  keeps the switches Clew last told it (all on until it first hears; asked again each
+  time it talks to Clew and when its button is opened), so it decides at once on a page,
+  without asking Clew each time; its button shows a list that is off as off.
 - **Watch progress (v1.1, 2026-11-09):** read only from the red bars on the Watch
   Later page, when it is opened (not while a video plays: simpler, and it covers
   videos watched on other devices). Shown on the video's row in its collection, in
@@ -1157,7 +1183,7 @@ stopped daily use, not adding features.
     is undone); right-click › Details as before. On a step's row a click does nothing and
     a double-click opens its task's details. The circle, the link mark and a goal's `−`
     keep their own clicks. The faint hover highlight is shown only on rows a click does
-    something to. Collection rows (YouTube, X) keep their single click; timeline blocks
+    something to. Collection rows (YouTube, X, Articles) keep their single click; timeline blocks
     and events open on a double-click too (*changed* 2026-12-01, *user*).
   - **The row's look:** as a counted goal's. The task's bar fills by steps done (1 of 3:
     a third; Settings › General › Progress bars applies) and its count reads "1/3" where
