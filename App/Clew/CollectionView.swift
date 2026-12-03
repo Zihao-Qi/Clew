@@ -204,18 +204,25 @@ struct CollectionEntryRow: View {
     /// Watch progress, only while it is not ticked.
     private var watched: Double? { isDone ? nil : entry.watched.flatMap { $0 > 0 ? $0 : nil } }
 
+    /// An article has no circle: read by reading, or "Mark as read" (SPEC 2026-12-03).
+    private var isArticle: Bool { item.source == .extensionArticles }
+
+    private var circle: some View {
+        Button { model.toggleFinished(entry) } label: {
+            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isDone ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        // A tick from an earlier day stays: undo is for today (SPEC §4). One that
+        // left the list is undone with "Not finished" instead.
+        .disabled(isDone && (!entry.doneToday || !entry.onList))
+        .accessibilityLabel(isDone ? Text("Undo \(item.title)") : Text("Mark \(item.title) done"))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Button { model.toggleFinished(entry) } label: {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isDone ? Color.accentColor : Color.secondary)
-                }
-                .buttonStyle(.borderless)
-                // A tick from an earlier day stays: undo is for today (SPEC §4). One that
-                // left the list is undone with "Not finished" instead.
-                .disabled(isDone && (!entry.doneToday || !entry.onList))
-                .accessibilityLabel(isDone ? Text("Undo \(item.title)") : Text("Mark \(item.title) done"))
+                if !isArticle { circle.debugFrame("collectionCircle:\(item.id)") }
 
                 Button {
                     if let url = item.url { model.open(url) }
@@ -245,14 +252,55 @@ struct CollectionEntryRow: View {
         .padding(.horizontal, 4)
         .contextMenu {
             if let url = item.url { Button("Open") { model.open(url) } }
-            if entry.onList {
-                Button("Delete", role: .destructive) { model.delete(item.id) }
-            } else {
-                Button(CollectionStyle.notDone(item.source), role: .destructive) { model.markNotFinished(item.id) }
+            ForEach(Self.choices(entry), id: \.self) { choice in
+                Button(choice.name, role: choice == .markRead ? nil : .destructive) { act(choice) }
             }
         }
-        .accessibilityAction(named: entry.onList ? Text("Delete") : Text(verbatim: CollectionStyle.notDone(item.source))) {
-            entry.onList ? model.delete(item.id) : model.markNotFinished(item.id)
+        .modifier(EntryActions(choices: Self.choices(entry), act: act))
+    }
+
+    /// What its right-click menu (after Open) and VoiceOver offer. An article, with no
+    /// circle: Mark as read or Not read, and Delete (SPEC 2026-12-03). A video or post: Delete
+    /// while on the list, else "Not finished"/"Not read".
+    static func choices(_ entry: CollectionEntry) -> [EntryChoice] {
+        if entry.item.source == .extensionArticles {
+            return [entry.doneAt != nil ? .notRead : .markRead, .delete]
+        }
+        return entry.onList ? [.delete] : [.notFinished(entry.item.source)]
+    }
+
+    private func act(_ choice: EntryChoice) { Self.perform(choice, on: entry, model) }
+
+    static func perform(_ choice: EntryChoice, on entry: CollectionEntry, _ model: AppModel) {
+        switch choice {
+        case .markRead: model.toggleFinished(entry)
+        case .notRead, .notFinished: model.markNotFinished(entry.id)
+        case .delete: model.delete(entry.id)
+        }
+    }
+}
+
+enum EntryChoice: Hashable {
+    case markRead, notRead, notFinished(Source), delete
+
+    var name: String {
+        switch self {
+        case .markRead: String(localized: "Mark as read")
+        case .notRead: String(localized: "Not read")
+        case .notFinished(let source): CollectionStyle.notDone(source)
+        case .delete: String(localized: "Delete")
+        }
+    }
+}
+
+/// VoiceOver's actions on a collection entry, the same as its right-click menu.
+private struct EntryActions: ViewModifier {
+    let choices: [EntryChoice]
+    let act: (EntryChoice) -> Void
+
+    func body(content: Content) -> some View {
+        choices.reduce(AnyView(content)) { view, choice in
+            AnyView(view.accessibilityAction(named: Text(verbatim: choice.name)) { act(choice) })
         }
     }
 }

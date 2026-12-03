@@ -134,13 +134,16 @@ extension Clew {
 
     /// "Not finished" on an item that left the list: its ticks are voided, so it leaves
     /// the Done group and the heatmap (SPEC decision 2026-11-10). Items still on the
-    /// list are refused; their circle undoes today's tick as usual.
+    /// list are refused; their circle undoes today's tick as usual. An article has no
+    /// circle and never leaves a list: "Not read" works on any live one (SPEC
+    /// 2026-12-03).
     public func markNotFinished(itemId: UUID) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
             guard let item = try w.item(id: itemId) else { throw ClewError.itemNotFound }
+            let liveArticle = item.source == .extensionArticles && item.deletedAt == nil
             guard Self.isCollectionItem(item),
-                  try Self.leftTheList([item], source: item.source, w).contains(item.id)
+                  try liveArticle || Self.leftTheList([item], source: item.source, w).contains(item.id)
             else { throw ClewError.notAllowed }
             let allTime = LocalDay(year: 1, month: 1, day: 1)!
             for tick in try w.checkIns(itemIds: [itemId], from: allTime) {
