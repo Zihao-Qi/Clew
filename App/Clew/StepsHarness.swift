@@ -26,7 +26,7 @@ extension Snapshot {
                 fflush(stdout)
             }
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: MiddayClock(), zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 try clew.setTimelineShown(false)
                 let talk = try clew.addItem(NewItem(title: "Prepare the talk", shape: .today)).id
@@ -298,7 +298,7 @@ extension Snapshot {
                     report("… and stays listed with its time while its task stays (SPEC 2026-11-22)",
                            frame("step:\(open.id)") != nil
                            // The time shows until the block ends (a drop on a past hour ends it at once).
-                           && (frame("stepTime:\(open.id)") != nil) == ((block?.block.end ?? .distantPast) > Date())
+                           && (frame("stepTime:\(open.id)") != nil) == ((block?.block.end ?? .distantPast) > model.now())
                            && model.listRows.contains { $0.id == talk })
                     if let block, let blockFrame = frame("block:\(block.id)") {
                         let back = frame("circle:\(milk)") ?? milkCircle

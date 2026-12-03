@@ -7,6 +7,27 @@ import ClewStore
 import SwiftUI
 import UserNotifications
 
+/// The clock of the timeline checks: 12:05 on the current Clew day, then running as
+/// time does. A block placed "now" always has the afternoon below it: at 02:45 (CI runs
+/// in UTC) the checks ran off the day's end at 4 a.m. (2026-12-03).
+final class MiddayClock: Clock, @unchecked Sendable {
+    private let offset: TimeInterval
+
+    init() {
+        let real = Date()
+        let day = (try? Clew(store: SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone()).currentDay())
+        var parts = DateComponents()
+        parts.year = day?.year
+        parts.month = day?.month
+        parts.day = day?.day
+        parts.hour = 12
+        parts.minute = 5
+        offset = (Calendar.current.date(from: parts) ?? real).timeIntervalSince(real)
+    }
+
+    func now() -> Date { Date().addingTimeInterval(offset) }
+}
+
 /// Development only: render each screen to a PNG with sample data, then exit.
 /// `CLEW_RENDER_PNG=1 Clew.app/Contents/MacOS/Clew` writes into the container's tmp
 /// folder and prints the path. It never opens the real database.
@@ -199,7 +220,7 @@ enum Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: MiddayClock(), zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 let model = AppModel(clew: clew, notify: false)
                 model.refresh()
@@ -424,13 +445,13 @@ enum Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: MiddayClock(), zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 try clew.setCalendarShown(true)
                 let model = AppModel(clew: clew, notify: false)
                 model.refresh()
                 guard let day = model.timeline else { print("no timeline"); exit(1) }
-                let now = day.start.addingTimeInterval((Date().timeIntervalSince(day.start) / 900).rounded(.down) * 900)
+                let now = day.start.addingTimeInterval((model.now().timeIntervalSince(day.start) / 900).rounded(.down) * 900)
                 let fake = FakeCalendar(now: now, shared: true)
                 model.calendarSource = fake
                 model.refresh()
