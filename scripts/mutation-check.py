@@ -1143,7 +1143,7 @@ M = [
  ("AR12 oldest first", C+"Articles.swift", "order.insert(ref, at: 0)   // newest saved first", "order.append(ref)", "ArticleTests"),
  ("AR13 saved while off", C+"Articles.swift", "        guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }\n", "", "ArticleTests"),
  ("AR14 any scheme", C+"Articles.swift", "scheme == \"http\" || scheme == \"https\"", "!scheme.isEmpty", "ArticleTests"),
- ("AR15 any length", C+"Articles.swift", "guard raw.utf8.count <= maxArticleAddress, var parts", "guard var parts", "ArticleTests"),
+ ("AR15 any length", C+"Articles.swift", "guard raw.utf8.count <= limit, var parts", "guard var parts", "ArticleTests"),
  ("AR16 untitled", C+"Articles.swift", "let title = given ?? Self.importedTitle(ref) ?? ref", "let title = given ?? \"Untitled\"", "ArticleTests"),
  ("AR17 password kept", C+"Articles.swift", "        parts.user = nil\n        parts.password = nil\n", "", "ArticleTests"),
  ("AR18 articles no collection", C+"Imports.swift", "public static let collectionSources: [Source] = [.extensionYouTube, .extensionX, .extensionArticles]", "public static let collectionSources: [Source] = [.extensionYouTube, .extensionX]", "ArticleTests"),
@@ -1167,8 +1167,8 @@ M = [
  ("AR32 added forgets its other address", C+"Articles.swift", "                try remember(ref)\n", "", "ArticleTests"),
  ("AR33 already forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                return ticked", "                return ticked", "ArticleTests"),
  ("AR34 restored forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                outcome = .restored", "                outcome = .restored", "ArticleTests"),
- ("AR35 address title kept", C+"Articles.swift", "return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0).map(articleKey) == key }", "return false", "ArticleTests"),
- ("AR36 a site name replaced", C+"Articles.swift", "guard title.contains(\"/\") || title.contains(\"@\") else { return false }", "guard !title.isEmpty else { return false }", "ArticleTests"),
+ ("AR35 address title kept", C+"Articles.swift", "return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0, limit: .max).map(articleKey) == key }", "return false", "ArticleTests"),
+ ("AR36 a site name replaced", C+"Articles.swift", "guard title.contains(where: { \"/@?#\".contains($0) }) else { return false }", "guard !title.isEmpty else { return false }", "ArticleTests"),
  ("AR37 http address title kept", C+"Articles.swift", "[title, \"https://\" + title, \"http://\" + title]", "[title, \"https://\" + title]", "ArticleTests"),
  ("B15 safety copies pruned by date", S+"Backups.swift", ".sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }", "", "BackupTests"),
  ("AR39 alias over a given canonical", C+"Articles.swift", "let known = canonical == nil ? keys.union([aliases[ownKey]].compactMap { $0 }) : keys", "let known = keys.union([aliases[ownKey]].compactMap { $0 })", "ArticleTests"),
@@ -1176,6 +1176,10 @@ M = [
  ("AR41 title shortened before the check", C+"Articles.swift", "let given = Self.isAddress(raw, of: own) ? nil : Self.importedTitle(title)", "let given = Self.importedTitle(title).flatMap { Self.isAddress($0, of: own) ? nil : $0 }", "ArticleTests"),
  ("AR42 matches ranked backwards", C+"Articles.swift", ".sorted { rank($0) < rank($1) }", ".sorted { rank($0) > rank($1) }", "ArticleTests"),
  ("AR43 own address left as an alias", C+"Articles.swift", "                aliases[itemRef] = nil   // a page's own address is never another's alias\n", "", "ArticleTests"),
+ ("AR44 newest deleted restored", C+"Articles.swift", "matches.filter({ rank($0) == matches.map(rank).min() })\n                        .max(", "matches.max(", "ArticleTests"),
+ ("AR45 control characters kept for the check", C+"Articles.swift", "String(String.UnicodeScalarView(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))", "title", "ArticleTests"),
+ ("AR46 address limit in the title check", C+"Articles.swift", "articleAddress($0, limit: .max)", "articleAddress($0)", "ArticleTests"),
+ ("AR47 query title kept", C+"Articles.swift", "\"/@?#\".contains($0)", "\"/@\".contains($0)", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

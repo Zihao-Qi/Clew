@@ -25,7 +25,7 @@ extension Clew {
         guard try !collectionsOff().contains(.extensionArticles) else { throw ClewError.listTurnedOff }
         guard let own = Self.articleAddress(address) else { throw ClewError.invalidURL }
         // The canonical address only on the same site, and never the site's home page.
-        let canonical = canonical.flatMap(Self.articleAddress).flatMap { c in
+        let canonical = canonical.flatMap { Self.articleAddress($0) }.flatMap { c in
             Self.articleSite(c) == Self.articleSite(own) && !Self.isHomePage(c) ? c : nil
         }
         let saved = canonical ?? own
@@ -35,7 +35,9 @@ extension Clew {
         // A title that is the page's own address (Chrome's tab title for a page without
         // one) could carry its user name and password: the clean address stands in
         // (GPT review 2026-12-03). Checked before a long title is shortened (Gemini review).
-        let raw = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Without control characters, which the title would lose anyway (Gemini review).
+        let raw = String(String.UnicodeScalarView(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let given = Self.isAddress(raw, of: own) ? nil : Self.importedTitle(title)
         let title = given ?? Self.importedTitle(ref) ?? ref
 
@@ -72,7 +74,8 @@ extension Clew {
                 let ticked = try !w.checkIns(itemIds: [item.id], from: allTime).isEmpty
                 try remember(item.externalRef)
                 return ticked ? .alreadyRead : .already
-            } else if var item = matches.max(by: { $0.updatedAt < $1.updatedAt }) {
+            } else if var item = matches.filter({ rank($0) == matches.map(rank).min() })
+                        .max(by: { $0.updatedAt < $1.updatedAt }) {
                 // Deleted in Clew: saving it again is a fresh choice, as a bookmark
                 // click is for X; it comes back to read.
                 for tick in try w.checkIns(itemIds: [item.id], from: allTime) {
@@ -102,8 +105,8 @@ extension Clew {
 
     /// The address as saved: http or https only, without its `#` part, its user name
     /// and password, or tracking parameters (`utm_*`, `fbclid`, `gclid`).
-    static func articleAddress(_ raw: String) -> URL? {
-        guard raw.utf8.count <= maxArticleAddress, var parts = URLComponents(string: raw),
+    static func articleAddress(_ raw: String, limit: Int = maxArticleAddress) -> URL? {
+        guard raw.utf8.count <= limit, var parts = URLComponents(string: raw),
               let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = parts.host?.lowercased(), !host.isEmpty
         else { return nil }
@@ -137,12 +140,13 @@ extension Clew {
         return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
     }
 
-    /// Whether `title` is `own`'s address itself, with or without its scheme. Only text
-    /// with a `/` or `@`: a site's name ("Example.org") on its home page is a title.
+    /// Whether `title` is `own`'s address itself, with or without its scheme, at any
+    /// length. Only text with a `/`, `@`, `?` or `#` (what could carry a password or
+    /// tracking): a site's name ("Example.org") on its home page is a title.
     static func isAddress(_ title: String, of own: URL) -> Bool {
-        guard title.contains("/") || title.contains("@") else { return false }
+        guard title.contains(where: { "/@?#".contains($0) }) else { return false }
         let key = articleKey(own)
-        return [title, "https://" + title, "http://" + title].contains { articleAddress($0).map(articleKey) == key }
+        return [title, "https://" + title, "http://" + title].contains { articleAddress($0, limit: .max).map(articleKey) == key }
     }
 
     /// A site is its host with and without `www.` (another subdomain is another site).

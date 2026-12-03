@@ -109,8 +109,13 @@ import Testing
         try save(long, long)
         try save("http://example.org/five", "me:secret@example.org:80/five")
         try save("https://example.org/", "Example.org")
-        #expect(articles.allSatisfy { !$0.title.contains("secret") })
-        #expect(articles.contains { $0.url?.path == "/" && $0.title == "Example.org" })
+        // Round 2: near the address limit, with control characters, a home page's query.
+        let longest = "https://me:secret@www.example.org/" + String(repeating: "b", count: 2_000)
+        try save(longest, longest + "?utm_source=feed&utm_medium=x#top")   // the title is past the limit
+        try save("https://example.org/six", "\u{1}https://me:secret@exa\u{7}mple.org/six")
+        try save("https://example.org/?id=1", "example.org?id=1&utm_source=feed")
+        #expect(articles.allSatisfy { !$0.title.contains("secret") && !$0.title.contains("utm") })
+        #expect(articles.contains { $0.url?.path == "/" && $0.url?.query == nil && $0.title == "Example.org" })
     }
 
     /// GPT review 2026-12-03: saved with its canonical address, then found again without it.
@@ -134,6 +139,11 @@ import Testing
         #expect(try save("https://example.com/amp/q", canonical: "https://example.com/q") == .restored)
         #expect(try save("https://example.com/amp/q") == .already)
         #expect(articles.count == 3 && articles.allSatisfy { $0.deletedAt == nil })
+        // Read before it was found with a canonical one: remembered then too.
+        try save("https://example.com/r")
+        _ = try clew.checkIn(itemId: try #require(articles.first { $0.url?.path == "/r" }).id)
+        #expect(try save("https://example.com/amp/r", canonical: "https://example.com/r") == .alreadyRead)
+        #expect(try save("https://example.com/amp/r") == .alreadyRead)
         // Read: found again as read.
         _ = try clew.checkIn(itemId: try #require(articles.first { $0.url?.path == "/q" }).id)
         #expect(try save("https://example.com/amp/q") == .alreadyRead)
@@ -146,7 +156,8 @@ import Testing
         #expect(try save("https://example.com/p2") == .already)
         #expect(try save("https://example.com/p1") == .already)
         #expect(articles.count == 2)
-        // Without a canonical, it is the page it was last saved as.
+        // Without a canonical, it is the page it was last saved as (/p2, not read /p1).
+        _ = try clew.checkIn(itemId: try #require(articles.first { $0.url?.path == "/p1" }).id)
         #expect(try save("https://example.com/latest") == .already)
         #expect(articles.count == 2)
         // Once it names itself, it is its own page, and no longer stands for /p2.
@@ -154,6 +165,17 @@ import Testing
         try clew.deleteItem(itemId: try #require(articles.first { $0.url?.path == "/latest" }).id)
         later(60)
         #expect(try save("https://example.com/latest") == .restored)
+    }
+
+    /// Gemini review: of two deleted pages, the one the page calls itself comes back,
+    /// even when the other was deleted later.
+    @Test func theCanonicalPageIsTheOneRestored() throws {
+        try save("https://example.com/y"); later(60)
+        try save("https://example.com/x"); later(60)
+        try clew.deleteItem(itemId: try #require(articles.first { $0.url?.path == "/y" }).id); later(60)
+        try clew.deleteItem(itemId: try #require(articles.first { $0.url?.path == "/x" }).id); later(60)
+        #expect(try save("https://example.com/x", canonical: "https://example.com/y") == .restored)
+        #expect(articles.filter { $0.deletedAt == nil }.map { $0.url?.path } == ["/y"])
     }
 
     /// Gemini review: two saved pages are never joined by an alias.
