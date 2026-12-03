@@ -298,18 +298,22 @@ extension Snapshot {
                 elsewhere.orderOut(nil)
                 box.close()
                 // A focus whose time is up, and a break, are not paused (a clock of their own).
+                // From Clew's midday time, so rewinding it never crosses the 4 a.m. rollover
+                // (Gemini review: between 04:00 and 04:30 it did).
                 final class MovableClock: Clock, @unchecked Sendable {
                     var date = Date()
                     func now() -> Date { date }
                 }
                 let clock = MovableClock()
+                let midday = model.now()
+                clock.date = midday
                 let late = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try late.closeCalendarPrompt()
                 let long = try late.addItem(NewItem(title: "Long task", shape: .today)).id
                 let lateModel = AppModel(clew: late, notify: false)
-                clock.date = Date().addingTimeInterval(-30 * 60)
+                clock.date = midday.addingTimeInterval(-30 * 60)
                 try late.startFocus(itemId: long, minutes: 25)
-                clock.date = Date()
+                clock.date = midday
                 lateModel.refresh()
                 box.model = lateModel
                 box.open()

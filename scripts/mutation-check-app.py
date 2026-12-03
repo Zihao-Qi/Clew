@@ -233,7 +233,7 @@ M = [
      "                .frame(width: settled ? 3 : Self.width * sweep)\n", NOTES),
     ("Notes Saved bold", A + "NoteBox.swift", "Text(\"Saved\")   // not bold", "Text(\"Saved\").fontWeight(.semibold)   // not bold", NOTES),
     ("Notes break paused", A + "NoteBox.swift", "let timer = model.focus, timer.phase == .focus,", "let timer = model.focus,", NOTES),
-    ("Notes expired focus paused", A + "NoteBox.swift", "!timer.isPaused, !timer.isOver(at: Date()) else", "!timer.isPaused else", NOTES),
+    ("Notes expired focus paused", A + "NoteBox.swift", "!timer.isPaused, !timer.isOver(at: model.now()) else", "!timer.isPaused else", NOTES),
     ("Notes another focus resumed", A + "NoteBox.swift",
      "guard let model, let timer = model.focus, timer.itemId == paused.item, timer.startedAt == paused.started,",
      "guard let model, let timer = model.focus,", NOTES),
