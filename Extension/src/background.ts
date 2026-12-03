@@ -194,12 +194,22 @@ chrome.permissions.onRemoved.addListener(() => void syncTracking());
 
 /** Asks Clew which lists are on and keeps the answer for the content scripts (SPEC
  * "Collections", 2026-12-02; see lists.ts). */
-/** Bumped when Clew refuses something because a list is off: a list answer asked for
- * before that is older than it, and is dropped (Gemini review). */
+/** Where Clew answered, kept for next time, unless it was unpaired meanwhile (a reply
+ * after Unpair brought the pairing back: Gemini review). */
+function keepPort(pairing: Pairing, port: number, more: Record<string, unknown> = {}): Promise<void> {
+  return oneAtATime(async () => {
+    if ((await load()).pairing?.token !== pairing.token) return;
+    await chrome.storage.local.set({ pairing: { ...pairing, port }, ...more });
+  });
+}
+
+/** Bumped by each list check and when Clew refuses something because a list is off: a
+ * list answer asked for before either is older than it, and is dropped (Gemini review). */
 let offNoted = 0;
 
 function refreshLists(): Promise<void> {
-  const noted = offNoted;
+  // Each check takes its own number: only the latest one's answer is kept (Gemini review).
+  const noted = ++offNoted;
   return refresh({
     pairing: async () => (await load()).pairing,
     lists: (pairing) => gateway.lists(pairing),
@@ -257,7 +267,7 @@ async function sendScan(scan: ImportRequest): Promise<Status | undefined> {
       listCount: response.listCount,
       needsUpdate: response.needsUpdate,
     };
-    await chrome.storage.local.set({ pairing: { ...pairing, port }, lastScan: key, lastScanAt: Date.now() });
+    await keepPort(pairing, port, { lastScan: key, lastScanAt: Date.now() });
   } catch (e) {
     const problem = e instanceof GatewayError ? e.kind : "unreachable";
     status = { at: Date.now(), ok: false, source: scan.source, problem };
@@ -275,7 +285,7 @@ async function sendBookmark(click: BookmarkRequest): Promise<Status | undefined>
   try {
     const { response, port } = await gateway.bookmark(pairing, click);
     status = { at: Date.now(), ok: true, source: click.source, added: response.result.added, listCount: response.listCount };
-    await chrome.storage.local.set({ pairing: { ...pairing, port } });
+    await keepPort(pairing, port);
   } catch (e) {
     status = { at: Date.now(), ok: false, source: click.source, problem: e instanceof GatewayError ? e.kind : "unreachable" };
     if (status.problem === "turnedOff") await noteTurnedOff(click.source);
