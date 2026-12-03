@@ -631,6 +631,36 @@ stopped daily use, not adding features.
   2026-11-15: the user's let go is gone; the count with it). Unbookmarking a post
   means it was read. Pairing: Settings › Browser
   shows a 6-digit code.
+- **Articles (2026-12-02, user):** the third collection ("Articles  4 to read ›"):
+  pages saved from Chrome with the extension, for reading later, and where the
+  reading got to.
+  - **Saving:** the extension's button shows "Save to Clew" with the page's title,
+    and right-clicking any page offers "Save to Clew". Any http or https page; the
+    title is the page's own (its og:title, else its tab title), the address the page's
+    canonical one, else its own without the `#` part. Saving a page already saved
+    changes nothing and says "Already in Clew"; saving one deleted in Clew brings it
+    back (as a bookmark click does for X). With Clew not running or not paired, the
+    button says so and nothing is saved.
+  - **The collection:** as the others (Collections, below): To read (newest saved
+    first), In progress (most read first), Done; a heatmap of days an article was
+    read. In the week's card they count as "read", with X posts.
+  - **Progress:** how far the article has been read: the farthest point of its text
+    that reached the bottom of the window, 0 to 1, kept while the saved page is open
+    and in front in Chrome, and shown as a video's watch progress is. Only for pages
+    saved in Clew; nothing else about the page leaves Chrome (no text, no history).
+    Chrome asks once per site, the first time a page is saved from it ("Allow on
+    medium.com"; Chrome's own question): without that, the page is still saved, with
+    no progress or resume on that site.
+  - **Read by reading:** reaching the end of its text (the last of it has been in the
+    window) marks it read at once: a tick dated that day, and it moves to Done. "Not
+    read" (right-click) undoes it, progress kept. Reading it again changes nothing.
+  - **Resume by default:** a saved article not yet read opens where the reading
+    stopped, from Clew or any other way, in Chrome: the page scrolls there once it has
+    loaded, and a small "Back where you left off · Start over" shows for a few seconds
+    at the top (Start over: back to the top; progress is not lowered). A read one
+    opens at the top. Clew opens articles in Chrome when it is installed, else in the
+    default browser (then without resume). A page whose text changed shape since
+    (another layout, or another device's window size) may land a little off.
 - **Collections (v1.1, 2026-11-09):** an imported list is **one collection**, not one
   task per video: a row below the tasks, after a thin divider and with no heading
   ("YouTube Watch Later  9 to watch ›", "X bookmarks  5 to read ›"; *changed* 2026-11-10 from
@@ -675,9 +705,15 @@ stopped daily use, not adding features.
     Titles read "Open <title>" to VoiceOver; the page stays the way in for the keyboard.
   Each video has a circle (undo is for today's tick, and only while it is on the list)
   and a title that opens it. Deleting an item in Clew takes it out of the heatmap and
-  the counts too (*changed* 2026-11-10). Each list can be turned **off** in Settings › General ›
-  Lists (2026-11-10): its row is hidden and imports are refused (the extension says
-  so); what it holds stays and comes back when it is turned on.
+  the counts too (*changed* 2026-11-10). Each list (Watch Later, X bookmarks, Articles) can be
+  turned **off** in Settings › General › Lists (2026-11-10): its row is hidden and imports are
+  refused; what it holds stays and comes back when it is turned on. **The extension stops
+  too** (*changed* 2026-12-02, user: before, it still read the pages and Clew refused
+  them): with Watch Later off it does not read the Watch Later page; with X bookmarks off,
+  neither Bookmarks nor bookmark clicks; with Articles off, no Save button or right-click
+  item (the button says Articles are off in Clew), no progress and no resume. It asks
+  Clew before each of these, so a switch takes effect the next time; with Clew not
+  running it does nothing for any of them, as now.
 - **Watch progress (v1.1, 2026-11-09):** read only from the red bars on the Watch
   Later page, when it is opened (not while a video plays: simpler, and it covers
   videos watched on other devices). Shown on the video's row in its collection, in
