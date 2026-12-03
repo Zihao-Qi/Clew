@@ -32,6 +32,11 @@ final class GateClock: ClewDomain.Clock, @unchecked Sendable {
     }
 }
 
+/// Blocking work on a thread of its own: on a small CI runner, GCD's global queue can be
+/// full of other tests' work, so a gated import queued there may never start (2026-12-03:
+/// three lock tests timed out together on macOS CI).
+func onOwnThread(_ body: @escaping @Sendable () -> Void) { Thread(block: body).start() }
+
 struct UTCZone: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "UTC")! } }
 struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Date { source.get() } }
 
@@ -96,12 +101,13 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
             #expect(r.status == 200)
             return Dictionary(uniqueKeysWithValues: try decode(API.ListsResponse.self, r).lists.map { ($0.source, $0.on) })
         }
-        #expect(try lists() == [.extensionYouTube: true, .extensionX: true])
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: true, .extensionArticles: true])
         try clew.setCollection(.extensionX, on: false)
-        #expect(try lists() == [.extensionYouTube: true, .extensionX: false])
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: false, .extensionArticles: true])
         try clew.setCollection(.extensionYouTube, on: false)
         try clew.setCollection(.extensionX, on: true)
-        #expect(try lists() == [.extensionYouTube: false, .extensionX: true])
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(try lists() == [.extensionYouTube: false, .extensionX: true, .extensionArticles: false])
     }
 
     @Test func listsNeedAPairedClient() throws {
@@ -109,6 +115,36 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(request("GET", "/v1/lists", token: "not-a-token").status == 401)
         _ = try pairClient()
         #expect(request("POST", "/v1/lists", body: [:]).status == 405)
+    }
+
+    /// SPEC "Articles": a page saved from Chrome; Clew answers what the save did.
+    @Test func articlesAreSavedOnce() throws {
+        let client = try pairClient()
+        func save(_ address: String, canonical: String? = nil) throws -> (Int, ArticleSaved?) {
+            var body: [String: Any] = ["address": address, "title": "A good post"]
+            if let canonical { body["canonical"] = canonical }
+            let r = request("POST", "/v1/articles", body: body, token: client.token)
+            return (r.status, r.status == 200 ? try decode(API.ArticleResponse.self, r).saved : nil)
+        }
+        #expect(try save("https://www.example.com/amp/post", canonical: "https://example.com/post") == (200, .added))
+        #expect(try save("https://example.com/post/") == (200, .already))
+        #expect(try clew.collection(.extensionArticles)?.notStarted.first?.item.url?.absoluteString == "https://example.com/post")
+        #expect(try save("file:///etc/passwd").0 == 400)
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(try save("https://example.com/other").0 == 409)
+    }
+
+    @Test func articlesNeedAPairedClientAndJSON() throws {
+        let body: [String: Any] = ["address": "https://example.com/post", "title": "A"]
+        #expect(request("POST", "/v1/articles", body: body).status == 401)
+        let client = try pairClient()
+        #expect(request("POST", "/v1/articles", body: body, token: client.token, contentType: "text/plain").status == 415)
+        #expect(request("POST", "/v1/articles", body: ["title": "no address"], token: client.token).status == 400)
+        #expect(request("GET", "/v1/articles", token: client.token).status == 405)
+        gateway.use(nil)
+        #expect(request("POST", "/v1/articles", body: body, token: client.token).status == 503)
+        gateway.use(clew)
+        #expect(try clew.collections().isEmpty)
     }
 
     @Test func listsWaitForTheDatabase() throws {
@@ -328,11 +364,11 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         let gateway = self.gateway
         gate.arm()
         let imported = DispatchSemaphore(value: 0), swapped = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = gateway.handle(req); imported.signal() }
+        onOwnThread { _ = gateway.handle(req); imported.signal() }
         defer { gate.release.signal() }                         // never leave the import stuck
         // The import is inside Clew now (bounded, so a broken Gateway fails, not hangs).
         try #require(gate.entered.wait(timeout: .now() + 5) == .success)
-        DispatchQueue.global().async { gateway.use(nil); swapped.signal() }
+        onOwnThread { gateway.use(nil); swapped.signal() }
         #expect(swapped.wait(timeout: .now() + 0.3) == .timedOut)   // the swap waits for it
         gate.release.signal()
         #expect(imported.wait(timeout: .now() + 5) == .success)
@@ -353,14 +389,38 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         let gateway = self.gateway
         gate.arm()
         let imported = DispatchSemaphore(value: 0), answered = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = gateway.handle(importing); imported.signal() }
+        onOwnThread { _ = gateway.handle(importing); imported.signal() }
         defer { gate.release.signal() }
         try #require(gate.entered.wait(timeout: .now() + 5) == .success)
-        DispatchQueue.global().async { _ = gateway.handle(asking); answered.signal() }
+        onOwnThread { _ = gateway.handle(asking); answered.signal() }
         #expect(answered.wait(timeout: .now() + 0.3) == .timedOut)   // waits for the import
         gate.release.signal()
         #expect(imported.wait(timeout: .now() + 5) == .success)
         #expect(answered.wait(timeout: .now() + 5) == .success)
+    }
+
+    /// Saving runs under the import lock too, so a restore never swaps the database
+    /// under it (Gemini review).
+    @Test func savingWaitsForARunningImport() throws {
+        let paired = try pairClient()
+        let gate = GateClock(Now())
+        gateway.use(Clew(store: store, clock: gate, zones: UTCZone()))
+        let headers = ["host": "127.0.0.1:\(port)", "authorization": "Bearer \(paired.token)", "content-type": "application/json"]
+        let importing = HTTPRequest(method: "POST", path: "/v1/import", headers: headers,
+                                    body: try JSONSerialization.data(withJSONObject: importBody(["aaaaaaaaaaa"], total: 1)))
+        let saving = HTTPRequest(method: "POST", path: "/v1/articles", headers: headers,
+                                 body: try JSONSerialization.data(withJSONObject: ["address": "https://example.com/a", "title": "A"]))
+        let gateway = self.gateway
+        gate.arm()
+        let imported = DispatchSemaphore(value: 0), saved = DispatchSemaphore(value: 0)
+        onOwnThread { _ = gateway.handle(importing); imported.signal() }
+        defer { gate.release.signal() }
+        try #require(gate.entered.wait(timeout: .now() + 5) == .success)
+        onOwnThread { _ = gateway.handle(saving); saved.signal() }
+        #expect(saved.wait(timeout: .now() + 0.3) == .timedOut)   // waits for the import
+        gate.release.signal()
+        #expect(imported.wait(timeout: .now() + 5) == .success)
+        #expect(saved.wait(timeout: .now() + 5) == .success)
     }
 
     @Test func importsAreRefusedWhileTheDatabaseIsClosed() throws {

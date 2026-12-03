@@ -3,7 +3,7 @@
     "message": "Clew"
   },
   "extDescription": {
-    "message": "Copies your YouTube Watch Later and X bookmarks into Clew, on this Mac."
+    "message": "Copies your YouTube Watch Later and X bookmarks into Clew, on this Mac, and saves pages to read later."
   },
   "pairHint": {
     "message": "In Clew, open Settings › Browser and click Pair Chrome. Type the code here."
@@ -87,5 +87,23 @@
   },
   "listWatchLater": {
     "message": "Watch Later"
+  },
+  "listArticles": {
+    "message": "Articles"
+  },
+  "saveToClew": {
+    "message": "Save to Clew"
+  },
+  "savedToClew": {
+    "message": "Saved to Clew."
+  },
+  "alreadyInClew": {
+    "message": "Already in Clew."
+  },
+  "alreadyRead": {
+    "message": "Already read."
+  },
+  "saveFailed": {
+    "message": "Clew couldn't save this page."
   }
 }

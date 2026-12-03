@@ -23,7 +23,7 @@ public struct WeekRecap: Equatable, Sendable {
     public let highlights: [Highlight]
 
     public static let maxHighlights = 2
-    public static let collectionSources: Set<Source> = [.extensionYouTube, .extensionX]
+    public static let collectionSources: Set<Source> = [.extensionYouTube, .extensionX, .extensionArticles]
 
     public init(weekStart: LocalDay, done: Int, focusMinutes: Int, watched: Int?, read: Int?, highlights: [Highlight]) {
         self.weekStart = weekStart; self.done = done; self.focusMinutes = focusMinutes
@@ -45,7 +45,9 @@ public struct WeekRecap: Equatable, Sendable {
             return Set(inWeek.filter { $0.item.source == source && !userDeleted.contains($0.item.id) }.map(\.item.id)).count
         }
         let watched = collection(.extensionYouTube)
-        let read = collection(.extensionX)
+        // Articles count as read, with X posts; no number only when both lists are off.
+        let posts = collection(.extensionX), articles = collection(.extensionArticles)
+        let read = posts == nil && articles == nil ? nil : (posts ?? 0) + (articles ?? 0)
         guard done > 0 || (watched ?? 0) > 0 || (read ?? 0) > 0 else { return nil }
         let focusMinutes = focus.filter { $0.localDay >= weekStart && $0.localDay <= end && $0.voidedAt == nil }
             .reduce(0) { $0 + $1.minutes }

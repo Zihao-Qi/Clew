@@ -67,6 +67,18 @@ public enum API {
         public var listCount: Int
     }
 
+    /// `POST /v1/articles` (scope `import`): a page saved from Chrome. `canonical` only
+    /// when the page has one it can trust (not after its address changed in place).
+    public struct ArticleRequest: Codable, Hashable, Sendable {
+        public var address: String
+        public var canonical: String?
+        public var title: String
+    }
+
+    public struct ArticleResponse: Codable, Hashable, Sendable {
+        public var saved: ArticleSaved
+    }
+
     /// `GET /v1/lists` (scope `import`): each list the extension feeds, and whether the
     /// user has it on (Settings › General › Lists).
     public struct ListsResponse: Codable, Hashable, Sendable {

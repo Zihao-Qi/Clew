@@ -5,7 +5,7 @@ import Foundation
 /// the day it is ticked, a habit each day it is done, a goal each day it got any +1
 /// (40 pages read is 1). Last week's card and the Done so far line both count this way.
 public enum DoneCount {
-    public static let collectionSources: Set<Source> = [.extensionYouTube, .extensionX]
+    public static let collectionSources: Set<Source> = [.extensionYouTube, .extensionX, .extensionArticles]
 
     /// Items done on each day: live ticks only, collection items left out, items
     /// deleted since still counted (history is kept).

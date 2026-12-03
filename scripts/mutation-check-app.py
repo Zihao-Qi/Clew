@@ -21,6 +21,7 @@ A = "App/Clew/"
 AI, NOTES, STEPS, MAKEUP = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_MAKEUP_TEST"
 EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
+ARTICLES = "CLEW_ARTICLES_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -346,6 +347,11 @@ M = [
      "        renamingStep = nil", AI),
     ("Next rollover keeps it", A + "AppModel.swift", "didSet { if oldValue?.day != today?.day, oldValue != nil { whatNext.close() } }",
      "didSet { }", AI),
+ # Articles (SPEC 2026-12-02): read, not watched; named; a page icon.
+ ("Articles watched", A+"CollectionView.swift", "static func reads(_ source: Source) -> Bool { source != .extensionYouTube }",
+     "static func reads(_ source: Source) -> Bool { source == .extensionX }", ARTICLES),
+ ("Articles unnamed", A+"CollectionView.swift", "        case .extensionArticles: String(localized: \"Articles\")\n", "", ARTICLES),
+ ("Articles icon", A+"CollectionView.swift", "        case .extensionArticles: \"doc.text\"\n", "", ARTICLES),
 ]
 
 repo = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else ".")

@@ -86,7 +86,8 @@ describe("the popup's names", () => {
   test("known lists are named; a list from a newer Clew is not called Watch Later", () => {
     expect(listNameKey("extension.x")).toBe("listX");
     expect(listNameKey("extension.youtube")).toBe("listWatchLater");
-    expect(listNameKey("extension.articles")).toBeUndefined();
+    expect(listNameKey("extension.articles")).toBe("listArticles");
+    expect(listNameKey("extension.podcasts")).toBeUndefined();
   });
 });
 

@@ -36,7 +36,7 @@ export interface ScanReport {
   selectorVersion: string;
 }
 
-export type ListSource = "extension.youtube" | "extension.x";
+export type ListSource = "extension.youtube" | "extension.x" | "extension.articles";
 
 export interface ImportRequest {
   source: ListSource;
@@ -93,6 +93,22 @@ export interface ListsResponse {
   lists: ListState[];
 }
 
+/** `POST /v1/articles`: a page saved to Articles. Clew applies the address rules. */
+export interface ArticleRequest {
+  /** The page's own address. */
+  address: string;
+  /** Its canonical address, only when the page has its own (not after its address
+   * changed without loading again). */
+  canonical?: string;
+  title: string;
+}
+
+export type ArticleSaved = "added" | "already" | "alreadyRead" | "restored";
+
+export interface ArticleResponse {
+  saved: ArticleSaved;
+}
+
 export interface Failure {
   error: string;
 }
@@ -139,6 +155,10 @@ export function isListsResponse(v: unknown): v is ListsResponse {
     Array.isArray(v.lists) &&
     v.lists.every((l) => isObject(l) && typeof l.source === "string" && typeof l.on === "boolean")
   );
+}
+
+export function isArticleResponse(v: unknown): v is ArticleResponse {
+  return isObject(v) && ["added", "already", "alreadyRead", "restored"].includes(v.saved as string);
 }
 
 export function isFailure(v: unknown): v is Failure {

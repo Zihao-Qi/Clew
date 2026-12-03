@@ -1,6 +1,7 @@
 // The toolbar popup: pair with a code from Clew's Settings, then show the last import.
 
-import type { StatusAnswer, Status } from "./background";
+import type { SaveAnswer, StatusAnswer, Status } from "./background";
+import { isSaveable, pageToSave, readPage, saveMessageKey, type PageFacts } from "./articles";
 import type { ListSource } from "./contract";
 import { listNameKey } from "./lists";
 
@@ -43,13 +44,48 @@ async function render(): Promise<void> {
   $("offLine").textContent = off;
   $("offLine").hidden = off === "";
   $("openWatchLater").hidden = answer.listsOff?.includes("extension.youtube") ?? false;
+  // Save to Clew: for an http or https page, while Articles is on (SPEC "Articles").
+  const tab = await activeTab();
+  const articlesOff = answer.listsOff?.includes("extension.articles") ?? false;
+  $("article").hidden = !answer.paired || articlesOff || !isSaveable(tab?.url);
+  $("pageTitle").textContent = tab?.title ?? "";
 }
+
+async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
+$("saveButton").addEventListener("click", async () => {
+  const tab = await activeTab();
+  if (tab?.id === undefined || !tab.url) return;
+  const button = $<HTMLButtonElement>("saveButton");
+  button.disabled = true;
+  let page: PageFacts | undefined;
+  try {
+    // Allowed by the click on Clew's button (activeTab); a page Chrome keeps scripts
+    // out of (its PDF viewer, its own pages) is saved from its address and tab title.
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readPage });
+    page = frame?.result as PageFacts | undefined;
+  } catch {
+    page = undefined;
+  }
+  const article = pageToSave({ url: tab.url, tabTitle: tab.title ?? "", page });
+  const answer = article
+    ? ((await chrome.runtime.sendMessage({ type: "saveArticle", article }).catch(() => undefined)) as SaveAnswer | undefined)
+    : undefined;
+  const key = saveMessageKey(answer);
+  $("saveLine").textContent = key ? t(key) : "";
+  button.disabled = answer?.ok === true;
+  if (answer?.ok === false && answer.problem === "turnedOff") await render();
+});
 
 $("pairHint").textContent = t("pairHint");
 $("codeLabel").textContent = t("codeLabel");
 $<HTMLInputElement>("code").setAttribute("aria-label", t("codeLabel"));
 $("pairButton").textContent = t("pairButton");
 $("openWatchLater").textContent = t("openWatchLater");
+$("saveButton").textContent = t("saveToClew");
 $("forget").textContent = t("forget");
 
 $<HTMLFormElement>("pairForm").addEventListener("submit", async (event) => {
@@ -72,6 +108,11 @@ $("openWatchLater").addEventListener("click", () => {
 $("forget").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ type: "forget" });
   await render();
+});
+
+// A switch heard while the popup is open (the minute's check) shows at once.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && "listsOff" in changes) void render();
 });
 
 // Shown at once from what is kept, then again once Clew has been asked.
