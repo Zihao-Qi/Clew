@@ -25,7 +25,13 @@ extension Snapshot {
                 return value
             }
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: SystemClock(), zones: SystemTimeZone())
+                // A clock that can be set back, to read an article on an earlier day.
+                final class ShiftClock: Clock, @unchecked Sendable {
+                    var by: TimeInterval = 0
+                    func now() -> Date { Date().addingTimeInterval(by) }
+                }
+                let clock = ShiftClock()
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 try clew.saveArticle(address: "https://example.com/first", canonical: nil, title: "First")
                 try await Task.sleep(for: .milliseconds(20))
@@ -65,12 +71,28 @@ extension Snapshot {
                 model.refresh()
                 let post = try need(model.collection(.extensionX)?.notStarted.first, "a post")
                 report("a post keeps its circle, and Delete", try await hasCircle(post) && CollectionEntryRow.choices(post) == [.delete])
+                try clew.importExternal(ImportBatch(source: .extensionYouTube, entries: [ExternalEntry(externalRef: "aaaaaaaaaaa", title: "A video")],
+                                                    listTotal: 1, scan: ScanReport(found: 1, parsed: 1, selectorVersion: "t")))
+                model.refresh()
+                let video = try need(model.collection(.extensionYouTube)?.notStarted.first, "a video")
+                report("a video keeps its circle", try await hasCircle(video))
+                // Read two days ago (Gemini review: Not read must undo an older day's tick too).
+                clock.by = -2 * 86_400
+                model.refresh()
                 CollectionEntryRow.perform(.markRead, on: article, model)
+                clock.by = 0
+                model.refresh()
                 let read = try need(model.collection(.extensionArticles)?.done.first, "a read article")
-                report("Mark as read moves it to Done", read.id == article.id)
-                report("there it offers Not read and Delete", CollectionEntryRow.choices(read) == [.notRead, .delete])
+                report("Mark as read moves it to Done", read.id == article.id && !read.doneToday)
+                let readCircle = try await hasCircle(read)
+                report("there it offers Not read and Delete, still no circle",
+                       CollectionEntryRow.choices(read) == [.notRead, .delete] && !readCircle)
                 CollectionEntryRow.perform(.notRead, on: read, model)
-                report("Not read brings it back", model.collection(.extensionArticles)?.done.isEmpty == true)
+                report("Not read brings it back", model.collection(.extensionArticles)?.done.isEmpty == true
+                       && model.collection(.extensionArticles)?.finishedAllTime == 0)
+                let second = try need(model.collection(.extensionArticles)?.notStarted.first { $0.item.title == "Second" }, "Second")
+                CollectionEntryRow.perform(.delete, on: second, model)
+                report("Delete takes it out", model.collection(.extensionArticles)?.notStarted.map(\.item.title) == ["First"])
                 report("Articles is among the lists with a switch (Settings › Lists lists them)", Clew.collectionSources.contains(.extensionArticles))
                 model.setCollection(.extensionArticles, on: false)
                 model.refresh()
@@ -80,7 +102,7 @@ extension Snapshot {
                 model.setCollection(.extensionArticles, on: true)
                 model.refresh()
                 report("turned on again, it is back with what it held",
-                       model.collections.first { $0.source == .extensionArticles }?.toWatch == 2)
+                       model.collections.first { $0.source == .extensionArticles }?.toWatch == 1)
                 // XARTICLES_PNG=1: the rows as the page shows them, for a look (not a check).
                 if ProcessInfo.processInfo.environment["XARTICLES_PNG"] != nil {
                     try clew.saveArticle(address: "https://example.com/third", canonical: nil,

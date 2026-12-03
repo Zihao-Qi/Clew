@@ -122,6 +122,11 @@ import Testing
         try clew.markNotFinished(itemId: id)
         let back = try page()
         #expect(back.done.isEmpty && back.notStarted.map(\.item.id) == [id] && back.finishedAllTime == 0)
+        // Read on an earlier day: Not read still takes it out of Done.
+        _ = try clew.checkIn(itemId: id)
+        later(3 * 86_400)
+        try clew.markNotFinished(itemId: id)
+        #expect(try page().done.isEmpty && page().finishedAllTime == 0)
         // A deleted article is not undone this way (it is gone).
         _ = try clew.checkIn(itemId: id)
         try clew.deleteItem(itemId: id)

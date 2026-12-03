@@ -1162,6 +1162,7 @@ M = [
  ("AR27 every port dropped", C+"Articles.swift", "        if parts.port == (scheme == \"https\" ? 443 : 80) { parts.port = nil }", "        parts.port = nil", "ArticleTests"),
  ("AR28 article Not read refused", C+"Collections.swift", "let liveArticle = item.source == .extensionArticles && item.deletedAt == nil", "let liveArticle = false", "ArticleTests"),
  ("AR29 deleted article Not read", C+"Collections.swift", "let liveArticle = item.source == .extensionArticles && item.deletedAt == nil", "let liveArticle = item.source == .extensionArticles", "ArticleTests"),
+ ("AR30 Not read only today", C+"Collections.swift", "            for tick in try w.checkIns(itemIds: [itemId], from: allTime) {\n                try w.voidCheckIn(id: tick.id, at: now, reason: \"not finished\")", "            for tick in try w.checkIns(itemIds: [itemId], from: allTime) where tick.localDay == currentDay() {\n                try w.voidCheckIn(id: tick.id, at: now, reason: \"not finished\")", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
