@@ -475,6 +475,15 @@ replacing one is idempotent.
   list at once. Content scripts read that copy through `ListGate` (`src/lists.ts`): shut
   until storage is read, then they neither scan nor read clicks for a list that is off,
   without asking Clew per page. Clew not running: the last answer stays;
+- **Articles, saving (2026-12-02):** `POST /v1/articles` (scope `import`, under the
+  import lock) saves the page in front when the popup's Save to Clew is pressed: its
+  own address, its canonical one and og:title only when the page loaded at its current
+  address (`src/articles.ts`, read with `chrome.scripting` under `activeTab`: no host
+  permission, nothing read before the click). Clew applies the address rules itself
+  (`Articles.swift`: http(s) only, no `#` part, user or tracking parameters; the
+  canonical only on the same site and not its home page) and matches on a key with
+  `http`/`https`, `www.` and a trailing `/` ignored, kept as the item's `externalRef`.
+  The order (newest saved first) is the list order setting, as for X;
 - **the listener runs only while a browser is paired or a code is shown**, and while
   it runs Clew holds a `ProcessInfo` activity (`userInitiatedAllowingIdleSystemSleep`)
   against App Nap. Whether App Nap would delay replies without it is still

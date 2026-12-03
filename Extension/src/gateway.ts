@@ -3,6 +3,7 @@
 // A process squatting on the port cannot, so it never sees the token.
 
 import {
+  isArticleResponse,
   isBookmarkResponse,
   isFailure,
   isHello,
@@ -10,6 +11,8 @@ import {
   isListsResponse,
   isPairResponse,
   PORTS,
+  type ArticleRequest,
+  type ArticleResponse,
   type BookmarkRequest,
   type BookmarkResponse,
   type ImportRequest,
@@ -123,6 +126,13 @@ export class Gateway {
   async bookmark(pairing: Pairing, request: BookmarkRequest): Promise<{ response: BookmarkResponse; port: number }> {
     const { body, port } = await this.post(pairing, "/v1/bookmark", request);
     if (!isBookmarkResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
+    return { response: body, port };
+  }
+
+  /** Saves a page to Articles. */
+  async saveArticle(pairing: Pairing, request: ArticleRequest): Promise<{ response: ArticleResponse; port: number }> {
+    const { body, port } = await this.post(pairing, "/v1/articles", request);
+    if (!isArticleResponse(body)) throw new GatewayError("badAnswer", "unexpected answer");
     return { response: body, port };
   }
 

@@ -29,7 +29,7 @@ export function withOff(stored: unknown, source: ListSource): ListSource[] {
 /** The popup's name for a list ("listX" is "X bookmarks"); none for a list this
  * extension does not know (a newer Clew's). */
 export function listNameKey(source: string): string | undefined {
-  return ({ "extension.youtube": "listWatchLater", "extension.x": "listX" } as Record<string, string>)[source];
+  return ({ "extension.youtube": "listWatchLater", "extension.x": "listX", "extension.articles": "listArticles" } as Record<string, string>)[source];
 }
 
 /** What the background needs from chrome.storage.local and the gateway, so the refresh

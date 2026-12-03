@@ -1,9 +1,10 @@
 // The same files the Swift ContractTests decode (Contract/v1/README.md).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { isBookmarkResponse, isFailure, isHello, isImportResponse, isListsResponse, isPairResponse, type ImportRequest, type PairRequest } from "../src/contract";
+import { isArticleResponse, isBookmarkResponse, isFailure, isHello, isImportResponse, isListsResponse, isPairResponse, type ArticleRequest, type ImportRequest, type PairRequest } from "../src/contract";
 import { BookmarkScan, bookmarkClick, readWindow } from "../src/x";
 import { hmac } from "../src/gateway";
+import { pageToSave } from "../src/articles";
 import { scanWatchLater } from "../src/youtube";
 import { parseHTML } from "linkedom";
 
@@ -26,6 +27,7 @@ describe("contract", () => {
     expect(isBookmarkResponse(example("bookmark.response.json"))).toBe(true);
     expect(isFailure(example("failure.response.json"))).toBe(true);
     expect(isListsResponse(example("lists.response.json"))).toBe(true);
+    expect(isArticleResponse(example("articles.response.json"))).toBe(true);
   });
 
   test("the checks reject answers that drift", () => {
@@ -36,6 +38,7 @@ describe("contract", () => {
     delete b.listCount;
     expect(isBookmarkResponse(b)).toBe(false);
     expect(isHello({ app: "other", api: 1 })).toBe(false);
+    expect(isArticleResponse({ saved: "kept" })).toBe(false);
   });
 
   test("requests have exactly the example's fields", () => {
@@ -52,6 +55,12 @@ describe("contract", () => {
     const whole = new BookmarkScan();
     whole.add({ atTop: true, posts: readWindow(x, (h) => h).posts.filter((p) => p !== undefined) });
     expect(keys(whole.request(true))).toEqual(keys(example("import-x-end.request.json")));
+    const article: ArticleRequest = pageToSave({
+      url: "https://www.example.com/amp/post",
+      tabTitle: "t",
+      page: { canonical: "https://example.com/post", ogTitle: "A good post" },
+    })!;
+    expect(keys(article)).toEqual(keys(example("articles.request.json")));
     const click = bookmarkClick(x.getElementById("icon")!, (h) => h);
     expect(keys(click)).toEqual(keys(example("bookmark.request.json")));
   });

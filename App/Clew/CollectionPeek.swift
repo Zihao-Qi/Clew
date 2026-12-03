@@ -281,7 +281,7 @@ struct PeekList: View {
 
     var name: String {
         switch key {
-        case .collection(.extensionX): String(localized: "To read (\(entries.count))")
+        case .collection(let source) where CollectionStyle.reads(source): String(localized: "To read (\(entries.count))")
         case .collection: String(localized: "To watch (\(entries.count))")
         case .notes: String(localized: "To sort (\(model.openNotes.count))")
         }

@@ -11,6 +11,8 @@
   input { font: 20px ui-monospace, monospace; letter-spacing: 4px; width: 9ch; padding: 4px 6px; }
   button { font: inherit; margin-top: 8px; }
   .row { display: flex; gap: 8px; align-items: center; }
+  .title { color: CanvasText; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #article { border-bottom: 1px solid color-mix(in srgb, GrayText 30%, transparent); padding-bottom: 8px; margin-bottom: 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -26,6 +28,11 @@
     <p id="pairError" role="alert"></p>
   </section>
   <section id="paired" hidden>
+    <div id="article" hidden>
+      <p id="pageTitle" class="title"></p>
+      <button id="saveButton" type="button"></button>
+      <p id="saveLine" role="status"></p>
+    </div>
     <p id="statusLine" role="status"></p>
     <p id="offLine" hidden></p>
     <div class="row">

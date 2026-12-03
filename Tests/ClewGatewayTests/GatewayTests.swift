@@ -96,12 +96,13 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
             #expect(r.status == 200)
             return Dictionary(uniqueKeysWithValues: try decode(API.ListsResponse.self, r).lists.map { ($0.source, $0.on) })
         }
-        #expect(try lists() == [.extensionYouTube: true, .extensionX: true])
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: true, .extensionArticles: true])
         try clew.setCollection(.extensionX, on: false)
-        #expect(try lists() == [.extensionYouTube: true, .extensionX: false])
+        #expect(try lists() == [.extensionYouTube: true, .extensionX: false, .extensionArticles: true])
         try clew.setCollection(.extensionYouTube, on: false)
         try clew.setCollection(.extensionX, on: true)
-        #expect(try lists() == [.extensionYouTube: false, .extensionX: true])
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(try lists() == [.extensionYouTube: false, .extensionX: true, .extensionArticles: false])
     }
 
     @Test func listsNeedAPairedClient() throws {
@@ -109,6 +110,36 @@ struct SystemClockForTests: ClewDomain.Clock { let source: Now; func now() -> Da
         #expect(request("GET", "/v1/lists", token: "not-a-token").status == 401)
         _ = try pairClient()
         #expect(request("POST", "/v1/lists", body: [:]).status == 405)
+    }
+
+    /// SPEC "Articles": a page saved from Chrome; Clew answers what the save did.
+    @Test func articlesAreSavedOnce() throws {
+        let client = try pairClient()
+        func save(_ address: String, canonical: String? = nil) throws -> (Int, ArticleSaved?) {
+            var body: [String: Any] = ["address": address, "title": "A good post"]
+            if let canonical { body["canonical"] = canonical }
+            let r = request("POST", "/v1/articles", body: body, token: client.token)
+            return (r.status, r.status == 200 ? try decode(API.ArticleResponse.self, r).saved : nil)
+        }
+        #expect(try save("https://www.example.com/amp/post", canonical: "https://example.com/post") == (200, .added))
+        #expect(try save("https://example.com/post/") == (200, .already))
+        #expect(try clew.collection(.extensionArticles)?.notStarted.first?.item.url?.absoluteString == "https://example.com/post")
+        #expect(try save("file:///etc/passwd").0 == 400)
+        try clew.setCollection(.extensionArticles, on: false)
+        #expect(try save("https://example.com/other").0 == 409)
+    }
+
+    @Test func articlesNeedAPairedClientAndJSON() throws {
+        let body: [String: Any] = ["address": "https://example.com/post", "title": "A"]
+        #expect(request("POST", "/v1/articles", body: body).status == 401)
+        let client = try pairClient()
+        #expect(request("POST", "/v1/articles", body: body, token: client.token, contentType: "text/plain").status == 415)
+        #expect(request("POST", "/v1/articles", body: ["title": "no address"], token: client.token).status == 400)
+        #expect(request("GET", "/v1/articles", token: client.token).status == 405)
+        gateway.use(nil)
+        #expect(request("POST", "/v1/articles", body: body, token: client.token).status == 503)
+        gateway.use(clew)
+        #expect(try clew.collections().isEmpty)
     }
 
     @Test func listsWaitForTheDatabase() throws {

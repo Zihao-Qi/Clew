@@ -1,7 +1,7 @@
 // Service worker: the only part that talks to Clew. The content scripts send scans and
 // bookmark clicks here; the popup pairs and reads the status.
 
-import type { BookmarkRequest, ImportRequest, ListSource } from "./contract";
+import type { ArticleRequest, ArticleSaved, BookmarkRequest, ImportRequest, ListSource } from "./contract";
 import { Gateway, GatewayError, type Pairing } from "./gateway";
 import { LISTS_KEY, refreshLists as refresh, withOff } from "./lists";
 
@@ -25,7 +25,11 @@ export type Message =
   | { type: "pair"; code: string }
   | { type: "forget" }
   | { type: "status" }
-  | { type: "lists" };
+  | { type: "lists" }
+  | { type: "saveArticle"; article: ArticleRequest };
+
+/** What saving the page did, or why it did not. */
+export type SaveAnswer = { ok: true; saved: ArticleSaved } | { ok: false; problem: Status["problem"] | "unpaired" };
 
 export type StatusAnswer = { paired: boolean; status?: Status; listsOff?: ListSource[] };
 
@@ -116,6 +120,20 @@ async function sendBookmark(click: BookmarkRequest): Promise<Status | undefined>
   return status;
 }
 
+/** Saves a page to Articles (SPEC "Articles"): only when the user pressed Save. */
+async function saveArticle(article: ArticleRequest): Promise<SaveAnswer> {
+  const { pairing } = await load();
+  if (!pairing) return { ok: false, problem: "unpaired" };
+  try {
+    const { response } = await gateway.saveArticle(pairing, article);
+    return { ok: true, saved: response.saved };
+  } catch (e) {
+    const problem = e instanceof GatewayError ? e.kind : "unreachable";
+    if (problem === "turnedOff") await noteTurnedOff("extension.articles");
+    return { ok: false, problem };
+  }
+}
+
 async function handle(message: Message): Promise<unknown> {
   switch (message.type) {
     case "watchLater":
@@ -145,6 +163,8 @@ async function handle(message: Message): Promise<unknown> {
     case "lists":
       await refreshLists();
       return { ok: true };
+    case "saveArticle":
+      return saveArticle(message.article);
   }
 }
 

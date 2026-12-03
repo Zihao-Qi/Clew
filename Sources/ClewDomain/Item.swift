@@ -22,6 +22,8 @@ public enum Source: String, Codable, Sendable, CaseIterable {
     case notification
     case extensionYouTube = "extension.youtube"
     case extensionX = "extension.x"
+    /// A page saved from Chrome to Articles (SPEC 2026-12-02).
+    case extensionArticles = "extension.articles"
     case dayflow
     case `import`
     /// A time block's own tick, when its end passed (SPEC 2026-11-10, day timeline).

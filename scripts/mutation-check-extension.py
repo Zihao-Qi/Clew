@@ -79,6 +79,17 @@ M = [
  ("E66 unpair ignored", E+"lists.ts", "  if (still?.clientId !== pairing.clientId || still.token !== pairing.token) return;\n", ""),
  ("E67 new token ignored", E+"lists.ts", "still?.clientId !== pairing.clientId || still.token !== pairing.token", "still?.clientId !== pairing.clientId"),
  ("E68 unreachable clears", E+"lists.ts", "  } catch {\n    return;\n  }", "  } catch {\n    return deps.store([]);\n  }"),
+ ("E69 moved page trusted", E+"articles.ts", "const loadedHere = facts?.loadedAt === undefined || withoutPlace(facts.loadedAt) === withoutPlace(info.url);", "const loadedHere = true;"),
+ ("E70 a #place is a move", E+"articles.ts", "withoutPlace(facts.loadedAt) === withoutPlace(info.url)", "facts.loadedAt === info.url"),
+ ("E71 og:title ignored", E+"articles.ts", "(pdf ? fileName(info.url) : trusted?.ogTitle?.trim())", "(pdf ? fileName(info.url) : undefined)"),
+ ("E72 PDF by its title", E+"articles.ts", "(pdf ? fileName(info.url) : trusted?.ogTitle?.trim())", "trusted?.ogTitle?.trim()"),
+ ("E73 PDF canonical", E+"articles.ts", "const canonical = pdf ? undefined : trusted?.canonical || undefined;", "const canonical = trusted?.canonical || undefined;"),
+ ("E74 any scheme saveable", E+"articles.ts", "/^https?:\\/\\//i.test(url)", "/^[a-z]+:/i.test(url)"),
+ ("E75 already says saved", E+"articles.ts", "already: \"alreadyInClew\"", "already: \"savedToClew\""),
+ ("E76 off said twice", E+"articles.ts", "  if (answer.problem === \"turnedOff\") return \"\";\n", ""),
+ ("E77 PDF name encoded", E+"articles.ts", "    return decodeURIComponent(last);", "    return last;"),
+ ("E78 article answer lax", E+"contract.ts", "[\"added\", \"already\", \"alreadyRead\", \"restored\"].includes(v.saved as string)", "typeof v.saved === \"string\""),
+ ("E79 articles unnamed", E+"lists.ts", ", \"extension.articles\": \"listArticles\" }", " }"),
  ("E16 checks lax", E+"contract.ts", "[\"added\", \"renamed\", \"restored\", \"letGo\", \"skipped\", \"progressed\"].every((k) => isInt(r[k]))", "true"),
 ]
 results = []

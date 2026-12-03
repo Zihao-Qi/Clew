@@ -71,8 +71,20 @@ import Testing
 
     @Test func aListTurnedOffHasNoNumber() {
         let task = item(.once), post = item(.link, source: .extensionX)
-        let r = make([tick(task, "2026-11-10"), tick(post, "2026-11-10")], listsOff: [.extensionX])
+        // "Read" is X posts and articles: no number only when both lists are off.
+        let r = make([tick(task, "2026-11-10"), tick(post, "2026-11-10")], listsOff: [.extensionX, .extensionArticles])
         #expect(r?.read == nil && r?.watched == 0 && r?.done == 1)
+    }
+
+    /// SPEC "Articles": they count as "read", with X posts; a list that is off adds nothing.
+    @Test func articlesCountAsReadWithPosts() {
+        let post = item(.link, source: .extensionX), article = item(.link, source: .extensionArticles)
+        let ticks = [tick(post, "2026-11-10"), tick(article, "2026-11-11")]
+        #expect(make(ticks)?.read == 2)
+        #expect(make(ticks, listsOff: [.extensionX])?.read == 1)
+        #expect(make(ticks, listsOff: [.extensionArticles])?.read == 1)
+        // Not a task: an article is not counted in "done".
+        #expect(make([tick(article, "2026-11-10")])?.done == 0)
     }
 
     @Test func focusCountsTheWeeksLiveSessions() {

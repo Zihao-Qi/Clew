@@ -271,7 +271,7 @@ extension Clew {
 
     /// Lists imported from a site, each shown as one collection below the tasks, in this
     /// order. Their items never appear on Today, in Later or in Pick.
-    public static let collectionSources: [Source] = [.extensionYouTube, .extensionX]
+    public static let collectionSources: [Source] = [.extensionYouTube, .extensionX, .extensionArticles]
 
     /// Lists with no count on the page, read as they scroll (X bookmarks, newest first):
     /// removals come from the gap rule and from the bookmark button, never from a

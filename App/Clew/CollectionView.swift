@@ -8,22 +8,30 @@ enum CollectionStyle {
         switch source {
         case .extensionYouTube: String(localized: "YouTube Watch Later")
         case .extensionX: String(localized: "X bookmarks")
+        case .extensionArticles: String(localized: "Articles")
         default: String(localized: "Imported")
         }
     }
 
     static func icon(_ source: Source) -> String {
-        source == .extensionX ? "bookmark" : "play.rectangle"
+        switch source {
+        case .extensionX: "bookmark"
+        case .extensionArticles: "doc.text"
+        default: "play.rectangle"
+        }
     }
 
-    /// What is left: videos to watch, posts to read.
+    /// Posts and articles are read; videos are watched (SPEC "Collections").
+    static func reads(_ source: Source) -> Bool { source != .extensionYouTube }
+
+    /// What is left: videos to watch, posts and articles to read.
     static func left(_ count: Int, _ source: Source) -> String {
-        source == .extensionX ? String(localized: "\(count) to read") : String(localized: "\(count) to watch")
+        reads(source) ? String(localized: "\(count) to read") : String(localized: "\(count) to watch")
     }
 
     /// The right-click item that undoes "removed means finished".
     static func notDone(_ source: Source) -> String {
-        source == .extensionX ? String(localized: "Not read") : String(localized: "Not finished")
+        reads(source) ? String(localized: "Not read") : String(localized: "Not finished")
     }
 }
 
@@ -139,7 +147,7 @@ struct CollectionView: View {
             }
             if !page.notStarted.isEmpty {
                 // Posts have no progress: everything left is simply to read.
-                group(.notStarted, source == .extensionX ? Text("To read (\(page.notStarted.count))")
+                group(.notStarted, CollectionStyle.reads(source) ? Text("To read (\(page.notStarted.count))")
                                                          : Text("Not started (\(page.notStarted.count))"),
                       page.notStarted)
             }

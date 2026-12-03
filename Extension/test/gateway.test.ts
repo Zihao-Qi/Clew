@@ -54,6 +54,13 @@ const clew: Server = async (url, init) => {
       listCount: 1,
     });
   }
+  if (url.pathname === "/v1/articles") {
+    const auth = (init?.headers as Record<string, string>).Authorization;
+    if (auth !== "Bearer tok") return json(401, { error: "unknown token" });
+    const body = JSON.parse(String(init?.body));
+    if (init?.method !== "POST" || typeof body.address !== "string") return json(400, { error: "bad request" });
+    return json(200, { saved: body.address.endsWith("/again") ? "already" : "added" });
+  }
   if (url.pathname === "/v1/lists") {
     const auth = (init?.headers as Record<string, string>).Authorization;
     if (auth !== "Bearer tok") return json(401, { error: "unknown token" });
@@ -154,6 +161,31 @@ describe("lists", () => {
     await expect(new Gateway(network({ [PORTS[0]]: odd }).fetchFn).lists(pairing)).rejects.toMatchObject({
       kind: "badAnswer",
     });
+  });
+});
+
+describe("articles", () => {
+  test("saves to a Clew that proved itself, with the token, and reads what it did", async () => {
+    const net = network({ [PORTS[0]]: impostor, [PORTS[1]]: clew });
+    const gw = new Gateway(net.fetchFn);
+    const page = { address: "https://example.com/post", title: "A post" };
+    expect((await gw.saveArticle(pairing, page)).response.saved).toBe("added");
+    expect((await gw.saveArticle(pairing, { ...page, address: "https://example.com/again" })).response.saved).toBe("already");
+    const sent = net.calls.filter((c) => c.url.pathname === "/v1/articles");
+    expect(sent.map((c) => Number(c.url.port))).toEqual([PORTS[1], PORTS[1]]);
+    expect(JSON.parse(String(sent[0]?.init?.body))).toEqual(page);
+  });
+
+  test("Articles off in Clew, or an odd answer", async () => {
+    const off: Server = async (url, init) =>
+      url.pathname === "/v1/hello" ? clew(url, init) : json(409, { error: "list turned off in Clew" });
+    await expect(
+      new Gateway(network({ [PORTS[0]]: off }).fetchFn).saveArticle(pairing, { address: "https://a.com/b", title: "b" }),
+    ).rejects.toMatchObject({ kind: "turnedOff" });
+    const odd: Server = async (url, init) => (url.pathname === "/v1/hello" ? clew(url, init) : json(200, { saved: "maybe" }));
+    await expect(
+      new Gateway(network({ [PORTS[0]]: odd }).fetchFn).saveArticle(pairing, { address: "https://a.com/b", title: "b" }),
+    ).rejects.toMatchObject({ kind: "badAnswer" });
   });
 });
 

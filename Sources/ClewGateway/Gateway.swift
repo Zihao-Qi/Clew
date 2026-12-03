@@ -120,7 +120,9 @@ public final class Gateway: @unchecked Sendable {
         case ("POST", "/v1/import"): response = importList(request)
         case ("POST", "/v1/bookmark"): response = bookmark(request)
         case ("GET", "/v1/lists"): response = lists(request)
-        case (_, "/v1/hello"), (_, "/v1/pair"), (_, "/v1/import"), (_, "/v1/bookmark"), (_, "/v1/lists"):
+        case ("POST", "/v1/articles"): response = saveArticle(request)
+        case (_, "/v1/hello"), (_, "/v1/pair"), (_, "/v1/import"), (_, "/v1/bookmark"), (_, "/v1/lists"),
+             (_, "/v1/articles"):
             response = failure(405, "method not allowed")
         default: response = failure(404, "not found")
         }
@@ -224,6 +226,26 @@ public final class Gateway: @unchecked Sendable {
         return response
     }
 
+    /// A page saved from Chrome (SPEC "Articles"): Clew applies the address rules.
+    private func saveArticle(_ request: HTTPRequest) -> HTTPResponse {
+        if let denied = authorize(request, .import) { return denied }
+        guard isJSON(request) else { return failure(415, "JSON only") }
+        guard let body = try? JSONDecoder().decode(API.ArticleRequest.self, from: request.body) else {
+            return failure(400, "bad request")
+        }
+        let response: HTTPResponse = importLock.withLock {
+            guard let clew else { return failure(503, "Clew is busy; try again") }
+            do {
+                let saved = try clew.saveArticle(address: body.address, canonical: body.canonical, title: body.title)
+                return json(200, API.ArticleResponse(saved: saved))
+            } catch {
+                return importFailure(error)
+            }
+        }
+        if response.status == 200 { changed() }
+        return response
+    }
+
     /// Which lists are on (SPEC "Collections": a list turned off stops the extension
     /// too). Only for a paired client: the switches are the user's settings.
     private func lists(_ request: HTTPRequest) -> HTTPResponse {
@@ -239,6 +261,8 @@ public final class Gateway: @unchecked Sendable {
         switch error {
         case ClewError.notAllowed:
             failure(400, "source not importable")
+        case ClewError.invalidURL:
+            failure(400, "not an http or https address")
         case ClewError.listTurnedOff:
             // The extension tells the user where to turn it back on.
             failure(409, "list turned off in Clew")
