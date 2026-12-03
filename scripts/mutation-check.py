@@ -439,6 +439,7 @@ M = [
  ("W25 lists ignore the switches", W+"Gateway.swift", "API.ListState(source: $0, on: !off.contains($0))", "API.ListState(source: $0, on: true)", "ClewGatewayTests"),
  ("W26 lists for anyone", W+"Gateway.swift", "        if let denied = authorize(request, .import) { return denied }\n        // Under the import lock", "        // Under the import lock", "ClewGatewayTests"),
  ("W27 lists while closed", W+"Gateway.swift", "            guard let clew, let off = try? clew.collectionsOff() else { return failure(503, \"Clew is busy; try again\") }", "            guard let off = try? clew?.collectionsOff() ?? [] else { return failure(503, \"Clew is busy; try again\") }", "ClewGatewayTests"),
+ ("W28 lists beside an import", W+"Gateway.swift", "        return importLock.withLock {\n            guard let clew, let off", "        return NSLock().withLock {\n            guard let clew, let off", "ClewGatewayTests"),
  # Day timeline (SPEC 2026-11-10)
  ("TL1 decides before end", C+"Timeline.swift", "for b in try w.pendingTimeBlocks() where b.localDay == today && b.end <= now {", "for b in try w.pendingTimeBlocks() where b.localDay == today {", TL),
  ("TL2 never decided", C+"Timeline.swift", "        b.decidedAt = now\n        switch result {\n        case .skip: break", "        switch result {\n        case .skip: break", TL),

@@ -91,13 +91,13 @@ function look(): void {
   lookTimer = setTimeout(() => {
     lookTimer = undefined;
     if (orphaned()) return stop();
-    // X bookmarks turned off in Clew: Bookmarks is not read (SPEC 2026-12-02).
-    if (!gate.on) return;
+    // Which page this is, and since when, is followed even while off (only the address),
+    // so turning X bookmarks on again dates the page rightly (Gemini review).
     if (location.href !== page) {
       page = location.href;
       // A new visit to Bookmarks starts a new scan, from the top.
       pageAt = routeHref === page ? routeAt ?? Date.now() : Date.now();
-      scan = isBookmarks(page) ? new BookmarkScan(pageAt) : undefined;
+      scan = gate.on && isBookmarks(page) ? new BookmarkScan(pageAt) : undefined;
       visitStart = Date.now();
       endSince = undefined;
     }
@@ -105,7 +105,8 @@ function look(): void {
     // time for a later visit (Gemini review).
     routeAt = undefined;
     routeHref = undefined;
-    if (!scan) return;
+    // X bookmarks turned off in Clew: Bookmarks is not read (SPEC 2026-12-02).
+    if (!gate.on || !scan) return;
     scan.add(readWindow(document, postBy));
     const current = scan;
     // The end of the list: it must stay on screen and unchanged for END_STILL_MS, then
@@ -151,6 +152,7 @@ addEventListener("scroll", look, { passive: true });
 // an old tab's visit is not made new), and reads from the top only if it is at the top.
 const gate = new ListGate("extension.x", chromeListStorage(), (on) => {
   if (on) {
+    // The page as last followed; a navigation not yet seen is a new page in look().
     if (isBookmarks(page) && location.href === page) scan = new BookmarkScan(pageAt);
     return look();
   }
