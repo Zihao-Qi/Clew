@@ -1167,7 +1167,7 @@ M = [
  ("AR32 added forgets its other address", C+"Articles.swift", "                try remember(ref)\n", "", "ArticleTests"),
  ("AR33 already forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                return ticked", "                return ticked", "ArticleTests"),
  ("AR34 restored forgets its other address", C+"Articles.swift", "                try remember(item.externalRef)\n                outcome = .restored", "                outcome = .restored", "ArticleTests"),
- ("AR35 address title kept", C+"Articles.swift", "return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0, limit: .max).map(articleKey) == key }", "return false", "ArticleTests"),
+ ("AR35 address title kept", C+"Articles.swift", "return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0, limit: .max).map(articleKey)?.lowercased() == key }", "return false", "ArticleTests"),
  ("AR36 a site name replaced", C+"Articles.swift", "guard title.contains(where: { \"/@?#\".contains($0) }) else { return false }", "guard !title.isEmpty else { return false }", "ArticleTests"),
  ("AR37 http address title kept", C+"Articles.swift", "[title, \"https://\" + title, \"http://\" + title]", "[title, \"https://\" + title]", "ArticleTests"),
  ("B15 safety copies pruned by date", S+"Backups.swift", ".sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }", "", "BackupTests"),
@@ -1180,6 +1180,8 @@ M = [
  ("AR45 control characters kept for the check", C+"Articles.swift", "String(String.UnicodeScalarView(title.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }))", "title", "ArticleTests"),
  ("AR46 address limit in the title check", C+"Articles.swift", "articleAddress($0, limit: .max)", "articleAddress($0)", "ArticleTests"),
  ("AR47 query title kept", C+"Articles.swift", "\"/@?#\".contains($0)", "\"/@\".contains($0)", "ArticleTests"),
+ ("AR49 fragment title kept", C+"Articles.swift", "\"/@?#\".contains($0)", "\"/@?\".contains($0)", "ArticleTests"),
+ ("AR48 encoding case matters", C+"Articles.swift", "        let key = articleKey(own).lowercased()\n        return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0, limit: .max).map(articleKey)?.lowercased() == key }", "        let key = articleKey(own)\n        return [title, \"https://\" + title, \"http://\" + title].contains { articleAddress($0, limit: .max).map(articleKey) == key }", "ArticleTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

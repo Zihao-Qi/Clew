@@ -114,7 +114,9 @@ import Testing
         try save(longest, longest + "?utm_source=feed&utm_medium=x#top")   // the title is past the limit
         try save("https://example.org/six", "\u{1}https://me:secret@exa\u{7}mple.org/six")
         try save("https://example.org/?id=1", "example.org?id=1&utm_source=feed")
-        #expect(articles.allSatisfy { !$0.title.contains("secret") && !$0.title.contains("utm") })
+        try save("https://example.net/", "example.net#top")
+        try save("https://example.org/caf%c3%a9", "https://me:secret@example.org/caf%C3%A9")
+        #expect(articles.allSatisfy { !$0.title.contains("secret") && !$0.title.contains("utm") && !$0.title.contains("#") })
         #expect(articles.contains { $0.url?.path == "/" && $0.url?.query == nil && $0.title == "Example.org" })
     }
 

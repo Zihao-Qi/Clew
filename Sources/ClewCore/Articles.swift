@@ -145,8 +145,9 @@ extension Clew {
     /// tracking): a site's name ("Example.org") on its home page is a title.
     static func isAddress(_ title: String, of own: URL) -> Bool {
         guard title.contains(where: { "/@?#".contains($0) }) else { return false }
-        let key = articleKey(own)
-        return [title, "https://" + title, "http://" + title].contains { articleAddress($0, limit: .max).map(articleKey) == key }
+        // Ignoring case: `%c3%a9` and `%C3%A9` are one address (Gemini review).
+        let key = articleKey(own).lowercased()
+        return [title, "https://" + title, "http://" + title].contains { articleAddress($0, limit: .max).map(articleKey)?.lowercased() == key }
     }
 
     /// A site is its host with and without `www.` (another subdomain is another site).
