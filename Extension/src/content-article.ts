@@ -27,6 +27,7 @@ export interface ArticleMatch {
 const TICK_MS = 500;
 const RESUME_WAIT_MS = 10_000;
 const NOTE_SHOWN_MS = 6_000;
+const SELF_SCROLL_MS = 1_000;
 const REPORT_EVERY_MS = 5_000;
 const MEASURE_EVERY_MS = 5_000;
 
@@ -59,6 +60,9 @@ class Session {
    * top, before it moved, would replace it). */
   private placeOpen = false;
 
+  /** The address this page was counted at. */
+  private readonly at = location.href.split("#")[0];
+
   constructor(private readonly match: ArticleMatch) {
     this.place = match.place;
     this.measure();
@@ -85,6 +89,9 @@ class Session {
     const now = performance.now();
     const dt = now - this.last;
     this.last = now;
+    // Another page in its place, not yet noticed: neither its reading nor its place is
+    // this article's (its text may be gone: Gemini review).
+    if (location.href.split("#")[0] !== this.at) return;
     if (now - this.lastMeasure > MEASURE_EVERY_MS) this.measure();
     if (!this.clock) return;
     const windowHeight = window.innerHeight;
@@ -156,6 +163,8 @@ function boxOf(el: Element): PartBox {
  * clicked or typed; and where the window was last put. */
 let input = false;
 let putAt = 0;
+/** When this page was opened, or another took its place: a page scrolls itself then. */
+let openedAt = performance.now();
 const moved = () => readerMoved(input, window.scrollY, putAt);
 
 /** Back where the reading stopped, once the page has grown that far (text that loads
@@ -241,16 +250,18 @@ let asked = 0;
  * count going. Only the latest question's answer is used (Gemini review). */
 async function look(): Promise<void> {
   const question = ++asked;
+  const here = location.href.split("#")[0]; // the page asked about (it may move on meanwhile)
   const match = (await chrome.runtime.sendMessage({ type: "articleFor", keys: pageKeys() }).catch(() => undefined)) as
     | ArticleMatch
     | undefined;
   if (question !== asked) return;
+  // Another page took its place meanwhile: the address check looks again for that one.
+  if (location.href.split("#")[0] !== here) return;
   if (session && match && session.isFor(match)) return;
   session?.stop();
   session = match ? new Session(match) : undefined;
   if (!session) return;
   const started = session;
-  const here = location.href.split("#")[0];
   if (resumedAt !== here) {
     resumedAt = here;
     putAt = window.scrollY;
@@ -279,11 +290,21 @@ if (!window.__clewReading) {
     // left and opened again).
     resumedAt = undefined;
     input = false;
+    openedAt = performance.now();
     void look();
   };
   // Often, so a click or key on the new page is not taken for one on the last.
   window.setInterval(addressChanged, 250);
   window.addEventListener("popstate", addressChanged);
+  // The scrollbar dragged sends none of those inputs: a scroll away from where the page
+  // was put counts too, once the page is past scrolling itself (Gemini review).
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (performance.now() - openedAt > SELF_SCROLL_MS && readerMoved(false, window.scrollY, putAt)) input = true;
+    },
+    { passive: true },
+  );
   // Saved, read, "Not read" or deleted in Clew: the list changes, so look again (a new
   // round starts from what the background keeps for it).
   chrome.storage.onChanged.addListener((changes, area) => {
