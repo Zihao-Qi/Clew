@@ -143,6 +143,9 @@ M = [
  ("E129 input ignored", E+"resume.ts", "return input || Math.abs(scrollY - putAt) > NEAR;", "return Math.abs(scrollY - putAt) > NEAR;"),
  ("E130 a dragged scrollbar ignored", E+"resume.ts", "return input || Math.abs(scrollY - putAt) > NEAR;", "return input;"),
  ("E131 moved only downwards", E+"resume.ts", "Math.abs(scrollY - putAt) > NEAR", "scrollY - putAt > NEAR"),
+ ("E132 code not grouped", E+"pairing-code.ts", "digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits", "digits"),
+ ("E133 code not cut at six", E+"pairing-code.ts", ".replace(/\\D/g, \"\").slice(0, 6)", ".replace(/\\D/g, \"\")"),
+ ("E134 code keeps other characters", E+"pairing-code.ts", ".replace(/\\D/g, \"\")", ".replace(/ /g, \"\")"),
 ]
 results = []
 for name, path, old, new in M:
