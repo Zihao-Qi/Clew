@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isPlace, movedFrom, placeOf, scrollFor, shouldResume } from "../src/resume";
+import { isPlace, movedFrom, placeOf, readerMoved, scrollFor, shouldResume } from "../src/resume";
 
 const box = (top: number, height = 100) => ({ top, height });
 
@@ -37,6 +37,14 @@ describe("where the reading stopped", () => {
     expect(movedFrom({ part: 1, into: 0.5 }, { part: 1, into: 0.55 })).toBe(true);
     expect(movedFrom({ part: 1, into: 0.5 }, { part: 1, into: 0.46 })).toBe(false);
     expect(movedFrom({ part: 1, into: 0.5 }, undefined)).toBe(false);
+  });
+
+  test("the reader went somewhere: an input, or the window away from where it was put", () => {
+    expect(readerMoved(false, 0, 0)).toBe(false);
+    expect(readerMoved(false, 1_240, 1_200)).toBe(false); // the page settling
+    expect(readerMoved(true, 0, 0)).toBe(true);
+    expect(readerMoved(false, 1_241, 1_200)).toBe(true); // a scrollbar dragged
+    expect(readerMoved(false, 0, 1_200)).toBe(true);
   });
 
   test("a place from a page is a part and a share of it", () => {

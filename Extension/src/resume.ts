@@ -46,6 +46,14 @@ export function shouldResume(place: Place | undefined, hash: string, scrollY: nu
   return place.part > 0 || place.into > 0;
 }
 
+/** The reader went somewhere on this page: scrolled, clicked or typed (`input`), or the
+ * window is away from where the page or Clew last put it (a scrollbar dragged, or
+ * Chrome's own place on reload). Until then the top of a page just opened is not a place
+ * to keep (it would replace the one to go back to: Gemini review). */
+export function readerMoved(input: boolean, scrollY: number, putAt: number): boolean {
+  return input || Math.abs(scrollY - putAt) > NEAR;
+}
+
 /** A place that moved: another part, or a twentieth of one. */
 export function movedFrom(kept: Place | undefined, now: Place | undefined): boolean {
   if (!now) return false;

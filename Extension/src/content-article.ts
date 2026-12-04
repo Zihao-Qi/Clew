@@ -7,7 +7,7 @@ import { articleKey } from "./address";
 import type { ReadState } from "./reading";
 import { partSize, ReadingClock, type PartView } from "./reading";
 import { textParts, textRoot } from "./page-text";
-import { movedFrom, NEAR, placeOf, scrollFor, shouldResume, type PartBox, type Place } from "./resume";
+import { movedFrom, NEAR, placeOf, readerMoved, scrollFor, shouldResume, type PartBox, type Place } from "./resume";
 
 declare global {
   interface Window {
@@ -27,7 +27,6 @@ export interface ArticleMatch {
 const TICK_MS = 500;
 const RESUME_WAIT_MS = 10_000;
 const NOTE_SHOWN_MS = 6_000;
-const SETTLE_MS = 1_500;
 const REPORT_EVERY_MS = 5_000;
 const MEASURE_EVERY_MS = 5_000;
 
@@ -97,7 +96,7 @@ class Session {
     // The tab is shown and its window is the one in front.
     const inFront = document.visibilityState === "visible" && document.hasFocus();
     if (this.clock.tick(dt, views, windowHeight, inFront)) this.changed = true;
-    if (this.placeOpen && inFront) {
+    if (this.placeOpen && inFront && moved()) {
       const place = placeOf(this.parts.map((el) => boxOf(el)));
       if (movedFrom(this.place, place)) {
         this.place = place;
@@ -136,6 +135,7 @@ class Session {
 
   /** Going back to the last place is over: from now on the place is where the window is. */
   openPlace(): void {
+    this.measure(); // the text that loaded while waiting
     this.placeOpen = true;
   }
 
@@ -150,36 +150,35 @@ function boxOf(el: Element): PartBox {
   return { top: rect.top, height: rect.height };
 }
 
+/** Since this page was opened (or its address changed in place): the reader scrolled,
+ * clicked or typed; and where the window was last put. */
+let input = false;
+let putAt = 0;
+const moved = () => readerMoved(input, window.scrollY, putAt);
+
 /** Back where the reading stopped, once the page has grown that far (text that loads
- * late: up to 10 seconds); never once the reader has scrolled, clicked or typed. */
-async function resume(place: Place): Promise<void> {
-  let touched = false;
-  const touch = () => (touched = true);
-  const events = ["wheel", "touchstart", "keydown", "mousedown"] as const;
-  for (const e of events) window.addEventListener(e, touch, { passive: true, capture: true });
+ * late: up to 10 seconds); never once the reader went somewhere, nor once this page is
+ * no longer counted (`alive`). Pictures above that load late are Chrome's to follow
+ * (scroll anchoring keeps the text in place). */
+async function resume(place: Place, alive: () => boolean): Promise<void> {
   const target = () => {
     const root = textRoot(document);
     const boxes = root ? textParts(root).map(boxOf) : [];
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     return scrollFor(place, boxes, window.scrollY, maxScroll);
   };
-  const pause = () => new Promise((done) => setTimeout(done, 250));
-  try {
-    const until = performance.now() + RESUME_WAIT_MS;
-    let y: number | undefined;
-    while (performance.now() < until && !touched && window.scrollY <= NEAR && (y = target()) === undefined) await pause();
-    if (touched || y === undefined || y - window.scrollY <= NEAR) return;
-    window.scrollTo({ top: y, behavior: "instant" });
-    showNote();
-    // Pictures above it that load late move the text: follow it a moment longer.
-    const settled = performance.now() + SETTLE_MS;
-    while (performance.now() < settled && !touched) {
-      await pause();
-      const again = target();
-      if (again !== undefined && Math.abs(again - window.scrollY) > NEAR) window.scrollTo({ top: again, behavior: "instant" });
+  const until = performance.now() + RESUME_WAIT_MS;
+  for (;;) {
+    if (!alive() || moved() || performance.now() > until) return;
+    const y = target();
+    if (y !== undefined) {
+      if (y - window.scrollY <= NEAR) return;
+      putAt = y;
+      window.scrollTo({ top: y, behavior: "instant" });
+      showNote();
+      return;
     }
-  } finally {
-    for (const e of events) window.removeEventListener(e, touch, { capture: true });
+    await new Promise((done) => setTimeout(done, 250));
   }
 }
 
@@ -215,6 +214,7 @@ function showNote(): void {
   const close = () => host.remove();
   over.addEventListener("click", () => {
     // Back to the top; what was read stays read.
+    putAt = 0;
     window.scrollTo({ top: 0, behavior: "instant" });
     close();
   });
@@ -251,13 +251,16 @@ async function look(): Promise<void> {
   const here = location.href.split("#")[0];
   if (resumedAt !== here) {
     resumedAt = here;
-    if (shouldResume(match!.place, location.hash, window.scrollY)) await resume(match!.place);
+    if (shouldResume(match!.place, location.hash, window.scrollY) && !moved()) await resume(match!.place, () => session === started);
   }
   started.openPlace();
 }
 
 if (!window.__clewReading) {
   window.__clewReading = true;
+  for (const e of ["wheel", "touchstart", "keydown", "mousedown"] as const) {
+    window.addEventListener(e, () => (input = true), { passive: true, capture: true });
+  }
   void look();
   // A page that changes its address without loading again is matched again.
   window.setInterval(() => {
@@ -266,6 +269,11 @@ if (!window.__clewReading) {
     address = now;
     session?.stop();
     session = undefined;
+    // Another page opened in place: it may go back to its own place (also an article
+    // left and opened again).
+    resumedAt = undefined;
+    input = false;
+    putAt = window.scrollY;
     void look();
   }, 1_000);
   // Saved, read, "Not read" or deleted in Clew: the list changes, so look again (a new

@@ -140,6 +140,9 @@ M = [
  ("E126 any place from a page", E+"resume.ts", "into >= 0 && into <= 1;", "true;"),
  ("E127 the older place kept", E+"reading.ts", "const place = next.place ?? kept.place;", "const place = kept.place ?? next.place;"),
  ("E128 place dropped when the page says none", E+"reading.ts", "const place = next.place ?? kept.place;", "const place = next.place;"),
+ ("E129 input ignored", E+"resume.ts", "return input || Math.abs(scrollY - putAt) > NEAR;", "return Math.abs(scrollY - putAt) > NEAR;"),
+ ("E130 a dragged scrollbar ignored", E+"resume.ts", "return input || Math.abs(scrollY - putAt) > NEAR;", "return input;"),
+ ("E131 moved only downwards", E+"resume.ts", "Math.abs(scrollY - putAt) > NEAR", "scrollY - putAt > NEAR"),
 ]
 results = []
 for name, path, old, new in M:
