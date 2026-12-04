@@ -2,6 +2,7 @@
 // (content-article.ts) measures the page and the background keeps what was read; both
 // use these rules, so they are tested here without a browser.
 
+import type { Place } from "./resume";
 import type { ChromeArticle } from "./contract";
 
 /** Words a minute, and characters a minute for text without spaces (Chinese, Japanese). */
@@ -157,6 +158,8 @@ export interface Reading {
   fraction: number;
   /** The share Clew last took. */
   sent?: number;
+  /** Where the window's top last was, to open there again. */
+  place?: Place;
 }
 
 /** Two counts of the same round add up (another tab, another sitting); a later round
@@ -173,7 +176,9 @@ export function mergeReading(kept: Reading | undefined, next: Reading): Reading 
   const weights = next.weights.length >= kept.weights.length ? next.weights : kept.weights;
   // What both read together, never less than either said (Gemini review).
   const fraction = Math.max(kept.fraction, next.fraction, shareRead(weights, state));
-  return { round: kept.round, state, weights, fraction, sent: kept.sent };
+  // Where the page that spoke last was (another tab, or this one later).
+  const place = next.place ?? kept.place;
+  return { round: kept.round, state, weights, fraction, sent: kept.sent, ...(place ? { place } : {}) };
 }
 
 /** Keeps only the reading of articles still saved and in their current round. */

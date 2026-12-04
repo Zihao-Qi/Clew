@@ -8,6 +8,7 @@ import { saveIfOn } from "./articles";
 import type { ArticleMatch } from "./content-article";
 import { articleFor, emptyState, isOwnSite, mergeReading, pruneReading, toSend, trackedOrigins, type Reading, type ReadState } from "./reading";
 import { siteOf, siteOrigins } from "./address";
+import { isPlace, type Place } from "./resume";
 
 /** The saved articles, as Clew last listed them, and what was read of them. */
 const ARTICLES_KEY = "savedArticles";
@@ -36,7 +37,7 @@ export type Message =
   | { type: "lists" }
   | { type: "saveArticle"; article: ArticleRequest }
   | { type: "articleFor"; keys: string[] }
-  | { type: "articleRead"; ref: string; round: number; state: ReadState; weights: number[]; fraction: number }
+  | { type: "articleRead"; ref: string; round: number; state: ReadState; weights: number[]; fraction: number; place?: Place }
   | { type: "trackNow"; tabId: number };
 
 /** What saving the page did, or why it did not. */
@@ -154,17 +155,18 @@ async function matchArticle(keys: string[]): Promise<ArticleMatch | undefined> {
   const article = articleFor(keys, savedArticles ?? []);
   if (!article) return undefined;
   const kept = reading?.[article.ref];
-  return { ref: article.ref, round: article.round, state: kept?.round === article.round ? kept.state : emptyState() };
+  if (kept?.round !== article.round) return { ref: article.ref, round: article.round, state: emptyState() };
+  return { ref: article.ref, round: article.round, state: kept.state, ...(kept.place ? { place: kept.place } : {}) };
 }
 
-async function noteReading(ref: string, round: number, state: ReadState, weights: number[], fraction: number): Promise<void> {
+async function noteReading(ref: string, round: number, state: ReadState, weights: number[], fraction: number, place?: Place): Promise<void> {
   const kept = await oneAtATime(async () => {
     const { reading, savedArticles, listsOff } = await load();
     // Only for an article still saved, in its current round, while Articles is on.
     if (listsOff?.includes("extension.articles")) return false;
     if (!savedArticles?.some((a) => a.ref === ref && a.round === round && !a.read)) return false;
     const all = reading ?? {};
-    all[ref] = mergeReading(all[ref], { round, state, weights, fraction });
+    all[ref] = mergeReading(all[ref], { round, state, weights, fraction, ...(isPlace(place) ? { place } : {}) });
     await chrome.storage.local.set({ [READING_KEY]: all });
     return true;
   });
@@ -346,7 +348,7 @@ async function handle(message: Message): Promise<unknown> {
     case "articleFor":
       return matchArticle(message.keys);
     case "articleRead":
-      await noteReading(message.ref, message.round, message.state, message.weights, message.fraction);
+      await noteReading(message.ref, message.round, message.state, message.weights, message.fraction, message.place);
       return { ok: true };
     case "trackNow": {
       // Just allowed from the popup: count on this page now, without loading it again;

@@ -115,6 +115,18 @@
       }
     }
   },
+  "resumedHere": {
+    "message": "Back where you left off",
+    "description": "Shown for a few seconds at the top of a saved article opened where the reading stopped."
+  },
+  "startOver": {
+    "message": "Start over",
+    "description": "Link beside \"Back where you left off\": scrolls back to the top of the article."
+  },
+  "startOverLabel": {
+    "message": "Start over from the top of the article",
+    "description": "Accessibility label of the Start over link."
+  },
   "trackingOn": {
     "message": "Reading on $SITE$ is counted.",
     "placeholders": {
