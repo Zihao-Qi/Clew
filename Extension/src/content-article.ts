@@ -96,7 +96,9 @@ class Session {
     // The tab is shown and its window is the one in front.
     const inFront = document.visibilityState === "visible" && document.hasFocus();
     if (this.clock.tick(dt, views, windowHeight, inFront)) this.changed = true;
-    if (this.placeOpen && inFront && moved()) {
+    // Only once the reader scrolled, clicked or typed here: the top of a page just opened
+    // (or one a page scrolled itself) never replaces the place to go back to (Gemini review).
+    if (this.placeOpen && inFront && input) {
       const place = placeOf(this.parts.map((el) => boxOf(el)));
       if (movedFrom(this.place, place)) {
         this.place = place;
@@ -251,7 +253,11 @@ async function look(): Promise<void> {
   const here = location.href.split("#")[0];
   if (resumedAt !== here) {
     resumedAt = here;
-    if (shouldResume(match!.place, location.hash, window.scrollY) && !moved()) await resume(match!.place, () => session === started);
+    putAt = window.scrollY;
+    // Not once this page is no longer counted, nor once another page is in its place
+    // (before the address check below notices: Gemini review).
+    const alive = () => session === started && location.href.split("#")[0] === here;
+    if (shouldResume(match!.place, location.hash, window.scrollY) && !moved()) await resume(match!.place, alive);
   }
   started.openPlace();
 }
@@ -263,7 +269,7 @@ if (!window.__clewReading) {
   }
   void look();
   // A page that changes its address without loading again is matched again.
-  window.setInterval(() => {
+  const addressChanged = () => {
     const now = location.href.split("#")[0];
     if (now === address) return;
     address = now;
@@ -273,9 +279,11 @@ if (!window.__clewReading) {
     // left and opened again).
     resumedAt = undefined;
     input = false;
-    putAt = window.scrollY;
     void look();
-  }, 1_000);
+  };
+  // Often, so a click or key on the new page is not taken for one on the last.
+  window.setInterval(addressChanged, 250);
+  window.addEventListener("popstate", addressChanged);
   // Saved, read, "Not read" or deleted in Clew: the list changes, so look again (a new
   // round starts from what the background keeps for it).
   chrome.storage.onChanged.addListener((changes, area) => {
