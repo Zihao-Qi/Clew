@@ -52,7 +52,10 @@ async function render(): Promise<void> {
   // Save to Clew: for an http or https page, while Articles is on (SPEC "Articles").
   const tab = await activeTab();
   const articlesOff = answer.listsOff?.includes("extension.articles") ?? false;
-  $("article").hidden = !answer.paired || articlesOff || !isSaveable(tab?.url);
+  const shown = answer.paired && !articlesOff && isSaveable(tab?.url);
+  // Shown again after Unpair or Articles off and on: as before saving (Gemini review).
+  if (!shown) resetSave();
+  $("article").hidden = !shown;
   $("pageTitle").textContent = tab?.title ?? "";
   $("pageSite").textContent = (tab?.url && siteOf(tab.url)) || "";
 }
@@ -88,6 +91,14 @@ $("saveButton").addEventListener("click", async () => {
   if (answer?.ok === true && !article?.title.endsWith(".pdf")) await offerTracking(tab);
   if (answer?.ok === false && answer.problem === "turnedOff") await render();
 });
+
+/** The page's card as before saving: the button, no line, no tracking offer. */
+function resetSave(): void {
+  $("saveButton").hidden = false;
+  $<HTMLButtonElement>("saveButton").disabled = false;
+  $("track").hidden = true;
+  said("", "done");
+}
 
 /** How saving (or tracking) went, under the page's title. */
 function said(text: string, tone: "done" | "problem"): void {

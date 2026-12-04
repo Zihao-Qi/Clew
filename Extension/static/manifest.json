@@ -39,8 +39,8 @@
     "default_popup": "popup.html",
     "default_title": "Clew",
     "default_icon": {
-      "16": "icons/icon-16.png",
-      "32": "icons/icon-32.png"
+      "16": "icons/toolbar-16.png",
+      "32": "icons/toolbar-32.png"
     }
   },
   "permissions": [

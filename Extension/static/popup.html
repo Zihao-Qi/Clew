@@ -11,10 +11,11 @@
     --bg: #f2f2f7;
     --card: #ffffff;
     --text: #1d1d1f;
-    --secondary: rgba(60, 60, 67, 0.62);
+    --secondary: rgba(60, 60, 67, 0.76);
     --separator: rgba(60, 60, 67, 0.16);
-    --accent: #007aff;
-    --accent-pressed: #0062cc;
+    --accent: #0066cc;
+    --accent-fill: #0066cc;
+    --accent-pressed: #0052a3;
     --quiet-fill: rgba(120, 120, 128, 0.14);
     --quiet-pressed: rgba(120, 120, 128, 0.24);
     --done: #248a3d;
@@ -25,10 +26,11 @@
       --bg: #1c1c1e;
       --card: #2c2c2e;
       --text: #f5f5f7;
-      --secondary: rgba(235, 235, 245, 0.6);
+      --secondary: rgba(235, 235, 245, 0.66);
       --separator: rgba(84, 84, 88, 0.6);
       --accent: #0a84ff;
-      --accent-pressed: #409cff;
+      --accent-fill: #0071e3;
+      --accent-pressed: #0062c4;
       --quiet-fill: rgba(120, 120, 128, 0.3);
       --quiet-pressed: rgba(120, 120, 128, 0.42);
       --done: #30d158;
@@ -44,7 +46,7 @@
   [hidden] { display: none !important; }
   p { margin: 0; }
 
-  .head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; }
+  .head { display: flex; align-items: center; gap: 8px; padding: 12px 22px 10px; }
   .head img { width: 22px; height: 22px; border-radius: 5px; }
   .head h1 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
 
@@ -60,16 +62,16 @@
   .site { margin-top: 2px; }
 
   button {
-    font: inherit; font-weight: 500; border: 0; border-radius: 7px; height: 28px; padding: 0 12px;
+    font: inherit; font-weight: 500; border: 0; border-radius: 7px; min-height: 28px; padding: 5px 12px; overflow-wrap: anywhere;
     cursor: pointer; color: var(--text); background: var(--quiet-fill);
   }
   button:active { background: var(--quiet-pressed); }
   button:focus-visible, input:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
   button:disabled { opacity: 0.45; cursor: default; }
-  button.primary { background: var(--accent); color: #fff; }
+  button.primary { background: var(--accent-fill); color: #fff; }
   button.primary:active { background: var(--accent-pressed); }
   button.wide { width: 100%; }
-  button.link { background: none; padding: 0 2px; height: 24px; color: var(--accent); font-weight: 400; }
+  button.link { background: none; padding: 2px 0; min-height: 24px; color: var(--accent); font-weight: 400; }
   button.link.quiet { color: var(--secondary); }
   button.link:hover { text-decoration: underline; }
 
@@ -92,11 +94,12 @@
     border: 0.5px solid var(--separator); background: var(--bg); color: var(--text);
     font: 600 22px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.12em;
   }
-  .code::placeholder { color: var(--secondary); opacity: 0.5; }
+  .code::placeholder { color: var(--secondary); opacity: 1; }
   .error { color: var(--problem); font-size: 12px; }
   .error:empty { display: none; }
 
-  .foot { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+  .foot { display: flex; align-items: center; padding: 0 12px; }
+  #forget { margin-left: auto; }
 </style>
 </head>
 <body>
