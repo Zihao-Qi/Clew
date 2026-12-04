@@ -501,7 +501,11 @@ replacing one is idempotent.
   share with `POST /v1/articles/progress` when it grows by a point. Clew keeps it as
   the item's `WatchProgress` (only growing), ticks the article at 90%, and refuses a
   share from an earlier round: "Not read" and saving again after a delete start a new
-  round (the `articleRounds` setting) at 0;
+  round (the `articleRounds` setting) at 0. Resume (2026-12-04) is Chrome's alone: the
+  page keeps where the window's top is as a part and the share into it (`resume.ts`,
+  so a page laid out differently lands near it), the background keeps it with the
+  round's reading, and a page opened at its top without a `#` place scrolls there once
+  that part exists (up to 10 s), with a note in its own shadow root;
 - **the listener runs only while a browser is paired or a code is shown**, and while
   it runs Clew holds a `ProcessInfo` activity (`userInitiatedAllowingIdleSystemSleep`)
   against App Nap. Whether App Nap would delay replies without it is still

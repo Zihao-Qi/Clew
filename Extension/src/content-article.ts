@@ -7,6 +7,7 @@ import { articleKey } from "./address";
 import type { ReadState } from "./reading";
 import { partSize, ReadingClock, type PartView } from "./reading";
 import { textParts, textRoot } from "./page-text";
+import { movedFrom, NEAR, placeOf, scrollFor, shouldResume, type PartBox, type Place } from "./resume";
 
 declare global {
   interface Window {
@@ -19,9 +20,14 @@ export interface ArticleMatch {
   ref: string;
   round: number;
   state: ReadState;
+  /** Where the window's top last was. */
+  place?: Place;
 }
 
 const TICK_MS = 500;
+const RESUME_WAIT_MS = 10_000;
+const NOTE_SHOWN_MS = 6_000;
+const SETTLE_MS = 1_500;
 const REPORT_EVERY_MS = 5_000;
 const MEASURE_EVERY_MS = 5_000;
 
@@ -49,8 +55,13 @@ class Session {
   private lastMeasure = 0;
   private changed = false;
   private readonly timer: number;
+  private place?: Place;
+  /** The place is kept only once going back to the last one is over (else the page's
+   * top, before it moved, would replace it). */
+  private placeOpen = false;
 
   constructor(private readonly match: ArticleMatch) {
+    this.place = match.place;
     this.measure();
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
   }
@@ -86,6 +97,13 @@ class Session {
     // The tab is shown and its window is the one in front.
     const inFront = document.visibilityState === "visible" && document.hasFocus();
     if (this.clock.tick(dt, views, windowHeight, inFront)) this.changed = true;
+    if (this.placeOpen && inFront) {
+      const place = placeOf(this.parts.map((el) => boxOf(el)));
+      if (movedFrom(this.place, place)) {
+        this.place = place;
+        this.changed = true;
+      }
+    }
     if (this.changed && now - this.lastReport > REPORT_EVERY_MS) this.report();
   }
 
@@ -97,7 +115,15 @@ class Session {
     const { ref, round } = this.match;
     const clock = this.clock;
     void chrome.runtime
-      .sendMessage({ type: "articleRead", ref, round, state: clock.state(), weights: clock.weights(), fraction: clock.fraction() })
+      .sendMessage({
+        type: "articleRead",
+        ref,
+        round,
+        state: clock.state(),
+        weights: clock.weights(),
+        fraction: clock.fraction(),
+        ...(this.place ? { place: this.place } : {}),
+      })
       .catch(() => {
         this.changed = true; // sent again with the next report
       });
@@ -108,13 +134,102 @@ class Session {
     window.clearInterval(this.timer);
   }
 
+  /** Going back to the last place is over: from now on the place is where the window is. */
+  openPlace(): void {
+    this.placeOpen = true;
+  }
+
   /** The same article, in the same reading round. */
   isFor(match: ArticleMatch): boolean {
     return match.ref === this.match.ref && match.round === this.match.round;
   }
 }
 
+function boxOf(el: Element): PartBox {
+  const rect = el.getBoundingClientRect();
+  return { top: rect.top, height: rect.height };
+}
+
+/** Back where the reading stopped, once the page has grown that far (text that loads
+ * late: up to 10 seconds); never once the reader has scrolled, clicked or typed. */
+async function resume(place: Place): Promise<void> {
+  let touched = false;
+  const touch = () => (touched = true);
+  const events = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+  for (const e of events) window.addEventListener(e, touch, { passive: true, capture: true });
+  const target = () => {
+    const root = textRoot(document);
+    const boxes = root ? textParts(root).map(boxOf) : [];
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    return scrollFor(place, boxes, window.scrollY, maxScroll);
+  };
+  const pause = () => new Promise((done) => setTimeout(done, 250));
+  try {
+    const until = performance.now() + RESUME_WAIT_MS;
+    let y: number | undefined;
+    while (performance.now() < until && !touched && window.scrollY <= NEAR && (y = target()) === undefined) await pause();
+    if (touched || y === undefined || y - window.scrollY <= NEAR) return;
+    window.scrollTo({ top: y, behavior: "instant" });
+    showNote();
+    // Pictures above it that load late move the text: follow it a moment longer.
+    const settled = performance.now() + SETTLE_MS;
+    while (performance.now() < settled && !touched) {
+      await pause();
+      const again = target();
+      if (again !== undefined && Math.abs(again - window.scrollY) > NEAR) window.scrollTo({ top: again, behavior: "instant" });
+    }
+  } finally {
+    for (const e of events) window.removeEventListener(e, touch, { capture: true });
+  }
+}
+
+const say = (key: string, fallback: string) => chrome.i18n.getMessage(key) || fallback;
+
+/** "Back where you left off · Start over", at the top for a few seconds. In its own
+ * shadow root, so the page's styles neither change it nor are changed. */
+function showNote(): void {
+  const host = document.createElement("div");
+  host.style.cssText = "all: initial; position: fixed; top: 12px; left: 0; right: 0; z-index: 2147483647; display: flex; justify-content: center; pointer-events: none;";
+  const shadow = host.attachShadow({ mode: "closed" });
+  const style = document.createElement("style");
+  style.textContent = `
+    .note { pointer-events: auto; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #1d1d1f; background: rgba(255,255,255,0.96); border: 1px solid rgba(0,0,0,0.12);
+      border-radius: 999px; padding: 6px 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+      transition: opacity 0.3s; }
+    button { all: unset; cursor: pointer; color: #0a66d8; }
+    button:hover, button:focus-visible { text-decoration: underline; }
+    @media (prefers-color-scheme: dark) {
+      .note { color: #f5f5f7; background: rgba(40,40,42,0.96); border-color: rgba(255,255,255,0.16); }
+      button { color: #4ea1ff; }
+    }`;
+  const note = document.createElement("div");
+  note.className = "note";
+  note.setAttribute("role", "status");
+  const back = document.createElement("span");
+  back.textContent = `${say("resumedHere", "Back where you left off")} · `;
+  const over = document.createElement("button");
+  over.type = "button";
+  over.textContent = say("startOver", "Start over");
+  over.setAttribute("aria-label", say("startOverLabel", "Start over from the top of the article"));
+  const close = () => host.remove();
+  over.addEventListener("click", () => {
+    // Back to the top; what was read stays read.
+    window.scrollTo({ top: 0, behavior: "instant" });
+    close();
+  });
+  note.append(back, over);
+  shadow.append(style, note);
+  document.documentElement.append(host);
+  window.setTimeout(() => {
+    note.style.opacity = "0";
+    window.setTimeout(close, 300);
+  }, NOTE_SHOWN_MS);
+}
+
 let session: Session | undefined;
+/** The address that has had its chance to resume: once per page opened. */
+let resumedAt: string | undefined;
 let address = location.href.split("#")[0];
 
 let asked = 0;
@@ -131,6 +246,14 @@ async function look(): Promise<void> {
   if (session && match && session.isFor(match)) return;
   session?.stop();
   session = match ? new Session(match) : undefined;
+  if (!session) return;
+  const started = session;
+  const here = location.href.split("#")[0];
+  if (resumedAt !== here) {
+    resumedAt = here;
+    if (shouldResume(match!.place, location.hash, window.scrollY)) await resume(match!.place);
+  }
+  started.openPlace();
 }
 
 if (!window.__clewReading) {

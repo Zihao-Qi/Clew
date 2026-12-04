@@ -162,6 +162,13 @@ describe("what the background keeps", () => {
     expect(mergeReading(reading(0, [0, 5, 6, 7, 8, 9], 0.6), short).fraction).toBeCloseTo(0.7);
   });
 
+  test("the place the page said last is kept; a new round starts without one", () => {
+    const at = (part: number) => ({ part, into: 0 });
+    expect(mergeReading({ ...reading(0, [0], 0.1), place: at(3) }, { ...reading(0, [0], 0.1), place: at(1) }).place).toEqual(at(1));
+    expect(mergeReading({ ...reading(0, [0], 0.1), place: at(3) }, reading(0, [1], 0.2)).place).toEqual(at(3));
+    expect(mergeReading({ ...reading(0, [0], 0.1), place: at(3) }, reading(1, [], 0)).place).toBeUndefined();
+  });
+
   const article = (ref: string, round = 0, read = false, keys = [ref]): ChromeArticle => ({ ref, keys, read, progress: 0, round });
 
   test("reading of deleted articles and of earlier rounds is dropped", () => {

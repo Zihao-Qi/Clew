@@ -128,6 +128,18 @@ M = [
  ("E114 own site on a port", E+"reading.ts", ".replace(/:\\d+$/, \"\")", ""),
  ("E115 backslash not as Clew", E+"address.ts", "/[[\\]{}|^`\\\\]/g", "/[[\\]{}|^`]/g"),
  ("E116 stray percent not as Clew", E+"address.ts", "    .replace(/%(?![0-9A-Fa-f]{2})/g, \"%25\");", "    ;"),
+ ("E117 place at the first part on screen", E+"resume.ts", "boxes.findIndex((b) => b.top + b.height > 0)", "boxes.findIndex((b) => b.top > 0)"),
+ ("E118 past the text is nowhere", E+"resume.ts", "  if (part < 0) return { part: boxes.length - 1, into: 1 };\n", "  if (part < 0) return undefined;\n"),
+ ("E119 into ignored", E+"resume.ts", "const y = scrollY + box.top + place.into * box.height;", "const y = scrollY + box.top;"),
+ ("E120 scrolled past the end", E+"resume.ts", "Math.min(maxScroll, Math.round(y))", "Math.round(y)"),
+ ("E121 resume before the part is there", E+"resume.ts", "  if (!box) return undefined;\n", "  if (!box) return Math.max(0, maxScroll);\n"),
+ ("E122 resume past a #place", E+"resume.ts", "hash.length > 1 || ", ""),
+ ("E123 resume over Chrome's own place", E+"resume.ts", " || scrollY > NEAR) return false;", ") return false;"),
+ ("E124 resume to the start", E+"resume.ts", "  return place.part > 0 || place.into > 0;\n", "  return true;\n"),
+ ("E125 every little move kept", E+"resume.ts", "Math.abs(kept.into - now.into) >= 0.05", "kept.into !== now.into"),
+ ("E126 any place from a page", E+"resume.ts", "into >= 0 && into <= 1;", "true;"),
+ ("E127 the older place kept", E+"reading.ts", "const place = next.place ?? kept.place;", "const place = kept.place ?? next.place;"),
+ ("E128 place dropped when the page says none", E+"reading.ts", "const place = next.place ?? kept.place;", "const place = next.place;"),
 ]
 results = []
 for name, path, old, new in M:
