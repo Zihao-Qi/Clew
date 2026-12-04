@@ -6,6 +6,7 @@ import type { ListSource } from "./contract";
 import { listNameKey } from "./lists";
 import { siteOf, siteOrigins } from "./address";
 import { isOwnSite } from "./reading";
+import { asPairingCode } from "./pairing-code";
 
 const t = (key: string, ...subs: string[]) => chrome.i18n.getMessage(key, subs) || key;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,6 +43,8 @@ async function render(): Promise<void> {
   $("statusLine").textContent = wasOff
     ? answer.listsOff?.includes(wasOff) ? "" : t("statusWaiting")
     : describe(answer.status);
+  // Something to do about it (open Clew, pair again): marked as such.
+  $("statusLine").classList.toggle("problem", !wasOff && answer.status?.ok === false);
   const off = describeOff(answer.listsOff);
   $("offLine").textContent = off;
   $("offLine").hidden = off === "";
@@ -49,8 +52,12 @@ async function render(): Promise<void> {
   // Save to Clew: for an http or https page, while Articles is on (SPEC "Articles").
   const tab = await activeTab();
   const articlesOff = answer.listsOff?.includes("extension.articles") ?? false;
-  $("article").hidden = !answer.paired || articlesOff || !isSaveable(tab?.url);
+  const shown = answer.paired && !articlesOff && isSaveable(tab?.url);
+  // Shown again after Unpair or Articles off and on: as before saving (Gemini review).
+  if (!shown) resetSave();
+  $("article").hidden = !shown;
   $("pageTitle").textContent = tab?.title ?? "";
+  $("pageSite").textContent = (tab?.url && siteOf(tab.url)) || "";
 }
 
 async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
@@ -77,11 +84,29 @@ $("saveButton").addEventListener("click", async () => {
     ? ((await chrome.runtime.sendMessage({ type: "saveArticle", article }).catch(() => undefined)) as SaveAnswer | undefined)
     : undefined;
   const key = saveMessageKey(answer);
-  $("saveLine").textContent = key ? t(key) : "";
-  button.disabled = answer?.ok === true;
+  said(key ? t(key) : "", answer?.ok === true ? "done" : "problem");
+  // Saved (or already there): the line says so in the button's place.
+  button.hidden = answer?.ok === true;
+  button.disabled = false;
   if (answer?.ok === true && !article?.title.endsWith(".pdf")) await offerTracking(tab);
   if (answer?.ok === false && answer.problem === "turnedOff") await render();
 });
+
+/** The page's card as before saving: the button, no line, no tracking offer. */
+function resetSave(): void {
+  $("saveButton").hidden = false;
+  $<HTMLButtonElement>("saveButton").disabled = false;
+  $("track").hidden = true;
+  said("", "done");
+}
+
+/** How saving (or tracking) went, under the page's title. */
+function said(text: string, tone: "done" | "problem"): void {
+  const line = $("saveLine");
+  line.textContent = text;
+  line.classList.toggle("done", tone === "done");
+  line.classList.toggle("problem", tone === "problem");
+}
 
 /** After saving, "Track reading on medium.com" until Chrome allows it for that site
  * (SPEC "Tracking a site"): Chrome's own question, for that site only. */
@@ -92,14 +117,15 @@ async function offerTracking(tab: chrome.tabs.Tab): Promise<void> {
   if (await chrome.permissions.contains({ origins })) return;
   const track = $<HTMLButtonElement>("trackButton");
   track.textContent = t("trackReading", site);
-  track.hidden = false;
+  $("trackHint").textContent = t("trackHint");
+  $("track").hidden = false;
   const tabId = tab.id;
   track.onclick = () => {
     // Chrome asks only from the click itself: nothing awaited before this.
     void chrome.permissions.request({ origins }).then(async (granted) => {
       if (!granted) return;
-      track.hidden = true;
-      $("saveLine").textContent = t("trackingOn", site);
+      $("track").hidden = true;
+      said(t("trackingOn", site), "done");
       await chrome.runtime.sendMessage({ type: "trackNow", tabId });
     });
   };
@@ -112,6 +138,11 @@ $("pairButton").textContent = t("pairButton");
 $("openWatchLater").textContent = t("openWatchLater");
 $("saveButton").textContent = t("saveToClew");
 $("forget").textContent = t("forget");
+
+$<HTMLInputElement>("code").addEventListener("input", (event) => {
+  const field = event.target as HTMLInputElement;
+  field.value = asPairingCode(field.value);
+});
 
 $<HTMLFormElement>("pairForm").addEventListener("submit", async (event) => {
   event.preventDefault();

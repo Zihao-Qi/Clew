@@ -115,6 +115,10 @@
       }
     }
   },
+  "trackHint": {
+    "message": "Counts how far you read and opens the page where you stopped. Chrome asks once, for this site only.",
+    "description": "Under the Track reading button: what tracking does."
+  },
   "resumedHere": {
     "message": "Back where you left off",
     "description": "Shown for a few seconds at the top of a saved article opened where the reading stopped."
