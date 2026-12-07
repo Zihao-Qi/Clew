@@ -122,7 +122,7 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         #expect(!r.complete && r.letGo == 0)
     }
 
-    @Test func whatTheUserDeletedNeverAnchorsOrLeavesAgain() throws {
+    @Test func whatTheUserDeletedNeverLeavesAgain() throws {
         try scan([a, b, c])
         try clew.deleteItem(itemId: try #require(item(b)).id)
         try scan([a], run: 1)
@@ -131,6 +131,19 @@ private let a = "1850000000000000001", b = "1850000000000000002", c = "185000000
         #expect(order == #"["\#(a)","\#(c)"]"#)
         let r = try scan([a, c])
         #expect(r.letGo == 0 && store.state.laterReviews.isEmpty && store.state.checkIns.isEmpty)
+    }
+
+    @Test func aPostDeletedInClewStillShowsWhereTheRunIs() throws {
+        // Deleted in Clew but still bookmarked on X, so still on the page. Its place in
+        // the last scan is as good as anyone's: [d, b] is a step back (d was bookmarked
+        // again), which proves nothing. Without b's place, d would look unmoved and a
+        // and c, both above d before, would be taken as read; c may well be just below b.
+        try scan([a, b, c, d])
+        try clew.deleteItem(itemId: try #require(item(b)).id)
+        let r = try scan([d, b], loaded: local(9))
+        #expect(r.letGo == 0)
+        #expect(try read().isEmpty)
+        #expect(try toRead() == [a, c, d])
     }
 
     // MARK: The bookmark button

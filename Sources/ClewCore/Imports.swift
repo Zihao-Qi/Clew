@@ -206,8 +206,10 @@ extension Clew {
                     return result
                 }
                 let top = entries.prefix(run).map(\.ref)
-                let (order, gone) = Self.gapRule(previous: try Self.listOrder(batch.source, w).filter { live[$0] != nil },
-                                                 top: top)
+                // `previous` keeps a post deleted in Clew since the last scan: still on the
+                // page, its place marks where the run is (it can only be let go or kept
+                // below, never brought back).
+                let (order, gone) = Self.gapRule(previous: try Self.listOrder(batch.source, w), top: top)
                 result.letGo += try leaveList(gone.compactMap { live[$0] }, source: batch.source,
                                                    now: now, day: day, zone: zone, w)
                 // A post deleted in Clew may still be on the page (in the run): it keeps

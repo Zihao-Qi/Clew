@@ -6,8 +6,10 @@ videos") so that what's left, and what's done, is always one glance away.
 
 Built for an ADHD brain: minimal text, visible progress, no streaks, no shame.
 
-Status: v1.2 (list, reminders and summaries, ratings, backups; YouTube Watch Later and
-X bookmarks through a Chrome extension; focus timer; day timeline with time slots).
+Status: v1.13 (list, reminders and summaries, ratings, backups; focus timer; day timeline
+with time slots and calendar events; steps in a task; notes; optional AI with your ChatGPT
+plan; YouTube Watch Later, X bookmarks and articles saved from a Chrome extension, with
+reading progress and resume).
 See [SPEC.md](SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
 
 ## Install with Homebrew
