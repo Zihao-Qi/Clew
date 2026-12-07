@@ -1044,10 +1044,11 @@ stopped daily use, not adding features.
     block. The rollover is not leaving Today: a block that ended the evening before still
     decides.
   - **Start alert:** "Write intro · Now until 10:30" when a block starts (no buttons,
-    like the focus timer's). Settings › General › Day timeline › "Block alerts" (the
+    like the focus timer's). Settings › Notifications › Day timeline › "Block alerts" (the
     start alert, and a slot block's "Done?"; renamed from "Alert when a block starts"
-    when slots arrived; default on; *changed* while building: Settings has no Notifications pane,
-    and a menu bar list cannot be opened from a notification). None
+    when slots arrived; default on; first in General, as Settings had no Notifications pane;
+    *changed* 2026-12-07, *user*: the Summaries pane became Notifications, holding the
+    summaries and this; a menu bar list cannot be opened from a notification). None
     for a block placed after its start or a task that needs nothing (done today, not a
     counted goal; a goal: total reached). Notification permission
     is asked when the first block is placed (if this is on); if it is denied, Settings
@@ -1081,7 +1082,7 @@ stopped daily use, not adding features.
       rollover** (the notification is withdrawn, nothing is ticked late). While the
       timeline is off, slot blocks neither alert nor ask; one that ended meanwhile shows
       "Done?" when the timeline is back on, without a notification. The start alert and "Done?"
-      share one switch: Settings › General › Day timeline › "Block alerts". A focus
+      share one switch: Settings › Notifications › Day timeline › "Block alerts". A focus
       timer's Done adds nothing when the task got a block's tick or an answer to a slot
       block while the timer ran, and that tick still stands. Blocks placed by hand keep ticking at their end.
     - **Direct changes are for today only** (*user*): moving, resizing, removing it or
@@ -1156,7 +1157,8 @@ stopped daily use, not adding features.
 - The rating row is offered **every time**, and is always skippable.
 - Ratings are 5 points (rough … great), shown after a tick and on hover; Settings has
   a sidebar: General, Summaries, Progress, Data (2026-11-09; more sections since, the
-  last one About, 2026-11-13).
+  last one About, 2026-11-13; Summaries became Notifications and History came after
+  Progress, 2026-12-07).
 - "Still want this?" lives only in the Later picker (*changed* 2026-11-15: removed
   with the picker); untouched = not saved, edited,
   moved to Later or kept for 42 days. Rating dots are built off by default, as a

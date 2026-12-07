@@ -69,12 +69,12 @@ struct SettingsView: View {
 
     /// The sidebar's sections.
     enum Pane: String, CaseIterable, Identifiable {
-        case general, summaries, progress, history, calendar, browser, data, ai, about
+        case general, notifications, progress, history, calendar, browser, data, ai, about
         var id: String { rawValue }
         var title: Text {
             switch self {
             case .general: Text("General")
-            case .summaries: Text("Summaries")
+            case .notifications: Text("Notifications")
             case .progress: Text("Progress")
             case .history: Text("History")
             case .calendar: Text("Calendar")
@@ -87,7 +87,7 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .general: "gearshape"
-            case .summaries: "bell"
+            case .notifications: "bell"
             case .progress: "chart.bar"
             case .history: "clock.arrow.circlepath"
             case .calendar: "calendar"
@@ -240,17 +240,10 @@ struct SettingsView: View {
                         timelineShown = on
                         model.setTimelineShown(on)
                     }))
-                    Toggle("Block alerts", isOn: Binding(get: { blockAlerts }, set: { on in
-                        blockAlerts = on
-                        model.setBlockAlerts(on)
-                    }))
-                    if model.notificationsDenied, blockAlerts {
-                        NotificationsOffNotice()
-                    }
                 } header: {
                     Text("Day timeline")
                 } footer: {
-                    Text("Today's hours above the list. Drag a task onto an hour; when its block ends, the task is ticked. A habit can have its own time in Edit: it appears there each day and asks \"Done?\" at its end. Block alerts: when a block starts, and that question.")
+                    Text("Today's hours above the list. Drag a task onto an hour; when its block ends, the task is ticked. A habit can have its own time in Edit: it appears there each day and asks \"Done?\" at its end. Block alerts are in Notifications.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -275,17 +268,31 @@ struct SettingsView: View {
                         .keyboardShortcut("q")
                         .accessibilityLabel(Text("Quit Clew"))
                 }
-                case .summaries:
+                // Everything that notifies, in one pane (user, 2026-12-07: Summaries alone
+                // was two rows, and Block alerts sat in General).
+                case .notifications:
+                if model.notificationsDenied, summaries.morningEnabled || summaries.eveningEnabled || blockAlerts {
+                    Section { NotificationsOffNotice() }
+                }
                 Section {
                     summaryRow(Text("Morning"), enabled: \.morningEnabled, time: \.morningTime)
                     summaryRow(Text("Evening"), enabled: \.eveningEnabled, time: \.eveningTime)
-                    if model.notificationsDenied {
-                        NotificationsOffNotice()
-                    }
                 } header: {
                     Text("Summaries")
                 } footer: {
                     Text("Morning: how many are on today's list. Evening: how many are done.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    Toggle("Block alerts", isOn: Binding(get: { blockAlerts }, set: { on in
+                        blockAlerts = on
+                        model.setBlockAlerts(on)
+                    }))
+                } header: {
+                    Text("Day timeline")
+                } footer: {
+                    Text("When a block on the timeline starts, and when a habit's block asks \"Done?\" at its end.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
