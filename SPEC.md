@@ -534,8 +534,10 @@ stopped daily use, not adding features.
 - **Days: a month of rings (user, 2026-12-07; mock reviewed by the user; Gemini Neon
   review).** A calendar of how each day went, each day drawn as the menu bar ring, so a
   month reads at a glance (Design rules: celebrate what got done).
-  - **Where:** Settings › Progress, a section **Days** after Active days, before Last
-    week. Not in the menu (the timeline stays today only).
+  - **Where:** Settings › **History**, a pane of its own right under Progress in the
+    sidebar (*changed* the same day, *user*: first a section of Progress, under Done so far
+    it began at the window's bottom edge and a picked day's tasks needed scrolling;
+    "History", as Calendar is taken). Not in the menu (the timeline stays today only).
   - **The month:** a regular month grid, weeks starting on Monday, the short weekday
     names over it ("Mon"), as many rows as the month needs; the month's name
     ("December 2026") with ‹ › to change month, kept between today's month and the first

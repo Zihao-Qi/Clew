@@ -393,8 +393,8 @@ after today ignored), the month line's counts, the first month with a ring on or
 today, and, for a day, its rows (items read even when deleted; priorities first, then
 the record's order: Today's rows, then the ticked Goals & Later ones) and its focus minutes (live
 `FocusSession`s dated that day, any item). Exports and backups carry `dayRecord` (older
-exports read as none); restore replaces it with the rest. **App:** `DaysSection` in
-Settings › Progress, re-read when the pane opens, Settings comes forward, or
+exports read as none); restore replaces it with the rest. **App:** `DaysSection`, the
+Settings › History pane (its own, under Progress), re-read when the pane opens, Settings comes forward, or
 `model.today` changes. The ring is `MenuBarRingImage` at 20 pt, its cache keyed by
 light/dark too (a gold ring is drawn for one appearance), drawn for the Settings
 window's appearance.
