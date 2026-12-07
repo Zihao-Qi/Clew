@@ -634,7 +634,7 @@ extension Clew {
     /// Settings › General › "Show the day timeline" (default on).
     public func timelineShown() throws -> Bool { try flag(Self.timelineShownKey) }
     public func setTimelineShown(_ on: Bool) throws { try setFlag(Self.timelineShownKey, on) }
-    /// Settings › General › Day timeline › "Block alerts": a block's start, and a slot
+    /// Settings › Notifications › Day timeline › "Block alerts": a block's start, and a slot
     /// block's "Done?" (default on).
     public func blockAlerts() throws -> Bool { try flag(Self.blockAlertsKey) }
     public func setBlockAlerts(_ on: Bool) throws { try setFlag(Self.blockAlertsKey, on) }

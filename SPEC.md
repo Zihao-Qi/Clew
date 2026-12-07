@@ -1157,7 +1157,8 @@ stopped daily use, not adding features.
 - The rating row is offered **every time**, and is always skippable.
 - Ratings are 5 points (rough … great), shown after a tick and on hover; Settings has
   a sidebar: General, Summaries, Progress, Data (2026-11-09; more sections since, the
-  last one About, 2026-11-13).
+  last one About, 2026-11-13; Summaries became Notifications and History came after
+  Progress, 2026-12-07).
 - "Still want this?" lives only in the Later picker (*changed* 2026-11-15: removed
   with the picker); untouched = not saved, edited,
   moved to Later or kept for 42 days. Rating dots are built off by default, as a
