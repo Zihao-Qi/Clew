@@ -124,7 +124,16 @@ struct DayTimelineView: View {
     /// A double-click on an event the user may change: its page (SPEC 2026-11-19; a click
     /// until 2026-12-01).
     let onOpenEvent: (CalendarEvent) -> Void
+    /// The list scrolls the hours at an edge (a row, step or block dragged there).
+    var edgeScrolling = false
+    /// Whether the scroll marker shows (the timeline check watches it).
+    var onMarker: ((Bool) -> Void)? = nil
     @Environment(\.locale) private var locale
+    /// Clew's own scroll marker (user, 2026-12-06): shown while the user scrolls the
+    /// hours, gone soon after; never for the jump to now as the menu opens. Its hiding
+    /// lives outside the view's state, so each scroll event redraws nothing (Gemini).
+    @State private var markerShown = false
+    @State private var markerHide = MarkerHide()
     /// A drag on empty space (SPEC 2026-11-19): the minute pressed, and the pointer's y in
     /// the list's space (so the block follows the hours as they scroll under it).
     @State private var sweepPress: Double?
@@ -359,6 +368,9 @@ struct DayTimelineView: View {
         // The menu closing puts a waiting event back.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             model.answerPendingEventChange(nil)
+            // Not left showing in a closed menu, so the jump to now on opening it again
+            // has none (Gemini reviews 2 and 3).
+            hideMarker()
         }
         // A drag the system cancelled (the menu closed): nothing is made.
         .onChange(of: sweeping) {
@@ -543,8 +555,44 @@ struct DayTimelineView: View {
             }
         }
         .scrollPosition(id: $topQuarter, anchor: .top)
+        // With a mouse connected, macOS draws a heavy grey scroll bar here: Clew's thin
+        // marker instead (user, 2026-12-06).
+        .scrollIndicators(.never)
         .frame(height: TimelineMetrics.height)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { geometry.viewport = $0 }
+        .overlay(alignment: .topTrailing) {
+            // Its own view: only it reads the scroll position, so scrolling redraws only
+            // it (Gemini review).
+            TimelineScrollMarker(geometry: $geometry, shown: markerShown,
+                                 content: CGFloat(TimelineMetrics.quarters(day) * TimelineMetrics.quarter)
+                                     * TimelineMetrics.pointsPerMinute)
+        }
+        // The user scrolling: the wheel or trackpad over the hours, or a drag held at an
+        // edge (a block, a sweep, an event). The hours moving by themselves (to now, back
+        // from another page) is neither, so it never shows the marker (Gemini review: a
+        // time window after opening both flashed it and hid real scrolls).
+        .background(ScrollWatch { showMarker() })
+        .onChange(of: topQuarter) {
+            if edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }
+        }
+        .onChange(of: markerShown, initial: true) { onMarker?(markerShown) }
+        .onDisappear { hideMarker() }
+    }
+
+    /// No marker now, without a fade, nor a hide still to come.
+    private func hideMarker() {
+        markerHide.task?.cancel()
+        if markerShown { markerShown = false }
+    }
+
+    /// Shows the marker, and hides it 0.8 s after the last call.
+    private func showMarker() {
+        if !markerShown { withAnimation(.easeOut(duration: 0.1)) { markerShown = true } }
+        markerHide.task?.cancel()
+        markerHide.task = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { markerShown = false } }
+        }
     }
 
     private func centreOnNow() {
@@ -1375,5 +1423,84 @@ private struct RevealFocus: ViewModifier {
         content
             .accessibilityFocused($focused)
             .onChange(of: model.revealRequests) { if model.revealedBlock == blockId { focused = true } }
+    }
+}
+
+/// A 3-point bar in the 8 points right of the hour lines, so it covers no block: the
+/// share of the day in view, and where it is.
+private struct TimelineScrollMarker: View {
+    @Binding var geometry: TimelineGeometry
+    let shown: Bool
+    let content: CGFloat
+
+    var body: some View {
+        // How far down the hours are scrolled (0 at the day's start).
+        let offset = geometry.viewport.minY - geometry.contentTop
+        if let bar = ScrollMarker.bar(offset: Double(offset), visible: Double(TimelineMetrics.height),
+                                      content: Double(content), inset: 4, minimum: 24) {
+            Capsule()
+                .fill(Color.primary.opacity(0.25))
+                .frame(width: 3, height: bar.length)
+                .padding(.trailing, (TimelineMetrics.trailing - 3) / 2)
+                .offset(y: bar.top)
+                // Fades as showMarker says; hideMarker takes it away at once.
+                .opacity(shown ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The scroll marker's pending hide (not view state: changing it redraws nothing).
+@MainActor private final class MarkerHide {
+    var task: Task<Void, Never>?
+}
+
+/// Calls `onScroll` for each wheel or trackpad scroll over this view (in its window,
+/// inside its bounds): the user scrolling, not the hours moving by themselves.
+private struct ScrollWatch: NSViewRepresentable {
+    let onScroll: () -> Void
+
+    func makeNSView(context: Context) -> WatchView {
+        let view = WatchView()
+        view.onScroll = onScroll
+        return view
+    }
+
+    func updateNSView(_ view: WatchView, context: Context) { view.onScroll = onScroll }
+
+    static func dismantleNSView(_ view: WatchView, coordinator: ()) { view.stop() }
+
+    final class WatchView: NSView {
+        var onScroll: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated {
+                    // Only what moves the hours: up or down (a resting finger or a sideways
+                    // swipe moves nothing).
+                    guard let self, let mine = self.window, event.scrollingDeltaY != 0 else { return }
+                    // An event made in code has no window and a screen location: it counts
+                    // only while this window has the keyboard (the menu is open).
+                    let windowless = event.window == nil
+                    guard event.window === mine || (windowless && mine.isKeyWindow) else { return }
+                    let inWindow = windowless ? mine.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
+                    if self.bounds.contains(self.convert(inWindow, from: nil)) { self.onScroll?() }
+                }
+                return event
+            }
+        }
+
+        /// Only watches: clicks and scrolls go to the hours above it.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }

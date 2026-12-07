@@ -280,6 +280,22 @@ enum Snapshot {
                     for c in text { try await key(String(c)) }
                     try await Task.sleep(for: .milliseconds(200))
                 }
+                /// One wheel scroll at points from the window content's top-left.
+                @MainActor func wheel(_ x: CGFloat, _ yFromTop: CGFloat, sideways: Bool = false) async throws {
+                    try await focus()
+                    let p = window.convertPoint(toScreen: NSPoint(x: x, y: size.height - yFromTop))
+                    let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                           wheel1: sideways ? 0 : -40, wheel2: sideways ? -40 : 0, wheel3: 0) else { return }
+                    cg.location = CGPoint(x: p.x, y: screenHeight - p.y)
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
+                                            value: Int64(window.windowNumber))
+                    if let e = NSEvent(cgEvent: cg) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                }
                 @MainActor func titles() -> [String] { (model.today?.rows ?? []).map(\.item.title) }
                 @MainActor func report(_ name: String, _ ok: Bool) {
                     if !ok { failures += 1 }
@@ -289,6 +305,65 @@ enum Snapshot {
                 let x: CGFloat = 200, y1: CGFloat = 100, y2: CGFloat = 250
 
                 print("window up", size, "key:", window.isKeyWindow); fflush(stdout)
+                // Clew's scroll marker (user, 2026-12-06): never for the hours moving by
+                // themselves (set from outside, or the jump back to now on becoming key),
+                // shown while the user scrolls, gone soon after.
+                try await focus()
+                try await Task.sleep(for: .milliseconds(300))
+                let start = probe.topQuarter ?? 0
+                probe.scroll?(start >= 8 ? start - 8 : start + 8)
+                try await Task.sleep(for: .milliseconds(300))
+                let away = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 50, height: 50),
+                                    styleMask: [.titled], backing: .buffered, defer: false)
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(300))
+                away.orderOut(nil)
+                report("the hours moving by themselves show no scroll marker (\(probe.markerShows))",
+                       probe.topQuarter == start && probe.markerShows == 0)
+                try await wheel(x, 150)
+                report("scrolling the hours shows the scroll marker", probe.markerShown)
+                try await Task.sleep(for: .milliseconds(1200))
+                report("the marker goes once the hours stop", !probe.markerShown)
+                // A sideways swipe moves nothing: no marker.
+                let shows = probe.markerShows
+                try await wheel(x, 150, sideways: true)
+                report("a sideways swipe shows no scroll marker", probe.markerShows == shows && !probe.markerShown)
+                // Closing the menu within the fade takes it away at once (no fade during
+                // the jump to now when it opens again).
+                try await wheel(x, 150)
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(100))
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                away.orderOut(nil)
+                report("closing the menu takes the marker away at once", !probe.markerShown)
+                // A scroll made in code while the menu does not have the keyboard: none.
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                let unkeyed = probe.markerShows
+                let p = window.convertPoint(toScreen: NSPoint(x: x, y: size.height - 150))
+                if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0) {
+                    cg.location = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
+                    if let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false) }
+                }
+                try await Task.sleep(for: .milliseconds(200))
+                report("a scroll while the menu is not key shows no marker", probe.markerShows == unkeyed)
+                away.orderOut(nil)
+                // The list scrolling the hours at an edge (a row or step dragged there).
+                try await focus()
+                try await Task.sleep(for: .milliseconds(300))
+                probe.edgeScrolling?(true)
+                try await Task.sleep(for: .milliseconds(100))
+                probe.scroll?((probe.topQuarter ?? 0) + 1)
+                try await Task.sleep(for: .milliseconds(200))
+                report("the list scrolling the hours at an edge shows the marker", probe.markerShown)
+                probe.edgeScrolling?(false)
+                try await Task.sleep(for: .milliseconds(1000))
+                try await focus()
+                probe.scroll?(start)
+                try await Task.sleep(for: .milliseconds(300))
                 try await mouse(x, y1, clicks: 1)
                 report("a single click opens nothing", probe.draft == nil)
                 try await mouse(x, y1, clicks: 2)
@@ -413,6 +488,7 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 { post(.leftMouseDragged, 60 + (edgeY - 60) * CGFloat(i) / 6); try await Task.sleep(for: .milliseconds(40)) }
                 try await Task.sleep(for: .milliseconds(1000))
+                report("a drag held at the edge shows the scroll marker", probe.markerShown)
                 post(.leftMouseUp, edgeY)
                 try await Task.sleep(for: .milliseconds(400))
                 report("held at the bottom edge, the hours scroll and the block grows (\(still.minutes) → \(probe.draft?.minutes ?? 0) min)",
@@ -696,6 +772,11 @@ enum Snapshot {
         var eventsOpened = 0
         var topQuarter: Int?
         var geometry = TimelineGeometry()
+        var markerShown = false
+        /// How many times the scroll marker appeared.
+        var markerShows = 0
+        /// Says the list is scrolling the hours at an edge.
+        var edgeScrolling: ((Bool) -> Void)?
         /// Scrolls the hours to this quarter.
         var scroll: ((Int) -> Void)?
     }
@@ -706,18 +787,24 @@ enum Snapshot {
         @State private var newTask: NewTaskDraft?
         @State private var top: Int?
         @State private var geometry = TimelineGeometry()
+        @State private var edgeScrolling = false
         var body: some View {
             if let day = model.timeline {
                 DayTimelineView(model: model, day: day, space: "harness", geometry: $geometry, topQuarter: $top,
                                 liftedBlock: nil, hovered: .constant(nil), newTask: $newTask,
                                 onDrag: { _, value in if value != nil { probe.blockDrags += 1 } }, onDrop: { _ in },
                                 onMove: { _ in }, onOpen: { _ in probe.opened += 1 }, onEdit: { _ in },
-                                onOpenEvent: { _ in probe.eventsOpened += 1 })
+                                onOpenEvent: { _ in probe.eventsOpened += 1 },
+                                edgeScrolling: edgeScrolling,
+                                onMarker: { probe.markerShown = $0; if $0 { probe.markerShows += 1 } })
                     .coordinateSpace(name: "harness")
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }
                     .onChange(of: geometry, initial: true) { _, now in probe.geometry = now }
-                    .onAppear { probe.scroll = { top = $0 } }
+                    .onAppear {
+                        probe.scroll = { top = $0 }
+                        probe.edgeScrolling = { edgeScrolling = $0 }
+                    }
             }
         }
     }
