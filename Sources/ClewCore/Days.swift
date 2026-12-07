@@ -107,11 +107,9 @@ extension Clew {
             }
         }
         let priorities = list.rows.filter(\.item.priority).map(\.id)
-        if let existing {
-            guard existing.itemIds != ids || existing.priorityIds != priorities else { return nil }
-        } else if ids.isEmpty {
-            return nil
-        }
+        // An empty list is recorded too: no ring that day, but the day counts as seen (a
+        // passed day before it is frozen).
+        if let existing, existing.itemIds == ids, existing.priorityIds == priorities { return nil }
         return DayRecord(day: day, itemIds: ids, priorityIds: priorities, updatedAt: now)
     }
 

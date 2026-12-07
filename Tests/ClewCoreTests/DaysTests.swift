@@ -75,9 +75,9 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(try stored(day(9))?.updatedAt == first.updatedAt)
     }
 
-    @Test func anEmptyListWritesNothingFirstButClearsADayLater() throws {
+    @Test func anEmptyDayIsRecordedAsSeenAndClearsLaterToo() throws {
         try record()
-        #expect(try stored(day(9)) == nil)
+        #expect(try stored(day(9))?.itemIds == [])
         let a = try add("a", .today)
         try record()
         try clew.deleteItem(itemId: a)
@@ -172,8 +172,34 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         let a = try add("a", .today)
         #expect(try clew.daysMonth(year: 2026, month: 11).firstMonth == day(1))
         try store.write { try $0.save(DayRecord(day: day(20, month: 10), itemIds: [a], priorityIds: [], updatedAt: at(9, 9))) }
-        try store.write { try $0.save(DayRecord(day: day(5, month: 10), itemIds: [], priorityIds: [], updatedAt: at(9, 9))) }
+        try store.write { try $0.save(DayRecord(day: day(5, month: 9), itemIds: [], priorityIds: [], updatedAt: at(9, 9))) }
         #expect(try clew.daysMonth(year: 2026, month: 11).firstMonth == day(1, month: 10))
+    }
+
+    @Test func todaysDetailListsGoalsTickedBelowAfterTodaysRows() throws {
+        let read = try add("read", .goal(target: 30))
+        let a = try add("a", .today)
+        try clew.checkIn(itemId: read)
+        let detail = try #require(try clew.dayDetail(day(9)))
+        #expect(detail.rows.map(\.id) == [a, read] && detail.rows.map(\.priority) == [false, false])
+        #expect(detail.counts == DayCounts(done: 1, total: 2, gold: 0))
+    }
+
+    @Test func aDeletedItemKeepsItsTitleInItsDay() throws {
+        let a = try add("call the bank", .today)
+        try record()
+        clock.set(at(10, 9))
+        try clew.deleteItem(itemId: a)
+        #expect(try clew.dayDetail(day(9))?.rows.map(\.item.title) == ["call the bank"])
+    }
+
+    @Test func makingUpAnItemNotOnThatDaysListAddsNoPart() throws {
+        _ = try add("a", .today)
+        try record()
+        let walk = try add("walk", .habit(.daily))                 // made after the 9th was last seen
+        clock.set(at(11, 9))
+        _ = try clew.makeUp(itemId: walk, day: day(9))
+        #expect(try counts(day(9)) == DayCounts(done: 0, total: 1, gold: 0))
     }
 
     @Test func theDetailHasThatDaysFocusTime() throws {

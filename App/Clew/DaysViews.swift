@@ -111,7 +111,7 @@ struct DaysSection: View {
         } else {
             content
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: (isToday ? String(localized: "Today, ") : "") + Self.wideDate(day)))
+                .accessibilityLabel(Text(verbatim: (isToday ? String(localized: "Today, ") : "") + Self.wideDate(day, today: data.today)))
         }
     }
 
@@ -173,9 +173,10 @@ struct DaysSection: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// "Wednesday, November 18".
-    static func wideDate(_ day: LocalDay) -> String {
-        day.noon.formatted(.dateTime.weekday(.wide).month(.wide).day())
+    /// "Wednesday, November 18" ("…, 2025" when not this year).
+    static func wideDate(_ day: LocalDay, today: LocalDay) -> String {
+        day.year == today.year ? day.noon.formatted(.dateTime.weekday(.wide).month(.wide).day())
+                               : day.noon.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
     }
 
     /// "4 of 5 done" or "all 5 done", then the priorities when any.
@@ -187,7 +188,7 @@ struct DaysSection: View {
 
     /// "Today, Monday, December 7: 4 of 5 done, priorities done: 1".
     static func spoken(_ day: LocalDay, counts: DayCounts, today: LocalDay) -> String {
-        (day == today ? String(localized: "Today, ") : "") + wideDate(day) + ": " + spokenCounts(counts)
+        (day == today ? String(localized: "Today, ") : "") + wideDate(day, today: today) + ": " + spokenCounts(counts)
     }
 }
 
@@ -229,7 +230,6 @@ private struct DayDetailView: View {
 
     private var spokenLine: String {
         var s = DaysSection.spoken(detail.day, counts: detail.counts, today: today)
-        if detail.day.year != today.year { s += ", \(detail.day.year)" }
         if detail.focusMinutes > 0 {
             let wide = Duration.seconds(detail.focusMinutes * 60)
                 .formatted(.units(allowed: [.hours, .minutes], width: .wide))

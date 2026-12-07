@@ -422,6 +422,12 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(try store.read { try $0.firstRecordedDay(through: day("2026-11-08")) } == nil)
         #expect(try store.read { try $0.allRecords() }.dayRecords == [empty, replaced])
         #expect(throws: DatabaseError.self) { try store.writer.write { try $0.execute(sql: "DELETE FROM dayRecord") } }
+        // Not observed: recording the day inside a refresh must not start another one.
+        let counter = Counter()
+        let token = store.observeChanges { counter.increment() }
+        try store.write { try $0.save(DayRecord(day: day("2026-11-10"), itemIds: [a], priorityIds: [], updatedAt: t0)) }
+        #expect(counter.value == 0)
+        token.cancel()
     }
 
     @Test func focusSessionsAreFacts() throws {
