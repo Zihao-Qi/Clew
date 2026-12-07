@@ -639,7 +639,8 @@ struct TodayListView: View {
                                 onMove: { block in screen = .place(block.block.itemId, block: block.id) },
                                 onOpen: { screen = .detail($0) },
                                 onEdit: { item in screen = .edit(item, back: .list) },
-                                onOpenEvent: { screen = .event($0) })
+                                onOpenEvent: { screen = .event($0) },
+                                edgeScrolling: edgeScroll != nil)
             }
             ForEach(model.lateTicks) { late in
                 LateTickLine(late: late, today: model.today?.day, model: model)

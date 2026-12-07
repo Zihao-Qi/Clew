@@ -40,11 +40,13 @@ M = [
     ("AI suggest on a done task", A + "StepSuggestions.swift", "return canAddStep(row) && !row.isDone",
      "return canAddStep(row)", AI),
     # The timeline's scroll marker (user, 2026-12-06)
-    ("Marker when the hours move by themselves", A + "DayTimelineView.swift", "if liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }", "showMarker()", NEWTASK),
+    ("Marker when the hours move by themselves", A + "DayTimelineView.swift", "if edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }", "showMarker()", NEWTASK),
     ("Marker never shows", A + "DayTimelineView.swift", "if !markerShown { markerShown = true }", "if !markerShown { }", NEWTASK),
     ("Marker never goes", A + "DayTimelineView.swift", "if !Task.isCancelled { markerShown = false }", "if Task.isCancelled { markerShown = false }", NEWTASK),
     ("Marker ignores the wheel", A + "DayTimelineView.swift", ".background(ScrollWatch { showMarker() })", ".background(ScrollWatch { })", NEWTASK),
-    ("Marker not for a sweep at the edge", A + "DayTimelineView.swift", "liftedBlock != nil || sweepScroll != nil || eventDrag != nil", "liftedBlock != nil || eventDrag != nil", NEWTASK),
+    ("Marker not for a sweep at the edge", A + "DayTimelineView.swift", "edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil", "edgeScrolling || liftedBlock != nil || eventDrag != nil", NEWTASK),
+    ("Marker for a sideways swipe", A + "DayTimelineView.swift", "event.scrollingDeltaY != 0 else { return }", "event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 else { return }", NEWTASK),
+    ("Marker stays on the jump to now", A + "DayTimelineView.swift", "    private func centreOnNow() {\n        // The jump to now (opening the menu again within the fade, too): no marker.\n        hideMarker()\n", "    private func centreOnNow() {\n", NEWTASK),
     # Calendar events on the timeline (SPEC "Editing an event")
     ("Event no top grip", A + "DayTimelineView.swift",
      "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),

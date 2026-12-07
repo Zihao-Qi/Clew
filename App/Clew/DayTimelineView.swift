@@ -124,6 +124,8 @@ struct DayTimelineView: View {
     /// A double-click on an event the user may change: its page (SPEC 2026-11-19; a click
     /// until 2026-12-01).
     let onOpenEvent: (CalendarEvent) -> Void
+    /// The list scrolls the hours at an edge (a row, step or block dragged there).
+    var edgeScrolling = false
     /// Whether the scroll marker shows (the timeline check watches it).
     var onMarker: ((Bool) -> Void)? = nil
     @Environment(\.locale) private var locale
@@ -555,17 +557,29 @@ struct DayTimelineView: View {
         .scrollIndicators(.never)
         .frame(height: TimelineMetrics.height)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { geometry.viewport = $0 }
-        .overlay(alignment: .topTrailing) { scrollMarker }
+        .overlay(alignment: .topTrailing) {
+            // Its own view: only it reads the scroll position, so scrolling redraws only
+            // it (Gemini review).
+            TimelineScrollMarker(geometry: $geometry, shown: markerShown,
+                                 content: CGFloat(TimelineMetrics.quarters(day) * TimelineMetrics.quarter)
+                                     * TimelineMetrics.pointsPerMinute)
+        }
         // The user scrolling: the wheel or trackpad over the hours, or a drag held at an
         // edge (a block, a sweep, an event). The hours moving by themselves (to now, back
         // from another page) is neither, so it never shows the marker (Gemini review: a
         // time window after opening both flashed it and hid real scrolls).
         .background(ScrollWatch { showMarker() })
         .onChange(of: topQuarter) {
-            if liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }
+            if edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }
         }
         .onChange(of: markerShown, initial: true) { onMarker?(markerShown) }
-        .onDisappear { markerHide.task?.cancel() }
+        .onDisappear { hideMarker() }
+    }
+
+    /// No marker now, nor a hide still to come.
+    private func hideMarker() {
+        markerHide.task?.cancel()
+        if markerShown { markerShown = false }
     }
 
     /// Shows the marker, and hides it 0.8 s after the last call.
@@ -578,29 +592,9 @@ struct DayTimelineView: View {
         }
     }
 
-    /// How far down the hours are scrolled (0 at the day's start).
-    private var scrolledBy: CGFloat { geometry.viewport.minY - geometry.contentTop }
-
-    /// A 3-point bar in the 8 points right of the hour lines, so it covers no block.
-    @ViewBuilder
-    private var scrollMarker: some View {
-        let content = CGFloat(TimelineMetrics.quarters(day) * TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute
-        if let bar = ScrollMarker.bar(offset: Double(scrolledBy), visible: Double(TimelineMetrics.height),
-                                      content: Double(content), inset: 4, minimum: 24) {
-            Capsule()
-                .fill(Color.primary.opacity(0.25))
-                .frame(width: 3, height: bar.length)
-                .padding(.trailing, (TimelineMetrics.trailing - 3) / 2)
-                .offset(y: bar.top)
-                .opacity(markerShown ? 1 : 0)
-                .animation(.easeOut(duration: markerShown ? 0.1 : 0.4), value: markerShown)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-
-
     private func centreOnNow() {
+        // The jump to now (opening the menu again within the fade, too): no marker.
+        hideMarker()
         let minutes = Int(model.now().timeIntervalSince(day.start) / 60)
         let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
         topQuarter = max(0, min(minutes / TimelineMetrics.quarter - TimelineMetrics.quartersBeforeNow,
@@ -1431,6 +1425,31 @@ private struct RevealFocus: ViewModifier {
     }
 }
 
+/// A 3-point bar in the 8 points right of the hour lines, so it covers no block: the
+/// share of the day in view, and where it is.
+private struct TimelineScrollMarker: View {
+    @Binding var geometry: TimelineGeometry
+    let shown: Bool
+    let content: CGFloat
+
+    var body: some View {
+        // How far down the hours are scrolled (0 at the day's start).
+        let offset = geometry.viewport.minY - geometry.contentTop
+        if let bar = ScrollMarker.bar(offset: Double(offset), visible: Double(TimelineMetrics.height),
+                                      content: Double(content), inset: 4, minimum: 24) {
+            Capsule()
+                .fill(Color.primary.opacity(0.25))
+                .frame(width: 3, height: bar.length)
+                .padding(.trailing, (TimelineMetrics.trailing - 3) / 2)
+                .offset(y: bar.top)
+                .opacity(shown ? 1 : 0)
+                .animation(.easeOut(duration: shown ? 0.1 : 0.4), value: shown)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /// The scroll marker's pending hide (not view state: changing it redraws nothing).
 @MainActor private final class MarkerHide {
     var task: Task<Void, Never>?
@@ -1461,17 +1480,14 @@ private struct ScrollWatch: NSViewRepresentable {
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 MainActor.assumeIsolated {
-                    // A finger resting on the trackpad moves nothing: no marker for it.
-                    guard let self, let mine = self.window,
-                          event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 else { return }
-                    // An event made in code has no window and a screen location.
-                    let inWindow: NSPoint
-                    if let its = event.window {
-                        guard its === mine else { return }
-                        inWindow = event.locationInWindow
-                    } else {
-                        inWindow = mine.convertPoint(fromScreen: event.locationInWindow)
-                    }
+                    // Only what moves the hours: up or down (a resting finger or a sideways
+                    // swipe moves nothing).
+                    guard let self, let mine = self.window, event.scrollingDeltaY != 0 else { return }
+                    // An event made in code has no window and a screen location: it counts
+                    // only while this window has the keyboard (the menu is open).
+                    let windowless = event.window == nil
+                    guard event.window === mine || (windowless && mine.isKeyWindow) else { return }
+                    let inWindow = windowless ? mine.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
                     if self.bounds.contains(self.convert(inWindow, from: nil)) { self.onScroll?() }
                 }
                 return event

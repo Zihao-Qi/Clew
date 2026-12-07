@@ -281,18 +281,17 @@ enum Snapshot {
                     try await Task.sleep(for: .milliseconds(200))
                 }
                 /// One wheel scroll at points from the window content's top-left.
-                @MainActor func wheel(_ x: CGFloat, _ yFromTop: CGFloat) async throws {
+                @MainActor func wheel(_ x: CGFloat, _ yFromTop: CGFloat, sideways: Bool = false) async throws {
                     try await focus()
                     let p = window.convertPoint(toScreen: NSPoint(x: x, y: size.height - yFromTop))
                     let screenHeight = NSScreen.screens.first?.frame.height ?? 0
-                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
-                                           wheel1: -40, wheel2: 0, wheel3: 0) else { return }
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                           wheel1: sideways ? 0 : -40, wheel2: sideways ? -40 : 0, wheel3: 0) else { return }
                     cg.location = CGPoint(x: p.x, y: screenHeight - p.y)
                     cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
                     cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
                                             value: Int64(window.windowNumber))
                     if let e = NSEvent(cgEvent: cg) {
-                        print("  wheel event window:", e.window === window, "at", e.locationInWindow); fflush(stdout)
                         NSApp.postEvent(e, atStart: false)
                     }
                     try await Task.sleep(for: .milliseconds(150))
@@ -327,6 +326,18 @@ enum Snapshot {
                 report("scrolling the hours shows the scroll marker", probe.markerShown)
                 try await Task.sleep(for: .milliseconds(1200))
                 report("the marker goes once the hours stop", !probe.markerShown)
+                // A sideways swipe moves nothing: no marker.
+                let shows = probe.markerShows
+                try await wheel(x, 150, sideways: true)
+                report("a sideways swipe shows no scroll marker", probe.markerShows == shows && !probe.markerShown)
+                // The jump to now (the menu opened again within the fade) takes it away at once.
+                try await wheel(x, 150)
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(100))
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                away.orderOut(nil)
+                report("the jump to now takes the marker away at once", !probe.markerShown)
                 try await focus()
                 probe.scroll?(start)
                 try await Task.sleep(for: .milliseconds(300))
