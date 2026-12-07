@@ -531,43 +531,62 @@ stopped daily use, not adding features.
     control labelled ("Day to add", "Amount", "Add for Tue, Dec 1", "Remove 10 added
     later", for a habit "Remove done added later").
 
-- **Days: a month of rings (user, 2026-12-07; mock reviewed by the user).** A calendar
-  of how each day went, each day drawn as the menu bar ring, so a month reads at a glance
-  (Design rules: celebrate what got done).
+- **Days: a month of rings (user, 2026-12-07; mock reviewed by the user; Gemini Neon
+  review).** A calendar of how each day went, each day drawn as the menu bar ring, so a
+  month reads at a glance (Design rules: celebrate what got done).
   - **Where:** Settings › Progress, a section **Days** after Active days, before Last
     week. Not in the menu (the timeline stays today only).
-  - **The month:** a regular month grid, weeks starting on Monday, weekday names over
-    it; the month's name ("December 2026") with ‹ › to change month. It opens on the
-    month that holds today. › stops at that month (nothing ahead); ‹ stops at the month
-    of the first recorded day (before any, it stays on this month).
+  - **The month:** a regular month grid, weeks starting on Monday, the short weekday
+    names over it ("Mon"), as many rows as the month needs; the month's name
+    ("December 2026") with ‹ › to change month. It opens on the month that holds today
+    and stays on the month shown when the pane is read again (unless that is past
+    today's month). › is dimmed and does nothing on today's month (nothing ahead); ‹ on
+    the first month with a ring (before any, on this month).
   - **Each day:** its date, and under it the **ring**, as in the menu bar (one part per
     task, the smooth ring above 8, done priorities gold and first, all done the filled
     ✓, drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
-    (*user*: the Daruma's faces look alike that small, and it has no gold). A day with
-    nothing to show has just its date: a day before recording began, a day Clew was not
-    used, a day with nothing on Today, every day after today. Never red, never "missed".
-  - **Today** shows the live ring, the menu bar's own, with its date in the accent colour.
+    (*user*: the Daruma's faces look alike that small, and it has no gold). A day Clew
+    saw with tasks and nothing done shows the empty ring, as the menu bar did. A day
+    with no ring shows just its date: a day before recording began, a day Clew was not
+    running (or never woke), a day with nothing on Today; days after today too, their
+    dates fainter. Never red, never "missed".
+  - **Today** shows the live ring, the menu bar's own (just its date when Today is
+    empty); its date is in the accent colour.
   - **What a day's ring counts** is what the menu bar's `done/total` counted when Clew
-    last saw that day (the items on Today, plus Goals & Later items ticked that day,
-    and which of them were priorities), kept for each day from this feature on.
-    **Done is live**: an item counts as done when it has a live tick dated that day, so
-    a habit made up later for that day fills its part, and a tick removed empties it.
-    The items and priorities of a day never change once the day has passed.
-  - **Over the grid**, one quiet line for the month, from its rings: "12 days all done ·
-    9 priorities" (priorities done; a part that is 0 is left out; no line when neither
-    is above 0).
-  - **Clicking a day** with a ring selects it (a soft accent tint behind it; today is
-    selected when the section opens) and shows it under the grid: "Wed, Nov 18 · 4 of 5
-    done · 1 h 20 m focus" (focus that day: live focus sessions of any item, left out
-    when 0), then its items as rows, priorities first, each with a ✓ (gold for a
-    priority) when done or an empty circle when not; a deleted item keeps its title
-    (history is kept). Read-only: nothing to tick or change here. Days without a ring do
-    nothing. Changing month keeps the selection only if it is in the new month.
-  - **Fresh** as the pane's other numbers (read when the pane opens or Settings comes
-    forward). Light and dark follow the system.
-  - **VoiceOver:** ‹ and › are "Previous month" and "Next month"; each day with a ring
-    is a button: "Wednesday, November 18: 4 of 5 done, priorities done: 1" ("all done"
-    when all are; the priorities part left out when 0); a day without one reads its date.
+    last saw that day (the items on Today, plus Goals & Later items ticked that day;
+    gold for the priorities on Today), kept for each day from this feature on. A day's
+    items and priorities never change once the day has passed, not even when the clock
+    or time zone goes back. **Done is live**: one of those items counts as done when it
+    has a live tick dated that day, so a habit made up later for that day, or a time
+    block's tick that came late (the Mac slept), fills its part, and a tick removed or
+    a block's "Not finished" empties it; a goal ticked that day stays done even if a
+    next round began after. Making up an item that was not on that day's list adds no
+    part. (So the rings can count less than Done so far's "+N that day", which counts
+    every tick: the rings show the day's plan, the line what got done.)
+  - **Over the grid**, one quiet line for the month, today included: "12 days all done
+    · 9 priorities" (days whose ring is the filled ✓; priorities done on any day, all
+    done days too; "1 day all done", "1 priority"; a part that is 0 is left out; no
+    line when both are).
+  - **Clicking a day** with a ring selects it: a soft accent tint behind it (only
+    today's date is accent-coloured). Today is selected when the section opens if it
+    has a ring; otherwise nothing is. Clicking the selected day keeps it; changing
+    month clears a selection not in the new month. Under the grid the selected day
+    shows "Wed, Nov 18 · 4 of 5 done · 1 h 20 min focus" (the year added when not this
+    year; focus as the details page writes it: live focus sessions dated that day, any
+    item, left out when 0), then its items as rows, one line each (titles truncate),
+    priorities first, then in their order on that day's Today: each with the mark
+    Today's list gives it (a gold circle for a priority, a gold ✓ when done; others an
+    empty circle, a ✓ when done), title only, a deleted item with its title like the
+    rest (history is kept). Read-only: nothing to tick or change here. Days without a
+    ring do nothing.
+  - **Fresh:** read when the pane opens, Settings comes forward, or Today changes (so
+    today's cell follows the menu bar). Light and dark follow the system.
+  - **VoiceOver:** ‹ and › are "Previous month" and "Next month"; weekday names are
+    not read (each day says its own); the month line is read as words. Each day with a
+    ring is a button: "Wednesday, November 18: 4 of 5 done, priorities done: 1" ("all
+    done" when all are; the priorities part whenever above 0; "Today" first for today;
+    selected when selected); a day without one reads its date. Each row reads
+    "Send the tax form, priority, done" ("not done"; "priority" only for one).
 
 - **About and updates (user, 2026-11-13).**
   - **Opening Settings closes the menu** (the gear button and ⌘,), like any menu

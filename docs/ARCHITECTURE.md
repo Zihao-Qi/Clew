@@ -80,7 +80,8 @@ The core split: **what you intend** is mutable; **what happened** is append-only
 - **Facts** (inserted, never updated in substance; corrected by voiding):
   `CheckIn`, `Plan`, `GoalRound`, `LaterReview`, `DayReflection` (v1.2), `Award` (v1.3),
   `StepTick` (2026-11-21). (`WatchProgress` is
-  latest-state; see §4.2.)
+  latest-state; see §4.2. `DayRecord`, 2026-12-07, is a snapshot of a day's list: see
+  "Days" in §6.)
 
 Everything the UI shows (today's list, the `4/6`, progress bars, levels, recaps)
 is **derived** from definitions + facts by pure Domain functions. This is not
@@ -362,26 +363,33 @@ list's first appearance in a session too, is measured with a probe of the real m
 before building. The debug snapshot sets the card directly. `rowsLimit` subtracts its
 height like the timeline's.
 
-**Days: a month of rings (SPEC 2026-12-07).** **Store:** table `dayRecord` (migration
-v17), one row per Clew day: `itemIds` are the items `done/total` counted (Today's rows,
-then Goals & Later rows ticked that day), `priorityIds` those of them that were
-priorities. Not a fact and not a definition the user edits: a snapshot Core keeps of
-today only. **Core** `recordToday()` reads `todayList` for the Clew day of `now` and
-upserts that day's row only when its ids differ (no write otherwise); it never writes
-another day, so a past day's row is frozen at what Clew last saw (a Mac asleep through
-the rollover keeps the evening's row). An empty list is recorded too (empty ids: no ring
-that day), so a day cleared to Later does not keep its earlier items; with no row yet and
-an empty list, nothing is written. The app calls it after every `refresh()` (launch, every change, the rollover,
-waking). **Domain** `DayRing` (pure): for a day, its record and the live ticks dated that
-day give `done` (record ids with a live tick that day, any source, `addedLater` included),
-`total` (`itemIds.count`) and `gold` (done ids in `priorityIds`), then `MenuBarRing(done:
-total: gold:)`. Today uses the live `TodayList` instead, so the cell equals the menu bar.
-`daysMonth(month)` (Core, one read) returns each day's ring, the month line's counts, and
-for a selected day its rows (items read even when deleted, priorities first, then the
-record's order) and its focus minutes (live `FocusSession`s that day). Exports and backups
-carry `dayRecord` (older exports read as none); restore replaces it with the rest. **App:**
-a `DaysSection` in Settings › Progress; the ring cell reuses `MenuBarRingImage` at 20 pt
-(template unless gold, drawn in the label colour).
+**Days: a month of rings (SPEC 2026-12-07; Gemini Neon review).** **Store:** table
+`dayRecord` (migration v17), one row per Clew day: `itemIds` are the items `done/total`
+counted (Today's rows, then Goals & Later rows ticked that day), `priorityIds` the
+priorities among **Today's rows** (as `prioritiesDone` counts; Goals & Later shows no
+priority). Not a fact and not a definition the user edits: a snapshot of the list.
+Triggers: no delete; no update or insert of a day when a later day has a row (a passed
+day is frozen even if the clock or time zone goes back). Not in `observeChanges`'
+region (its write must not start another refresh). **Core** `recordDay(_ list:
+TodayList)` upserts `list.day`'s row when its `itemIds` (in order) or `priorityIds`
+differ, and does nothing when a later day has a row; an empty list writes empty ids
+(no ring that day) only over an existing row. `refresh()` calls it with the very list
+it shows (one day, no second clock read), so launch, every change, the rollover and
+waking record the day; a day the app never refreshed (not running, or asleep or napping
+through it) has no row. **Core** `DayRing` (pure, beside `MenuBarRing`): a record and
+the live ticks dated that day give `done` (record ids with a live tick that day, any
+source: `addedLater`, a late block's tick; regardless of goal rounds), `total`
+(`itemIds.count`), `gold` (done ids in `priorityIds`). Today uses the live `TodayList`,
+so its cell equals the menu bar. `daysMonth(month, today:)` (one read) returns each
+day's ring (rows dated after today ignored), the month line's counts, the first month
+with a non-empty row on or before today, and, for a day, its rows (items read even when
+deleted; priorities first, then the record's order) and its focus minutes (live
+`FocusSession`s dated that day, any item). Exports and backups carry `dayRecord` (older
+exports read as none); restore replaces it with the rest. **App:** `DaysSection` in
+Settings › Progress, re-read when the pane opens, Settings comes forward, or
+`model.today` changes. The ring is `MenuBarRingImage` at 20 pt, its cache keyed by
+light/dark too (a gold ring is drawn for one appearance), drawn for the Settings
+window's appearance.
 
 **About and updates (2026-11-13; Gemini review).** **Core** `UpdateCheck` (pure,
 injected time): parses a version (`v`-prefixed for a tag, bare for the running app;
@@ -963,6 +971,7 @@ was false, because some fact fields change after insert.)
 | Item, Reminder, Settings | **row-level** last writer wins by `updatedAt` (every definition table has `updatedAt` + `deletedAt`). Field-level merge, if two devices editing different fields of one item ever matters, uses CKSyncEngine's server-record conflict callback with stored system fields; decided in v2 |
 | `Award.voidedAt` | monotonic |
 | WatchProgress | newest `observedAt` wins |
+| DayRecord | one row per `localDay`; last writer wins by `updatedAt` (two Macs on one day: the later list) |
 | Deletes | tombstones (`deletedAt`), never hard deletes |
 
 Two devices ticking the same daily habit offline produce two CheckIns. That is
