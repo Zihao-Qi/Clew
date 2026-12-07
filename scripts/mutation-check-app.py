@@ -41,12 +41,14 @@ M = [
      "return canAddStep(row)", AI),
     # The timeline's scroll marker (user, 2026-12-06)
     ("Marker when the hours move by themselves", A + "DayTimelineView.swift", "if edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }", "showMarker()", NEWTASK),
-    ("Marker never shows", A + "DayTimelineView.swift", "if !markerShown { markerShown = true }", "if !markerShown { }", NEWTASK),
-    ("Marker never goes", A + "DayTimelineView.swift", "if !Task.isCancelled { markerShown = false }", "if Task.isCancelled { markerShown = false }", NEWTASK),
+    ("Marker never shows", A + "DayTimelineView.swift", "if !markerShown { withAnimation(.easeOut(duration: 0.1)) { markerShown = true } }", "if !markerShown { }", NEWTASK),
+    ("Marker never goes", A + "DayTimelineView.swift", "if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { markerShown = false } }", "if Task.isCancelled { markerShown = false }", NEWTASK),
     ("Marker ignores the wheel", A + "DayTimelineView.swift", ".background(ScrollWatch { showMarker() })", ".background(ScrollWatch { })", NEWTASK),
     ("Marker not for a sweep at the edge", A + "DayTimelineView.swift", "edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil", "edgeScrolling || liftedBlock != nil || eventDrag != nil", NEWTASK),
     ("Marker for a sideways swipe", A + "DayTimelineView.swift", "event.scrollingDeltaY != 0 else { return }", "event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 else { return }", NEWTASK),
-    ("Marker stays on the jump to now", A + "DayTimelineView.swift", "    private func centreOnNow() {\n        // The jump to now (opening the menu again within the fade, too): no marker.\n        hideMarker()\n", "    private func centreOnNow() {\n", NEWTASK),
+    ("Marker left on as the menu closes", A + "DayTimelineView.swift", "            // has none (Gemini reviews 2 and 3).\n            hideMarker()\n", "            // has none (Gemini reviews 2 and 3).\n", NEWTASK),
+    ("Marker from any window", A + "DayTimelineView.swift", "(windowless && mine.isKeyWindow)", "windowless", NEWTASK),
+    ("Marker not for the list's edge scroll", A + "DayTimelineView.swift", "if edgeScrolling || liftedBlock", "if liftedBlock", NEWTASK),
     # Calendar events on the timeline (SPEC "Editing an event")
     ("Event no top grip", A + "DayTimelineView.swift",
      "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),

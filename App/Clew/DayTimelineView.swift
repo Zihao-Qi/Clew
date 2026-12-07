@@ -368,6 +368,9 @@ struct DayTimelineView: View {
         // The menu closing puts a waiting event back.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             model.answerPendingEventChange(nil)
+            // Not left showing in a closed menu, so the jump to now on opening it again
+            // has none (Gemini reviews 2 and 3).
+            hideMarker()
         }
         // A drag the system cancelled (the menu closed): nothing is made.
         .onChange(of: sweeping) {
@@ -576,7 +579,7 @@ struct DayTimelineView: View {
         .onDisappear { hideMarker() }
     }
 
-    /// No marker now, nor a hide still to come.
+    /// No marker now, without a fade, nor a hide still to come.
     private func hideMarker() {
         markerHide.task?.cancel()
         if markerShown { markerShown = false }
@@ -584,17 +587,15 @@ struct DayTimelineView: View {
 
     /// Shows the marker, and hides it 0.8 s after the last call.
     private func showMarker() {
-        if !markerShown { markerShown = true }
+        if !markerShown { withAnimation(.easeOut(duration: 0.1)) { markerShown = true } }
         markerHide.task?.cancel()
         markerHide.task = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(800))
-            if !Task.isCancelled { markerShown = false }
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { markerShown = false } }
         }
     }
 
     private func centreOnNow() {
-        // The jump to now (opening the menu again within the fade, too): no marker.
-        hideMarker()
         let minutes = Int(model.now().timeIntervalSince(day.start) / 60)
         let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
         topQuarter = max(0, min(minutes / TimelineMetrics.quarter - TimelineMetrics.quartersBeforeNow,
@@ -1442,8 +1443,8 @@ private struct TimelineScrollMarker: View {
                 .frame(width: 3, height: bar.length)
                 .padding(.trailing, (TimelineMetrics.trailing - 3) / 2)
                 .offset(y: bar.top)
+                // Fades as showMarker says; hideMarker takes it away at once.
                 .opacity(shown ? 1 : 0)
-                .animation(.easeOut(duration: shown ? 0.1 : 0.4), value: shown)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

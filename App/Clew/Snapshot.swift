@@ -330,14 +330,37 @@ enum Snapshot {
                 let shows = probe.markerShows
                 try await wheel(x, 150, sideways: true)
                 report("a sideways swipe shows no scroll marker", probe.markerShows == shows && !probe.markerShown)
-                // The jump to now (the menu opened again within the fade) takes it away at once.
+                // Closing the menu within the fade takes it away at once (no fade during
+                // the jump to now when it opens again).
                 try await wheel(x, 150)
                 away.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(100))
                 window.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(200))
                 away.orderOut(nil)
-                report("the jump to now takes the marker away at once", !probe.markerShown)
+                report("closing the menu takes the marker away at once", !probe.markerShown)
+                // A scroll made in code while the menu does not have the keyboard: none.
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                let unkeyed = probe.markerShows
+                let p = window.convertPoint(toScreen: NSPoint(x: x, y: size.height - 150))
+                if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0) {
+                    cg.location = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
+                    if let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false) }
+                }
+                try await Task.sleep(for: .milliseconds(200))
+                report("a scroll while the menu is not key shows no marker", probe.markerShows == unkeyed)
+                away.orderOut(nil)
+                // The list scrolling the hours at an edge (a row or step dragged there).
+                try await focus()
+                try await Task.sleep(for: .milliseconds(300))
+                probe.edgeScrolling?(true)
+                try await Task.sleep(for: .milliseconds(100))
+                probe.scroll?((probe.topQuarter ?? 0) + 1)
+                try await Task.sleep(for: .milliseconds(200))
+                report("the list scrolling the hours at an edge shows the marker", probe.markerShown)
+                probe.edgeScrolling?(false)
+                try await Task.sleep(for: .milliseconds(1000))
                 try await focus()
                 probe.scroll?(start)
                 try await Task.sleep(for: .milliseconds(300))
@@ -752,6 +775,8 @@ enum Snapshot {
         var markerShown = false
         /// How many times the scroll marker appeared.
         var markerShows = 0
+        /// Says the list is scrolling the hours at an edge.
+        var edgeScrolling: ((Bool) -> Void)?
         /// Scrolls the hours to this quarter.
         var scroll: ((Int) -> Void)?
     }
@@ -762,6 +787,7 @@ enum Snapshot {
         @State private var newTask: NewTaskDraft?
         @State private var top: Int?
         @State private var geometry = TimelineGeometry()
+        @State private var edgeScrolling = false
         var body: some View {
             if let day = model.timeline {
                 DayTimelineView(model: model, day: day, space: "harness", geometry: $geometry, topQuarter: $top,
@@ -769,12 +795,16 @@ enum Snapshot {
                                 onDrag: { _, value in if value != nil { probe.blockDrags += 1 } }, onDrop: { _ in },
                                 onMove: { _ in }, onOpen: { _ in probe.opened += 1 }, onEdit: { _ in },
                                 onOpenEvent: { _ in probe.eventsOpened += 1 },
+                                edgeScrolling: edgeScrolling,
                                 onMarker: { probe.markerShown = $0; if $0 { probe.markerShows += 1 } })
                     .coordinateSpace(name: "harness")
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }
                     .onChange(of: geometry, initial: true) { _, now in probe.geometry = now }
-                    .onAppear { probe.scroll = { top = $0 } }
+                    .onAppear {
+                        probe.scroll = { top = $0 }
+                        probe.edgeScrolling = { edgeScrolling = $0 }
+                    }
             }
         }
     }
