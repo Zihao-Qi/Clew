@@ -406,6 +406,30 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         }
     }
 
+    @Test func dayRecordsRoundTripAreReplacedByDayAndNeverDeleted() throws {
+        // SPEC "Days" (2026-12-07): one row a day, rewritten while it is today; an empty
+        // day is no ring, so ‹ does not stop there.
+        let store = try SQLiteStore.inMemory()
+        let (a, b) = (UUID(), UUID())
+        let empty = DayRecord(day: day("2026-11-08"), itemIds: [], priorityIds: [], updatedAt: t0)
+        let first = DayRecord(day: day("2026-11-09"), itemIds: [b, a], priorityIds: [b], updatedAt: t0)
+        try store.write { w in try w.save(empty); try w.save(first) }
+        let replaced = DayRecord(day: day("2026-11-09"), itemIds: [a], priorityIds: [], updatedAt: t0 + 60)
+        try store.write { try $0.save(replaced) }
+        #expect(try store.read { try $0.dayRecords(from: day("2026-11-01"), through: day("2026-11-30")) } == [empty, replaced])
+        #expect(try store.read { try $0.dayRecords(from: day("2026-11-09"), through: day("2026-11-09")) } == [replaced])
+        #expect(try store.read { try $0.firstRecordedDay(through: day("2026-11-30")) } == day("2026-11-09"))
+        #expect(try store.read { try $0.firstRecordedDay(through: day("2026-11-08")) } == nil)
+        #expect(try store.read { try $0.allRecords() }.dayRecords == [empty, replaced])
+        #expect(throws: DatabaseError.self) { try store.writer.write { try $0.execute(sql: "DELETE FROM dayRecord") } }
+        // Not observed: recording the day inside a refresh must not start another one.
+        let counter = Counter()
+        let token = store.observeChanges { counter.increment() }
+        try store.write { try $0.save(DayRecord(day: day("2026-11-10"), itemIds: [a], priorityIds: [], updatedAt: t0)) }
+        #expect(counter.value == 0)
+        token.cancel()
+    }
+
     @Test func focusSessionsAreFacts() throws {
         // SPEC 2026-11-10: sessions round-trip, are never deleted or changed in substance,
         // are voided once, and voided ones are not read back.

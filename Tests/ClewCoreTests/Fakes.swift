@@ -34,6 +34,7 @@ final class FakeStore: ClewStore, @unchecked Sendable {
         var steps: [UUID: Step] = [:]
         var stepTicks: [UUID: StepTick] = [:]
         var quickNotes: [UUID: QuickNote] = [:]
+        var dayRecords: [LocalDay: DayRecord] = [:]
     }
 
     enum FactViolation: Error { case revoid, duplicate, missingItem, outOfRange }
@@ -153,7 +154,8 @@ final class FakeStore: ClewStore, @unchecked Sendable {
                 timeBlocks: state.timeBlocks.values.sorted { ($0.placedAt, $0.id.uuidString) < ($1.placedAt, $1.id.uuidString) },
                 steps: state.steps.values.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
                 stepTicks: state.stepTicks.values.sorted { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) },
-                quickNotes: state.quickNotes.values.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+                quickNotes: state.quickNotes.values.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
+                dayRecords: state.dayRecords.values.sorted { $0.day < $1.day }
             )
         }
         func reminders() throws -> [Reminder] {
@@ -223,6 +225,13 @@ final class FakeStore: ClewStore, @unchecked Sendable {
                 .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         }
         func quickNote(id: UUID) throws -> QuickNote? { state.quickNotes[id] }
+        func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord] {
+            state.dayRecords.values.filter { $0.day >= from && $0.day <= through }.sorted { $0.day < $1.day }
+        }
+        func firstRecordedDay(through: LocalDay) throws -> LocalDay? {
+            state.dayRecords.values.filter { $0.day <= through && !$0.itemIds.isEmpty }.map(\.day).min()
+        }
+        func save(_ record: DayRecord) throws { state.dayRecords[record.day] = record }
         func save(_ note: QuickNote) throws {
             // As the trigger: a note keeps when and during what it was written.
             if let old = state.quickNotes[note.id], old.createdAt != note.createdAt

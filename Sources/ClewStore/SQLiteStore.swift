@@ -235,7 +235,8 @@ private struct Access: StoreWriter {
             timeBlocks: try Row.fetchAll(db, sql: "SELECT * FROM timeBlock ORDER BY placedAt, id").map(Self.timeBlock),
             steps: try Row.fetchAll(db, sql: "SELECT * FROM step ORDER BY createdAt, id").map(Self.step),
             stepTicks: try Row.fetchAll(db, sql: "SELECT * FROM stepTick ORDER BY at, id").map(Self.stepTick),
-            quickNotes: try Row.fetchAll(db, sql: "SELECT * FROM quickNote ORDER BY createdAt, id").map(Self.quickNote)
+            quickNotes: try Row.fetchAll(db, sql: "SELECT * FROM quickNote ORDER BY createdAt, id").map(Self.quickNote),
+            dayRecords: try Row.fetchAll(db, sql: "SELECT * FROM dayRecord ORDER BY localDay").map(Self.dayRecord)
         )
     }
 
@@ -342,6 +343,55 @@ private struct Access: StoreWriter {
     func quickNotes() throws -> [QuickNote] {
         try Row.fetchAll(db, sql: "SELECT * FROM quickNote WHERE deletedAt IS NULL ORDER BY createdAt, id")
             .map(Self.quickNote)
+    }
+
+    func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord] {
+        try Row.fetchAll(db, sql: "SELECT * FROM dayRecord WHERE localDay >= ? AND localDay <= ? ORDER BY localDay",
+                         arguments: [from.description, through.description]).map(Self.dayRecord)
+    }
+
+    func firstRecordedDay(through: LocalDay) throws -> LocalDay? {
+        let text = try String.fetchOne(
+            db, sql: "SELECT localDay FROM dayRecord WHERE localDay <= ? AND itemIds != '[]' ORDER BY localDay LIMIT 1",
+            arguments: [through.description])
+        return try text.map { text in
+            guard let day = LocalDay(string: text) else { throw StoreError.corruptRow(table: "dayRecord", column: "localDay") }
+            return day
+        }
+    }
+
+    func save(_ r: DayRecord) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO dayRecord (localDay, itemIds, priorityIds, updatedAt) VALUES (?, ?, ?, ?)
+                ON CONFLICT(localDay) DO UPDATE SET itemIds = excluded.itemIds, priorityIds = excluded.priorityIds,
+                    updatedAt = excluded.updatedAt
+                """,
+            arguments: [r.day.description, Self.idList(r.itemIds), Self.idList(r.priorityIds), r.updatedAt]
+        )
+    }
+
+    /// A JSON array of UUID strings, as `dayRecord` keeps its ids.
+    private static func idList(_ ids: [UUID]) -> String {
+        "[" + ids.map { "\"\($0.uuidString)\"" }.joined(separator: ",") + "]"
+    }
+
+    private static func dayRecord(_ row: Row) throws -> DayRecord {
+        let t = "dayRecord"
+        let dayText: String = try required(row, "localDay", table: t)
+        guard let day = LocalDay(string: dayText) else { throw StoreError.corruptRow(table: t, column: "localDay") }
+        func ids(_ column: String) throws -> [UUID] {
+            let text: String = try required(row, column, table: t)
+            guard let strings = try? JSONDecoder().decode([String].self, from: Data(text.utf8)) else {
+                throw StoreError.corruptRow(table: t, column: column)
+            }
+            return try strings.map { s in
+                guard let id = UUID(uuidString: s) else { throw StoreError.corruptRow(table: t, column: column) }
+                return id
+            }
+        }
+        return DayRecord(day: day, itemIds: try ids("itemIds"), priorityIds: try ids("priorityIds"),
+                         updatedAt: try required(row, "updatedAt", table: t))
     }
 
     func quickNote(id: UUID) throws -> QuickNote? {

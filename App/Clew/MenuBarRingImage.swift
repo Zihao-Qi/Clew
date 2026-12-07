@@ -25,19 +25,22 @@ enum MenuBarRingImage {
     /// In the menu bar: 18 pt (user, 2026-11-18: 16 looked small in a notch Mac's
     /// 33 pt bar). Drawn on a 16 pt grid and scaled, so the parts keep their shape.
     static let menuBarSize: CGFloat = 18
-    private struct Key: Hashable { let ring: MenuBarRing; let size: CGFloat }
+    private struct Key: Hashable { let ring: MenuBarRing; let size: CGFloat; let dark: Bool? }
     private static var cache: [Key: NSImage] = [:]
 
-    /// `size` 16 for a preview inside text (Settings).
-    static func image(_ ring: MenuBarRing, size: CGFloat = menuBarSize) -> NSImage {
-        let key = Key(ring: ring, size: size)
+    /// `size` 16 for a preview inside text (Settings). `dark` draws a gold ring for that
+    /// appearance (Settings › Progress › Days, SPEC 2026-12-07: a cached image would keep
+    /// the colours it was first drawn with when the system switches); nil follows the
+    /// appearance it is drawn in (the menu bar's).
+    static func image(_ ring: MenuBarRing, size: CGFloat = menuBarSize, dark: Bool? = nil) -> NSImage {
+        let key = Key(ring: ring, size: size, dark: dark)
         if let image = cache[key] { return image }
         let coloured = ring.hasGold
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             NSGraphicsContext.current?.cgContext.scaleBy(x: size / 16, y: size / 16)
             // Not a template: nothing tints it, so it follows the appearance it is drawn
             // in (the menu bar's), which a drawing handler sees each time it draws.
-            let appearance = NSAppearance.currentDrawing()
+            let appearance = dark.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) } ?? NSAppearance.currentDrawing()
             let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             // The colour the system tints a template with, so a gold ring matches the rest.
             var ink = NSColor.black
