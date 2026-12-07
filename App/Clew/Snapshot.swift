@@ -280,6 +280,23 @@ enum Snapshot {
                     for c in text { try await key(String(c)) }
                     try await Task.sleep(for: .milliseconds(200))
                 }
+                /// One wheel scroll at points from the window content's top-left.
+                @MainActor func wheel(_ x: CGFloat, _ yFromTop: CGFloat) async throws {
+                    try await focus()
+                    let p = window.convertPoint(toScreen: NSPoint(x: x, y: size.height - yFromTop))
+                    let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                           wheel1: -40, wheel2: 0, wheel3: 0) else { return }
+                    cg.location = CGPoint(x: p.x, y: screenHeight - p.y)
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+                    cg.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
+                                            value: Int64(window.windowNumber))
+                    if let e = NSEvent(cgEvent: cg) {
+                        print("  wheel event window:", e.window === window, "at", e.locationInWindow); fflush(stdout)
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                }
                 @MainActor func titles() -> [String] { (model.today?.rows ?? []).map(\.item.title) }
                 @MainActor func report(_ name: String, _ ok: Bool) {
                     if !ok { failures += 1 }
@@ -289,27 +306,30 @@ enum Snapshot {
                 let x: CGFloat = 200, y1: CGFloat = 100, y2: CGFloat = 250
 
                 print("window up", size, "key:", window.isKeyWindow); fflush(stdout)
-                // Clew's scroll marker (user, 2026-12-06): none for the jump to now, shown
-                // while the hours scroll, gone soon after.
+                // Clew's scroll marker (user, 2026-12-06): never for the hours moving by
+                // themselves (set from outside, or the jump back to now on becoming key),
+                // shown while the user scrolls, gone soon after.
                 try await focus()
-                try await Task.sleep(for: .milliseconds(500))
-                report("the hours opening at now show no scroll marker", !probe.markerShown)
+                try await Task.sleep(for: .milliseconds(300))
                 let start = probe.topQuarter ?? 0
                 probe.scroll?(start >= 8 ? start - 8 : start + 8)
-                try await Task.sleep(for: .milliseconds(250))
-                report("scrolling the hours shows the scroll marker", probe.markerShown)
-                try await Task.sleep(for: .milliseconds(1200))
-                report("the marker goes once the hours stop", !probe.markerShown)
-                // Becoming key again jumps the hours back to now: no marker for that.
+                try await Task.sleep(for: .milliseconds(300))
                 let away = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 50, height: 50),
                                     styleMask: [.titled], backing: .buffered, defer: false)
                 away.makeKeyAndOrderFront(nil)
                 try await Task.sleep(for: .milliseconds(200))
                 window.makeKeyAndOrderFront(nil)
-                try await Task.sleep(for: .milliseconds(250))
-                report("the jump back to now shows no scroll marker", probe.topQuarter == start && !probe.markerShown)
+                try await Task.sleep(for: .milliseconds(300))
                 away.orderOut(nil)
+                report("the hours moving by themselves show no scroll marker (\(probe.markerShows))",
+                       probe.topQuarter == start && probe.markerShows == 0)
+                try await wheel(x, 150)
+                report("scrolling the hours shows the scroll marker", probe.markerShown)
                 try await Task.sleep(for: .milliseconds(1200))
+                report("the marker goes once the hours stop", !probe.markerShown)
+                try await focus()
+                probe.scroll?(start)
+                try await Task.sleep(for: .milliseconds(300))
                 try await mouse(x, y1, clicks: 1)
                 report("a single click opens nothing", probe.draft == nil)
                 try await mouse(x, y1, clicks: 2)
@@ -434,6 +454,7 @@ enum Snapshot {
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 { post(.leftMouseDragged, 60 + (edgeY - 60) * CGFloat(i) / 6); try await Task.sleep(for: .milliseconds(40)) }
                 try await Task.sleep(for: .milliseconds(1000))
+                report("a drag held at the edge shows the scroll marker", probe.markerShown)
                 post(.leftMouseUp, edgeY)
                 try await Task.sleep(for: .milliseconds(400))
                 report("held at the bottom edge, the hours scroll and the block grows (\(still.minutes) → \(probe.draft?.minutes ?? 0) min)",
@@ -718,6 +739,8 @@ enum Snapshot {
         var topQuarter: Int?
         var geometry = TimelineGeometry()
         var markerShown = false
+        /// How many times the scroll marker appeared.
+        var markerShows = 0
         /// Scrolls the hours to this quarter.
         var scroll: ((Int) -> Void)?
     }
@@ -735,7 +758,7 @@ enum Snapshot {
                                 onDrag: { _, value in if value != nil { probe.blockDrags += 1 } }, onDrop: { _ in },
                                 onMove: { _ in }, onOpen: { _ in probe.opened += 1 }, onEdit: { _ in },
                                 onOpenEvent: { _ in probe.eventsOpened += 1 },
-                                onMarker: { probe.markerShown = $0 })
+                                onMarker: { probe.markerShown = $0; if $0 { probe.markerShows += 1 } })
                     .coordinateSpace(name: "harness")
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }

@@ -127,11 +127,11 @@ struct DayTimelineView: View {
     /// Whether the scroll marker shows (the timeline check watches it).
     var onMarker: ((Bool) -> Void)? = nil
     @Environment(\.locale) private var locale
-    /// Clew's own scroll marker (user, 2026-12-06): shown while the hours scroll, gone
-    /// soon after they stop; never for the jump to now as the menu opens.
+    /// Clew's own scroll marker (user, 2026-12-06): shown while the user scrolls the
+    /// hours, gone soon after; never for the jump to now as the menu opens. Its hiding
+    /// lives outside the view's state, so each scroll event redraws nothing (Gemini).
     @State private var markerShown = false
-    @State private var markerTick = 0
-    @State private var markerQuietUntil = ContinuousClock.now
+    @State private var markerHide = MarkerHide()
     /// A drag on empty space (SPEC 2026-11-19): the minute pressed, and the pointer's y in
     /// the list's space (so the block follows the hours as they scroll under it).
     @State private var sweepPress: Double?
@@ -345,7 +345,6 @@ struct DayTimelineView: View {
                 // Only on the day it was saved for: after the 4 a.m. rollover, now again; and
                 // inside this day's hours (Gemini review).
                 if let saved = model.timelineTopOnReturn, saved.day == day.day {
-                    quietMarker()
                     let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
                     topQuarter = min(max(saved.quarter, 0), max(TimelineMetrics.quarters(day) - visible, 0))
                 } else {
@@ -557,17 +556,26 @@ struct DayTimelineView: View {
         .frame(height: TimelineMetrics.height)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { geometry.viewport = $0 }
         .overlay(alignment: .topTrailing) { scrollMarker }
-        .onChange(of: scrolledBy) {
-            guard ContinuousClock.now >= markerQuietUntil, geometry.viewport.height > 0 else { return }
-            markerShown = true
-            markerTick += 1
+        // The user scrolling: the wheel or trackpad over the hours, or a drag held at an
+        // edge (a block, a sweep, an event). The hours moving by themselves (to now, back
+        // from another page) is neither, so it never shows the marker (Gemini review: a
+        // time window after opening both flashed it and hid real scrolls).
+        .background(ScrollWatch { showMarker() })
+        .onChange(of: topQuarter) {
+            if liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }
         }
-        .task(id: markerTick) {
-            guard markerShown else { return }
+        .onChange(of: markerShown, initial: true) { onMarker?(markerShown) }
+        .onDisappear { markerHide.task?.cancel() }
+    }
+
+    /// Shows the marker, and hides it 0.8 s after the last call.
+    private func showMarker() {
+        if !markerShown { markerShown = true }
+        markerHide.task?.cancel()
+        markerHide.task = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(800))
             if !Task.isCancelled { markerShown = false }
         }
-        .onChange(of: markerShown, initial: true) { onMarker?(markerShown) }
     }
 
     /// How far down the hours are scrolled (0 at the day's start).
@@ -591,15 +599,8 @@ struct DayTimelineView: View {
         }
     }
 
-    /// The hours are about to move by themselves (to now, or back where they were): no
-    /// marker for that.
-    private func quietMarker() {
-        markerQuietUntil = .now + .milliseconds(400)
-        markerShown = false
-    }
 
     private func centreOnNow() {
-        quietMarker()
         let minutes = Int(model.now().timeIntervalSince(day.start) / 60)
         let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
         topQuarter = max(0, min(minutes / TimelineMetrics.quarter - TimelineMetrics.quartersBeforeNow,
@@ -1427,5 +1428,62 @@ private struct RevealFocus: ViewModifier {
         content
             .accessibilityFocused($focused)
             .onChange(of: model.revealRequests) { if model.revealedBlock == blockId { focused = true } }
+    }
+}
+
+/// The scroll marker's pending hide (not view state: changing it redraws nothing).
+@MainActor private final class MarkerHide {
+    var task: Task<Void, Never>?
+}
+
+/// Calls `onScroll` for each wheel or trackpad scroll over this view (in its window,
+/// inside its bounds): the user scrolling, not the hours moving by themselves.
+private struct ScrollWatch: NSViewRepresentable {
+    let onScroll: () -> Void
+
+    func makeNSView(context: Context) -> WatchView {
+        let view = WatchView()
+        view.onScroll = onScroll
+        return view
+    }
+
+    func updateNSView(_ view: WatchView, context: Context) { view.onScroll = onScroll }
+
+    static func dismantleNSView(_ view: WatchView, coordinator: ()) { view.stop() }
+
+    final class WatchView: NSView {
+        var onScroll: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated {
+                    // A finger resting on the trackpad moves nothing: no marker for it.
+                    guard let self, let mine = self.window,
+                          event.scrollingDeltaY != 0 || event.scrollingDeltaX != 0 else { return }
+                    // An event made in code has no window and a screen location.
+                    let inWindow: NSPoint
+                    if let its = event.window {
+                        guard its === mine else { return }
+                        inWindow = event.locationInWindow
+                    } else {
+                        inWindow = mine.convertPoint(fromScreen: event.locationInWindow)
+                    }
+                    if self.bounds.contains(self.convert(inWindow, from: nil)) { self.onScroll?() }
+                }
+                return event
+            }
+        }
+
+        /// Only watches: clicks and scrolls go to the hours above it.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }

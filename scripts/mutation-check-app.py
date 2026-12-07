@@ -40,9 +40,11 @@ M = [
     ("AI suggest on a done task", A + "StepSuggestions.swift", "return canAddStep(row) && !row.isDone",
      "return canAddStep(row)", AI),
     # The timeline's scroll marker (user, 2026-12-06)
-    ("Marker on the jump to now", A + "DayTimelineView.swift", "    private func centreOnNow() {\n        quietMarker()\n", "    private func centreOnNow() {\n", NEWTASK),
-    ("Marker never shows", A + "DayTimelineView.swift", "            markerShown = true\n            markerTick += 1\n", "            markerTick += 1\n", NEWTASK),
+    ("Marker when the hours move by themselves", A + "DayTimelineView.swift", "if liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }", "showMarker()", NEWTASK),
+    ("Marker never shows", A + "DayTimelineView.swift", "if !markerShown { markerShown = true }", "if !markerShown { }", NEWTASK),
     ("Marker never goes", A + "DayTimelineView.swift", "if !Task.isCancelled { markerShown = false }", "if Task.isCancelled { markerShown = false }", NEWTASK),
+    ("Marker ignores the wheel", A + "DayTimelineView.swift", ".background(ScrollWatch { showMarker() })", ".background(ScrollWatch { })", NEWTASK),
+    ("Marker not for a sweep at the edge", A + "DayTimelineView.swift", "liftedBlock != nil || sweepScroll != nil || eventDrag != nil", "liftedBlock != nil || eventDrag != nil", NEWTASK),
     # Calendar events on the timeline (SPEC "Editing an event")
     ("Event no top grip", A + "DayTimelineView.swift",
      "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),
