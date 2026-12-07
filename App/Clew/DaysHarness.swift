@@ -93,6 +93,8 @@ extension Snapshot {
                 if yesterday.month != today.month { try await press("daysPrev") }
                 try await press("daysCell:\(yesterday)")
                 report("a past day with a ring shows its tasks", shown() == ["daysDetail:\(yesterday)"])
+                try await press("daysCell:\(yesterday)")
+                report("clicking it again keeps it", shown() == ["daysDetail:\(yesterday)"])
                 let ringless = yesterday.adding(days: -1)
                 if ringless.month == yesterday.month {
                     try await press("daysCell:\(ringless)")

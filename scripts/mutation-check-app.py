@@ -125,6 +125,8 @@ M = [
      "if trimmed != step.title", STEPS),
     # Days: a month of rings (SPEC 2026-12-07)
     ("Days a click selects nothing", A + "DaysViews.swift", "Button { select(day) } label: { content }", "Button { } label: { content }", DAYS),
+    ("Days a second click deselects", A + "DaysViews.swift", "    private func select(_ day: LocalDay) {\n        selected = day\n",
+     "    private func select(_ day: LocalDay) {\n        selected = selected == day ? nil : day\n", DAYS),
     ("Days opening selects nothing", A + "DaysViews.swift", "selected = data?.openingSelection", "selected = nil", DAYS),
     ("Days a month change keeps the selection", A + "DaysViews.swift",
      "load(MonthGrid.adding(n, to: shown))\n        selected = data?.keeping(selected)", "load(MonthGrid.adding(n, to: shown))", DAYS),

@@ -85,6 +85,7 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(try stored(day(9))?.itemIds == [])
         clock.set(at(10, 9))
         #expect(try counts(day(9)) == nil)
+        #expect(try clew.dayDetail(day(9)) == nil)
         // An empty day is no ring, so ‹ does not stop there.
         #expect(try clew.daysMonth(year: 2026, month: 11).firstMonth == day(1))
         #expect(try clew.daysMonth(year: 2026, month: 11).days.isEmpty)
@@ -101,6 +102,13 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         try clew.deleteItem(itemId: a)
         try record()
         #expect(try stored(day(9))?.itemIds == [a])
+    }
+
+    @Test func aRecordAWeekAheadStillFreezes() throws {
+        let a = try add("a", .today)
+        try store.write { try $0.save(DayRecord(day: day(16), itemIds: [a], priorityIds: [], updatedAt: at(9, 9))) }
+        try record()
+        #expect(try stored(day(9)) == nil)
     }
 
     @Test func aStrayRecordMoreThanAWeekAheadFreezesNothing() throws {
@@ -133,6 +141,13 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         try clew.deleteItem(itemId: a)
         try record()
         #expect(try stored(day(9))?.itemIds.contains(a) == false)
+        // A goal too, though a ticked goal otherwise stays in its day.
+        let read = try add("read", .goal(target: 30))
+        try clew.checkIn(itemId: read)
+        try record()
+        try clew.deleteItem(itemId: read)
+        try record()
+        #expect(try stored(day(9))?.itemIds.contains(read) == false)
     }
 
     @Test func prioritiesAreTodaysRowsAsTheyLastStood() throws {
@@ -179,10 +194,24 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
     @Test func todaysDetailListsGoalsTickedBelowAfterTodaysRows() throws {
         let read = try add("read", .goal(target: 30))
         let a = try add("a", .today)
+        _ = try add("someday", .later)                             // below, not ticked: not the day's
         try clew.checkIn(itemId: read)
+        try record()
+        #expect(try stored(day(9))?.itemIds == [a, read])
         let detail = try #require(try clew.dayDetail(day(9)))
         #expect(detail.rows.map(\.id) == [a, read] && detail.rows.map(\.priority) == [false, false])
         #expect(detail.counts == DayCounts(done: 1, total: 2, gold: 0))
+    }
+
+    @Test func aPriorityTickedBelowIsNoGold() throws {
+        // Moved to Later it keeps its mark, which Goals & Later does not show.
+        let a = try add("a", .today, priority: true)
+        try clew.moveToLater(itemId: a)
+        try clew.checkIn(itemId: a)
+        try record()
+        #expect(try stored(day(9))?.itemIds == [a] && stored(day(9))?.priorityIds == [])
+        #expect(try clew.dayDetail(day(9))?.rows.map(\.priority) == [false])
+        #expect(try clew.dayDetail(day(9))?.counts.gold == 0)
     }
 
     @Test func aDeletedItemKeepsItsTitleInItsDay() throws {
