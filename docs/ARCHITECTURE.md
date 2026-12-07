@@ -368,22 +368,29 @@ height like the timeline's.
 counted (Today's rows, then Goals & Later rows ticked that day), `priorityIds` the
 priorities among **Today's rows** (as `prioritiesDone` counts; Goals & Later shows no
 priority). Not a fact and not a definition the user edits: a snapshot of the list.
-Triggers: no delete; no update or insert of a day when a later day has a row (a passed
-day is frozen even if the clock or time zone goes back). Not in `observeChanges`'
-region (its write must not start another refresh). **Core** `recordDay(_ list:
-TodayList)` upserts `list.day`'s row when its `itemIds` (in order) or `priorityIds`
-differ, and does nothing when a later day has a row; an empty list writes empty ids
-(no ring that day) only over an existing row. `refresh()` calls it with the very list
+Trigger: no delete. Not in `observeChanges`' region (its write must not start another
+refresh). **Core** `recordDay(_ list: TodayList)` computes `list.day`'s ids: the list's
+ids, then any id of the existing row not in the list that still has a live tick dated
+that day (a goal ticked, then given a next round the same day, leaves `TodayList`'s
+counts but stays in the day, done); `priorityIds` likewise keep the row's ones still
+listed or kept. It upserts when either differs (`itemIds` in order), and writes nothing
+when the **next** day has a row (the clock or time zone went back across the rollover:
+the passed day stays as it was; bounded to the next day, so a stray far-future row from
+a wrong clock blocks nothing). Enforced in Core only, not by a trigger, so §8's merge
+and imports can still write any day. An empty list writes empty ids (no ring that day)
+only over an existing row. `refresh()` calls it with the very list
 it shows (one day, no second clock read), so launch, every change, the rollover and
 waking record the day; a day the app never refreshed (not running, or asleep or napping
 through it) has no row. **Core** `DayRing` (pure, beside `MenuBarRing`): a record and
 the live ticks dated that day give `done` (record ids with a live tick that day, any
 source: `addedLater`, a late block's tick; regardless of goal rounds), `total`
 (`itemIds.count`), `gold` (done ids in `priorityIds`). Today uses the live `TodayList`,
-so its cell equals the menu bar. `daysMonth(month, today:)` (one read) returns each
-day's ring (rows dated after today ignored), the month line's counts, the first month
-with a non-empty row on or before today, and, for a day, its rows (items read even when
-deleted; priorities first, then the record's order) and its focus minutes (live
+so its cell, its rows and its share of the month line and of the first month come from
+the live list (Today's rows, then Goals & Later rows ticked today, those never
+priorities). `daysMonth(month, today:)` (one read) returns each day's ring (rows dated
+after today ignored), the month line's counts, the first month with a ring on or before
+today, and, for a day, its rows (items read even when deleted; priorities first, then
+the record's order: Today's rows, then the ticked Goals & Later ones) and its focus minutes (live
 `FocusSession`s dated that day, any item). Exports and backups carry `dayRecord` (older
 exports read as none); restore replaces it with the rest. **App:** `DaysSection` in
 Settings › Progress, re-read when the pane opens, Settings comes forward, or
