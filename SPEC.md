@@ -542,7 +542,7 @@ stopped daily use, not adding features.
     names over it ("Mon"), as many rows as the month needs; the month's name
     ("December 2026") with ‹ › to change month, kept between today's month and the first
     month with a ring (before any ring, today's month only). At either end its arrow is
-    dimmed and does nothing. Opening the Progress pane shows today's month; when the
+    dimmed and does nothing. Opening the History pane shows today's month; when the
     section is read again otherwise (Settings comes forward, Today changes) it stays on
     the month shown, moved inside those ends if needed.
   - **Each day:** its date, and under it the **ring**, as in the menu bar (one part per

@@ -418,7 +418,7 @@ struct SettingsView: View {
                 doneSoFar = model.doneSoFar()
             }
             // Blocks settle first, as for Progress; the section follows the list it changes.
-            if new == .history { model.refresh() }
+            if new == .history { model.refresh(); historyReads += 1 }
         }
         // A menu bar app shows no window at launch, so macOS must not restore this one
         // if it was open when Clew quit.

@@ -1,7 +1,7 @@
 import ClewDomain
 import Foundation
 
-/// One day of Settings › Progress › Days (SPEC "Days: a month of rings", 2026-12-07):
+/// One day of Settings › History (SPEC "Days: a month of rings", 2026-12-07):
 /// what its ring counts. `total` 0 means no ring.
 public struct DayCounts: Hashable, Sendable {
     public let done: Int
