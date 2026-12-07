@@ -6,7 +6,7 @@ import ClewStore
 import SwiftUI
 
 extension Snapshot {
-    /// `CLEW_DAYS_TEST=1`: Settings › Progress › Days (SPEC 2026-12-07) with real clicks
+    /// `CLEW_DAYS_TEST=1`: Settings › History (SPEC 2026-12-07) with real clicks
     /// in an off-screen window: it opens on today's month with today selected, a past day
     /// with a ring shows its tasks, a day without one does nothing, › stops at today's
     /// month and ‹ at the first month with a ring, changing month drops a selection not in
@@ -118,6 +118,15 @@ extension Snapshot {
                 report("a change on Today keeps the month and the selection",
                        showsMonth(of: first) && shown() == ["daysDetail:\(first)"])
 
+                // The real Settings window on History, for the visual review only.
+                if ProcessInfo.processInfo.environment["CLEW_DAYS_RENDER"] != nil {
+                    let settings = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
+                                            styleMask: [.titled], backing: .buffered, defer: false)
+                    settings.contentView = NSHostingView(rootView: SettingsView(model: model, pane: .history))
+                    try await focus(settings)
+                    try await Task.sleep(for: .milliseconds(800))
+                    try await capture(settings, "history-pane")
+                }
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }

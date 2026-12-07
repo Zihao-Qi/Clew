@@ -31,8 +31,8 @@ struct SettingsView: View {
     @State private var lastWeek: WeekRecap?
     /// Done so far (SPEC 2026-11-18): read with the pane's other numbers.
     @State private var doneSoFar: DoneSoFar?
-    /// Bumped each time Progress is read again, so Days reads too (SPEC 2026-12-07).
-    @State private var progressReads = 0
+    /// Bumped each time Settings is read again, so History reads too (SPEC 2026-12-07).
+    @State private var historyReads = 0
     @State private var progressRange: ProgressRange = .all
     @State private var pane: Pane?
 
@@ -69,13 +69,14 @@ struct SettingsView: View {
 
     /// The sidebar's sections.
     enum Pane: String, CaseIterable, Identifiable {
-        case general, summaries, progress, calendar, browser, data, ai, about
+        case general, summaries, progress, history, calendar, browser, data, ai, about
         var id: String { rawValue }
         var title: Text {
             switch self {
             case .general: Text("General")
             case .summaries: Text("Summaries")
             case .progress: Text("Progress")
+            case .history: Text("History")
             case .calendar: Text("Calendar")
             case .browser: Text("Browser")
             case .data: Text("Data")
@@ -88,6 +89,7 @@ struct SettingsView: View {
             case .general: "gearshape"
             case .summaries: "bell"
             case .progress: "chart.bar"
+            case .history: "clock.arrow.circlepath"
             case .calendar: "calendar"
             case .browser: "puzzlepiece.extension"
             case .data: "externaldrive"
@@ -314,12 +316,6 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Section {
-                    DaysSection(model: model, reads: progressReads)
-                } header: {
-                    Text("Days")
-                }
-
                 // Last week's card, to read again (SPEC 2026-11-15); absent when empty.
                 if let recap = lastWeek {
                     Section {
@@ -329,6 +325,12 @@ struct SettingsView: View {
                     } header: {
                         Text("Last week")
                     }
+                }
+
+                case .history:
+                // Days: a month of rings (SPEC 2026-12-07; its own pane, user, the same day).
+                Section {
+                    DaysSection(model: model, reads: historyReads)
                 }
 
                 case .calendar:
@@ -414,8 +416,9 @@ struct SettingsView: View {
                 activeDays = model.activeDays()
                 lastWeek = model.lastWeek()
                 doneSoFar = model.doneSoFar()
-                progressReads += 1
             }
+            // Blocks settle first, as for Progress; the section follows the list it changes.
+            if new == .history { model.refresh(); historyReads += 1 }
         }
         // A menu bar app shows no window at launch, so macOS must not restore this one
         // if it was open when Clew quit.
@@ -474,7 +477,7 @@ struct SettingsView: View {
         model.refresh()
         lastWeek = model.lastWeek()
         doneSoFar = model.doneSoFar()
-        progressReads += 1
+        historyReads += 1
         progressRange = model.progressRange()
     }
 

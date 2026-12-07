@@ -29,7 +29,7 @@ enum MenuBarRingImage {
     private static var cache: [Key: NSImage] = [:]
 
     /// `size` 16 for a preview inside text (Settings). `dark` draws a gold ring for that
-    /// appearance (Settings › Progress › Days, SPEC 2026-12-07: a cached image would keep
+    /// appearance (Settings › History, SPEC 2026-12-07: a cached image would keep
     /// the colours it was first drawn with when the system switches); nil follows the
     /// appearance it is drawn in (the menu bar's).
     static func image(_ ring: MenuBarRing, size: CGFloat = menuBarSize, dark: Bool? = nil) -> NSImage {

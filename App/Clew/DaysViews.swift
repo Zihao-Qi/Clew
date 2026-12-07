@@ -2,7 +2,7 @@ import ClewCore
 import ClewDomain
 import SwiftUI
 
-/// Settings › Progress › Days (SPEC "Days: a month of rings", 2026-12-07): a month of
+/// Settings › History (SPEC "Days: a month of rings", 2026-12-07): a month of
 /// days, each drawn as the menu bar ring, and the selected day's tasks under it.
 struct DaysSection: View {
     let model: AppModel
