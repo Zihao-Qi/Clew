@@ -556,8 +556,8 @@ stopped daily use, not adding features.
   - **What a day's ring counts** is what the menu bar's `done/total` counted when Clew
     last saw that day (the items on Today, plus Goals & Later items ticked that day;
     gold for the priorities on Today), kept for each day from this feature on. A day's
-    items and priorities stop changing once Clew has seen the next day, even if the
-    clock or time zone then goes back. **Done is live**: one of those items counts as done when it
+    items and priorities stop changing once Clew has seen a later day (within a week),
+    even if the clock or time zone then goes back. **Done is live**: one of those items counts as done when it
     has a live tick dated that day, so a habit made up later for that day, or a time
     block's tick that came late (the Mac slept), fills its part, and a tick removed or
     a block's "Not finished" empties it; a goal ticked that day stays in the day and
@@ -580,9 +580,9 @@ stopped daily use, not adding features.
     live focus sessions dated that day, any item, left out when 0), then its items as
     rows, one line each (titles truncate): priorities first, then the others in that
     day's order (Today's rows, then Goals & Later items ticked that day). Each row is
-    drawn as Today's list draws it: its circle, filled with a ✓ when done (gold for a
-    priority, otherwise the accent colour; an undone one plain), a done title in the
-    secondary colour; title only; a deleted item keeps its title (history is kept).
+    drawn as Today's list draws it: its circle, filled with a ✓ when done; a
+    priority's circle gold, done or not, the others' the accent colour when done and
+    plain when not; a done title in the secondary colour; title only; a deleted item keeps its title (history is kept).
     (The user's mock drew them otherwise; this follows the list.) Read-only: nothing to
     tick or change here. Days without a ring do nothing.
   - **Fresh:** read when the pane opens, Settings comes forward, or Today changes (so
@@ -593,8 +593,9 @@ stopped daily use, not adding features.
     of 5 done, priorities done: 1"; all done reads "all 5 done" in place of "5 of 5
     done"; the priorities part whenever above 0; today starts with "Today, " (with or
     without a ring); the selected day has the selected trait. A day without a ring reads
-    its date. The line under the grid reads "Wednesday, November 18: 4 of 5 done, 1 hour
-    20 minutes of focus"; each row "Send the tax form, priority, done" ("not done";
+    its date. The line under the grid reads as that day's button does (the year too when
+    shown), then the focus: "Today, Monday, December 7: all 5 done, priorities done: 1, 1
+    hour 20 minutes of focus"; each row "Send the tax form, priority, done" ("not done";
     "priority" only for one).
 
 - **About and updates (user, 2026-11-13).**

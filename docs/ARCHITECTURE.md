@@ -370,15 +370,16 @@ priorities among **Today's rows** (as `prioritiesDone` counts; Goals & Later sho
 priority). Not a fact and not a definition the user edits: a snapshot of the list.
 Trigger: no delete. Not in `observeChanges`' region (its write must not start another
 refresh). **Core** `recordDay(_ list: TodayList)` computes `list.day`'s ids: the list's
-ids, then any id of the existing row not in the list that still has a live tick dated
-that day (a goal ticked, then given a next round the same day, leaves `TodayList`'s
-counts but stays in the day, done); `priorityIds` likewise keep the row's ones still
-listed or kept. It upserts when either differs (`itemIds` in order), and writes nothing
-when the **next** day has a row (the clock or time zone went back across the rollover:
-the passed day stays as it was; bounded to the next day, so a stray far-future row from
-a wrong clock blocks nothing). Enforced in Core only, not by a trigger, so §8's merge
-and imports can still write any day. An empty list writes empty ids (no ring that day)
-only over an existing row. `refresh()` calls it with the very list
+ids, then any id of the existing row not in the list that is a goal, not deleted or
+archived, with a live tick dated that day (ticked, then given a next round the same
+day: it leaves `TodayList`'s counts but stays in the day, done); `priorityIds` are only
+the list's Today rows that are priorities (an unmark mid-day clears it). It upserts when
+either differs (`itemIds` in order), an empty list included (empty ids: no ring that
+day, and the day counts as seen), and writes nothing when any of the next 7 days has a
+row (the clock or time zone went back across the rollover: the passed day stays as it
+was; bounded, so a stray far-future row from a wrong clock blocks nothing for long).
+Enforced in Core only, not by a trigger, so §8's merge and imports can still write any
+day. `refresh()` calls it with the very list
 it shows (one day, no second clock read), so launch, every change, the rollover and
 waking record the day; a day the app never refreshed (not running, or asleep or napping
 through it) has no row. **Core** `DayRing` (pure, beside `MenuBarRing`): a record and
