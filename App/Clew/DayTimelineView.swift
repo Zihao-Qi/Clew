@@ -124,7 +124,14 @@ struct DayTimelineView: View {
     /// A double-click on an event the user may change: its page (SPEC 2026-11-19; a click
     /// until 2026-12-01).
     let onOpenEvent: (CalendarEvent) -> Void
+    /// Whether the scroll marker shows (the timeline check watches it).
+    var onMarker: ((Bool) -> Void)? = nil
     @Environment(\.locale) private var locale
+    /// Clew's own scroll marker (user, 2026-12-06): shown while the hours scroll, gone
+    /// soon after they stop; never for the jump to now as the menu opens.
+    @State private var markerShown = false
+    @State private var markerTick = 0
+    @State private var markerQuietUntil = ContinuousClock.now
     /// A drag on empty space (SPEC 2026-11-19): the minute pressed, and the pointer's y in
     /// the list's space (so the block follows the hours as they scroll under it).
     @State private var sweepPress: Double?
@@ -338,6 +345,7 @@ struct DayTimelineView: View {
                 // Only on the day it was saved for: after the 4 a.m. rollover, now again; and
                 // inside this day's hours (Gemini review).
                 if let saved = model.timelineTopOnReturn, saved.day == day.day {
+                    quietMarker()
                     let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
                     topQuarter = min(max(saved.quarter, 0), max(TimelineMetrics.quarters(day) - visible, 0))
                 } else {
@@ -543,11 +551,55 @@ struct DayTimelineView: View {
             }
         }
         .scrollPosition(id: $topQuarter, anchor: .top)
+        // With a mouse connected, macOS draws a heavy grey scroll bar here: Clew's thin
+        // marker instead (user, 2026-12-06).
+        .scrollIndicators(.never)
         .frame(height: TimelineMetrics.height)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { geometry.viewport = $0 }
+        .overlay(alignment: .topTrailing) { scrollMarker }
+        .onChange(of: scrolledBy) {
+            guard ContinuousClock.now >= markerQuietUntil, geometry.viewport.height > 0 else { return }
+            markerShown = true
+            markerTick += 1
+        }
+        .task(id: markerTick) {
+            guard markerShown else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { markerShown = false }
+        }
+        .onChange(of: markerShown, initial: true) { onMarker?(markerShown) }
+    }
+
+    /// How far down the hours are scrolled (0 at the day's start).
+    private var scrolledBy: CGFloat { geometry.viewport.minY - geometry.contentTop }
+
+    /// A 3-point bar in the 8 points right of the hour lines, so it covers no block.
+    @ViewBuilder
+    private var scrollMarker: some View {
+        let content = CGFloat(TimelineMetrics.quarters(day) * TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute
+        if let bar = ScrollMarker.bar(offset: Double(scrolledBy), visible: Double(TimelineMetrics.height),
+                                      content: Double(content), inset: 4, minimum: 24) {
+            Capsule()
+                .fill(Color.primary.opacity(0.25))
+                .frame(width: 3, height: bar.length)
+                .padding(.trailing, (TimelineMetrics.trailing - 3) / 2)
+                .offset(y: bar.top)
+                .opacity(markerShown ? 1 : 0)
+                .animation(.easeOut(duration: markerShown ? 0.1 : 0.4), value: markerShown)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The hours are about to move by themselves (to now, or back where they were): no
+    /// marker for that.
+    private func quietMarker() {
+        markerQuietUntil = .now + .milliseconds(400)
+        markerShown = false
     }
 
     private func centreOnNow() {
+        quietMarker()
         let minutes = Int(model.now().timeIntervalSince(day.start) / 60)
         let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
         topQuarter = max(0, min(minutes / TimelineMetrics.quarter - TimelineMetrics.quartersBeforeNow,

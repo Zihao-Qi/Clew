@@ -39,6 +39,10 @@ M = [
      "var noticedShown: [Note] { ai?.isReady == true ? noticed : [] }", "var noticedShown: [Note] { noticed }", AI),
     ("AI suggest on a done task", A + "StepSuggestions.swift", "return canAddStep(row) && !row.isDone",
      "return canAddStep(row)", AI),
+    # The timeline's scroll marker (user, 2026-12-06)
+    ("Marker on the jump to now", A + "DayTimelineView.swift", "    private func centreOnNow() {\n        quietMarker()\n", "    private func centreOnNow() {\n", NEWTASK),
+    ("Marker never shows", A + "DayTimelineView.swift", "            markerShown = true\n            markerTick += 1\n", "            markerTick += 1\n", NEWTASK),
+    ("Marker never goes", A + "DayTimelineView.swift", "if !Task.isCancelled { markerShown = false }", "if Task.isCancelled { markerShown = false }", NEWTASK),
     # Calendar events on the timeline (SPEC "Editing an event")
     ("Event no top grip", A + "DayTimelineView.swift",
      "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),

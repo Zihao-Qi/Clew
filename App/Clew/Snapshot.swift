@@ -289,6 +289,27 @@ enum Snapshot {
                 let x: CGFloat = 200, y1: CGFloat = 100, y2: CGFloat = 250
 
                 print("window up", size, "key:", window.isKeyWindow); fflush(stdout)
+                // Clew's scroll marker (user, 2026-12-06): none for the jump to now, shown
+                // while the hours scroll, gone soon after.
+                try await focus()
+                try await Task.sleep(for: .milliseconds(500))
+                report("the hours opening at now show no scroll marker", !probe.markerShown)
+                let start = probe.topQuarter ?? 0
+                probe.scroll?(start >= 8 ? start - 8 : start + 8)
+                try await Task.sleep(for: .milliseconds(250))
+                report("scrolling the hours shows the scroll marker", probe.markerShown)
+                try await Task.sleep(for: .milliseconds(1200))
+                report("the marker goes once the hours stop", !probe.markerShown)
+                // Becoming key again jumps the hours back to now: no marker for that.
+                let away = NSWindow(contentRect: NSRect(x: -10_000, y: -8_000, width: 50, height: 50),
+                                    styleMask: [.titled], backing: .buffered, defer: false)
+                away.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(200))
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(250))
+                report("the jump back to now shows no scroll marker", probe.topQuarter == start && !probe.markerShown)
+                away.orderOut(nil)
+                try await Task.sleep(for: .milliseconds(1200))
                 try await mouse(x, y1, clicks: 1)
                 report("a single click opens nothing", probe.draft == nil)
                 try await mouse(x, y1, clicks: 2)
@@ -696,6 +717,7 @@ enum Snapshot {
         var eventsOpened = 0
         var topQuarter: Int?
         var geometry = TimelineGeometry()
+        var markerShown = false
         /// Scrolls the hours to this quarter.
         var scroll: ((Int) -> Void)?
     }
@@ -712,7 +734,8 @@ enum Snapshot {
                                 liftedBlock: nil, hovered: .constant(nil), newTask: $newTask,
                                 onDrag: { _, value in if value != nil { probe.blockDrags += 1 } }, onDrop: { _ in },
                                 onMove: { _ in }, onOpen: { _ in probe.opened += 1 }, onEdit: { _ in },
-                                onOpenEvent: { _ in probe.eventsOpened += 1 })
+                                onOpenEvent: { _ in probe.eventsOpened += 1 },
+                                onMarker: { probe.markerShown = $0 })
                     .coordinateSpace(name: "harness")
                     .onChange(of: newTask) { _, now in probe.draft = now }
                     .onChange(of: top, initial: true) { _, now in probe.topQuarter = now }

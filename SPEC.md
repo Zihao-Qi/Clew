@@ -804,7 +804,10 @@ stopped daily use, not adding features.
   it opens with now a third of the way down (2 hours behind, 4 ahead; re-centred every
   time the menu opens; *user*, 2026-11-11; back on the list from another page inside one
   opening — details, an event, Edit, Move to… — it shows the hours it showed, *user*,
-  2026-12-01), with a quiet line at the current time. It sits
+  2026-12-01), with a quiet line at the current time. No system scroll bar (with a mouse
+  connected macOS draws a heavy grey one): a thin faint bar in the right margin shows
+  where in the day the view is, only while the hours scroll, gone soon after, and not for
+  the jump to now as the menu opens (*user*, 2026-12-06). It sits
   in its own inset card with a faint tint, its hour lines and blocks stopping short of the
   right edge, so it reads apart from the list (*changed* 2026-11-19, *user*: the card
   floats just above the menu, as the foreground of what to do now and next: in light, a
