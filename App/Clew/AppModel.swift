@@ -241,6 +241,9 @@ final class AppModel {
             timings.mark("settle")
             let list = try clew.today()
             today = list
+            // The day's ring for Settings › Progress › Days, from this very list (SPEC
+            // 2026-12-07; it writes only when the list changed).
+            try? clew.recordDay(list)
             timings.mark("today")
             ratingsOn = (try? clew.ratingsEnabled()) ?? false
             watched = try clew.watchProgress(itemIds: list.rows.map(\.id))
@@ -487,6 +490,9 @@ final class AppModel {
     func lastWeek() -> WeekRecap? { (try? clew?.lastWeek()) ?? nil }
     /// Settings › Progress › Done so far (SPEC 2026-11-18).
     func doneSoFar() -> DoneSoFar? { try? clew?.doneSoFar() }
+    /// Settings › Progress › Days (SPEC 2026-12-07).
+    func daysMonth(year: Int, month: Int) -> DaysMonth? { try? clew?.daysMonth(year: year, month: month) }
+    func dayDetail(_ day: LocalDay) -> DayDetail? { (try? clew?.dayDetail(day)) ?? nil }
     func progressRange() -> ProgressRange { (try? clew?.progressRange()) ?? .all }
     func setProgressRange(_ range: ProgressRange) { run { try $0.setProgressRange(range) } }
     /// A goal's days as Bars or Heatmap, for all goals.

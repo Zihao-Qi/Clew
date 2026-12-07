@@ -1,0 +1,195 @@
+import ClewDomain
+import Foundation
+
+/// One day of Settings › Progress › Days (SPEC "Days: a month of rings", 2026-12-07):
+/// what its ring counts. `total` 0 means no ring.
+public struct DayCounts: Hashable, Sendable {
+    public let done: Int
+    public let total: Int
+    /// Priorities done: the ring's gold parts.
+    public let gold: Int
+
+    public init(done: Int, total: Int, gold: Int) {
+        self.done = done
+        self.total = total
+        self.gold = gold
+    }
+
+    /// The ring, as the menu bar draws it; nil when nothing was counted that day.
+    public var ring: MenuBarRing? { MenuBarRing(done: done, total: total, gold: gold) }
+    public var allDone: Bool { total > 0 && done >= total }
+
+    /// A past day's counts: its record, and which items have a live tick dated that day.
+    /// Done is live (a tick made up later fills its part; a removed one empties it).
+    public static func of(_ record: DayRecord, ticked: Set<UUID>) -> DayCounts {
+        let done = Set(record.itemIds).intersection(ticked)
+        return DayCounts(done: done.count, total: Set(record.itemIds).count,
+                         gold: Set(record.priorityIds).intersection(done).count)
+    }
+}
+
+/// A month of rings: each day that has one, and the line over the grid.
+public struct DaysMonth: Hashable, Sendable {
+    public let year: Int
+    public let month: Int
+    public let today: LocalDay
+    /// Days of this month on or before today that have a ring.
+    public let days: [LocalDay: DayCounts]
+    /// The first month that has a ring (today's month when none does): ‹ stops there.
+    public let firstMonth: LocalDay
+
+    public init(year: Int, month: Int, today: LocalDay, days: [LocalDay: DayCounts], firstMonth: LocalDay) {
+        self.year = year
+        self.month = month
+        self.today = today
+        self.days = days
+        self.firstMonth = firstMonth
+    }
+
+    /// Days whose ring is the filled ✓.
+    public var daysAllDone: Int { days.values.filter(\.allDone).count }
+    /// Priorities done on any day of the month, all done days included.
+    public var prioritiesDone: Int { days.values.reduce(0) { $0 + $1.gold } }
+}
+
+/// The selected day, under the grid.
+public struct DayDetail: Hashable, Sendable {
+    public struct Row: Hashable, Sendable, Identifiable {
+        public let item: Item
+        public let priority: Bool
+        public let done: Bool
+        public var id: UUID { item.id }
+    }
+
+    public let day: LocalDay
+    public let counts: DayCounts
+    /// Priorities first, then the others, each in that day's order.
+    public let rows: [Row]
+    /// Live focus sessions dated that day, any item.
+    public let focusMinutes: Int
+}
+
+extension Clew {
+    /// How far ahead a later day's record freezes a day (SPEC "Days": the clock or time
+    /// zone went back across the rollover).
+    static let dayRecordFreeze = 7
+
+    /// Keeps `list.day`'s record up to date with the list it shows (ARCHITECTURE "Days").
+    /// Writes only when the ids change; never once a later day within a week has a record.
+    public func recordDay(_ list: TodayList) throws {
+        let now = clockForQueries.now()
+        // Read first: almost every refresh changes nothing, and needs no write.
+        guard try storeForQueries.read({ try Self.dayRecordChange(list, $0, now: now) }) != nil else { return }
+        try storeForQueries.write { w in
+            if let record = try Self.dayRecordChange(list, w, now: now) { try w.save(record) }
+        }
+    }
+
+    /// The record `list` makes for its day, or nil when nothing is to be written.
+    static func dayRecordChange(_ list: TodayList, _ r: any StoreReader, now: Date) throws -> DayRecord? {
+        let day = list.day
+        let later = try r.dayRecords(from: day.adding(days: 1), through: day.adding(days: dayRecordFreeze))
+        guard later.isEmpty else { return nil }
+        let existing = try r.dayRecords(from: day, through: day).first
+        var ids = list.rows.map(\.id) + list.goalsAndLater.filter(\.isDone).map(\.id)
+        // A goal ticked, then given a next round the same day, leaves the list's counts but
+        // stays in the day, done.
+        if let existing {
+            let listed = Set(ids)
+            let missing = existing.itemIds.filter { !listed.contains($0) }
+            if !missing.isEmpty {
+                let ticked = Set(try r.checkIns(itemIds: missing, from: day).filter { $0.localDay == day }.map(\.itemId))
+                for id in missing where ticked.contains(id) {
+                    guard let item = try r.item(id: id), item.kind == .goal, item.deletedAt == nil,
+                          item.state == .active || item.state == .later else { continue }
+                    ids.append(id)
+                }
+            }
+        }
+        let priorities = list.rows.filter(\.item.priority).map(\.id)
+        if let existing {
+            guard existing.itemIds != ids || existing.priorityIds != priorities else { return nil }
+        } else if ids.isEmpty {
+            return nil
+        }
+        return DayRecord(day: day, itemIds: ids, priorityIds: priorities, updatedAt: now)
+    }
+
+    /// A month of rings. Today's ring is the live list's, as in the menu bar.
+    public func daysMonth(year: Int, month: Int) throws -> DaysMonth {
+        let today = currentDay()
+        guard let first = LocalDay(year: year, month: month, day: 1) else { throw ClewError.notAllowed }
+        let last = LocalDay(year: year, month: month, day: LocalDay.daysIn(month: month, year: year))!
+        return try storeForQueries.read { r in
+            var days: [LocalDay: DayCounts] = [:]
+            let through = min(last, today.adding(days: -1))
+            if first <= through {
+                let ticked = Dictionary(grouping: try r.checkIns(from: first, through: through), by: \.localDay)
+                    .mapValues { Set($0.map(\.itemId)) }
+                for record in try r.dayRecords(from: first, through: through) {
+                    let counts = DayCounts.of(record, ticked: ticked[record.day] ?? [])
+                    if counts.total > 0 { days[record.day] = counts }
+                }
+            }
+            let live = try todayList(r, on: today)
+            let todayCounts = DayCounts(done: live.done, total: live.total, gold: live.prioritiesDone)
+            if today >= first, today <= last, todayCounts.total > 0 { days[today] = todayCounts }
+            let recorded = try r.firstRecordedDay(through: today.adding(days: -1))
+            let firstDay = recorded ?? today
+            return DaysMonth(year: year, month: month, today: today, days: days,
+                             firstMonth: LocalDay(year: firstDay.year, month: firstDay.month, day: 1)!)
+        }
+    }
+
+    /// The selected day: its rows and focus time; nil when it has no ring.
+    public func dayDetail(_ day: LocalDay) throws -> DayDetail? {
+        let today = currentDay()
+        guard day <= today else { return nil }
+        return try storeForQueries.read { r in
+            var rows: [DayDetail.Row]
+            if day == today {
+                let live = try todayList(r, on: today)
+                rows = live.rows.map { DayDetail.Row(item: $0.item, priority: $0.item.priority, done: $0.isDone) }
+                    + live.goalsAndLater.filter(\.isDone).map { DayDetail.Row(item: $0.item, priority: false, done: true) }
+            } else {
+                guard let record = try r.dayRecords(from: day, through: day).first else { return nil }
+                let ticked = Set(try r.checkIns(from: day, through: day).map(\.itemId))
+                let priorities = Set(record.priorityIds)
+                rows = try record.itemIds.compactMap { id in
+                    try r.item(id: id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
+                }
+            }
+            guard !rows.isEmpty else { return nil }
+            let counts = DayCounts(done: rows.filter(\.done).count, total: rows.count,
+                                   gold: rows.filter { $0.priority && $0.done }.count)
+            let minutes = try r.focusSessions(from: day, through: day).reduce(0) { $0 + $1.minutes }
+            return DayDetail(day: day, counts: counts, rows: rows.filter(\.priority) + rows.filter { !$0.priority },
+                             focusMinutes: minutes)
+        }
+    }
+}
+
+// The section's rules (SPEC "Days"): which month shows, and which day stays selected.
+extension DaysMonth {
+    /// The first of this month.
+    public var first: LocalDay { LocalDay(year: year, month: month, day: 1)! }
+    /// ‹ goes no further back than the first month with a ring.
+    public var canGoBack: Bool { first > firstMonth }
+    /// › goes no further than today's month: nothing ahead.
+    public var canGoForward: Bool { first < MonthGrid.month(of: today) }
+
+    /// Opening the pane selects today if it has a ring, otherwise nothing.
+    public var openingSelection: LocalDay? { days[today] == nil ? nil : today }
+
+    /// After a read or a change of month, a selection stays only if its day is in this
+    /// month and still has a ring.
+    public func keeping(_ selected: LocalDay?) -> LocalDay? {
+        guard let selected, days[selected] != nil else { return nil }
+        return selected
+    }
+
+    /// The month to show: `month` moved inside the first month with a ring and today's.
+    public static func clamped(_ month: LocalDay, firstMonth: LocalDay, today: LocalDay) -> LocalDay {
+        min(max(MonthGrid.month(of: month), firstMonth), MonthGrid.month(of: today))
+    }
+}

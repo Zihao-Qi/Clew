@@ -2,8 +2,8 @@
 (user, 2026-12-01). lint.py checks that every file in App/Clew is named here."""
 
 AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"
-MAKEUP, ARTICLES = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES}
+MAKEUP, ARTICLES, DAYS = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -23,7 +23,8 @@ COVERS = {
     # suggestions, the collections).
     "App/Clew/TodayListView.swift": ALL, "App/Clew/EntryViews.swift": ALL, "App/Clew/StepViews.swift": ALL,
     "App/Clew/ListScroller.swift": ALL, "App/Clew/CollectionPeek.swift": ALL, "App/Clew/CollectionView.swift": ALL,
-    "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/DaysViews.swift": {DAYS},
+    "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},

@@ -84,6 +84,10 @@ public protocol StoreReader {
     func quickNotes() throws -> [QuickNote]
     /// A note, deleted or not.
     func quickNote(id: UUID) throws -> QuickNote?
+    /// Day records with `from <= day <= through` (SPEC "Days"), by day.
+    func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord]
+    /// The earliest day on or before `through` whose record lists any item.
+    func firstRecordedDay(through: LocalDay) throws -> LocalDay?
 }
 
 /// Everything Clew stores, as it is stored.
@@ -101,12 +105,13 @@ public struct ExportRecords: Hashable, Sendable, Codable {
     public var steps: [Step]
     public var stepTicks: [StepTick]
     public var quickNotes: [QuickNote]
+    public var dayRecords: [DayRecord]
 
     public init(items: [Item], checkIns: [CheckIn], plans: [Plan], goalRounds: [GoalRound],
                 reminders: [Reminder] = [], settings: [SettingRecord] = [], laterReviews: [LaterReview] = [],
                 watchProgress: [WatchProgress] = [], focusSessions: [FocusSession] = [],
                 timeBlocks: [TimeBlock] = [], steps: [Step] = [], stepTicks: [StepTick] = [],
-                quickNotes: [QuickNote] = []) {
+                quickNotes: [QuickNote] = [], dayRecords: [DayRecord] = []) {
         self.items = items
         self.checkIns = checkIns
         self.plans = plans
@@ -120,11 +125,12 @@ public struct ExportRecords: Hashable, Sendable, Codable {
         self.steps = steps
         self.stepTicks = stepTicks
         self.quickNotes = quickNotes
+        self.dayRecords = dayRecords
     }
 
     private enum CodingKeys: String, CodingKey {
         case items, checkIns, plans, goalRounds, reminders, settings, laterReviews, watchProgress, focusSessions, timeBlocks, steps, stepTicks
-        case quickNotes
+        case quickNotes, dayRecords
     }
 
     /// `reminders` and `settings` arrived after the first exports; older files read as empty.
@@ -143,7 +149,8 @@ public struct ExportRecords: Hashable, Sendable, Codable {
             timeBlocks: try c.decodeIfPresent([TimeBlock].self, forKey: .timeBlocks) ?? [],
             steps: try c.decodeIfPresent([Step].self, forKey: .steps) ?? [],
             stepTicks: try c.decodeIfPresent([StepTick].self, forKey: .stepTicks) ?? [],
-            quickNotes: try c.decodeIfPresent([QuickNote].self, forKey: .quickNotes) ?? []
+            quickNotes: try c.decodeIfPresent([QuickNote].self, forKey: .quickNotes) ?? [],
+            dayRecords: try c.decodeIfPresent([DayRecord].self, forKey: .dayRecords) ?? []
         )
     }
 }
@@ -181,6 +188,8 @@ public protocol StoreWriter: StoreReader {
     func voidStepTick(id: UUID, at: Date) throws
     /// Inserts, or replaces the row with the same id (when and during what never change).
     func save(_ note: QuickNote) throws
+    /// Inserts, or replaces the row of the same day (SPEC "Days").
+    func save(_ record: DayRecord) throws
 }
 
 /// A row of the `settings` table: a definition with last-writer-wins by `updatedAt`.

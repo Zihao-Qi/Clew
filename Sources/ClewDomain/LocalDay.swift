@@ -113,7 +113,7 @@ public struct LocalDay: Hashable, Comparable, Sendable, CustomStringConvertible 
         return (y, m, d)
     }
 
-    static func daysIn(month: Int, year: Int) -> Int {
+    public static func daysIn(month: Int, year: Int) -> Int {
         switch month {
         case 2:
             let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0

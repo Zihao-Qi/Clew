@@ -23,7 +23,25 @@ enum Schema {
         migrator.registerMigration("v14-steps", migrate: v14)
         migrator.registerMigration("v15-step-blocks", migrate: v15)
         migrator.registerMigration("v16-quick-notes", migrate: v16)
+        migrator.registerMigration("v17-day-records", migrate: v17)
         return migrator
+    }
+
+    /// Days (SPEC 2026-12-07): what each day's `done/total` counted, a snapshot Core keeps
+    /// of today only. Never deleted; which days may still change is Core's rule, not a
+    /// trigger, so a sync merge or an import can write any day (ARCHITECTURE §8).
+    private static func v17(_ db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE dayRecord (
+                localDay     TEXT PRIMARY KEY NOT NULL,
+                itemIds      TEXT NOT NULL,
+                priorityIds  TEXT NOT NULL,
+                updatedAt    DATETIME NOT NULL
+            );
+
+            CREATE TRIGGER dayRecord_no_delete BEFORE DELETE ON dayRecord
+            BEGIN SELECT RAISE(ABORT, 'a day record is never deleted'); END;
+            """)
     }
 
     /// Notes (SPEC 2026-11-22): the person's own, definitions with tombstones; when and

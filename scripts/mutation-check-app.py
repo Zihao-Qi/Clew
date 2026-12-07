@@ -22,6 +22,7 @@ AI, NOTES, STEPS, MAKEUP = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST"
 EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
 ARTICLES = "CLEW_ARTICLES_TEST"
+DAYS = "CLEW_DAYS_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -122,6 +123,14 @@ M = [
      "            // The step left the list", STEPS),
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
+    # Days: a month of rings (SPEC 2026-12-07)
+    ("Days a click selects nothing", A + "DaysViews.swift", "Button { select(day) } label: { content }", "Button { } label: { content }", DAYS),
+    ("Days opening selects nothing", A + "DaysViews.swift", "selected = data?.openingSelection", "selected = nil", DAYS),
+    ("Days a month change keeps the selection", A + "DaysViews.swift",
+     "load(MonthGrid.adding(n, to: shown))\n        selected = data?.keeping(selected)", "load(MonthGrid.adding(n, to: shown))", DAYS),
+    ("Days a change on Today resets", A + "DaysViews.swift", ".onChange(of: model.today) { _, _ in read(keeping: true) }",
+     ".onChange(of: model.today) { _, _ in open() }", DAYS),
+    ("Days not recorded on refresh", A + "AppModel.swift", "            try? clew.recordDay(list)\n", "", DAYS),
     # Making up a missed day (SPEC 2026-12-02)
     ("MakeUp today's square opens", A + "DetailView.swift",
      ".onTapGesture { if let pick, pickable?.contains(day) == true { pick(day) } }",

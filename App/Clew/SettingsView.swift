@@ -31,6 +31,8 @@ struct SettingsView: View {
     @State private var lastWeek: WeekRecap?
     /// Done so far (SPEC 2026-11-18): read with the pane's other numbers.
     @State private var doneSoFar: DoneSoFar?
+    /// Bumped each time Progress is read again, so Days reads too (SPEC 2026-12-07).
+    @State private var progressReads = 0
     @State private var progressRange: ProgressRange = .all
     @State private var pane: Pane?
 
@@ -312,6 +314,11 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    DaysSection(model: model, reads: progressReads)
+                } header: {
+                    Text("Days")
+                }
 
                 // Last week's card, to read again (SPEC 2026-11-15); absent when empty.
                 if let recap = lastWeek {
@@ -407,6 +414,7 @@ struct SettingsView: View {
                 activeDays = model.activeDays()
                 lastWeek = model.lastWeek()
                 doneSoFar = model.doneSoFar()
+                progressReads += 1
             }
         }
         // A menu bar app shows no window at launch, so macOS must not restore this one
@@ -466,6 +474,7 @@ struct SettingsView: View {
         model.refresh()
         lastWeek = model.lastWeek()
         doneSoFar = model.doneSoFar()
+        progressReads += 1
         progressRange = model.progressRange()
     }
 
