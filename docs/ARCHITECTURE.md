@@ -117,6 +117,9 @@ QuickNote       id, text, createdAt, duringItemId?, duringTitle?, doneAt?, taskI
                 updatedAt, deletedAt?
                   (2026-11-22) ← a definition: the person's own note (SPEC "Notes"); text, done and
                   task are mutable (latest updatedAt wins), Delete is a tombstone; exported and backed up
+DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON), updatedAt
+                  (2026-12-07) ← a snapshot, not a fact: what `done/total` counted on that day
+                  (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
 DayReflection   localDay (PK), valence (-1…1), bestItemId?, at, updatedAt  (v1.2)
 Award           id = hash(kind, itemId, milestone), kind (e.g. goal.finished),
@@ -358,6 +361,27 @@ Whether the first opening after launch reaches the key notification, or needs th
 list's first appearance in a session too, is measured with a probe of the real menu
 before building. The debug snapshot sets the card directly. `rowsLimit` subtracts its
 height like the timeline's.
+
+**Days: a month of rings (SPEC 2026-12-07).** **Store:** table `dayRecord` (migration
+v17), one row per Clew day: `itemIds` are the items `done/total` counted (Today's rows,
+then Goals & Later rows ticked that day), `priorityIds` those of them that were
+priorities. Not a fact and not a definition the user edits: a snapshot Core keeps of
+today only. **Core** `recordToday()` reads `todayList` for the Clew day of `now` and
+upserts that day's row only when its ids differ (no write otherwise); it never writes
+another day, so a past day's row is frozen at what Clew last saw (a Mac asleep through
+the rollover keeps the evening's row). An empty list is recorded too (empty ids: no ring
+that day), so a day cleared to Later does not keep its earlier items; with no row yet and
+an empty list, nothing is written. The app calls it after every `refresh()` (launch, every change, the rollover,
+waking). **Domain** `DayRing` (pure): for a day, its record and the live ticks dated that
+day give `done` (record ids with a live tick that day, any source, `addedLater` included),
+`total` (`itemIds.count`) and `gold` (done ids in `priorityIds`), then `MenuBarRing(done:
+total: gold:)`. Today uses the live `TodayList` instead, so the cell equals the menu bar.
+`daysMonth(month)` (Core, one read) returns each day's ring, the month line's counts, and
+for a selected day its rows (items read even when deleted, priorities first, then the
+record's order) and its focus minutes (live `FocusSession`s that day). Exports and backups
+carry `dayRecord` (older exports read as none); restore replaces it with the rest. **App:**
+a `DaysSection` in Settings › Progress; the ring cell reuses `MenuBarRingImage` at 20 pt
+(template unless gold, drawn in the label colour).
 
 **About and updates (2026-11-13; Gemini review).** **Core** `UpdateCheck` (pure,
 injected time): parses a version (`v`-prefixed for a tag, bare for the running app;
