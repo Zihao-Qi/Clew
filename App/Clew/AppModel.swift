@@ -414,8 +414,15 @@ final class AppModel {
             // From the database, not today's rows: the notification may be clicked after
             // rollover, or for an item that is not on today's list any more.
             if let url = (try? clew?.item(id: id))??.url { open(url) }
+        case .clicked(let notificationId):
+            notificationClick = (try? clew?.clicked(notificationId: notificationId)) ?? .list
+            if !isMenuOpen { MenuBarExtraToggle.toggle() }
         }
     }
+
+    /// Where a clicked notification asked the menu to be; the menu's root takes it and
+    /// clears it (SPEC 2026-12-08).
+    var notificationClick: NotificationClick?
 
     func activeDays() -> ActiveDays? { try? clew?.activeDays() }
 

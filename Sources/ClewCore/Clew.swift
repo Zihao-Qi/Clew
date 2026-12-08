@@ -366,6 +366,17 @@ public final class Clew: Sendable {
         return try checkIn(itemId: itemId, source: .notification, at: now)
     }
 
+    /// Clicking a notification itself, not a button (SPEC 2026-12-08): today's reminder
+    /// opens its item's details; any other notification, or a reminder whose day is over
+    /// or whose item is gone, opens the list.
+    public func clicked(notificationId: String) throws -> NotificationClick {
+        guard let itemId = NotificationPlanner.reminderItem(notificationId),
+              NotificationPlanner.reminderDay(notificationId) == currentDay(),
+              try item(id: itemId) != nil
+        else { return .list }
+        return .item(itemId)
+    }
+
     /// One click on `○`. Once-items and habits record at most one check-in per day,
     /// so a double click is harmless. A counted goal records `+1` every time until
     /// its target is reached; then the user chooses a next round or a higher target.

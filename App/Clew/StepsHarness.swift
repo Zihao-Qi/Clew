@@ -601,6 +601,15 @@ extension Snapshot {
                     let closedBack = hours()?.contentView.bounds.origin.y ?? -1
                     report("the list left after the menu closed saves no hours (\(scrolled) → \(closedBack))",
                            wentClosed && !atNow(scrolled) && atNow(closedBack))
+                    // A clicked notification (SPEC 2026-12-08): today's reminder on its item's
+                    // details, any other on the list; the request is taken once.
+                    model.notificationClick = .item(paper)
+                    try await Task.sleep(for: .milliseconds(500))
+                    let onItem = hours() == nil && model.notificationClick == nil
+                    model.notificationClick = .list
+                    try await Task.sleep(for: .milliseconds(500))
+                    report("a clicked reminder opens its item; any other notification, the list",
+                           onItem && hours() != nil && model.notificationClick == nil)
                 } else {
                     report("the timeline's hours are found", false)
                 }

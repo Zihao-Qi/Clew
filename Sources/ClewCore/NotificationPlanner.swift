@@ -23,6 +23,12 @@ public enum PlannedContent: Hashable, Sendable {
     case slotAsks(blockId: UUID, itemId: UUID, title: String, isGoal: Bool)
 }
 
+/// Where clicking a notification lands (SPEC 2026-12-08).
+public enum NotificationClick: Equatable, Sendable {
+    case list
+    case item(UUID)
+}
+
 public struct PlannedNotification: Hashable, Sendable {
     /// Stable, so re-planning replaces instead of duplicating.
     public let id: String
@@ -119,6 +125,13 @@ public enum NotificationPlanner {
     public static func reminderDay(_ id: String) -> LocalDay? {
         guard id.hasPrefix(idPrefix + "reminder."), let last = id.split(separator: ".").last else { return nil }
         return LocalDay(string: String(last))
+    }
+
+    /// The item a reminder notification is for, from its id; nil for any other.
+    public static func reminderItem(_ id: String) -> UUID? {
+        guard reminderDay(id) != nil else { return nil }
+        let parts = id.split(separator: ".")
+        return parts.count == 4 ? UUID(uuidString: String(parts[2])) : nil
     }
 
     /// Delivered reminders whose day is over (SPEC 2026-12-08): withdrawn at the

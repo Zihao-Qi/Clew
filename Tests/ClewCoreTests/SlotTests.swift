@@ -114,6 +114,21 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         #expect(ticks(id).map(\.localDay.description) == ["2026-11-10"])
     }
 
+    /// SPEC 2026-12-08: clicking a notification itself opens today's reminder on its
+    /// item, anything else on the list.
+    @Test func clickingANotificationOpensTodaysReminderOnItsItem() throws {
+        let id = try clew.addItem(NewItem(title: "vitamins", shape: .habit(.daily))).id
+        let other = try clew.addItem(NewItem(title: "gone", shape: .habit(.daily))).id
+        clock.set(at(10, 21))                                      // Tuesday evening
+        #expect(try clew.clicked(notificationId: "clew.reminder.\(id.uuidString).2026-11-10") == .item(id))
+        #expect(try clew.clicked(notificationId: "clew.reminder.\(id.uuidString).2026-11-09") == .list)
+        #expect(try clew.clicked(notificationId: "clew.morning.2026-11-10") == .list)
+        #expect(try clew.clicked(notificationId: "clew.ask.\(id.uuidString)") == .list)
+        #expect(try clew.clicked(notificationId: "clew.focus") == .list)
+        try clew.deleteItem(itemId: other)
+        #expect(try clew.clicked(notificationId: "clew.reminder.\(other.uuidString).2026-11-10") == .list)
+    }
+
     @Test func aSlotThatHasStartedIsNotPlacedThatDay() throws {
         let id = try habit()
         try settle(at: at(10, 8, 30))                             // the Mac was off until 8:30
