@@ -937,6 +937,13 @@ evidence-integrity rules.
 ## 7. Storage
 
 - GRDB `DatabasePool`, WAL mode, file in the app container's Application Support.
+- **One Clew per data folder** (2026-12-08): before the database is opened, the app
+  takes an exclusive `flock` on `clew.lock` beside it (`ClewStore.InstanceLock`), held
+  until the process ends (the system releases it on a crash too). A second copy finds it
+  held, posts the distributed notification `io.github.zihao-qi.clew.second-launch` (no
+  data; the running Clew opens its menu) and exits. A lock file that cannot be opened
+  lets Clew start anyway. The debug checks start before this point, so they run beside
+  a running Clew.
 - **Forward-only, versioned migrations** using GRDB `DatabaseMigrator`. Every
   release adds a fixture DB from the previous version, and a test migrates
   *every* historical fixture to head.

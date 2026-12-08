@@ -432,6 +432,13 @@ final class AppModel {
 
     @ObservationIgnored private var openingForClick = false
 
+    /// Another copy of Clew was started and quit (SPEC 2026-12-08): this one opens its
+    /// menu, as if the user had opened it; an open menu stays open.
+    func openMenuForSecondLaunch() {
+        guard !isMenuOpen else { return }
+        MenuBarExtraToggle.toggle()
+    }
+
     /// Where a clicked notification asked the menu to be; the menu's root takes it and
     /// clears it (SPEC 2026-12-08).
     var notificationClick: NotificationClick?
