@@ -125,6 +125,7 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         #expect(try clew.clicked(notificationId: "clew.morning.2026-11-10") == .list)
         #expect(try clew.clicked(notificationId: "clew.ask.\(id.uuidString)") == .list)
         #expect(try clew.clicked(notificationId: "clew.focus") == .list)
+        #expect(try clew.clicked(notificationId: "clew.reminder..\(id.uuidString).2026-11-10.") == .list)
         try clew.deleteItem(itemId: other)
         #expect(try clew.clicked(notificationId: "clew.reminder.\(other.uuidString).2026-11-10") == .list)
     }

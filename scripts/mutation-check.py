@@ -821,6 +821,7 @@ M = [
  ("NC1 a click never opens the item", C+"Clew.swift", "        return .item(itemId)\n    }", "        return .list\n    }", "clickingANotificationOpensTodaysReminderOnItsItem"),
  ("NC2 yesterday's reminder opens its item", C+"Clew.swift", "              NotificationPlanner.reminderDay(notificationId) == currentDay(),\n", "", "clickingANotificationOpensTodaysReminderOnItsItem"),
  ("NC3 a deleted item's reminder opens it", C+"Clew.swift", "              try item(id: itemId) != nil\n", "              true\n", "clickingANotificationOpensTodaysReminderOnItsItem"),
+ ("NC4 a malformed reminder id opens its item", C+"NotificationPlanner.swift", "        let parts = id.split(separator: \".\", omittingEmptySubsequences: false)\n        guard parts.count == 4,", "        let parts = id.split(separator: \".\")\n        guard parts.count == 4,", "clickingANotificationOpensTodaysReminderOnItsItem"),
  ("SM1 bar is the whole track", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "max(minimum, track)", "ScrollMarkerTests"),
  ("SM2 no minimum", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "track * visible / content", "ScrollMarkerTests"),
  ("SM3 longer than the track", C+"ScrollMarker.swift", "let length = min(track, max(", "let length = (max(", "ScrollMarkerTests"),

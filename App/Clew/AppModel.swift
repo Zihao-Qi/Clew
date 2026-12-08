@@ -416,9 +416,21 @@ final class AppModel {
             if let url = (try? clew?.item(id: id))??.url { open(url) }
         case .clicked(let notificationId):
             notificationClick = (try? clew?.clicked(notificationId: notificationId)) ?? .list
-            if !isMenuOpen { MenuBarExtraToggle.toggle() }
+            // Opened once: a second click while it opens must not toggle it closed. A
+            // request the menu did not take (it failed to open) is dropped, so it never
+            // greets a later opening.
+            guard !isMenuOpen, !openingForClick else { return }
+            openingForClick = true
+            MenuBarExtraToggle.toggle()
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                openingForClick = false
+                if !isMenuOpen { notificationClick = nil }
+            }
         }
     }
+
+    @ObservationIgnored private var openingForClick = false
 
     /// Where a clicked notification asked the menu to be; the menu's root takes it and
     /// clears it (SPEC 2026-12-08).

@@ -129,9 +129,10 @@ public enum NotificationPlanner {
 
     /// The item a reminder notification is for, from its id; nil for any other.
     public static func reminderItem(_ id: String) -> UUID? {
-        guard reminderDay(id) != nil else { return nil }
-        let parts = id.split(separator: ".")
-        return parts.count == 4 ? UUID(uuidString: String(parts[2])) : nil
+        let parts = id.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4, "\(parts[0])." == idPrefix, parts[1] == "reminder",
+              LocalDay(string: String(parts[3])) != nil else { return nil }
+        return UUID(uuidString: String(parts[2]))
     }
 
     /// Delivered reminders whose day is over (SPEC 2026-12-08): withdrawn at the

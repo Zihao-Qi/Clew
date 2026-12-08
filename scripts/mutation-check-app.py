@@ -169,6 +169,8 @@ M = [
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
     ("Notification click leaves the screen", A + "ClewApp.swift",
      "            case .item(let id): screen = .detail(id)\n", "            case .item: break\n", STEPS),
+    ("Notification click opens another page", A + "ClewApp.swift",
+     "            case .item(let id): screen = .detail(id)\n", "            case .item: screen = .add\n", STEPS),
     ("Notification click not back to the list", A + "ClewApp.swift",
      "            case .list: screen = .list\n", "            case .list: break\n", STEPS),
     ("Typed link loaded at every key", A + "AppModel.swift",

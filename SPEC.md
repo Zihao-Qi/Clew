@@ -92,7 +92,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    when it next refreshes (at once if it is running). **Clicking a notification**
    itself, not a button (2026-12-08), opens the menu: today's reminder on its item's
    details; every other notification (summaries, block alerts, "Done?", focus and
-   break) on the list, whose timeline is at now.
+   break, a reminder whose day is over or whose item is deleted) on the list. A click
+   while the menu is open changes its page and keeps it open.
 7. **Day summaries** (each optional): morning "6 today" at 9:00, evening "5/6 done"
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
    with no ticks gets an encouraging line instead of "0/6".
@@ -1061,7 +1062,8 @@ stopped daily use, not adding features.
     start alert, and a slot block's "Done?"; renamed from "Alert when a block starts"
     when slots arrived; default on; first in General, as Settings had no Notifications pane;
     *changed* 2026-12-07, *user*: the Summaries pane became Notifications, holding the
-    summaries and this; a menu bar list cannot be opened from a notification). None
+    summaries and this; a menu bar list cannot be opened from a notification;
+    *changed* 2026-12-08, *user*: clicking a notification opens the menu, see "Gentle reminders"). None
     for a block placed after its start or a task that needs nothing (done today, not a
     counted goal; a goal: total reached). Notification permission
     is asked when the first block is placed (if this is on); if it is denied, Settings

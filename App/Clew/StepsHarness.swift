@@ -604,10 +604,12 @@ extension Snapshot {
                     // A clicked notification (SPEC 2026-12-08): today's reminder on its item's
                     // details, any other on the list; the request is taken once.
                     model.notificationClick = .item(paper)
-                    try await Task.sleep(for: .milliseconds(500))
-                    let onItem = hours() == nil && model.notificationClick == nil
+                    for _ in 0..<20 where DebugFrames.frames["details:\(paper)"] == nil {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    let onItem = DebugFrames.frames["details:\(paper)"] != nil && model.notificationClick == nil
                     model.notificationClick = .list
-                    try await Task.sleep(for: .milliseconds(500))
+                    for _ in 0..<20 where hours() == nil { try await Task.sleep(for: .milliseconds(100)) }
                     report("a clicked reminder opens its item; any other notification, the list",
                            onItem && hours() != nil && model.notificationClick == nil)
                 } else {
