@@ -942,7 +942,13 @@ evidence-integrity rules.
   *every* historical fixture to head.
 - **Rolling backups** with the SQLite online backup API: daily copies, keeping 14
   daily and, from older ones, the newest of each of 8 weeks (22 at most;
-  `BackupRetention`, pure). Each copy is switched to a single-file journal and
+  `BackupRetention`, pure), plus any copy dated after today (clock or time zone moved
+  back): never pruned, as it may be the newest; it joins the rotation once its day
+  comes (review 2026-12-07). Safety copies (one per restore) keep the newest 3 and every
+  one from the last 7 days (today included), at most 10, so restoring several in a row
+  keeps the data from before the first. They are pruned only on a restore, after the
+  chosen file is read: never by the daily pass, as one may be picked in Restore while it
+  runs. A future-dated safety copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a single-file journal and
   LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
   (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup
