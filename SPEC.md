@@ -204,7 +204,7 @@ stopped daily use, not adding features.
     day it is hidden, unless Next round or Raise target was chosen (as before). A goal
     reached by a late tick shows them on its row in Goals & Later; that tick is the
     earlier day's, so it does not count in today's `done/total`. Edit refuses a
-    total at or below what is done in this round ("Pick a total above 10, what's done so
+    changed total at or below what is done in this round ("Pick a total above 10, what's done so
     far."): it would reach the goal without a tick and hide it at once, Next round out of
     reach (review 2026-12-07).
   - **All done:** when Today's count is complete (done equals total and the total is
