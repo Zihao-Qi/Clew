@@ -70,7 +70,8 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
 - **Sign-in** (OpenAI's "Sign in" page): the system browser, PKCE S256 with a fresh
   verifier, `state` and `nonce` per attempt; a loopback callback
   `http://127.0.0.1:<port>/auth/callback` (1455, or the next free port if another app
-  holds it; only the port may vary; never `localhost`), listening only while signing in.
+  holds it, including a port that leaves the listener waiting; only the port may vary;
+  never `localhost`), listening only while signing in.
   - First sign-in: `client_id=dynamic_agent_client` and `agent_name_hint=Clew`; the
     callback must carry the issued `client_id` (`oaiapp_…`), kept from then on.
     Later sign-ins use the issued id, no `agent_name_hint`, and `id_token_hint` (the

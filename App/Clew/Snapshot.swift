@@ -383,6 +383,15 @@ enum Snapshot {
                 try await key("\u{1b}", code: 53)
                 report("Esc drops it", probe.draft == nil && !titles().contains("dropped"))
 
+                // A link typed key by key is loaded once typing pauses, not at every key
+                // (Opus review, 2026-12-07). `.invalid` never resolves.
+                try await mouse(x, y2, clicks: 2)
+                let fetches = model.titleFetches
+                try await type("https://clew.invalid/a")
+                try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                report("a typed link is loaded once (\(model.titleFetches - fetches))", model.titleFetches - fetches == 1)
+                try await key("\u{1b}", code: 53)
+
                 try await mouse(x, y2, clicks: 2)
                 try await type("clicked away")
                 let wasOpen = probe.draft != nil          // not vacuous (Gemini review)

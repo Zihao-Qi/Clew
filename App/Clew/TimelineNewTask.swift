@@ -84,7 +84,7 @@ struct NewTaskBox: View {
         let typed = text
         fetchTask?.cancel()
         fetchTask = Task {
-            let title = await model.fetchTitle(for: url)
+            let title = await model.fetchTitleOnceTypingPauses(for: url)
             guard !Task.isCancelled else { return }
             fetchTask = nil
             if let title, text == typed {

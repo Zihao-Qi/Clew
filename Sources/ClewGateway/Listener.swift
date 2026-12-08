@@ -48,6 +48,18 @@ public final class GatewayListener: @unchecked Sendable {
         }
     }
 
+    /// What a listener's state says while it binds a port: true once ready; false for
+    /// failed, cancelled, or waiting, which is how a port in use shows up on some systems
+    /// (a listener left waiting would never become ready); nil while it is still starting.
+    /// Also used by the app's sign-in callback.
+    public static func bound(_ state: NWListener.State) -> Bool? {
+        switch state {
+        case .ready: true
+        case .failed, .cancelled, .waiting: false
+        default: nil
+        }
+    }
+
     private func bind(_ port: UInt16) async -> NWListener? {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
@@ -57,18 +69,9 @@ public final class GatewayListener: @unchecked Sendable {
         return await withCheckedContinuation { continuation in
             let once = Once()
             listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    once.run { continuation.resume(returning: listener) }
-                case .failed, .cancelled:
-                    listener.cancel()
-                    once.run { continuation.resume(returning: nil) }
-                case .waiting:
-                    // Port in use shows up as waiting on some systems: give up on it.
-                    listener.cancel()
-                default:
-                    break
-                }
+                guard let ready = Self.bound(state) else { return }
+                if !ready { listener.cancel() }
+                once.run { continuation.resume(returning: ready ? listener : nil) }
             }
             listener.start(queue: queue)
         }

@@ -1,5 +1,6 @@
 import AppKit
 import ClewAI
+import class ClewGateway.GatewayListener
 import CryptoKit
 import Foundation
 import Network
@@ -166,13 +167,9 @@ final class LoopbackCallback {
             let ok = await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
                 let once = Once(c)
                 listener.stateUpdateHandler = { [weak self] state in
-                    switch state {
-                    case .ready: once.resume(true)
-                    case .failed, .cancelled:
-                        once.resume(false)
-                        Task { @MainActor in self?.listenerFailed(listener) }
-                    default: break
-                    }
+                    guard let ready = GatewayListener.bound(state) else { return }
+                    once.resume(ready)
+                    if !ready { Task { @MainActor in self?.listenerFailed(listener) } }
                 }
                 listener.start(queue: .main)
             }

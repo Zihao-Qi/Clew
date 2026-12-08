@@ -167,6 +167,8 @@ M = [
      "                if canPlaceNow { guard model.place(", "                if true { guard model.place(", MAKEUP),
     ("Event Undo overwrites a new title", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Typed link loaded at every key", A + "AppModel.swift",
+     "        try? await Task.sleep(for: Self.typingPause)\n", "", NEWTASK),
     ("Event Undo overwrites a new end", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.title != left.title {", EVENT),
     # Notes (SPEC "Notes")

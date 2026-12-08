@@ -1183,7 +1183,8 @@ stopped daily use, not adding features.
   title with a link mark (2026-11-08, after first use).
 - Pasted links get their page title fetched (2026-11-08, after first use); this is
   then the app's only internet use (the v1.1 extension connection stays on this Mac;
-  the update check, off by default, was added 2026-11-13).
+  the update check, off by default, was added 2026-11-13). A link typed rather than
+  pasted is loaded once typing pauses (0.4 s), not at every key (2026-12-08).
 - The menu bar title is an icon plus `done/total`, not the word "Clew" (2026-11-08, v1a;
   *changed* 2026-11-18: a ring, or `done/total` alone; the icon only with nothing on Today).
 - **The menu bar ring (2026-11-18, *user*):** Settings › General › Menu bar picks

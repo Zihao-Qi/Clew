@@ -812,6 +812,7 @@ M = [
  ("FO3 late extend counts the night", C+"Focus.swift", "            if elapsed > counted { t.pausedFor += elapsed - counted }\n", "", "FocusRecordTests"),
  ("FO4 extend from the cap, not where it stands", C+"Focus.swift", "t.length = max(t.length, min(elapsed, counted)) +", "t.length = max(t.length, counted) +", "FocusRecordTests"),
  ("SU1 a step unticks a past day", C+"Steps.swift", "        guard ticks.allSatisfy({ $0.localDay == today }) else { throw ClewError.notAllowed }\n        for c in ticks {", "        for c in ticks {", "StepTests"),
+ ("WL1 a waiting listener holds its port", W+"Listener.swift", "        case .failed, .cancelled, .waiting: false", "        case .failed, .cancelled: false", "ListenerTests"),
  ("SM1 bar is the whole track", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "max(minimum, track)", "ScrollMarkerTests"),
  ("SM2 no minimum", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "track * visible / content", "ScrollMarkerTests"),
  ("SM3 longer than the track", C+"ScrollMarker.swift", "let length = min(track, max(", "let length = (max(", "ScrollMarkerTests"),

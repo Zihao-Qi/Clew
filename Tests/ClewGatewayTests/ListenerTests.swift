@@ -59,5 +59,15 @@ import Testing
         let none = GatewayListener(gateway: try gateway(), ports: 49381...49381)
         await #expect(throws: GatewayListener.Failure.noFreePort) { try await none.start() }
     }
+
+    /// A port in use can leave a listener waiting instead of failed: that port is given up,
+    /// or binding (the gateway's, and the sign-in callback's) would wait forever.
+    @Test func aWaitingListenerIsAPortInUse() {
+        #expect(GatewayListener.bound(.waiting(.posix(.EADDRINUSE))) == false)
+        #expect(GatewayListener.bound(.failed(.posix(.EADDRINUSE))) == false)
+        #expect(GatewayListener.bound(.cancelled) == false)
+        #expect(GatewayListener.bound(.ready) == true)
+        #expect(GatewayListener.bound(.setup) == nil)
+    }
 }
 #endif
