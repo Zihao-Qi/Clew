@@ -89,6 +89,19 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(sessions.map(\.minutes) == [30])                   // 10 + 15 + 5
     }
 
+    /// A real pause before the forgotten hours stays left out too; the late "5 more min"
+    /// still ends 5 minutes on.
+    @Test func aLateFiveMoreMinutesAfterAPauseCountsOnlyWorkedTime() throws {
+        let id = try task()
+        try clew.startFocus(itemId: id, minutes: 10)
+        clock.set(local(10, 10, 4)); try clew.pauseFocus()          // 4 minutes worked
+        clock.set(local(10, 11, 0)); try clew.resumeFocus()         // an hour's pause
+        clock.set(local(10, 16, 0)); try clew.extendFocus()         // forgotten until 16:00
+        #expect(try #require(try clew.focusTimer()).remaining(at: clock.now()) == 5 * 60)
+        clock.set(local(10, 16, 5)); try clew.finishFocus()
+        #expect(sessions.map(\.minutes) == [30])                   // 10 + 15 + 5, the pause out
+    }
+
     @Test func breaksAndMomentsAreNotRecorded() throws {
         let id = try task()
         try clew.startFocus(itemId: id, minutes: 10)

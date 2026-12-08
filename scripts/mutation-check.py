@@ -798,7 +798,7 @@ M = [
  ("FO1 focus overrun uncapped", C+"Focus.swift", "let counted = min(timer.elapsed(at: now), timer.length + TimeInterval(Self.focusOverrunMinutes * 60))", "let counted = timer.elapsed(at: now)", "FocusRecordTests"),
  ("FO2 focus capped at its length", C+"Focus.swift", "timer.length + TimeInterval(Self.focusOverrunMinutes * 60))", "timer.length)", "FocusRecordTests"),
  ("FO3 late extend counts the night", C+"Focus.swift", "            if elapsed > counted { t.pausedFor += elapsed - counted }\n", "", "FocusRecordTests"),
- ("FO4 late extend shortens the countdown", C+"Focus.swift", "t.length = max(t.length, min(elapsed, counted)) +", "t.length = max(t.length, counted) +", "FocusRecordTests"),
+ ("FO4 extend from the cap, not where it stands", C+"Focus.swift", "t.length = max(t.length, min(elapsed, counted)) +", "t.length = max(t.length, counted) +", "FocusRecordTests"),
  ("SM1 bar is the whole track", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "max(minimum, track)", "ScrollMarkerTests"),
  ("SM2 no minimum", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "track * visible / content", "ScrollMarkerTests"),
  ("SM3 longer than the track", C+"ScrollMarker.swift", "let length = min(track, max(", "let length = (max(", "ScrollMarkerTests"),
