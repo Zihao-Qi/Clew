@@ -32,6 +32,8 @@ public final class Backups: Sendable {
     /// Several restores in a row, looking for the right day, must not prune the copy of
     /// the data from before the first of them (review 2026-12-07).
     public static let safetyCopyDays = 7
+    /// The most kept at all, however recent.
+    public static let safetyCopiesMax = 10
 
     public init(databaseURL: URL) {
         self.databaseURL = databaseURL
@@ -93,12 +95,13 @@ public final class Backups: Sendable {
         return url
     }
 
-    /// Safety copies past the newest few and older than the last week (the same rule on
-    /// each restore and each daily backup, so a burst of restores does not stay for good).
+    /// Safety copies past the newest few and older than the last week, and any past the
+    /// newest `safetyCopiesMax` (disk use stays bounded).
     func pruneSafetyCopies(today: LocalDay) {
         let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
         let recent = today.adding(days: -Self.safetyCopyDays)    // the last 7 days are after this
-        for old in safety.dropFirst(Self.safetyCopiesKept) where old.day <= recent {
+        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept {
+            guard old.day <= recent || i >= Self.safetyCopiesMax else { continue }
             try? FileManager.default.removeItem(at: old.url)
         }
     }
@@ -118,14 +121,15 @@ public final class Backups: Sendable {
         return target
     }
 
-    /// Deletes daily backups that `BackupRetention` no longer keeps, and old safety copies.
+    /// Deletes daily backups that `BackupRetention` no longer keeps. Never a safety copy:
+    /// one may be picked in Restore right now, and must stay until it is read (GPT review
+    /// 2026-12-07); those are pruned only on a restore, after the read.
     public func prune(today: LocalDay) throws {
         let dailies = list().filter { !$0.isSafetyCopy }
         let keep = BackupRetention.keep(dailies.map(\.day), today: today)
         for entry in dailies where !keep.contains(entry.day) {
             try FileManager.default.removeItem(at: entry.url)
         }
-        pruneSafetyCopies(today: today)
     }
 
     // MARK: Restore
