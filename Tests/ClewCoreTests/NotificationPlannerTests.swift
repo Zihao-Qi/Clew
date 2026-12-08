@@ -26,6 +26,13 @@ private func reminder(_ i: Item, _ time: TimeOfDay, enabled: Bool = true, delete
     Reminder(id: UUID(), itemId: i.id, time: time, enabled: enabled, updatedAt: t0, deletedAt: deleted ? t0 : nil)
 }
 private let off = SummarySettings.defaults
+
+/// The day a reminder's id carries is the day it fires for (SPEC 2026-12-08).
+@Test func aRemindersIdCarriesItsDay() {
+    let i = item(.habit, .daily)
+    let ids = plan(items: [i], reminders: [reminder(i, t(21))]).map(\.id)
+    #expect(ids.compactMap(NotificationPlanner.reminderDay).map(\.description).prefix(2) == ["2026-11-11", "2026-11-12"])
+}
 private let on = SummarySettings(morningEnabled: true, morningTime: t(9), eveningEnabled: true, eveningTime: t(21))
 
 /// Wednesday Nov 11, 2026, 08:00 in New York, unless a test says otherwise.

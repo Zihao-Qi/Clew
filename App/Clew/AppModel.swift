@@ -359,11 +359,13 @@ final class AppModel {
     /// Runs after every refresh: launch, every command, rollover, wake, and clock or
     /// time-zone change (ARCHITECTURE §6).
     private func reconcileNotifications() {
-        guard let clew, let notifications, let plan = try? clew.plannedNotifications() else { return }
+        guard let clew, let notifications else { return }
+        // Yesterday's reminders go even if a read below fails (SPEC 2026-12-08).
+        let today = clew.currentDay()
+        let asking = try? clew.askingBlockIds()
+        Task { await notifications.withdrawStale(keeping: asking, today: today) }
+        guard let plan = try? clew.plannedNotifications() else { return }
         notifications.reconcile(plan)
-        if let asking = try? clew.askingBlockIds() {
-            Task { await notifications.withdrawQuestions(keeping: asking) }
-        }
     }
 
     // MARK: - Notifications
@@ -406,7 +408,7 @@ final class AppModel {
 
     private func handle(_ action: NotificationsAdapter.Action) {
         switch action {
-        case .done(let id): run { try $0.checkIn(itemId: id, source: .notification) }
+        case .done(let id, let notificationId): run { try $0.reminderDone(itemId: id, notificationId: notificationId) }
         case .answer(let blockId): run { try $0.answerSlotBlock(id: blockId) }
         case .open(let id):
             // From the database, not today's rows: the notification may be clicked after
