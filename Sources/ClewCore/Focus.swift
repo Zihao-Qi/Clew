@@ -132,7 +132,13 @@ extension Clew {
     public func extendFocus() throws {
         guard try focusTimer()?.phase == .focus else { throw ClewError.notAllowed }   // breaks stay 5 minutes
         try changeTimer { t, now in
-            t.length = max(t.length, t.elapsed(at: now)) + TimeInterval(Self.extraMinutes * 60)
+            // Pressed long after Time's up (the timer was forgotten): the time past the
+            // 15 minutes that count is left out, as a pause, so it is not recorded once the
+            // timer is extended (review 2026-12-07). The countdown still ends 5 minutes on.
+            let elapsed = t.elapsed(at: now)
+            let counted = t.length + TimeInterval(Self.focusOverrunMinutes * 60)
+            if elapsed > counted { t.pausedFor += elapsed - counted }
+            t.length = max(t.length, min(elapsed, counted)) + TimeInterval(Self.extraMinutes * 60)
         }
     }
 
@@ -203,9 +209,12 @@ extension Clew {
     }
 
     /// Saves a focus that ended as a session of its real minutes, if it ran at least
-    /// half a minute; a break is never time worked.
+    /// half a minute; a break is never time worked. Past Time's up it counts at most
+    /// `focusOverrunMinutes` more: a timer left running overnight was forgotten, not
+    /// worked (review 2026-12-07: it recorded up to 12 hours).
     private func record(_ timer: FocusTimer, at now: Date, zone: TimeZone, _ w: any StoreWriter) throws {
-        let minutes = min(Self.maxFocusMinutes, Int((timer.elapsed(at: now) / 60).rounded()))
+        let counted = min(timer.elapsed(at: now), timer.length + TimeInterval(Self.focusOverrunMinutes * 60))
+        let minutes = min(Self.maxFocusMinutes, Int((counted / 60).rounded()))
         guard timer.phase == .focus, minutes >= 1,
               let item = try w.item(id: timer.itemId), item.deletedAt == nil else { return }
         try w.insert(FocusSession(
@@ -218,6 +227,8 @@ extension Clew {
 
     /// The most one session can hold: 12 hours.
     public static let maxFocusMinutes = 720
+    /// Minutes past Time's up a recorded focus can still count (wrapping up).
+    public static let focusOverrunMinutes = 15
 
     /// Adds time worked by hand ("I forgot the timer", "the Mac wasn't there"): always
     /// allowed, even with recording off, since it is a deliberate act. 1–720 minutes,

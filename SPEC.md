@@ -864,7 +864,10 @@ stopped daily use, not adding features.
   notification. A timer whose task leaves Today ends. **Recording (step 2):** a focus
   that is stopped, finished with Done, or followed by a break is saved as a session of
   its real minutes (pauses left out, at least half a minute; a break never counts), on
-  the day it started. Settings › Focus timer › "Record focus time" (default on) turns
+  the day it started; past Time's up, at most 15 more minutes count (*changed*
+  2026-12-07, review: a timer left running overnight recorded 12 hours; "5 more min"
+  moves Time's up, so longer work is still counted; pressed later than those 15
+  minutes, the time past them is left out). Settings › Focus timer › "Record focus time" (default on) turns
   that off; sessions already saved stay. **By hand:** the task's details › Focus › "Add
   time…" (a day up to today, 1–720 minutes), always allowed, since the timer may be
   forgotten or the Mac not there. Details show "N this week · N in all" and the latest
