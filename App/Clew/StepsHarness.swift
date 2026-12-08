@@ -209,6 +209,19 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 report("Esc closes it and drops what was typed",
                        frame("newStep:\(talk)") == nil && !shown().contains("dropped"))
+                // Suggestions shown with nothing typed: no empty line above them, ✨ beside
+                // Dismiss; Dismiss closes the line (user, 2026-12-08).
+                SuggestionAsk.preset = .shown(["Book a room", "Print handouts"])
+                DebugFrames.addStep?(talk)
+                try await Task.sleep(for: .milliseconds(400))
+                SuggestionAsk.preset = nil
+                let onlySuggestions = frame("newStep:\(talk)") != nil && frame("newStepField:\(talk)") == nil
+                if let dismiss = frame("suggestDismiss") {
+                    try await mouse(NSPoint(x: dismiss.midX, y: dismiss.midY))
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                report("suggestions show without an empty line, and Dismiss closes it",
+                       onlySuggestions && frame("newStep:\(talk)") == nil)
                 // Rename in place (SPEC 2026-11-22): Return saves, Esc keeps the old title.
                 if let rest = model.allSteps(of: talk).first(where: { $0.step.title == "rest" }) {
                     model.renamingStep = rest.id

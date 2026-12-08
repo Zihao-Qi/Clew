@@ -475,6 +475,13 @@ struct DetailSteps: View {
 
     private var steps: [TaskSteps.Entry] { model.allSteps(of: task.id) }
     private var canAdd: Bool { model.row(task.id).map(model.canAddStep) ?? false }
+    private var typed: Bool { !newStep.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// As in the list (user, 2026-12-08): suggestions shown, the open line empty: hidden.
+    private var lineHidden: Bool { adding && ask.isShown && !typed }
+    private var againAction: (() -> Void)? {
+        guard lineHidden else { return nil }
+        return { suggest() }
+    }
 
     var body: some View {
         if !steps.isEmpty || canAdd {
@@ -487,9 +494,13 @@ struct DetailSteps: View {
                     DetailStepRow(model: model, entry: entry)
                 }
                 // Suggestions go under the steps (SPEC "Suggest steps").
-                SuggestionList(ask: ask, leading: 0, trailing: 0) { model.addSuggestedStep(to: task.id, title: $0) }
+                SuggestionList(ask: ask, leading: 0, trailing: 0, again: againAction) {
+                    model.addSuggestedStep(to: task.id, title: $0)
+                }
                 if canAdd {
-                    if adding {
+                    if adding && lineHidden {
+                        EmptyView()
+                    } else if adding {
                         HStack(spacing: 6) {
                             Image(systemName: "circle")
                                 .foregroundStyle(.tertiary)
@@ -524,6 +535,8 @@ struct DetailSteps: View {
             // The task got done (its last step, its circle): the line goes and drops its text (review),
             // and no suggestion appears later.
             .onChange(of: canAdd) { _, now in if !now { adding = false; newStep = ""; ask.cancel() } }
+            // The suggestions went with nothing typed: the hidden line closes too.
+            .onChange(of: ask.isShown) { was, now in if was, !now, !ask.isThinking, !typed { adding = false } }
             // Suggestions are for an open task (SPEC "Suggest steps"): finishing it drops them.
             .onChange(of: model.row(task.id)?.isDone) { _, done in if done == true { ask.cancel() } }
             // Leaving the details or the rollover drops them too (SPEC "Suggest steps").

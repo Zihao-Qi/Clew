@@ -27,6 +27,7 @@ final class SuggestionAsk {
     @ObservationIgnored private var asked: (ai: AIModel, input: SuggestSteps.Input)?
 
     var isThinking: Bool { state == .thinking }
+    var isShown: Bool { if case .shown = state { true } else { false } }
 
     /// Asks again; a new set replaces the old one.
     func ask(_ ai: AIModel, _ input: SuggestSteps.Input) {
@@ -126,6 +127,9 @@ struct SuggestionList: View {
     let leading: CGFloat
     /// The details already pad their content; the list's rows do not.
     var trailing: CGFloat = 12
+    /// ✨ beside Add all and Dismiss, while the line it lives in is hidden (user,
+    /// 2026-12-08: suggestions shown, nothing typed).
+    var again: (() -> Void)? = nil
     /// Adds one step as typing it would; false if it was refused.
     let add: (String) -> Bool
 
@@ -162,6 +166,13 @@ struct SuggestionList: View {
                     .accessibilityLabel(Text("Add all suggested steps"))
                     Button("Dismiss") { ask.cancel() }
                         .accessibilityLabel(Text("Dismiss suggestions"))
+                        .debugFrame("suggestDismiss")
+                    if let again {
+                        Button(action: again) { Image(systemName: "sparkles") }
+                            .foregroundStyle(.secondary)
+                            .help(Text("Suggest other steps"))
+                            .accessibilityLabel(Text("Suggest other steps"))
+                    }
                     Spacer()
                 }
                 .buttonStyle(.borderless)
