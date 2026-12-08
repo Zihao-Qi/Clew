@@ -82,6 +82,7 @@ struct DetailView: View {
         }
         .onChange(of: model.menuCloses) { picked = nil }
         .onChange(of: model.today?.day) { picked = nil }       // the rollover
+        .debugFrame("details:\(itemId)")
     }
 
     /// Clicking the picked square again closes its panel; another shows that day.

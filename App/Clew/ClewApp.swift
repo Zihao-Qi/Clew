@@ -223,6 +223,16 @@ struct RootView: View {
         // it used to refresh a second time for any window becoming key, Settings too).
         .background(MenuSessionWatcher(model: model, onList: screen == .list))
         .onChange(of: screen) { model.notice = nil }
+        // A clicked notification (SPEC 2026-12-08): today's reminder on its item's
+        // details, any other on the list.
+        .onChange(of: model.notificationClick, initial: true) {
+            guard let click = model.notificationClick else { return }
+            model.notificationClick = nil
+            switch click {
+            case .list: screen = .list
+            case .item(let id): screen = .detail(id)
+            }
+        }
     }
 }
 

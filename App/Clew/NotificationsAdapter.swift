@@ -12,7 +12,8 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     /// `answer`: Done (or +1) on a slot block's "Done?", by block, so it never ticks a
     /// later day (SPEC 2026-11-10).
     /// `done` carries the notification's id: a reminder's Done ticks only on its own day.
-    enum Action: Sendable { case done(UUID, notificationId: String), open(UUID), answer(UUID) }
+    /// `clicked`: the notification itself, not a button (SPEC 2026-12-08).
+    enum Action: Sendable { case done(UUID, notificationId: String), open(UUID), answer(UUID), clicked(notificationId: String) }
 
     private let center = UNUserNotificationCenter.current()
     private let onAction: @MainActor (Action) -> Void
@@ -200,6 +201,11 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         let actionId = response.actionIdentifier
+        if actionId == UNNotificationDefaultActionIdentifier {
+            let id = response.notification.request.identifier
+            await MainActor.run { onAction(.clicked(notificationId: id)) }
+            return
+        }
         if actionId == "done", let raw = response.notification.request.content.userInfo["blockId"] as? String,
            let blockId = UUID(uuidString: raw) {
             await MainActor.run { onAction(.answer(blockId)) }
