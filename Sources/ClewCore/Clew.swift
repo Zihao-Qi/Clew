@@ -249,6 +249,7 @@ public final class Clew: Sendable {
         let now = clock.now()
         return try store.write { w in
             guard var item = try w.item(id: id), item.deletedAt == nil else { throw ClewError.itemNotFound }
+            var reach: Bool?   // a goal's total changed: whether that reaches it
             switch item.kind {
             case .once, .link:
                 guard edit.schedule == nil, edit.target == nil else { throw ClewError.notAllowed }
@@ -263,14 +264,11 @@ public final class Clew: Sendable {
                 guard let t = edit.target else { throw ClewError.invalidTarget }
                 let target = try Self.validTarget(t)
                 // A total lowered to what is done reaches the goal: celebrated that day in
-                // Goals & Later, like a tick reaching it (user, 2026-12-07).
-                // Only a lowering: raising a total still reached is no new reach (GPT review).
-                if let old = item.progress.target, target < old,
-                   target <= (try w.progressAmounts(itemIds: [id])[id] ?? 0) {
-                    let today = LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour)
-                    try w.saveSetting(Self.reachedByEditKey(id), json: Self.reachedByEditJSON(today, at: now),
-                                      updatedAt: now)
-                    try voidPlans(of: id, on: today, now: now, w)
+                // Goals & Later, like a tick reaching it (user, 2026-12-07). Only a
+                // lowering: raising a total still reached is no new reach (GPT review).
+                if let old = item.progress.target, target != old {
+                    let done = try w.progressAmounts(itemIds: [id])[id] ?? 0
+                    reach = target < old && target <= done
                 }
                 item.progress = .counter(target: target)
             }
@@ -285,6 +283,14 @@ public final class Clew: Sendable {
             if let priority = edit.priority, priority != item.priority {
                 if priority { try canMarkPriority(item, w) }
                 item.priority = priority
+            }
+            // After the priority check, which looks for the goal on Today (GPT review).
+            if let reach {
+                let today = LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour)
+                let round = try w.roundStarts(itemIds: [id])[id]
+                try w.saveSetting(Self.reachedByEditKey(id),
+                                  json: reach ? Self.reachedByEditJSON(today, round: round) : "null", updatedAt: now)
+                if reach { try voidPlans(of: id, on: today, now: now, w) }
             }
             try w.update(item)
             return item
@@ -650,8 +656,9 @@ public final class Clew: Sendable {
     }
 
     /// Goals whose total was lowered to what is done today, in this round: they keep
-    /// their row and choices today, as one reached by a tick (user, 2026-12-07). A round
-    /// started after the lowering is a new one (GPT review: the clock or zone moved back).
+    /// their row and choices today, as one reached by a tick (user, 2026-12-07). The mark
+    /// names its round (GPT review: another round, the clock moved back, is not it); any
+    /// later change of the total clears it.
     func reachedByEdit(_ r: any StoreReader, items: [Item], progress: [UUID: Int], rounds: [UUID: Date],
                        today: LocalDay) throws -> Set<UUID> {
         var kept: Set<UUID> = []
@@ -659,16 +666,16 @@ public final class Clew: Sendable {
             guard let target = item.progress.target, (progress[item.id] ?? 0) >= target,
                   let json = try r.setting(Self.reachedByEditKey(item.id)),
                   let mark = try? JSONDecoder().decode(ReachedByEdit.self, from: Data(json.utf8)),
-                  mark.day == today.description else { continue }
-            if let round = rounds[item.id], round > Date(timeIntervalSince1970: mark.at) { continue }
+                  mark.day == today.description,
+                  mark.round == rounds[item.id]?.timeIntervalSince1970 else { continue }
             kept.insert(item.id)
         }
         return kept
     }
-    private struct ReachedByEdit: Codable { let day: String; let at: Double }
+    private struct ReachedByEdit: Codable { let day: String; let round: Double? }
     static func reachedByEditKey(_ id: UUID) -> String { "goalReachedByEdit.\(id.uuidString)" }
-    static func reachedByEditJSON(_ day: LocalDay, at: Date) -> String {
-        "{\"day\":\"\(day.description)\",\"at\":\(at.timeIntervalSince1970)}"
+    static func reachedByEditJSON(_ day: LocalDay, round: Date?) -> String {
+        "{\"day\":\"\(day.description)\",\"round\":\(round.map { String($0.timeIntervalSince1970) } ?? "null")}"
     }
 
     static func validTarget(_ target: Int) throws -> Int {

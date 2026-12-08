@@ -58,6 +58,43 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try below().isEmpty)
     }
 
+    /// The same with the next round started at an earlier instant than the lowering (the
+    /// clock set back): it is still another round (GPT review).
+    @Test func aReachByEditIsNotARoundStartedEarlierOnTheClock() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 10))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 1))
+        clock.set(at(11, 9)); try clew.startNextRound(itemId: id)   // the clock set back
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)
+        clock.set(at(11, 11))
+        #expect(try below().isEmpty)
+    }
+
+    /// A raise after the lowering clears the mark: reached again by a tick dated another
+    /// day, it is not celebrated as the lowering (GPT review).
+    @Test func aChangedTotalClearsTheReachByEdit() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 10))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 11))
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)   // 11 of 11, on the 12th
+        clock.set(at(11, 10))
+        #expect(try below().isEmpty)
+    }
+
+    /// Priority turned on in the same Edit as the lowering, on a goal moved to Today: the
+    /// Edit saves (the priority check comes first) (GPT review).
+    @Test func aLoweringWithPriorityOnSaves() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        try clew.moveToToday(itemId: id)
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 10, priority: true))
+        #expect(try clew.today().goalsAndLater.first { $0.id == id }?.isGoalReached == true)
+    }
+
     /// Raising a total that is still reached is no new reach (GPT review).
     @Test func raisingAReachedTotalIsNotCelebrated() throws {
         let id = try add("Read 30 pages", .goal(target: 30))
