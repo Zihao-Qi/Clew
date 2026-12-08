@@ -87,8 +87,9 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    & Later) and not done yet, with **Done**,
    **Later** (once-items and links only; *changed* 2026-11-15: removed) and **Open**
    (only when it has a link). No repeats within a day, no escalation. A reminder is
-   for its own day (*changed* 2026-12-08): one still in Notification Center at the
-   rollover is withdrawn, and its Done, if tapped before that, ticks nothing.
+   for its own day (*changed* 2026-12-08): its Done ticks only on that day; after the
+   rollover it ticks nothing, and Clew withdraws the reminder from Notification Center
+   when it next refreshes (at once if it is running).
 7. **Day summaries** (each optional): morning "6 today" at 9:00, evening "5/6 done"
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
    with no ticks gets an encouraging line instead of "0/6".

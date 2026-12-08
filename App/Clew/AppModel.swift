@@ -359,12 +359,13 @@ final class AppModel {
     /// Runs after every refresh: launch, every command, rollover, wake, and clock or
     /// time-zone change (ARCHITECTURE §6).
     private func reconcileNotifications() {
-        guard let clew, let notifications, let plan = try? clew.plannedNotifications() else { return }
+        guard let clew, let notifications else { return }
+        // Yesterday's reminders go even if a read below fails (SPEC 2026-12-08).
+        let today = clew.currentDay()
+        let asking = try? clew.askingBlockIds()
+        Task { await notifications.withdrawStale(keeping: asking, today: today) }
+        guard let plan = try? clew.plannedNotifications() else { return }
         notifications.reconcile(plan)
-        if let asking = try? clew.askingBlockIds() {
-            let today = clew.currentDay()
-            Task { await notifications.withdrawStale(keeping: asking, today: today) }
-        }
     }
 
     // MARK: - Notifications

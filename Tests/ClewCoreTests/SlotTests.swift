@@ -99,6 +99,21 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         #expect(ticks(id).first?.source == .notification)
     }
 
+    /// The rollover falling between the check and the tick: the tick is still the
+    /// reminder's day (GPT review).
+    @Test func aRemindersDoneReadsTheClockOnce() throws {
+        final class Stepping: Clock, @unchecked Sendable {
+            var times: [Date]
+            init(_ times: [Date]) { self.times = times }
+            func now() -> Date { times.count > 1 ? times.removeFirst() : times[0] }
+        }
+        let id = try clew.addItem(NewItem(title: "vitamins", shape: .habit(.daily))).id
+        let stepping = Stepping([at(11, 3, 59), at(11, 4, 1)])
+        let late = Clew(store: store, clock: stepping, zones: FixedZone("America/New_York"))
+        try late.reminderDone(itemId: id, notificationId: "clew.reminder.\(id.uuidString).2026-11-10")
+        #expect(ticks(id).map(\.localDay.description) == ["2026-11-10"])
+    }
+
     @Test func aSlotThatHasStartedIsNotPlacedThatDay() throws {
         let id = try habit()
         try settle(at: at(10, 8, 30))                             // the Mac was off until 8:30

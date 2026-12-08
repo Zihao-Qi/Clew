@@ -358,8 +358,12 @@ public final class Clew: Sendable {
     /// the rollover, but may be tapped before Clew has run since.
     @discardableResult
     public func reminderDone(itemId: UUID, notificationId: String) throws -> CheckIn? {
-        guard NotificationPlanner.reminderDay(notificationId) == currentDay() else { return nil }
-        return try checkIn(itemId: itemId, source: .notification)
+        // One reading of the clock for the check and the tick: a rollover between two
+        // would tick the next day.
+        let now = clock.now()
+        guard NotificationPlanner.reminderDay(notificationId)
+                == LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour) else { return nil }
+        return try checkIn(itemId: itemId, source: .notification, at: now)
     }
 
     /// One click on `○`. Once-items and habits record at most one check-in per day,
@@ -367,7 +371,10 @@ public final class Clew: Sendable {
     /// its target is reached; then the user chooses a next round or a higher target.
     @discardableResult
     public func checkIn(itemId: UUID, source: Source = .user) throws -> CheckIn {
-        let now = clock.now()
+        try checkIn(itemId: itemId, source: source, at: clock.now())
+    }
+
+    private func checkIn(itemId: UUID, source: Source, at now: Date) throws -> CheckIn {
         let zone = zones.current()
         let day = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
         return try store.write { w in

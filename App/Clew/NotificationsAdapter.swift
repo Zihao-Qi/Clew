@@ -169,10 +169,11 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
 
     /// A slot block's question goes once it is answered or its day is over: delivered
     /// "Done?" notifications for blocks no longer asking are removed. So are reminders
-    /// whose day is over (SPEC 2026-12-08).
-    func withdrawStale(keeping asking: Set<UUID>, today: LocalDay) async {
+    /// whose day is over (SPEC 2026-12-08); questions are left alone when which blocks
+    /// are asking could not be read (`asking` nil).
+    func withdrawStale(keeping asking: Set<UUID>?, today: LocalDay) async {
         let delivered = await center.deliveredNotifications().map(\.request.identifier)
-        let stale = NotificationPlanner.staleQuestions(delivered: delivered, asking: asking)
+        let stale = (asking.map { NotificationPlanner.staleQuestions(delivered: delivered, asking: $0) } ?? [])
             + NotificationPlanner.staleReminders(delivered: delivered, today: today)
         if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
     }
