@@ -41,8 +41,33 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try below().isEmpty)                          // a rename brings nothing back
         _ = try clew.editItem(id: id, ItemEdit(title: "Read ten pages", url: nil, target: 8))
         #expect(try below() == ["Read ten pages"])            // lowered again: reached today
-        try clew.startNextRound(itemId: id)
+        clock.set(at(12, 9, 1)); try clew.startNextRound(itemId: id)
         #expect(try clew.today().goalsAndLater.first { $0.id == id }?.isGoalReached == false)
+    }
+
+    /// A lowering marks its own round only: a next round reached on another day, with the
+    /// clock then back on the lowering's day, is not celebrated (GPT review).
+    @Test func aReachByEditBelongsToItsRound() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 1))   // reached by Edit
+        clock.set(at(11, 9, 1)); try clew.startNextRound(itemId: id)
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)   // the new round reached, on the 12th
+        clock.set(at(11, 10))                                 // the clock goes back to the 11th
+        #expect(try below().isEmpty)
+    }
+
+    /// Raising a total that is still reached is no new reach (GPT review).
+    @Test func raisingAReachedTotalIsNotCelebrated() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 8))
+        clock.set(at(12, 9))
+        #expect(try below().isEmpty)
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 9))
+        #expect(try below().isEmpty)
     }
 
     @Test func movedToTodayForTodayOnlyThenBackAtItsOldPlace() throws {

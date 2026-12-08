@@ -166,7 +166,7 @@ public final class Clew: Sendable {
         }
         let late = Set(try lateBlockTicks(r, today: day).map(\.block.itemId))
             .union(try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day))
-            .union(try reachedByEdit(r, items: items, progress: progress, today: day))
+            .union(try reachedByEdit(r, items: items, progress: progress, rounds: rounds, today: day))
         var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: late,
                                         planned: try Self.moved(r, on: day))
         list.waiting = try Self.waitingDays(r, after: day, among: list.goalsAndLater)
@@ -264,9 +264,12 @@ public final class Clew: Sendable {
                 let target = try Self.validTarget(t)
                 // A total lowered to what is done reaches the goal: celebrated that day in
                 // Goals & Later, like a tick reaching it (user, 2026-12-07).
-                if target != item.progress.target, target <= (try w.progressAmounts(itemIds: [id])[id] ?? 0) {
+                // Only a lowering: raising a total still reached is no new reach (GPT review).
+                if let old = item.progress.target, target < old,
+                   target <= (try w.progressAmounts(itemIds: [id])[id] ?? 0) {
                     let today = LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour)
-                    try w.saveSetting(Self.reachedByEditKey(id), json: Self.dayJSON(today), updatedAt: now)
+                    try w.saveSetting(Self.reachedByEditKey(id), json: Self.reachedByEditJSON(today, at: now),
+                                      updatedAt: now)
                     try voidPlans(of: id, on: today, now: now, w)
                 }
                 item.progress = .counter(target: target)
@@ -646,19 +649,27 @@ public final class Clew: Sendable {
         return url
     }
 
-    /// Goals whose total was lowered to what is done today: they keep their row and
-    /// choices today, as one reached by a tick (user, 2026-12-07).
-    func reachedByEdit(_ r: any StoreReader, items: [Item], progress: [UUID: Int], today: LocalDay) throws -> Set<UUID> {
+    /// Goals whose total was lowered to what is done today, in this round: they keep
+    /// their row and choices today, as one reached by a tick (user, 2026-12-07). A round
+    /// started after the lowering is a new one (GPT review: the clock or zone moved back).
+    func reachedByEdit(_ r: any StoreReader, items: [Item], progress: [UUID: Int], rounds: [UUID: Date],
+                       today: LocalDay) throws -> Set<UUID> {
         var kept: Set<UUID> = []
         for item in items where item.kind == .goal {
             guard let target = item.progress.target, (progress[item.id] ?? 0) >= target,
-                  try r.setting(Self.reachedByEditKey(item.id)) == Self.dayJSON(today) else { continue }
+                  let json = try r.setting(Self.reachedByEditKey(item.id)),
+                  let mark = try? JSONDecoder().decode(ReachedByEdit.self, from: Data(json.utf8)),
+                  mark.day == today.description else { continue }
+            if let round = rounds[item.id], round > Date(timeIntervalSince1970: mark.at) { continue }
             kept.insert(item.id)
         }
         return kept
     }
+    private struct ReachedByEdit: Codable { let day: String; let at: Double }
     static func reachedByEditKey(_ id: UUID) -> String { "goalReachedByEdit.\(id.uuidString)" }
-    static func dayJSON(_ day: LocalDay) -> String { "\"\(day.description)\"" }
+    static func reachedByEditJSON(_ day: LocalDay, at: Date) -> String {
+        "{\"day\":\"\(day.description)\",\"at\":\(at.timeIntervalSince1970)}"
+    }
 
     static func validTarget(_ target: Int) throws -> Int {
         guard (1...maxTarget).contains(target) else { throw ClewError.invalidTarget }
