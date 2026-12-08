@@ -63,6 +63,20 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(sessions.map(\.minutes) == [12])
     }
 
+    /// A timer left running past Time's up (overnight, the lid closed) counts at most 15
+    /// minutes more; "5 more min" moves Time's up (review 2026-12-07).
+    @Test func aForgottenFocusCountsAtMostAQuarterHourPastTimesUp() throws {
+        let id = try task()
+        try clew.startFocus(itemId: id, minutes: 10)
+        clock.set(local(10, 10, 24)); try clew.stopFocus()          // 14 over: all of it
+        clock.set(local(10, 11, 0)); try clew.startFocus(itemId: id, minutes: 25)
+        clock.set(local(10, 22, 0)); try clew.stopFocus()           // 11 hours later
+        try clew.startFocus(itemId: id, minutes: 10)
+        try clew.extendFocus()                                      // Time's up at 15 min
+        clock.set(local(10, 23, 0)); try clew.finishFocus()
+        #expect(sessions.map(\.minutes).sorted() == [24, 30, 40])
+    }
+
     @Test func breaksAndMomentsAreNotRecorded() throws {
         let id = try task()
         try clew.startFocus(itemId: id, minutes: 10)

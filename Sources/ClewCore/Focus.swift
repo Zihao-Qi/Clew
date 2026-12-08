@@ -203,9 +203,12 @@ extension Clew {
     }
 
     /// Saves a focus that ended as a session of its real minutes, if it ran at least
-    /// half a minute; a break is never time worked.
+    /// half a minute; a break is never time worked. Past Time's up it counts at most
+    /// `focusOverrunMinutes` more: a timer left running overnight was forgotten, not
+    /// worked (review 2026-12-07: it recorded up to 12 hours).
     private func record(_ timer: FocusTimer, at now: Date, zone: TimeZone, _ w: any StoreWriter) throws {
-        let minutes = min(Self.maxFocusMinutes, Int((timer.elapsed(at: now) / 60).rounded()))
+        let counted = min(timer.elapsed(at: now), timer.length + TimeInterval(Self.focusOverrunMinutes * 60))
+        let minutes = min(Self.maxFocusMinutes, Int((counted / 60).rounded()))
         guard timer.phase == .focus, minutes >= 1,
               let item = try w.item(id: timer.itemId), item.deletedAt == nil else { return }
         try w.insert(FocusSession(
@@ -218,6 +221,8 @@ extension Clew {
 
     /// The most one session can hold: 12 hours.
     public static let maxFocusMinutes = 720
+    /// Minutes past Time's up a recorded focus can still count (wrapping up).
+    public static let focusOverrunMinutes = 15
 
     /// Adds time worked by hand ("I forgot the timer", "the Mac wasn't there"): always
     /// allowed, even with recording off, since it is a deliberate act. 1–720 minutes,
