@@ -236,6 +236,9 @@ extension Clew {
                        of taken: (TimeBlock) -> Bool) throws {
         for var b in try w.timeBlocks(from: today) where taken(b) {
             guard let removed = b.removedAt, removed >= deletedAt else { continue }
+            // Its time passed while deleted (Trash restores hours later): back, it would
+            // tick at once for a task not done (Gemini review, 2026-12-08). It stays removed.
+            if b.decidedAt == nil, b.end <= now { continue }
             if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil { continue }
             b.removedAt = nil
             b.updatedAt = now

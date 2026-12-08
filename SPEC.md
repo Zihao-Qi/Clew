@@ -625,7 +625,10 @@ stopped daily use, not adding features.
     the last 30 days." The footer: "What you delete stays here for 30 days. Restore puts
     it back as it was."
   - **Restore** does what Undo would have: a task comes back with its reminder and its
-    blocks from today on that the delete took; a note open or done as it was. The row goes.
+    blocks from today on that the delete took, except a block whose time passed while
+    it was deleted: that one stays removed, as back it would tick the task at once
+    (Gemini review); a note open or done as it was. A failure shows in the pane ("Couldn't read
+    Trash. Try again.", or why Restore was refused), not in the menu. The row goes.
   - **Nothing is erased.** A delete only marks it deleted (ARCHITECTURE §4.2), so after
     30 days it only stops being listed; there is no Delete Forever and no Empty Trash.
   - **Read** when the pane opens and when Settings comes forward, like History.
@@ -998,7 +1001,8 @@ stopped daily use, not adding features.
     timeline is Remove block or dragging it back). Every delete shows "Deleted “Write
     intro” · Undo" for a few seconds; Undo brings the task back with its reminder and
     today's blocks where they were (*changed* 2026-12-01, *user*: it came back without
-    them, in the list); a block removed before the delete stays removed. A step's
+    them, in the list); a block removed before the delete stays removed, and so does
+    one whose time passed while deleted (*added* 2026-12-08, Settings › Trash). A step's
     Undo brings its blocks back the same way.
   - **Several blocks** are allowed (Add another block); the first comes from dragging the
     row or Edit's "On today's timeline".

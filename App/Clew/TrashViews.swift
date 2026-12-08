@@ -14,7 +14,7 @@ struct TrashSection: View {
 
     var body: some View {
         Section {
-            if entries.isEmpty {
+            if entries.isEmpty && failure == nil {
                 Text("Nothing deleted in the last 30 days.")
                     .foregroundStyle(.secondary)
                     .debugFrame("trashEmpty")
@@ -52,11 +52,21 @@ struct TrashSection: View {
         .onChange(of: reads) { _, _ in read() }
     }
 
-    private func read() { entries = model.trash() }
+    /// Reading again drops an old failure (Gemini review).
+    private func read() {
+        if let read = model.trash() {
+            entries = read
+            failure = nil
+        } else {
+            entries = []
+            failure = String(localized: "Couldn't read Trash. Try again.")
+        }
+    }
 
     private func restore(_ entry: TrashEntry) {
-        failure = model.restore(entry) ? nil : model.notice
+        let failed = model.restore(entry)
         read()
+        failure = failed ?? failure
     }
 
     static func icon(_ kind: TrashEntry.Kind) -> String {

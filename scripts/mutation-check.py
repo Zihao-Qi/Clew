@@ -826,6 +826,7 @@ M = [
  ("IL2 a held lock reads as unavailable", S+"InstanceLock.swift", "let held = errno == EWOULDBLOCK", "let held = false", "InstanceLockTests"),
  ("IL3 an unopenable file stops Clew", S+"InstanceLock.swift", "guard fd >= 0 else { return .unavailable }", "guard fd >= 0 else { return .heldElsewhere }", "InstanceLockTests"),
  ("IL4 the lock outlives its Clew", S+"InstanceLock.swift", "    deinit { close(fd) }\n", "", "InstanceLockTests"),
+ ("TR9 a block that ended while deleted comes back", C+"Timeline.swift", "            if b.decidedAt == nil, b.end <= now { continue }\n", "", "aBlockThatEndedWhileDeletedStaysRemovedOnRestore"),
  ("TR1 Trash keeps a day longer", C+"Trash.swift", "    public static let trashDays = 30", "    public static let trashDays = 31", "TrashTests"),
  ("TR2 imported videos in Trash", C+"Trash.swift", ".filter { !Self.isCollectionItem($0) }", "", "TrashTests"),
  ("TR3 Trash oldest first", C+"Trash.swift", "($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString)", "($0.deletedAt, $0.id.uuidString) < ($1.deletedAt, $1.id.uuidString)", "TrashTests"),
