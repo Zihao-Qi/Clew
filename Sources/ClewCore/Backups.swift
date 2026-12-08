@@ -3,8 +3,8 @@ import Foundation
 
 /// Which daily backups to keep (ARCHITECTURE §7): every backup from the last
 /// `daily` days, plus, from older backups, the newest one in each of the `weekly`
-/// most recent ISO weeks that have one. At most 14 + 8 = 22 copies; the rest are
-/// pruned. A copy dated after today is kept.
+/// most recent ISO weeks that have one: at most 14 + 8 = 22 copies, plus any dated
+/// after today, which are kept; the rest are pruned.
 public enum BackupRetention {
     public static let daily = 14
     public static let weekly = 8

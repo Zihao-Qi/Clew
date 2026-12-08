@@ -104,18 +104,34 @@ private struct Sandbox {
         #expect(kept.count == Backups.safetyCopiesKept && kept.contains(late) && !kept.contains(first))
     }
 
+    /// "The last 7 days" is seven days, today included; and the daily pass prunes too, so
+    /// a burst of restores does not stay for good without another restore.
+    @Test func safetyCopiesAreKeptSevenDaysAndPrunedDaily() throws {
+        let box = Sandbox()
+        let store = try SQLiteStore.open(at: box.db)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        let edge = try box.backups.safetyCopy(store, today: day("2026-11-04")).lastPathComponent
+        let gone = try box.backups.safetyCopy(store, today: day("2026-11-03")).lastPathComponent
+        for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-11-01")) }
+        try box.backups.prune(today: day("2026-11-10"))
+        let kept = box.backups.list().filter(\.isSafetyCopy).map(\.url.lastPathComponent)
+        #expect(kept.contains(edge) && !kept.contains(gone) && kept.count == 4)   // Nov 4–10 is the week
+    }
+
     /// GPT review 2026-12-03: with the clock set back a day, the new copy has the oldest
     /// date; it is still the newest, and kept.
     @Test func theNewestSafetyCopyIsKeptWhenTheClockWentBack() throws {
         let box = Sandbox()
         let store = try SQLiteStore.open(at: box.db)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
-        for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-10-20")) }
-        for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-11-10")) }
-        let made = try box.backups.safetyCopy(store, today: day("2026-11-09")).lastPathComponent
+        for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-11-01")) }
+        let made = try box.backups.safetyCopy(store, today: day("2026-10-25")).lastPathComponent   // set back
+        try box.backups.safetyCopy(store, today: day("2026-11-20"))
         let kept = box.backups.list().filter(\.isSafetyCopy).map(\.url.lastPathComponent)
-        #expect(kept.count == 4 && kept.contains(made))                 // the week's, and the newest
-        #expect(!kept.contains("clew-2026-10-20-before-restore-001.backup"))   // old ones went
+        // The newest three by number, though `made` has the oldest date; the others, over a
+        // week old, went.
+        #expect(kept.count == Backups.safetyCopiesKept && kept.contains(made))
+        #expect(!kept.contains("clew-2026-11-01-before-restore-001.backup"))
     }
 
     @Test func aDamagedBackupIsRefusedAndNothingChanges() throws {
@@ -155,7 +171,7 @@ private struct Sandbox {
         let today = day("2026-11-09")
         for title in ["A", "B", "C"] {
             _ = try box.clew(store).addItem(NewItem(title: title, shape: .habit(.daily)))
-            try box.backups.safetyCopy(store, today: today)
+            try box.backups.safetyCopy(store, today: day("2026-10-01"))   // old: pruned past the newest 3
         }
         let safety = box.backups.list().filter(\.isSafetyCopy)
         #expect(safety.count == Backups.safetyCopiesKept)
