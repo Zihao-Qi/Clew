@@ -138,6 +138,20 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try shown(id) == ["slides", "notes", "practice"])
     }
 
+    /// Details left open across the rollover still shows yesterday's done task: a click on
+    /// one of its steps must not undo yesterday's tick (review 2026-12-07).
+    @Test func aStepOfATaskDoneOnAnEarlierDayCannotBeUnticked() throws {
+        let (id, steps) = try talk()
+        try clew.tickStep(id: steps[0])
+        try clew.checkIn(itemId: id)
+        clock.set(at(12, 9))                                 // the next day
+        #expect(throws: ClewError.notAllowed) { try clew.untickStep(id: steps[0]) }
+        #expect(throws: ClewError.notAllowed) { try clew.untickStep(id: steps[2]) }
+        #expect(try store.read { try $0.checkIns(itemIds: [id], from: LocalDay(year: 2026, month: 11, day: 1)!) }.count == 1)
+        #expect(try shown(id) == ["✓slides", "✓notes", "✓practice"])
+        #expect(try clew.today().rows.first { $0.id == id } == nil)   // still gone from the list
+    }
+
     @Test func untickingAnOpenTasksStepOnlyOpensThatStep() throws {
         let (id, steps) = try talk()
         try clew.tickStep(id: steps[0])
