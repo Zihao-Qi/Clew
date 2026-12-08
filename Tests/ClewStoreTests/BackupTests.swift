@@ -128,7 +128,7 @@ private struct Sandbox {
         var made: [String] = []
         for _ in 0..<12 { made.append(try box.backups.safetyCopy(store, today: day("2026-11-09")).lastPathComponent) }
         let kept = box.backups.list().filter(\.isSafetyCopy).map(\.url.lastPathComponent)
-        #expect(Set(kept) == Set(made.suffix(Backups.safetyCopiesMax)))
+        #expect(Backups.safetyCopiesMax == 10 && Set(kept) == Set(made.suffix(10)))
     }
 
     /// GPT review 2026-12-03: with the clock set back a day, the new copy has the oldest
