@@ -1,11 +1,13 @@
 import AppKit
 import ClewCore
 import ClewDomain
+import ClewStore
 import SwiftUI
 
 @main
 struct ClewApp: App {
     @State private var model: AppModel
+    @NSApplicationDelegateAdaptor(ClewAppDelegate.self) private var appDelegate
 
     init() {
         #if DEBUG
@@ -106,7 +108,28 @@ struct ClewApp: App {
             Snapshot.renderAndExit()
         }
         #endif
-        _model = State(initialValue: AppModel())
+        Self.holdTheOnlyInstance()
+        let model = AppModel()
+        _model = State(initialValue: model)
+        SecondLaunch.listen { model.openMenu() }
+        ClewAppDelegate.onReopen = { model.openMenu() }
+    }
+
+    /// Held while Clew runs; released by the system when it ends.
+    @MainActor private static var instanceLock: InstanceLock?
+
+    /// One Clew per Mac user (SPEC 2026-12-08): a second copy started while one runs (a
+    /// Homebrew one and a local build, or the same one twice) asks the running one to open
+    /// its menu, then quits before touching the data.
+    @MainActor private static func holdTheOnlyInstance() {
+        guard let folder = try? AppModel.databaseURL().deletingLastPathComponent() else { return }
+        switch InstanceLock.acquire(in: folder) {
+        case .acquired(let lock): instanceLock = lock
+        case .heldElsewhere:
+            SecondLaunch.post()
+            exit(0)
+        case .unavailable: break                      // better two Clews than none
+        }
     }
 
     var body: some Scene {
@@ -122,6 +145,34 @@ struct ClewApp: App {
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+    }
+}
+
+/// Opening Clew while it runs (Finder, Spotlight, `open`) starts no second copy: macOS
+/// asks the running one to reopen, and it opens its menu (SPEC 2026-12-08).
+final class ClewAppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static var onReopen: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainActor.assumeIsolated { Self.onReopen?() }
+        return false
+    }
+}
+
+/// A second launch asks the running Clew to open its menu (a distributed notification,
+/// no data: anything may post it, and all it does is open the menu).
+enum SecondLaunch {
+    static let name = Notification.Name("io.github.zihao-qi.clew.second-launch")
+
+    static func post() {
+        DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: nil,
+                                                                     deliverImmediately: true)
+    }
+
+    @MainActor static func listen(_ open: @escaping @MainActor () -> Void) {
+        DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { open() }
+        }
     }
 }
 
