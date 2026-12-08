@@ -42,6 +42,28 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(p2 == [p])
     }
 
+    /// Settings › Trash (SPEC 2026-12-08): what was deleted from a time on, by the stored text dates.
+    @Test func deletedItemsAndNotesFromATimeOn() throws {
+        let store = try SQLiteStore.inMemory()
+        var before = sampleItem(), at = sampleItem(), after = sampleItem()
+        let live = sampleItem()
+        before.deletedAt = t0.addingTimeInterval(-1)
+        at.deletedAt = t0
+        after.deletedAt = t0.addingTimeInterval(86_400)
+        var oldNote = QuickNote(id: UUID(), text: "old", createdAt: t0, updatedAt: t0)
+        var newNote = QuickNote(id: UUID(), text: "new", createdAt: t0, updatedAt: t0)
+        let liveNote = QuickNote(id: UUID(), text: "live", createdAt: t0, updatedAt: t0)
+        oldNote.deletedAt = t0.addingTimeInterval(-60)
+        newNote.deletedAt = t0.addingTimeInterval(60)
+        try store.write { w in
+            for i in [before, at, after, live] { try w.insert(i) }
+            for n in [oldNote, newNote, liveNote] { try w.save(n) }
+        }
+        let (items, notes) = try store.read { r in (try r.deletedItems(since: t0), try r.deletedQuickNotes(since: t0)) }
+        #expect(Set(items.map(\.id)) == [at.id, after.id])
+        #expect(notes.map(\.id) == [newNote.id])
+    }
+
     @Test func queriesFilterByStateDeletionDayAndVoid() throws {
         let store = try SQLiteStore.inMemory()
         let active = sampleItem(), later = sampleItem(.link, state: .later)

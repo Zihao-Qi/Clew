@@ -23,6 +23,7 @@ EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
 ARTICLES = "CLEW_ARTICLES_TEST"
 DAYS = "CLEW_DAYS_TEST"
+TRASH = "CLEW_TRASH_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -167,6 +168,12 @@ M = [
      "                if canPlaceNow { guard model.place(", "                if true { guard model.place(", MAKEUP),
     ("Event Undo overwrites a new title", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Trash Restore does nothing", A + "TrashViews.swift",
+     "        failure = model.restore(entry) ? nil : model.notice\n", "        failure = nil\n", TRASH),
+    ("Trash keeps a restored row", A + "TrashViews.swift",
+     "        failure = model.restore(entry) ? nil : model.notice\n        read()\n",
+     "        failure = model.restore(entry) ? nil : model.notice\n", TRASH),
+    ("Trash never reads again", A + "TrashViews.swift", "        .onChange(of: reads) { _, _ in read() }\n", "", TRASH),
     ("Notification click leaves the screen", A + "ClewApp.swift",
      "            case .item(let id): screen = .detail(id)\n", "            case .item: break\n", STEPS),
     ("Notification click opens another page", A + "ClewApp.swift",

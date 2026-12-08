@@ -84,6 +84,10 @@ public protocol StoreReader {
     func quickNotes() throws -> [QuickNote]
     /// A note, deleted or not.
     func quickNote(id: UUID) throws -> QuickNote?
+    /// Items deleted at or after `since` (Settings › Trash, SPEC 2026-12-08).
+    func deletedItems(since: Date) throws -> [Item]
+    /// Notes deleted at or after `since` (Settings › Trash).
+    func deletedQuickNotes(since: Date) throws -> [QuickNote]
     /// Day records with `from <= day <= through` (SPEC "Days"), by day.
     func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord]
     /// The earliest day on or before `through` whose record lists any item.

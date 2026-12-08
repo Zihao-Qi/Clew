@@ -1142,6 +1142,17 @@ final class AppModel {
         }
     }
 
+    /// Settings › Trash (SPEC 2026-12-08): what was deleted in the last 30 days.
+    func trash() -> [TrashEntry] {
+        guard let clew else { return [] }
+        return (try? clew.trash()) ?? []
+    }
+
+    /// Restore in Trash: as Undo would; false (with the notice) if it was refused.
+    func restore(_ entry: TrashEntry) -> Bool {
+        run { try $0.restore(entry) }
+    }
+
     // MARK: - Steps in a task (SPEC 2026-11-21)
 
     /// The steps of the tasks on the list (tasks without steps are missing).
