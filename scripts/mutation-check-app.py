@@ -171,6 +171,8 @@ M = [
      "    private var lineHidden: Bool { ask.isShown && !typed }\n", "    private var lineHidden: Bool { false }\n", STEPS),
     ("Dismiss leaves an empty line open", A + "StepViews.swift",
      "        .onChange(of: ask.isShown) { was, now in if was, !now, !ask.isThinking, !typed { close() } }\n", "", STEPS),
+    ("Esc leaves suggestions open", A + "StepSuggestions.swift",
+     "                        .keyboardShortcut(escDismisses ? .cancelAction : nil)\n", "", STEPS),
     ("Notification click leaves the screen", A + "ClewApp.swift",
      "            case .item(let id): screen = .detail(id)\n", "            case .item: break\n", STEPS),
     ("Notification click opens another page", A + "ClewApp.swift",

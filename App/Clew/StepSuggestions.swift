@@ -130,6 +130,9 @@ struct SuggestionList: View {
     /// ✨ beside Add all and Dismiss, while the line it lives in is hidden (user,
     /// 2026-12-08: suggestions shown, nothing typed).
     var again: (() -> Void)? = nil
+    /// Esc presses Dismiss while the line is hidden (in the list; in the details Esc goes
+    /// back to the list, which drops them).
+    var escDismisses = false
     /// Adds one step as typing it would; false if it was refused.
     let add: (String) -> Bool
 
@@ -165,6 +168,7 @@ struct SuggestionList: View {
                     }
                     .accessibilityLabel(Text("Add all suggested steps"))
                     Button("Dismiss") { ask.cancel() }
+                        .keyboardShortcut(escDismisses ? .cancelAction : nil)
                         .accessibilityLabel(Text("Dismiss suggestions"))
                         .debugFrame("suggestDismiss")
                     if let again {

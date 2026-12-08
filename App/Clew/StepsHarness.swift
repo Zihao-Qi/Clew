@@ -220,8 +220,18 @@ extension Snapshot {
                     try await mouse(NSPoint(x: dismiss.midX, y: dismiss.midY))
                     try await Task.sleep(for: .milliseconds(300))
                 }
+                // Still the key window: a lost keyboard closes the line by itself (review).
                 report("suggestions show without an empty line, and Dismiss closes it",
-                       onlySuggestions && frame("newStep:\(talk)") == nil)
+                       onlySuggestions && frame("newStep:\(talk)") == nil && window.isKeyWindow)
+                SuggestionAsk.preset = .shown(["Book a room"])
+                DebugFrames.addStep?(talk)
+                try await Task.sleep(for: .milliseconds(400))
+                SuggestionAsk.preset = nil
+                let escShown = frame("suggestDismiss") != nil
+                try await key("\u{1b}", code: 53)
+                try await Task.sleep(for: .milliseconds(300))
+                report("Esc dismisses them and closes the line",
+                       escShown && frame("newStep:\(talk)") == nil && frame("suggestDismiss") == nil && window.isKeyWindow)
                 // Rename in place (SPEC 2026-11-22): Return saves, Esc keeps the old title.
                 if let rest = model.allSteps(of: talk).first(where: { $0.step.title == "rest" }) {
                     model.renamingStep = rest.id

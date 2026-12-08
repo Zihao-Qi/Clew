@@ -366,7 +366,7 @@ struct NewStepLine: View {
                 .padding(.vertical, 3)
                 .debugFrame("newStepField:\(taskId)")
             }
-            SuggestionList(ask: ask, leading: StepMetrics.leading, again: againAction) {
+            SuggestionList(ask: ask, leading: StepMetrics.leading, again: againAction, escDismisses: lineHidden) {
                 model.addSuggestedStep(to: taskId, title: $0)
             }
         }
