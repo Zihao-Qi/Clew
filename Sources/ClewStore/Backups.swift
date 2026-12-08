@@ -26,8 +26,14 @@ public final class Backups: Sendable {
 
     public let databaseURL: URL
     public let directory: URL
-    /// Safety copies are kept apart from the daily rotation; the newest few stay.
+    /// Safety copies are kept apart from the daily rotation: the newest few, and every
+    /// one from the last week.
     public static let safetyCopiesKept = 3
+    /// Several restores in a row, looking for the right day, must not prune the copy of
+    /// the data from before the first of them (review 2026-12-07).
+    public static let safetyCopyDays = 7
+    /// The most kept at all, however recent.
+    public static let safetyCopiesMax = 10
 
     public init(databaseURL: URL) {
         self.databaseURL = databaseURL
@@ -85,9 +91,19 @@ public final class Backups: Sendable {
         let url = try backUp(store, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
         // The newest by number, not by date: with the clock set back, the copy just made
         // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
-        let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
-        for old in safety.dropFirst(Self.safetyCopiesKept) { try? FileManager.default.removeItem(at: old.url) }
+        pruneSafetyCopies(today: today)
         return url
+    }
+
+    /// Safety copies past the newest few and older than the last week, and any past the
+    /// newest `safetyCopiesMax` (disk use stays bounded).
+    func pruneSafetyCopies(today: LocalDay) {
+        let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
+        let recent = today.adding(days: -Self.safetyCopyDays)    // the last 7 days are after this
+        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept {
+            guard old.day <= recent || i >= Self.safetyCopiesMax else { continue }
+            try? FileManager.default.removeItem(at: old.url)
+        }
     }
 
     private func backUp(_ store: SQLiteStore, name: String) throws -> URL {
@@ -105,7 +121,9 @@ public final class Backups: Sendable {
         return target
     }
 
-    /// Deletes daily backups that `BackupRetention` no longer keeps.
+    /// Deletes daily backups that `BackupRetention` no longer keeps. Never a safety copy:
+    /// one may be picked in Restore right now, and must stay until it is read (GPT review
+    /// 2026-12-07); those are pruned only on a restore, after the read.
     public func prune(today: LocalDay) throws {
         let dailies = list().filter { !$0.isSafetyCopy }
         let keep = BackupRetention.keep(dailies.map(\.day), today: today)
