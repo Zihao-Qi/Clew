@@ -795,6 +795,8 @@ M = [
  ("DY32 the freeze is one day", C+"Days.swift", "static let dayRecordFreeze = 7", "static let dayRecordFreeze = 1", "DaysTests|DaysSectionRulesTests"),
  ("DY33 a deleted goal stays in its day", C+"Days.swift", "item.kind == .goal, item.deletedAt == nil,", "item.kind == .goal,", "DaysTests|DaysSectionRulesTests"),
  ("DY34 an empty day has a detail", C+"Days.swift", "            guard !rows.isEmpty else { return nil }\n", "", "DaysTests|DaysSectionRulesTests"),
+ ("GE1 a goal reached by Edit hides", C+"Clew.swift", "            .union(editedToday)\n", "", "GoalsAndLaterTests"),
+ ("GE2 edited any day keeps it", C+"Clew.swift", "LocalDay(of: $0.updatedAt, in: zone, rolloverHour: rolloverHour) == day", "LocalDay(of: $0.updatedAt, in: zone, rolloverHour: rolloverHour) <= day", "GoalsAndLaterTests"),
  ("SM1 bar is the whole track", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "max(minimum, track)", "ScrollMarkerTests"),
  ("SM2 no minimum", C+"ScrollMarker.swift", "max(minimum, track * visible / content)", "track * visible / content", "ScrollMarkerTests"),
  ("SM3 longer than the track", C+"ScrollMarker.swift", "let length = min(track, max(", "let length = (max(", "ScrollMarkerTests"),

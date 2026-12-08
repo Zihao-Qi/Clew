@@ -21,6 +21,20 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
     func below() throws -> [String] { try clew.today().goalsAndLater.map(\.item.title) }
     func livePlans(_ id: UUID) -> [Plan] { store.state.plans.values.filter { $0.itemId == id && $0.voidedAt == nil } }
 
+    /// A total lowered to what is done reaches the goal without a tick: its row stays that
+    /// day with its choices, then hides as any reached goal (review 2026-12-07).
+    @Test func aGoalReachedByEditKeepsItsRowThatDay() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))                                  // the next day, nothing ticked
+        #expect(try below() == ["Read 30 pages"])
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 10))
+        let row = try #require(try clew.today().goalsAndLater.first { $0.id == id })
+        #expect(row.progressAmount >= 10)
+        clock.set(at(12, 9))
+        #expect(try below().isEmpty)                          // hidden from the next day, as before
+    }
+
     @Test func movedToTodayForTodayOnlyThenBackAtItsOldPlace() throws {
         _ = try add("task", .today)
         _ = try add("first", .later)

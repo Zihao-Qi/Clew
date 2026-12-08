@@ -164,8 +164,16 @@ public final class Clew: Sendable {
         for id in ids {
             facts[id] = ItemFacts(recent: recent[id] ?? [], progressAmount: progress[id] ?? 0, roundStart: rounds[id])
         }
+        // A goal edited today keeps its row if reached: a total lowered to what is done
+        // reaches it without a tick, and it must still offer its choices (review
+        // 2026-12-07: it was hidden for good, Next round out of reach).
+        let zone = zonesForQueries.current()
+        let editedToday = items.filter {
+            $0.kind == .goal && LocalDay(of: $0.updatedAt, in: zone, rolloverHour: rolloverHour) == day
+        }.map(\.id)
         let late = Set(try lateBlockTicks(r, today: day).map(\.block.itemId))
             .union(try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day))
+            .union(editedToday)
         var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: late,
                                         planned: try Self.moved(r, on: day))
         list.waiting = try Self.waitingDays(r, after: day, among: list.goalsAndLater)
