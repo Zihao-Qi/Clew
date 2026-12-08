@@ -690,7 +690,9 @@ task is no longer active (moved to Later). The app ends
 a timer whose task left Today and a break that is over, and refreshes at `endsAt`.
 
 `stopFocus`, `finishFocus` and `startBreak` save the focus that ended as a
-`FocusSession` (kind `timer`: real minutes rounded, pauses left out, at least 1; `at`
+`FocusSession` (kind `timer`: real minutes rounded, pauses left out, at least 1, at
+most 15 past Time's up; "5 more min" pressed later than that leaves the rest out as a
+pause, 2026-12-07; `at`
 and `localDay` from its start; never a break; nothing if the task was deleted, since
 its details are gone) when the setting `focusRecordsTime` is on (default). `addFocusTime(itemId:day:minutes:)` adds a `manual` one (1–720 minutes, a day
 up to today, a live task, not a collection item; allowed with recording off; the app's
