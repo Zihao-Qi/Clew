@@ -203,10 +203,11 @@ stopped daily use, not adding features.
     target, Done) on its row, wherever it is, on the day it was reached; from the next
     day it is hidden, unless Next round or Raise target was chosen (as before). A goal
     reached by a late tick shows them on its row in Goals & Later; that tick is the
-    earlier day's, so it does not count in today's `done/total`. Edit refuses a
-    changed total at or below what is done in this round ("Pick a total above 10, what's done so
-    far."): it would reach the goal without a tick and hide it at once, Next round out of
-    reach (review 2026-12-07).
+    earlier day's, so it does not count in today's `done/total`. A total lowered
+    in Edit to what is done reaches the goal too: that day its row stands in Goals & Later
+    (taken off Today if it was moved there) with its congratulation and choices, then
+    hides as any reached goal (*user*, 2026-12-07; it used to hide at once, Next round out
+    of reach for good).
   - **All done:** when Today's count is complete (done equals total and the total is
     at least 1, including a Goals & Later item ticked today), one quiet line, "All done
     for today", shows above Today's rows (in place of "Nothing for today." or

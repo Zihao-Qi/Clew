@@ -1275,7 +1275,6 @@ final class AppModel {
         case .titleTooLong(let max): String(localized: "Keep the name under \(max) characters.")
         case .invalidURL: String(localized: "Links must start with http:// or https://.")
         case .invalidTarget: String(localized: "Pick a total between 1 and 100,000.")
-        case .totalNotAboveDone(let done): String(localized: "Pick a total above \(done), what's done so far.")
         case .invalidSchedule: String(localized: "Pick at least one day.")
         case .reminderTimePassed: String(localized: "That time has passed today.")
         case .goalReached: String(localized: "Goal reached! Start a next round or raise the target.")

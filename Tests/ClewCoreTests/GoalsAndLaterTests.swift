@@ -21,24 +21,28 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
     func below() throws -> [String] { try clew.today().goalsAndLater.map(\.item.title) }
     func livePlans(_ id: UUID) -> [Plan] { store.state.plans.values.filter { $0.itemId == id && $0.voidedAt == nil } }
 
-    /// A total lowered to what is done would reach the goal without a tick and hide it at
-    /// once, Next round out of reach: Edit refuses it (review 2026-12-07).
-    @Test func editRefusesATotalAtOrBelowWhatIsDone() throws {
+    /// A total lowered in Edit to what is done reaches the goal: that day its row stands
+    /// in Goals & Later with its choices (off Today if moved there), then hides; a rename
+    /// keeping the total never brings a hidden goal back (user, 2026-12-07).
+    @Test func aGoalReachedByEditIsCelebratedThatDay() throws {
         let id = try add("Read 30 pages", .goal(target: 30))
         for _ in 0..<10 { try clew.checkIn(itemId: id) }
         clock.set(at(11, 9))                                  // the next day, nothing ticked
-        for total in [10, 4] {
-            #expect(throws: ClewError.totalNotAboveDone(10)) {
-                try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: total))
-            }
-        }
-        _ = try clew.editItem(id: id, ItemEdit(title: "Read 11 pages", url: nil, target: 11))
-        #expect(try below() == ["Read 11 pages"])
-        _ = try clew.editItem(id: id, ItemEdit(title: "Read 11", url: nil, target: 11))   // same total: a rename
-        #expect(try below() == ["Read 11"])
-        try clew.checkIn(itemId: id)                          // reached: 11 of 11
-        _ = try clew.editItem(id: id, ItemEdit(title: "Read eleven", url: nil, target: 11))   // still a rename
-        #expect(try clew.today().goalsAndLater.first { $0.id == id }?.item.title == "Read eleven")
+        try clew.moveToToday(itemId: id)
+        #expect(try today() == ["Read 30 pages"])
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 10))
+        let list = try clew.today()
+        #expect(list.rows.isEmpty && list.total == 0)         // off Today, not an undone row
+        let row = try #require(list.goalsAndLater.first { $0.id == id })
+        #expect(row.isGoalReached && !row.isDone)
+        clock.set(at(12, 9))
+        #expect(try below().isEmpty)                          // hidden from the next day
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read ten pages", url: nil, target: 10))
+        #expect(try below().isEmpty)                          // a rename brings nothing back
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read ten pages", url: nil, target: 8))
+        #expect(try below() == ["Read ten pages"])            // lowered again: reached today
+        try clew.startNextRound(itemId: id)
+        #expect(try clew.today().goalsAndLater.first { $0.id == id }?.isGoalReached == false)
     }
 
     @Test func movedToTodayForTodayOnlyThenBackAtItsOldPlace() throws {
