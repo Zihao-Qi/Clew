@@ -336,27 +336,42 @@ struct NewStepLine: View {
     @FocusState private var focused: Bool
 
     private var canAdd: Bool { model.row(taskId).map(model.canAddStep) ?? false }
+    private var typed: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Suggestions shown and nothing typed: no empty line above them (user, 2026-12-08);
+    /// right-click › Add Step… types one. Text typed before keeps its line.
+    private var lineHidden: Bool { ask.isShown && !typed }
+    private var againAction: (() -> Void)? {
+        guard lineHidden else { return nil }
+        return { suggest() }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "circle")
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-                TextField(text: $text) { Text("New step") }
-                    .textFieldStyle(.plain)
-                    .focused($focused)
-                    .onSubmit(save)
-                    .accessibilityLabel(Text("New step of \(taskTitle)"))
-                if model.canSuggestSteps(taskId) || ask.isThinking {
-                    SuggestButton(ask: ask, title: false, start: suggest)
+            if !lineHidden {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle")
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                    TextField(text: $text) { Text("New step") }
+                        .textFieldStyle(.plain)
+                        .focused($focused)
+                        .onSubmit(save)
+                        .accessibilityLabel(Text("New step of \(taskTitle)"))
+                    if model.canSuggestSteps(taskId) || ask.isThinking {
+                        SuggestButton(ask: ask, title: false, start: suggest)
+                    }
                 }
+                .padding(.leading, StepMetrics.leading)
+                .padding(.trailing, 12)
+                .padding(.vertical, 3)
+                .debugFrame("newStepField:\(taskId)")
             }
-            .padding(.leading, StepMetrics.leading)
-            .padding(.trailing, 12)
-            .padding(.vertical, 3)
-            SuggestionList(ask: ask, leading: StepMetrics.leading) { model.addSuggestedStep(to: taskId, title: $0) }
+            SuggestionList(ask: ask, leading: StepMetrics.leading, again: againAction, escDismisses: lineHidden) {
+                model.addSuggestedStep(to: taskId, title: $0)
+            }
         }
+        // The suggestions went (all added, Dismiss) with nothing typed: the line goes too.
+        .onChange(of: ask.isShown) { was, now in if was, !now, !ask.isThinking, !typed { close() } }
         // Esc anywhere in the line, the suggestions' buttons too (review).
         .onExitCommand { ask.cancel(); close() }
         .background(OutsideClickWatcher(onOutside: close))
