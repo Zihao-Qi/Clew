@@ -114,6 +114,19 @@ public enum NotificationPlanner {
         return delivered.filter { $0.hasPrefix(idPrefix + "ask.") && !keep.contains($0) }.sorted()
     }
 
+    /// The day a reminder notification was for, from its id
+    /// (`clew.reminder.<item>.<day>`); nil for any other notification.
+    public static func reminderDay(_ id: String) -> LocalDay? {
+        guard id.hasPrefix(idPrefix + "reminder."), let last = id.split(separator: ".").last else { return nil }
+        return LocalDay(string: String(last))
+    }
+
+    /// Delivered reminders whose day is over (SPEC 2026-12-08): withdrawn at the
+    /// rollover, as a slot block's question is, so yesterday's Done can't tick today.
+    public static func staleReminders(delivered: [String], today: LocalDay) -> [String] {
+        delivered.filter { id in reminderDay(id).map { $0 < today } ?? false }.sorted()
+    }
+
     /// Rotates through the kind lines so two evenings in a row never repeat.
     public static func kindLine(for day: LocalDay) -> Int {
         ((day.ordinal % kindLineCount) + kindLineCount) % kindLineCount

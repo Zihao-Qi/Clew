@@ -86,7 +86,9 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    a chosen time on each day the item is on Today (*changed* 2026-11-15: or in Goals
    & Later) and not done yet, with **Done**,
    **Later** (once-items and links only; *changed* 2026-11-15: removed) and **Open**
-   (only when it has a link). No repeats within a day, no escalation.
+   (only when it has a link). No repeats within a day, no escalation. A reminder is
+   for its own day (*changed* 2026-12-08): one still in Notification Center at the
+   rollover is withdrawn, and its Done, if tapped before that, ticks nothing.
 7. **Day summaries** (each optional): morning "6 today" at 9:00, evening "5/6 done"
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
    with no ticks gets an encouraging line instead of "0/6".
@@ -1176,7 +1178,10 @@ stopped daily use, not adding features.
 - Reminders fire on every day the item is on Today until done, once per day; "Later"
   moves a once-item or link to the Later pile (*changed* 2026-11-15: fires in either
   list; the Later button is removed); "Open" appears only for links
-  (2026-11-08, v1b).
+  (2026-11-08, v1b). *Changed* 2026-12-08 (Opus review): yesterday's reminder, left
+  in Notification Center, ticked today when its Done was tapped the next morning; now a
+  reminder is withdrawn at the rollover, like a slot block's "Done?", and a stale Done
+  ticks nothing.
 - Counted goals have rounds; reaching the total stops counting until the user picks
   next round, a higher target, or done (2026-11-08, after first use).
 - A pasted link goes to Today by default, not Later; `↗` is replaced by a clickable

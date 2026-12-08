@@ -353,6 +353,15 @@ public final class Clew: Sendable {
         return (g > split ? order[g - 1] : nil, g < order.count ? order[g] : nil)
     }
 
+    /// A reminder notification's Done (SPEC 2026-12-08): ticks only on the day the
+    /// reminder was for. One left from an earlier day does nothing; it is withdrawn at
+    /// the rollover, but may be tapped before Clew has run since.
+    @discardableResult
+    public func reminderDone(itemId: UUID, notificationId: String) throws -> CheckIn? {
+        guard NotificationPlanner.reminderDay(notificationId) == currentDay() else { return nil }
+        return try checkIn(itemId: itemId, source: .notification)
+    }
+
     /// One click on `○`. Once-items and habits record at most one check-in per day,
     /// so a double click is harmless. A counted goal records `+1` every time until
     /// its target is reached; then the user chooses a next round or a higher target.

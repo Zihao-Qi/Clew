@@ -11,7 +11,8 @@ import UserNotifications
 final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     /// `answer`: Done (or +1) on a slot block's "Done?", by block, so it never ticks a
     /// later day (SPEC 2026-11-10).
-    enum Action: Sendable { case done(UUID), open(UUID), answer(UUID) }
+    /// `done` carries the notification's id: a reminder's Done ticks only on its own day.
+    enum Action: Sendable { case done(UUID, notificationId: String), open(UUID), answer(UUID) }
 
     private let center = UNUserNotificationCenter.current()
     private let onAction: @MainActor (Action) -> Void
@@ -167,10 +168,12 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     private static let plusOneAction = UNNotificationAction(identifier: "done", title: String(localized: "+1"))
 
     /// A slot block's question goes once it is answered or its day is over: delivered
-    /// "Done?" notifications for blocks no longer asking are removed.
-    func withdrawQuestions(keeping asking: Set<UUID>) async {
-        let delivered = await center.deliveredNotifications()
-        let stale = NotificationPlanner.staleQuestions(delivered: delivered.map(\.request.identifier), asking: asking)
+    /// "Done?" notifications for blocks no longer asking are removed. So are reminders
+    /// whose day is over (SPEC 2026-12-08).
+    func withdrawStale(keeping asking: Set<UUID>, today: LocalDay) async {
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        let stale = NotificationPlanner.staleQuestions(delivered: delivered, asking: asking)
+            + NotificationPlanner.staleReminders(delivered: delivered, today: today)
         if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
     }
 
@@ -204,7 +207,7 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         guard let raw = response.notification.request.content.userInfo["itemId"] as? String,
               let itemId = UUID(uuidString: raw) else { return }
         let action: Action? = switch actionId {
-        case "done": .done(itemId)
+        case "done": .done(itemId, notificationId: response.notification.request.identifier)
         // An old notification's "later" (before 2026-11-15) does nothing.
         case "open": .open(itemId)
         default: nil

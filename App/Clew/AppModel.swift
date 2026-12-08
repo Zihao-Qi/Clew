@@ -362,7 +362,8 @@ final class AppModel {
         guard let clew, let notifications, let plan = try? clew.plannedNotifications() else { return }
         notifications.reconcile(plan)
         if let asking = try? clew.askingBlockIds() {
-            Task { await notifications.withdrawQuestions(keeping: asking) }
+            let today = clew.currentDay()
+            Task { await notifications.withdrawStale(keeping: asking, today: today) }
         }
     }
 
@@ -406,7 +407,7 @@ final class AppModel {
 
     private func handle(_ action: NotificationsAdapter.Action) {
         switch action {
-        case .done(let id): run { try $0.checkIn(itemId: id, source: .notification) }
+        case .done(let id, let notificationId): run { try $0.reminderDone(itemId: id, notificationId: notificationId) }
         case .answer(let blockId): run { try $0.answerSlotBlock(id: blockId) }
         case .open(let id):
             // From the database, not today's rows: the notification may be clicked after

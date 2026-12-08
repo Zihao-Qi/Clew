@@ -76,6 +76,29 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
                 == ["clew.ask.\(answered.uuidString)"])
     }
 
+    /// SPEC 2026-12-08: a reminder left in Notification Center until the next day is
+    /// withdrawn; its Done, tapped before that, ticks nothing.
+    @Test func yesterdaysRemindersAreWithdrawn() {
+        let item = UUID().uuidString
+        let delivered = ["clew.reminder.\(item).2026-11-09", "clew.reminder.\(item).2026-11-10",
+                         "clew.reminder.\(item).2026-11-11", "clew.evening.2026-11-10",
+                         "clew.ask.\(UUID().uuidString)", "other.app.2026-11-09"]
+        #expect(NotificationPlanner.staleReminders(delivered: delivered, today: LocalDay(string: "2026-11-11")!)
+                == ["clew.reminder.\(item).2026-11-09", "clew.reminder.\(item).2026-11-10"])
+    }
+
+    @Test func aRemindersDoneTicksOnlyOnItsDay() throws {
+        let id = try clew.addItem(NewItem(title: "vitamins", shape: .habit(.daily))).id
+        let tuesdays = "clew.reminder.\(id.uuidString).2026-11-10"
+        clock.set(at(11, 8))                                       // Wednesday morning
+        #expect(try clew.reminderDone(itemId: id, notificationId: tuesdays) == nil)
+        #expect(ticks(id).isEmpty)
+        clock.set(at(11, 2))                                       // still Tuesday before 4 a.m.
+        try clew.reminderDone(itemId: id, notificationId: tuesdays)
+        #expect(ticks(id).map(\.localDay.description) == ["2026-11-10"])
+        #expect(ticks(id).first?.source == .notification)
+    }
+
     @Test func aSlotThatHasStartedIsNotPlacedThatDay() throws {
         let id = try habit()
         try settle(at: at(10, 8, 30))                             // the Mac was off until 8:30
