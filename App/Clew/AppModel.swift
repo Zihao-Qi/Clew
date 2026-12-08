@@ -1221,7 +1221,26 @@ final class AppModel {
 
     /// The page title for a pasted link, or nil.
     func fetchTitle(for url: URL) async -> String? {
-        await TitleFetcher.title(for: url)
+        titleFetches += 1
+        lastTitleFetch = url
+        return await loadTitle(url)
+    }
+
+    /// How long typing must pause before a link in the box is loaded.
+    static let typingPause: Duration = .milliseconds(400)
+    /// Page loads started, for the new-task check.
+    private(set) var titleFetches = 0
+    private(set) var lastTitleFetch: URL?
+    /// The page load itself; the new-task check swaps it for one that stays off the network.
+    @ObservationIgnored var loadTitle: (URL) async -> String? = { await TitleFetcher.title(for: $0) }
+
+    /// The title for a link in an entry box, loaded once typing pauses: a link typed key
+    /// by key is a new link at every key, and only the one the user stops at is loaded.
+    /// Nil if the box changed meanwhile (the caller cancels this task).
+    func fetchTitleOnceTypingPauses(for url: URL) async -> String? {
+        try? await Task.sleep(for: Self.typingPause)
+        guard !Task.isCancelled else { return nil }
+        return await fetchTitle(for: url)
     }
 
     @discardableResult

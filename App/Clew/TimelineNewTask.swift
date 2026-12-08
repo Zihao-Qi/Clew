@@ -80,11 +80,16 @@ struct NewTaskBox: View {
     private func textChanged() {
         // A pasted link gets its page title, as in `+ add`.
         let parsed = QuickEntry.parse(text)
-        guard parsed.isBareLink, let url = parsed.url else { return }
+        guard parsed.isBareLink, let url = parsed.url else {
+            // No longer a bare link: a load still waiting for the pause is not wanted.
+            fetchTask?.cancel()
+            fetchTask = nil
+            return
+        }
         let typed = text
         fetchTask?.cancel()
         fetchTask = Task {
-            let title = await model.fetchTitle(for: url)
+            let title = await model.fetchTitleOnceTypingPauses(for: url)
             guard !Task.isCancelled else { return }
             fetchTask = nil
             if let title, text == typed {
