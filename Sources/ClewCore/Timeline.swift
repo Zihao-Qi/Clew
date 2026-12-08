@@ -700,7 +700,7 @@ extension Clew {
     private func untickStepOfBlock(_ b: TimeBlock, now: Date, _ w: any StoreWriter) throws -> Bool {
         guard let stepId = b.stepId, try Self.stands(b.stepTickId, taskId: b.itemId, w),
               let step = try w.step(id: stepId) else { return false }
-        try Self.untick(step, at: now, w)
+        try Self.untick(step, today: b.localDay, at: now, w)
         return true
     }
 

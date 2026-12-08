@@ -215,16 +215,20 @@ extension Clew {
     /// they were before its tick, and this step is open (SPEC 2026-11-21).
     public func untickStep(id: UUID) throws {
         let now = clockForQueries.now()
+        let today = currentDay()
         try storeForQueries.write { w in
             guard let step = try w.step(id: id), step.deletedAt == nil else { throw ClewError.itemNotFound }
-            try Self.untick(step, at: now, w)
+            try Self.untick(step, today: today, at: now, w)
         }
     }
 
     /// Inside a write: the step's ticks are voided, and its task's check-ins (a done task
-    /// is unticked too).
-    static func untick(_ step: Step, at now: Date, _ w: any StoreWriter) throws {
-        for c in try w.checkIns(itemIds: [step.taskId], from: allDays) {
+    /// is unticked too). Not on a task done on an earlier day: that would change a past
+    /// day, as Add Step would (review 2026-12-07: Details left open across the rollover).
+    static func untick(_ step: Step, today: LocalDay, at now: Date, _ w: any StoreWriter) throws {
+        let ticks = try w.checkIns(itemIds: [step.taskId], from: allDays)
+        guard ticks.allSatisfy({ $0.localDay == today }) else { throw ClewError.notAllowed }
+        for c in ticks {
             try w.voidCheckIn(id: c.id, at: now, reason: "undo")
         }
         for t in try w.stepTicks(taskIds: [step.taskId]) where t.stepId == step.id {
