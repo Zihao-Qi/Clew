@@ -91,8 +91,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
    with no ticks gets an encouraging line instead of "0/6".
 8. **Local data.** A SQLite database (GRDB) in Application Support. One-click JSON
-   export. No account. The only internet use (besides the opt-in update check below) is fetching a pasted link's title: one
-   load of that page (and its redirects), no cookies, nothing else sent. While a
+   export. No account. The only internet use (besides the opt-in update check below) is fetching the title of a link
+   pasted or typed alone into an entry box, once typing pauses: one load of that page (and its redirects), no cookies, nothing else sent. While a
    browser is paired (v1.1), Clew also listens on this Mac only (`127.0.0.1`) for
    its extension. With calendar access (v1.2), Clew reads today's events from macOS
    Calendar on this Mac; it never stores them, and changes one only when you edit it
@@ -1183,8 +1183,9 @@ stopped daily use, not adding features.
   title with a link mark (2026-11-08, after first use).
 - Pasted links get their page title fetched (2026-11-08, after first use); this is
   then the app's only internet use (the v1.1 extension connection stays on this Mac;
-  the update check, off by default, was added 2026-11-13). A link typed rather than
-  pasted is loaded once typing pauses (0.4 s), not at every key (2026-12-08).
+  the update check, off by default, was added 2026-11-13). A link in an entry box,
+  typed or pasted, is loaded once typing pauses (0.4 s), not at every key; a load not
+  yet started is dropped when the box no longer holds a bare link or closes (2026-12-08).
 - The menu bar title is an icon plus `done/total`, not the word "Clew" (2026-11-08, v1a;
   *changed* 2026-11-18: a ring, or `done/total` alone; the icon only with nothing on Today).
 - **The menu bar ring (2026-11-18, *user*):** Settings › General › Menu bar picks

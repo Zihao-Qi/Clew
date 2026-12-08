@@ -169,6 +169,9 @@ M = [
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
     ("Typed link loaded at every key", A + "AppModel.swift",
      "        try? await Task.sleep(for: Self.typingPause)\n", "", NEWTASK),
+    ("Link left for words still loaded", A + "TimelineNewTask.swift",
+     "        guard parsed.isBareLink, let url = parsed.url else {\n            // No longer a bare link: a load still waiting for the pause is not wanted.\n            fetchTask?.cancel()\n",
+     "        guard parsed.isBareLink, let url = parsed.url else {\n            // No longer a bare link: a load still waiting for the pause is not wanted.\n", NEWTASK),
     ("Event Undo overwrites a new end", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.title != left.title {", EVENT),
     # Notes (SPEC "Notes")

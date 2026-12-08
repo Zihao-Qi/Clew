@@ -384,12 +384,22 @@ enum Snapshot {
                 report("Esc drops it", probe.draft == nil && !titles().contains("dropped"))
 
                 // A link typed key by key is loaded once typing pauses, not at every key
-                // (Opus review, 2026-12-07). `.invalid` never resolves.
+                // (Opus review, 2026-12-07); one that stops being a bare link in time is not
+                // loaded. Every prefix of the address is on this Mac (port 9 refuses).
                 try await mouse(x, y2, clicks: 2)
-                let fetches = model.titleFetches
-                try await type("https://clew.invalid/a")
+                var fetches = model.titleFetches
+                try await type("http://127.0.0.1:9/a")
                 try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
-                report("a typed link is loaded once (\(model.titleFetches - fetches))", model.titleFetches - fetches == 1)
+                report("a typed link is loaded once, at the link typed (\(model.titleFetches - fetches))",
+                       probe.draft != nil && model.titleFetches - fetches == 1
+                       && model.lastTitleFetch?.absoluteString == "http://127.0.0.1:9/a")
+                try await key("\u{1b}", code: 53)
+                try await mouse(x, y2, clicks: 2)
+                fetches = model.titleFetches
+                try await type("http://127.0.0.1:9/b x")
+                try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                report("a link with words typed after it is not loaded (\(model.titleFetches - fetches))",
+                       probe.draft != nil && model.titleFetches == fetches)
                 try await key("\u{1b}", code: 53)
 
                 try await mouse(x, y2, clicks: 2)

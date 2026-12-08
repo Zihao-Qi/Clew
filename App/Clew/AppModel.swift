@@ -1222,6 +1222,7 @@ final class AppModel {
     /// The page title for a pasted link, or nil.
     func fetchTitle(for url: URL) async -> String? {
         titleFetches += 1
+        lastTitleFetch = url
         return await TitleFetcher.title(for: url)
     }
 
@@ -1229,6 +1230,7 @@ final class AppModel {
     static let typingPause: Duration = .milliseconds(400)
     /// Page loads started, for the new-task check.
     private(set) var titleFetches = 0
+    private(set) var lastTitleFetch: URL?
 
     /// The title for a link in an entry box, loaded once typing pauses: a link typed key
     /// by key is a new link at every key, and only the one the user stops at is loaded.

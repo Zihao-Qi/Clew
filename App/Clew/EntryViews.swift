@@ -235,6 +235,7 @@ struct AddView: View {
         }
         .padding(12)
         .onAppear { focused = true }
+        .onDisappear { fetchTask?.cancel() }
     }
 
     private func textChanged() {
@@ -242,6 +243,10 @@ struct AddView: View {
         let parsed = QuickEntry.parse(text)
         if parsed.isBareLink, let url = parsed.url {
             fetchTitle(url, typed: text)
+        } else {
+            // No longer a bare link: a load still waiting for the pause is not wanted.
+            fetchTask?.cancel()
+            fetchTask = nil
         }
     }
 
