@@ -98,9 +98,10 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
    with no ticks gets an encouraging line instead of "0/6".
 8. **Local data.** A SQLite database (GRDB) in Application Support. One-click JSON
-   export. No account. **One Clew at a time** (2026-12-08, Opus review): a second copy
-   started while one runs (a Homebrew one beside a local build, or the same one twice)
-   opens the running Clew's menu and quits before touching the data. The only internet use (besides the opt-in update check below) is fetching the title of a link
+   export. No account. **One Clew at a time** (2026-12-08, Opus review): another copy
+   started while one runs (a Homebrew one beside a local build) opens the running
+   Clew's menu and quits before touching the data. Opening the running Clew again
+   (Finder, Spotlight) opens its menu too. The only internet use (besides the opt-in update check below) is fetching the title of a link
    pasted or typed alone into an entry box, once typing pauses: one load of that page (and its redirects), no cookies, nothing else sent. While a
    browser is paired (v1.1), Clew also listens on this Mac only (`127.0.0.1`) for
    its extension. With calendar access (v1.2), Clew reads today's events from macOS

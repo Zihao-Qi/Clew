@@ -7,6 +7,7 @@ import SwiftUI
 @main
 struct ClewApp: App {
     @State private var model: AppModel
+    @NSApplicationDelegateAdaptor(ClewAppDelegate.self) private var appDelegate
 
     init() {
         #if DEBUG
@@ -110,7 +111,8 @@ struct ClewApp: App {
         Self.holdTheOnlyInstance()
         let model = AppModel()
         _model = State(initialValue: model)
-        SecondLaunch.listen { model.openMenuForSecondLaunch() }
+        SecondLaunch.listen { model.openMenu() }
+        ClewAppDelegate.onReopen = { model.openMenu() }
     }
 
     /// Held while Clew runs; released by the system when it ends.
@@ -143,6 +145,17 @@ struct ClewApp: App {
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+    }
+}
+
+/// Opening Clew while it runs (Finder, Spotlight, `open`) starts no second copy: macOS
+/// asks the running one to reopen, and it opens its menu (SPEC 2026-12-08).
+final class ClewAppDelegate: NSObject, NSApplicationDelegate {
+    @MainActor static var onReopen: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainActor.assumeIsolated { Self.onReopen?() }
+        return false
     }
 }
 

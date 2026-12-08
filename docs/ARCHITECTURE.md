@@ -941,7 +941,9 @@ evidence-integrity rules.
   takes an exclusive `flock` on `clew.lock` beside it (`ClewStore.InstanceLock`), held
   until the process ends (the system releases it on a crash too). A second copy finds it
   held, posts the distributed notification `io.github.zihao-qi.clew.second-launch` (no
-  data; the running Clew opens its menu) and exits. A lock file that cannot be opened
+  data; the running Clew opens its menu) and exits. Opening the same running app again
+  starts no process: `applicationShouldHandleReopen` opens the menu. Both, and a clicked
+  notification, go through `AppModel.openMenu()`, which opens once per burst. A lock file that cannot be opened
   lets Clew start anyway. The debug checks start before this point, so they run beside
   a running Clew.
 - **Forward-only, versioned migrations** using GRDB `DatabaseMigrator`. Every

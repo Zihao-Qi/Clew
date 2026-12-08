@@ -416,27 +416,26 @@ final class AppModel {
             if let url = (try? clew?.item(id: id))??.url { open(url) }
         case .clicked(let notificationId):
             notificationClick = (try? clew?.clicked(notificationId: notificationId)) ?? .list
-            // Opened once: a second click while it opens must not toggle it closed. A
-            // request the menu did not take (it failed to open) is dropped, so it never
-            // greets a later opening.
-            guard !isMenuOpen, !openingForClick else { return }
-            openingForClick = true
-            MenuBarExtraToggle.toggle()
-            Task {
-                try? await Task.sleep(for: .seconds(2))
-                openingForClick = false
-                if !isMenuOpen { notificationClick = nil }
-            }
+            openMenu()
         }
     }
 
-    @ObservationIgnored private var openingForClick = false
+    @ObservationIgnored private var openingMenu = false
 
-    /// Another copy of Clew was started and quit (SPEC 2026-12-08): this one opens its
-    /// menu, as if the user had opened it; an open menu stays open.
-    func openMenuForSecondLaunch() {
-        guard !isMenuOpen else { return }
+    /// Opens the menu unless it is open (SPEC 2026-12-08): a clicked notification, a
+    /// second copy of Clew started, or Clew opened again from Finder or Spotlight. Once per
+    /// burst: a second request while it opens must not toggle it closed. A notification's
+    /// page the menu did not take (it failed to open) is dropped, so it never greets a
+    /// later opening.
+    func openMenu() {
+        guard !isMenuOpen, !openingMenu else { return }
+        openingMenu = true
         MenuBarExtraToggle.toggle()
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            openingMenu = false
+            if !isMenuOpen { notificationClick = nil }
+        }
     }
 
     /// Where a clicked notification asked the menu to be; the menu's root takes it and
