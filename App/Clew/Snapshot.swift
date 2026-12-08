@@ -385,7 +385,8 @@ enum Snapshot {
 
                 // A link typed key by key is loaded once typing pauses, not at every key
                 // (Opus review, 2026-12-07); one that stops being a bare link in time is not
-                // loaded. Every prefix of the address is on this Mac (port 9 refuses).
+                // loaded. Counted, never sent: the load is swapped for one with no network.
+                model.loadTitle = { _ in nil }
                 try await mouse(x, y2, clicks: 2)
                 var fetches = model.titleFetches
                 try await type("http://127.0.0.1:9/a")
@@ -398,9 +399,13 @@ enum Snapshot {
                 fetches = model.titleFetches
                 try await type("http://127.0.0.1:9/b x")
                 try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                // Return saves what was typed: proof that the link and the words both went in.
+                try await key("\r", code: 36)
+                let typedLink = model.today?.rows.first { $0.item.title == "x" }
                 report("a link with words typed after it is not loaded (\(model.titleFetches - fetches))",
-                       probe.draft != nil && model.titleFetches == fetches)
-                try await key("\u{1b}", code: 53)
+                       model.titleFetches == fetches && typedLink?.item.url?.absoluteString == "http://127.0.0.1:9/b")
+                if let typedLink { model.delete(typedLink.id) }
+                try await Task.sleep(for: .milliseconds(200))
 
                 try await mouse(x, y2, clicks: 2)
                 try await type("clicked away")

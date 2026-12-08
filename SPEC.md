@@ -1185,7 +1185,8 @@ stopped daily use, not adding features.
   then the app's only internet use (the v1.1 extension connection stays on this Mac;
   the update check, off by default, was added 2026-11-13). A link in an entry box,
   typed or pasted, is loaded once typing pauses (0.4 s), not at every key; a load not
-  yet started is dropped when the box no longer holds a bare link or closes (2026-12-08).
+  yet started is dropped when the box no longer holds a bare link, or is saved or
+  cancelled (2026-12-08).
 - The menu bar title is an icon plus `done/total`, not the word "Clew" (2026-11-08, v1a;
   *changed* 2026-11-18: a ring, or `done/total` alone; the icon only with nothing on Today).
 - **The menu bar ring (2026-11-18, *user*):** Settings › General › Menu bar picks
