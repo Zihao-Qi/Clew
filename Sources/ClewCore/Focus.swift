@@ -132,7 +132,13 @@ extension Clew {
     public func extendFocus() throws {
         guard try focusTimer()?.phase == .focus else { throw ClewError.notAllowed }   // breaks stay 5 minutes
         try changeTimer { t, now in
-            t.length = max(t.length, t.elapsed(at: now)) + TimeInterval(Self.extraMinutes * 60)
+            // Pressed long after Time's up (the timer was forgotten): the time past the
+            // 15 minutes that count is left out, as a pause, so it is not recorded once the
+            // timer is extended (review 2026-12-07). The countdown still ends 5 minutes on.
+            let elapsed = t.elapsed(at: now)
+            let counted = t.length + TimeInterval(Self.focusOverrunMinutes * 60)
+            if elapsed > counted { t.pausedFor += elapsed - counted }
+            t.length = max(t.length, min(elapsed, counted)) + TimeInterval(Self.extraMinutes * 60)
         }
     }
 

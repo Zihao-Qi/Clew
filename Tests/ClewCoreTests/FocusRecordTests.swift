@@ -77,6 +77,18 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(sessions.map(\.minutes).sorted() == [24, 30, 40])
     }
 
+    /// "5 more min" pressed hours after Time's up does not bring the forgotten hours back;
+    /// the countdown still ends 5 minutes later (review 2026-12-07).
+    @Test func aLateFiveMoreMinutesDoesNotCountTheForgottenHours() throws {
+        let id = try task()
+        try clew.startFocus(itemId: id, minutes: 10)
+        clock.set(local(10, 15, 0)); try clew.extendFocus()         // five hours on
+        let timer = try #require(try clew.focusTimer())
+        #expect(timer.remaining(at: clock.now()) == 5 * 60)
+        clock.set(local(10, 15, 5)); try clew.finishFocus()
+        #expect(sessions.map(\.minutes) == [30])                   // 10 + 15 + 5
+    }
+
     @Test func breaksAndMomentsAreNotRecorded() throws {
         let id = try task()
         try clew.startFocus(itemId: id, minutes: 10)
