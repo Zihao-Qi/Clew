@@ -295,7 +295,10 @@ gains the Goals & Later rows and the counts: Today = items due today (once/link 
 day (ordered by their plan's Today sort key, merged with Today's own `sortKey`s; a
 nil key, or an item due on its own, uses the item's `sortKey`);
 Goals & Later = active goals not reached (a goal reached today keeps its congratulation
-row where it is, then hides as now; Next round / Raise target bring it back) and
+row where it is, then hides as now; Next round / Raise target bring it back; one
+reached by Edit, its total lowered to what is done, keeps it in Goals & Later that day:
+Edit voids today's plan and saves the setting `goalReachedByEdit.<id>` = {day, round
+start}, which any later change of the total sets to null, 2026-12-07) and
 `.later` non-collection items not done (a once/link with a live tick on an earlier day
 is done and left out, as `dueState` does), minus those planned for the day, ordered by
 `(sortKey, createdAt, id)`; `done/total` = Today's rows plus Goals & Later rows ticked

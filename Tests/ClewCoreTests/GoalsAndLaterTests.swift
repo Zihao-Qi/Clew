@@ -21,6 +21,92 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
     func below() throws -> [String] { try clew.today().goalsAndLater.map(\.item.title) }
     func livePlans(_ id: UUID) -> [Plan] { store.state.plans.values.filter { $0.itemId == id && $0.voidedAt == nil } }
 
+    /// A total lowered in Edit to what is done reaches the goal: that day its row stands
+    /// in Goals & Later with its choices (off Today if moved there), then hides; a rename
+    /// keeping the total never brings a hidden goal back (user, 2026-12-07).
+    @Test func aGoalReachedByEditIsCelebratedThatDay() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))                                  // the next day, nothing ticked
+        try clew.moveToToday(itemId: id)
+        #expect(try today() == ["Read 30 pages"])
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 10))
+        let list = try clew.today()
+        #expect(list.rows.isEmpty && list.total == 0)         // off Today, not an undone row
+        let row = try #require(list.goalsAndLater.first { $0.id == id })
+        #expect(row.isGoalReached && !row.isDone)
+        clock.set(at(12, 9))
+        #expect(try below().isEmpty)                          // hidden from the next day
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read ten pages", url: nil, target: 10))
+        #expect(try below().isEmpty)                          // a rename brings nothing back
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read ten pages", url: nil, target: 8))
+        #expect(try below() == ["Read ten pages"])            // lowered again: reached today
+        clock.set(at(12, 9, 1)); try clew.startNextRound(itemId: id)
+        #expect(try clew.today().goalsAndLater.first { $0.id == id }?.isGoalReached == false)
+    }
+
+    /// A lowering marks its own round only: a next round reached on another day, with the
+    /// clock then back on the lowering's day, is not celebrated (GPT review).
+    @Test func aReachByEditBelongsToItsRound() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 1))   // reached by Edit
+        clock.set(at(11, 9, 1)); try clew.startNextRound(itemId: id)
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)   // the new round reached, on the 12th
+        clock.set(at(11, 10))                                 // the clock goes back to the 11th
+        #expect(try below().isEmpty)
+    }
+
+    /// The same with the next round started at an earlier instant than the lowering (the
+    /// clock set back): it is still another round (GPT review).
+    @Test func aReachByEditIsNotARoundStartedEarlierOnTheClock() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 10))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 1))
+        clock.set(at(11, 9)); try clew.startNextRound(itemId: id)   // the clock set back
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)
+        clock.set(at(11, 11))
+        #expect(try below().isEmpty)
+    }
+
+    /// A raise after the lowering clears the mark: reached again by a tick dated another
+    /// day, it is not celebrated as the lowering (GPT review).
+    @Test func aChangedTotalClearsTheReachByEdit() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 10))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 11))
+        clock.set(at(12, 9)); try clew.checkIn(itemId: id)   // 11 of 11, on the 12th
+        clock.set(at(11, 10))
+        #expect(try below().isEmpty)
+    }
+
+    /// Priority turned on in the same Edit as the lowering, on a goal moved to Today: the
+    /// Edit saves (the priority check comes first) (GPT review).
+    @Test func aLoweringWithPriorityOnSaves() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        try clew.moveToToday(itemId: id)
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read", url: nil, target: 10, priority: true))
+        #expect(try clew.today().goalsAndLater.first { $0.id == id }?.isGoalReached == true)
+    }
+
+    /// Raising a total that is still reached is no new reach (GPT review).
+    @Test func raisingAReachedTotalIsNotCelebrated() throws {
+        let id = try add("Read 30 pages", .goal(target: 30))
+        for _ in 0..<10 { try clew.checkIn(itemId: id) }
+        clock.set(at(11, 9))
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 8))
+        clock.set(at(12, 9))
+        #expect(try below().isEmpty)
+        _ = try clew.editItem(id: id, ItemEdit(title: "Read 30 pages", url: nil, target: 9))
+        #expect(try below().isEmpty)
+    }
+
     @Test func movedToTodayForTodayOnlyThenBackAtItsOldPlace() throws {
         _ = try add("task", .today)
         _ = try add("first", .later)
