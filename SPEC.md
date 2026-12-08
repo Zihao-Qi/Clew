@@ -1292,7 +1292,8 @@ stopped daily use, not adding features.
     **Unticking the task** (its circle, Undo, Not finished) puts its steps back the way
     they were before that tick; when the tick came from its last step, that step is open
     again. **Unticking a step of a done task** unticks the task the same way, and that step
-    is open. While the task is done, all its steps show done.
+    is open; not on a task done on an earlier day, as with Add Step (review 2026-12-07: its
+    details, left open across the rollover, would have undone that day's tick). While the task is done, all its steps show done.
   - **Counting:** only the task's own tick counts: once in the menu bar's done/total, the
     ring (and its gold part for a priority), the Daruma, "All done for today", the day's
     summaries, last week's card and Done so far. Step ticks never count there. A step tick
