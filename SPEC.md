@@ -1420,16 +1420,20 @@ stopped daily use, not adding features.
     details, the menu closing, the rollover, another task's Add Step… (one line at a
     time) and the task becoming done or deleted all cancel it; nothing appears later.
   - **Suggestions** appear under the line (in the details: under the steps) as up to 5
-    quiet rows: a dotted circle, the text in secondary colour, **+** on each ("Add
+    quiet rows (*changed* 2026-12-08, *user*: while they show and nothing is typed in
+    the line, the empty line is hidden, so no blank step sits above them; ✨ moves beside
+    **Add all** and **Dismiss** as "Suggest other steps"; to type a step, right-click
+    the task › Add Step…; text typed before keeps its line): a dotted circle, the text in secondary colour, **+** on each ("Add
     <step>"), then **Add all** and **Dismiss** (no "Using ChatGPT plan" here, *user*
     2026-11-22: Settings › AI says it beside the model). Each is a short to-do item of
     2 to 5 words starting with a verb, like "Set a budget" (*user* 2026-11-22).
-    They count as part of the line, so clicking them never closes it. **+** adds that
+    They count as part of the line, so clicking them is not a click away from it. **+** adds that
     step at the end of the task's steps, as typing it would, and takes it off the list;
     **Add all** adds the rest in order. The block goes when it is empty, after Add all,
-    or on Dismiss; the line stays open either way. Esc, Return on the empty line,
-    closing the line, the menu closing, the rollover, and the task becoming done or
-    deleted drop them. Pressing ✨ again replaces them with a new set. In the details,
+    or on Dismiss; the line stays open if text was typed in it, and otherwise closes
+    with them (*changed* 2026-12-08). Esc (it presses Dismiss while the line is
+    hidden), Return on the empty line (while it shows), closing the line, the menu
+    closing, the rollover, and the task becoming done or deleted drop them. Pressing ✨ again replaces them with a new set. In the details,
     Esc goes back to the list as before (suggestions dropped). Nothing is added
     without a tap; suggestions are never kept.
   - **What is sent:** the task's title, its note, its steps' names and whether each is
