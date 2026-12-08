@@ -28,8 +28,12 @@ import Testing
         #expect(kept == Set(wednesdays.prefix(2 + 8)))
     }
 
-    @Test func futureDatedBackupsAreNotKept() {
+    /// The clock set back (or a move west): a copy dated after today may be the newest
+    /// one, and is never pruned (*changed* 2026-12-07, review; it used to be dropped).
+    @Test func futureDatedBackupsAreKept() {
         let today = day("2026-11-09")
-        #expect(BackupRetention.keep([day("2026-11-10"), today], today: today) == [today])
+        let old = today.adding(days: -40)
+        #expect(BackupRetention.keep([day("2026-11-10"), day("2026-12-20"), today, old], today: today)
+                == [day("2026-11-10"), day("2026-12-20"), today, old])
     }
 }

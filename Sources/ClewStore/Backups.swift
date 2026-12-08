@@ -26,8 +26,12 @@ public final class Backups: Sendable {
 
     public let databaseURL: URL
     public let directory: URL
-    /// Safety copies are kept apart from the daily rotation; the newest few stay.
+    /// Safety copies are kept apart from the daily rotation: the newest few, and every
+    /// one from the last week.
     public static let safetyCopiesKept = 3
+    /// Several restores in a row, looking for the right day, must not prune the copy of
+    /// the data from before the first of them (review 2026-12-07).
+    public static let safetyCopyDays = 7
 
     public init(databaseURL: URL) {
         self.databaseURL = databaseURL
@@ -86,7 +90,10 @@ public final class Backups: Sendable {
         // The newest by number, not by date: with the clock set back, the copy just made
         // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
         let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
-        for old in safety.dropFirst(Self.safetyCopiesKept) { try? FileManager.default.removeItem(at: old.url) }
+        let recent = today.adding(days: -Self.safetyCopyDays)
+        for old in safety.dropFirst(Self.safetyCopiesKept) where old.day < recent {
+            try? FileManager.default.removeItem(at: old.url)
+        }
         return url
     }
 
