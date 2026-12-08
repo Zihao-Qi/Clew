@@ -8,6 +8,9 @@ public enum ClewError: Error, Equatable, Sendable {
     case titleTooLong(max: Int)
     case invalidURL
     case invalidTarget
+    /// Edit: a goal's total at or below what is done in this round would reach it
+    /// without a tick, and hide it for good (review 2026-12-07).
+    case totalNotAboveDone(Int)
     case invalidSchedule
     /// A counted goal has reached its target: start a next round or raise it first.
     case goalReached
@@ -164,16 +167,8 @@ public final class Clew: Sendable {
         for id in ids {
             facts[id] = ItemFacts(recent: recent[id] ?? [], progressAmount: progress[id] ?? 0, roundStart: rounds[id])
         }
-        // A goal edited today keeps its row if reached: a total lowered to what is done
-        // reaches it without a tick, and it must still offer its choices (review
-        // 2026-12-07: it was hidden for good, Next round out of reach).
-        let zone = zonesForQueries.current()
-        let editedToday = items.filter {
-            $0.kind == .goal && LocalDay(of: $0.updatedAt, in: zone, rolloverHour: rolloverHour) == day
-        }.map(\.id)
         let late = Set(try lateBlockTicks(r, today: day).map(\.block.itemId))
             .union(try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day))
-            .union(editedToday)
         var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: late,
                                         planned: try Self.moved(r, on: day))
         list.waiting = try Self.waitingDays(r, after: day, among: list.goalsAndLater)
@@ -268,7 +263,12 @@ public final class Clew: Sendable {
                 guard edit.schedule == nil else { throw ClewError.notAllowed }
                 if case .set(let slot) = edit.slot, slot != nil { throw ClewError.notAllowed }
                 guard let t = edit.target else { throw ClewError.invalidTarget }
-                item.progress = .counter(target: try Self.validTarget(t))
+                let target = try Self.validTarget(t)
+                if target != item.progress.target {
+                    let done = try w.progressAmounts(itemIds: [id])[id] ?? 0
+                    guard target > done else { throw ClewError.totalNotAboveDone(done) }
+                }
+                item.progress = .counter(target: target)
             }
             if title != item.title { item.titleOrigin = .typed }
             item.title = title
