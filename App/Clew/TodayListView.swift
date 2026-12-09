@@ -47,6 +47,12 @@ struct TodayListView: View {
     @State private var hoveredItem: UUID?
     /// The step under the pointer, in an unfolded task: the Delete key deletes it.
     @State private var hoveredStep: UUID?
+    /// The row the arrow keys highlight (SPEC "Keyboard in the menu", *user* 2026-12-09):
+    /// none until the first arrow key; a mouse moved over a row clears it.
+    @State private var keyRow: UUID?
+    /// Where the pointer was when the keys last moved: rows scrolling under a still
+    /// pointer are not a mouse move.
+    @State private var keyPointer: NSPoint?
     /// The task whose Add Step… line is open (SPEC 2026-11-21). It lives with the list:
     /// leaving the list closes it.
     @State private var addingStep: UUID?
@@ -482,6 +488,7 @@ struct TodayListView: View {
                     dragActive: dragging != nil || lifted != nil,
                     onHoverChange: { inside in
                         if inside { hoveredItem = row.id } else if hoveredItem == row.id { hoveredItem = nil }
+                        if inside, keyRow != nil, NSEvent.mouseLocation != keyPointer { keyRow = nil }
                     },
                     steps: steps,
                     unfolded: model.isUnfolded(row.id),
@@ -499,6 +506,15 @@ struct TodayListView: View {
                 }
                 // What next?'s pick, shown for about a second (SPEC "What next?").
                 .background(model.highlightedRow == row.id ? Color.accentColor.opacity(0.18) : .clear)
+                // The arrow keys' row (SPEC "Keyboard in the menu").
+                .background {
+                    if keyRow == row.id {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.accentColor.opacity(0.16))
+                            .padding(.horizontal, 6)
+                            .debugFrame("keyRow:\(row.id)")
+                    }
+                }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: model.highlightedRow == row.id)
                 .accessibilityFocused($voiceOverRow, equals: row.id)
             if ((steps != nil && model.isUnfolded(row.id)) || adding) && dragging != row.id {
@@ -586,6 +602,81 @@ struct TodayListView: View {
             let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
             let quarter = Int(block.block.start.timeIntervalSince(day.start) / 60) / TimelineMetrics.quarter
             topQuarter = min(max(quarter - 1, 0), max(TimelineMetrics.quarters(day) - visible, 0))
+        }
+    }
+
+    // MARK: Keyboard in the menu (SPEC, *user* 2026-12-09)
+
+    /// Today's rows, then Goals & Later's, as shown.
+    private var keyRows: [UUID] { model.listRows.map(\.id) + model.goalsAndLater.map(\.id) }
+
+    /// While a name or a step is typed, or something is dragged, the keys are the
+    /// field's, as for Delete.
+    private var keysOff: Bool {
+        dragging != nil || lifted != nil || newTask != nil || addingStep != nil || model.renamingStep != nil
+    }
+
+    private var keyButtons: some View {
+        let on = keyRow != nil && !keysOff
+        return Group {
+            Button("Next row") { moveKey(by: 1) }
+                .keyboardShortcut(.downArrow, modifiers: [])
+                .disabled(keysOff || keyRows.isEmpty)
+            Button("Previous row") { moveKey(by: -1) }
+                .keyboardShortcut(.upArrow, modifiers: [])
+                .disabled(keysOff || keyRows.isEmpty)
+            Button("Tick") { if let row = keyRow.flatMap(model.row) { model.tap(row) } }
+                .keyboardShortcut(.space, modifiers: [])
+                .disabled(!on)
+            Button("Details") { if let id = keyRow { screen = .detail(id) } }
+                .keyboardShortcut(.return, modifiers: [])
+                .disabled(!on)
+            Button("Show steps") { if let id = keyRow, model.steps(of: id) != nil { model.setUnfolded(id, true) } }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+                .disabled(!on)
+            Button("Hide steps") { if let id = keyRow { model.setUnfolded(id, false) } }
+                .keyboardShortcut(.leftArrow, modifiers: [])
+                .disabled(!on)
+            // Esc clears the highlight; with none, Esc closes the menu as before.
+            Button("Clear") { keyRow = nil }
+                .keyboardShortcut(.cancelAction)
+                .disabled(!on)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)   // VoiceOver has its own row navigation
+    }
+
+    /// ↑/↓: the next row, stopping at the ends; the first press starts at the first row
+    /// (↓) or the last (↑). The row scrolls into view.
+    private func moveKey(by step: Int) {
+        let rows = keyRows
+        guard !rows.isEmpty else { return }
+        let next: Int
+        if let id = keyRow, let at = rows.firstIndex(of: id) {
+            next = min(max(at + step, 0), rows.count - 1)
+        } else {
+            next = step > 0 ? 0 : rows.count - 1
+        }
+        keyRow = rows[next]
+        keyPointer = NSEvent.mouseLocation
+        scrollIntoView(rows[next])
+    }
+
+    /// The highlight goes to the row after a deleted one (or before, at the end).
+    private func moveKey(after id: UUID) {
+        let rows = keyRows.filter { $0 != id }
+        guard let at = keyRows.firstIndex(of: id), !rows.isEmpty else { keyRow = nil; return }
+        keyRow = rows[min(at, rows.count - 1)]
+        keyPointer = NSEvent.mouseLocation
+    }
+
+    private func scrollIntoView(_ id: UUID) {
+        guard listScrolls, let frame = rowFrames[id] else { return }
+        if frame.minY < rowsViewport.minY {
+            scroller.offset = max(scroller.offset + frame.minY - rowsViewport.minY - 4, 0)
+        } else if frame.maxY > rowsViewport.maxY {
+            scroller.offset = min(scroller.offset + frame.maxY - rowsViewport.maxY + 4, scroller.maxOffset)
         }
     }
 
@@ -816,6 +907,12 @@ struct TodayListView: View {
             // Delete deletes the task under the pointer, in the list or on the timeline,
             // like the menu's Delete (user, 2026-11-10); Undo shows for a few seconds.
             Button("Delete") {
+                // The arrow keys' row first: with it shown, the keyboard is in use.
+                if let id = keyRow {
+                    moveKey(after: id)
+                    model.delete(id)
+                    return
+                }
                 // The deleted task's view goes without an "exit" hover, so forget it here.
                 if let id = hoveredStep, let entry = model.steps.values.lazy.flatMap(\.entries).first(where: { $0.id == id }) {
                     hoveredStep = nil
@@ -832,10 +929,12 @@ struct TodayListView: View {
                 .opacity(0)
                 .frame(width: 0, height: 0)
                 // While the name box is open, the keyboard edits the name.
-                .disabled((hoveredItem == nil && hoveredStep == nil) || dragging != nil || lifted != nil || newTask != nil
-                          || addingStep != nil || model.renamingStep != nil)
+                .disabled((hoveredItem == nil && hoveredStep == nil && keyRow == nil) || keysOff)
                 .accessibilityHidden(true)
         }
+        .background { keyButtons }
+        .onChange(of: model.menuCloses) { keyRow = nil }
+        .onChange(of: keyRows) { _, rows in if let id = keyRow, !rows.contains(id) { keyRow = nil } }
         // One space for the timeline and the rows, so a row can be dragged onto an hour.
         .coordinateSpace(name: Self.listSpace)
         // The peek beside a collection row (SPEC 2026-11-13): the list reports the
