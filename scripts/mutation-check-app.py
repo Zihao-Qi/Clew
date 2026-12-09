@@ -24,6 +24,7 @@ NEWTASK = "CLEW_NEWTASK_TEST"
 ARTICLES = "CLEW_ARTICLES_TEST"
 DAYS = "CLEW_DAYS_TEST"
 TRASH = "CLEW_TRASH_TEST"
+KEYS = "CLEW_KEYS_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -168,6 +169,32 @@ M = [
      "                if canPlaceNow { guard model.place(", "                if true { guard model.place(", MAKEUP),
     ("Event Undo overwrites a new title", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Keys: Space ticks a reached goal", A + "TodayListView.swift",
+     "let row = keyRow.flatMap(model.row), !row.isGoalReached { model.tap(row)", "let row = keyRow.flatMap(model.row) { model.tap(row)", KEYS),
+    ("Keys: → unfolds a row without steps", A + "TodayListView.swift",
+     "let id = keyRow, model.steps(of: id) != nil { model.setUnfolded(id, true)", "let id = keyRow { model.setUnfolded(id, true)", KEYS),
+    ("Keys: the highlight outlives its row", A + "TodayListView.swift",
+     "        .onChange(of: keyRows) { _, rows in if let id = keyRow, !rows.contains(id) { keyRow = nil } }\n", "", KEYS),
+    ("Keys: no stop at the ends", A + "TodayListView.swift",
+     "            next = min(max(at + step, 0), rows.count - 1)\n", "            next = (at + step + rows.count) % rows.count\n", KEYS),
+    ("Keys: ↑ starts at the first row", A + "TodayListView.swift",
+     "            next = step > 0 ? 0 : rows.count - 1\n", "            next = 0\n", KEYS),
+    ("Keys: Space ticks nothing", A + "TodayListView.swift",
+     "                if !mouseIsDown, let row = keyRow.flatMap(model.row), !row.isGoalReached { model.tap(row); keyPointer = NSEvent.mouseLocation }\n",
+     "                if false { }\n", KEYS),
+    ("Keys: → shows no steps", A + "TodayListView.swift",
+     "model.steps(of: id) != nil { model.setUnfolded(id, true); keyPointer", "model.steps(of: id) != nil { keyPointer", KEYS),
+    ("Keys: Return opens nothing", A + "TodayListView.swift",
+     "            Button(\"Details\") { if !mouseIsDown, let id = keyRow { screen = .detail(id) } }\n", "            Button(\"Details\") { }\n", KEYS),
+    ("Keys: Esc keeps the highlight", A + "TodayListView.swift",
+     "            Button(\"Clear\") { keyRow = nil }\n", "            Button(\"Clear\") { }\n", KEYS),
+    ("Keys: Delete ignores the highlight", A + "TodayListView.swift",
+     "                if let id = keyRow {\n                    guard !mouseIsDown else { return }\n", "                if let id = keyRow, false {\n                    guard !mouseIsDown else { return }\n", KEYS),
+    ("Keys: the highlight outlives the menu", A + "TodayListView.swift",
+     "        .onChange(of: model.menuCloses) { keyRow = nil }\n", "", KEYS),
+    ("Keys: arrows while a step is typed", A + "TodayListView.swift",
+     "            Button(\"Next row\") { moveKey(by: 1) }\n                .keyboardShortcut(.downArrow, modifiers: [])\n                .disabled(keysOff || keyRows.isEmpty)\n",
+     "            Button(\"Next row\") { moveKey(by: 1) }\n                .keyboardShortcut(.downArrow, modifiers: [])\n                .disabled(keyRows.isEmpty)\n", KEYS),
     ("Goals reached Next round does nothing", A + "GoalsReachedViews.swift",
      "        let failed = model.startNextRound(goalId: goal.id)\n", "        let failed: String? = nil\n", DAYS),
     ("Goals reached stale while open", A + "GoalsReachedViews.swift",

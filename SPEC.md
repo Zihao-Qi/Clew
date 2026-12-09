@@ -614,6 +614,28 @@ stopped daily use, not adding features.
     hour 20 minutes of focus"; each row "Send the tax form, priority, done" ("not done";
     "priority" only for one).
 
+- **Keyboard in the menu (user, 2026-12-09).** The rows of Today and Goals & Later can
+  be used without the mouse.
+  - **↓ / ↑** move a highlight (a soft accent band) over the rows: Today's, then Goals
+    & Later's, as shown; it stops at the first and last row and scrolls the row into
+    view. Steps are not rows: they move with their task. Nothing is highlighted until
+    the first arrow key, so opening the menu looks as before: ↓ starts at the first
+    row, ↑ at the last.
+  - On the highlighted row: **Space** ticks it as its circle would (a goal: +1; a
+    reached goal, whose circle takes no click, nothing);
+    **Return** opens its details; **→** shows its steps and **←** hides them (a task
+    with steps); **Delete** deletes it, with Undo as always, and the highlight moves to
+    the next row (the previous at the end).
+  - **Esc** clears the highlight; with none, Esc does what it did before.
+  - **Cleared** when the mouse really moves in the menu (rows scrolling under a still
+    pointer do not count), when the menu closes, and when its row leaves the list (an
+    Undo bringing the row back does not bring the highlight).
+  - **Off** while a name or a step is typed (Add Step…'s line, renaming a step, a new
+    task on the timeline), while the repeating-event question or What next? is open
+    (their own Return and Esc), and while a mouse button is down (a drag): the keys are
+    theirs, as for Delete.
+  - VoiceOver keeps its own row navigation; the keys are not announced as buttons.
+
 - **Goals reached (user, 2026-12-09).** A record of each goal that reached its total,
   and the way back to one after its day has passed (a reached goal hides from Goals &
   Later the next day, see "Today and Goals & Later").
@@ -1016,7 +1038,8 @@ stopped daily use, not adding features.
     into the hour (8:00 ↓ is 7:45). A typed minute shows as typed, and becomes the
     nearest quarter hour when the field is left (8:37 → 8:30). Before 4 a.m. a time is
     the night at the timeline's end.
-  - **The Delete key** deletes the task under the pointer, a row or a block, like the
+  - **The Delete key** deletes the task under the pointer (or the row the arrow keys
+    highlight, which comes first; see "Keyboard in the menu"), a row or a block, like the
     menu's Delete (*user*, 2026-11-10: delete is a real delete; taking a block off the
     timeline is Remove block or dragging it back). Every delete shows "Deleted “Write
     intro” · Undo" for a few seconds; Undo brings the task back with its reminder and
