@@ -1164,6 +1164,26 @@ final class AppModel {
         }
     }
 
+    /// Settings › History › Goals reached (SPEC 2026-12-09); nil if it could not be read.
+    func goalsReached() -> [GoalReached]? {
+        guard let clew else { return nil }
+        return try? clew.goalsReached()
+    }
+
+    /// Next round from Goals reached: why it failed, if it did, for the section to show.
+    func startNextRound(goalId: UUID) -> String? {
+        guard let clew else { return String(localized: "That didn't save. Try again.") }
+        do {
+            try clew.startNextRound(itemId: goalId)
+            refresh()
+            return nil
+        } catch let error as ClewError {
+            return Self.message(for: error)
+        } catch {
+            return String(localized: "That didn't save. Try again.")
+        }
+    }
+
     // MARK: - Steps in a task (SPEC 2026-11-21)
 
     /// The steps of the tasks on the list (tasks without steps are missing).

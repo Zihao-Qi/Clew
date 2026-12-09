@@ -118,6 +118,28 @@ extension Snapshot {
                 report("a change on Today keeps the month and the selection",
                        showsMonth(of: first) && shown() == ["daysDetail:\(first)"])
 
+                // Goals reached, under the month (SPEC 2026-12-09): a reached goal with
+                // Next round; pressed, it is back in Goals & Later and the button goes.
+                let goal = try clew.addItem(NewItem(title: "Read 2 books", shape: .goal(target: 2))).id
+                _ = try clew.checkIn(itemId: goal)
+                _ = try clew.checkIn(itemId: goal)
+                model.refresh()
+                window.contentView = NSHostingView(rootView: Form {
+                    GoalsReachedSection(model: model, reads: 0)
+                }
+                .formStyle(.grouped)
+                .frame(width: 520, height: 700, alignment: .top))
+                for _ in 0..<30 where DebugFrames.frames["goalNextRound:\(goal)"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                report("a reached goal is listed with Next round",
+                       DebugFrames.frames["goalReached:\(goal)"] != nil && DebugFrames.frames["goalNextRound:\(goal)"] != nil)
+                try await press("goalNextRound:\(goal)")
+                let back = model.today?.goalsAndLater.first { $0.id == goal }
+                report("Next round brings it back to Goals & Later from zero, and the button goes",
+                       back.map { !$0.isGoalReached } == true && DebugFrames.frames["goalNextRound:\(goal)"] == nil
+                           && DebugFrames.frames["goalReached:\(goal)"] != nil)
+
                 // The real Settings window on History, for the visual review only.
                 if ProcessInfo.processInfo.environment["CLEW_DAYS_RENDER"] != nil {
                     let settings = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
