@@ -88,11 +88,13 @@ extension Clew {
         }
     }
 
-    /// Voids the item's live plans after `day`: its day for Later.
+    /// Voids the item's live plans after `day`: its day for Later. Its blocks planned
+    /// on those days go with it (SPEC "Other days", step 2).
     func voidDaysAhead(of itemId: UUID, after day: LocalDay, now: Date, _ w: any StoreWriter) throws {
         for plan in try w.plans(from: day.adding(days: 1)) where plan.itemId == itemId {
             try w.voidPlan(id: plan.id, at: now)
         }
+        try removeBlocksAhead(of: itemId, after: day, now: now, w)
     }
 
     /// On its day, a plan booked ahead gets a Today place at the end, in the order the

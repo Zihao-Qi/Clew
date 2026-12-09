@@ -766,10 +766,23 @@ either (Clew was not used that day).
 - **Alerts:** the plan adds `clew.block.<id>` at each of today's pending blocks' start
   (after now), for a task that still needs something, when the setting `blockAlerts`
   is on (default). `wantsNotifications` counts it; the app asks permission when the
-  first block is placed (by a drop, Put on timeline… or `addOnTimeline`).
+  first block is placed (by a drop, Put on timeline… or `addOnTimeline`). Blocks
+  planned on a later day add theirs too, within `NotificationPlanner.windowDays`,
+  while their task waits for that day.
+- **Planned ahead** (SPEC "Other days", step 2; `PlanAhead.swift`): `planOnDay` sets a
+  once task's or link's day for Later (`setLaterDay`) and saves one block on that day,
+  in one write; `addOnDay` makes a Later task with both; `putPlannedBack` drops the
+  day and places the task in the list. `voidDaysAhead` removes the task's blocks after
+  today with its days (a block's `localDay` never changes: placing again is a new
+  block). Move, resize and remove accept a later day's block only while its task
+  waits for that day (`waitingDays`), which also decides what that day's timeline
+  shows; a tick hides the block without writing. `settleBlocks` removes a later
+  block a zone change put outside its day. On its day the task is on Today (a booked
+  plan), so the block is an ordinary today block.
 - **Display** (`timeline(on:)`, today when nil): the day's start and end, and today's live blocks of
   tasks on the list (another day, SPEC "Other days": that day's live blocks of any task
-  not deleted, with a step not deleted; the app shows them read only, step 1) with title, state, `canChange` (the rounds rule) and a lane, so
+  not deleted, with a step not deleted, an earlier day read only until step 3; a later
+  day only blocks of tasks waiting for it) with title, state, `canChange` (the rounds rule) and a lane, so
   overlapping blocks sit side by side (the double-click's open name box joins that layout
   as a draft block while it is open, so neighbours make room at once and nothing moves on
   Return). `placedItems` = tasks with a live block today:

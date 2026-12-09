@@ -123,6 +123,12 @@ extension Clew {
             var titles: [UUID: String] = [:]
             if isToday {
                 for row in try todayList(r, on: today).rows { titles[row.id] = row.item.title }
+            } else if today > currentDay() {
+                // A later day: blocks of tasks that wait for it (a tick hides them).
+                let waiting = try waitingDays(r, today: currentDay())
+                for id in Set(ofDay.map(\.itemId)) where waiting[id] == today {
+                    if let item = try r.item(id: id) { titles[id] = item.title }
+                }
             } else {
                 for id in Set(ofDay.map(\.itemId)) {
                     if let item = try r.item(id: id), item.deletedAt == nil { titles[id] = item.title }
@@ -208,6 +214,7 @@ extension Clew {
                 changed = try decide(b, now: now, zone: zone, today: today, asks: shown, w) || changed
             }
             changed = try releaseBlocksLeftToday(today: today, now: now, w) || changed
+            changed = try removeBlocksOutsideTheirDay(today: today, now: now, w) || changed
             for b in try w.pendingTimeBlocks() where b.localDay == today && b.end <= now {
                 changed = try decide(b, now: now, zone: zone, today: today, asks: shown, w) || changed
             }
@@ -533,7 +540,7 @@ extension Clew {
         let now = clockForQueries.now()
         let today = currentDay()
         return try storeForQueries.write { w in
-            let b = try liveBlock(id, today: today, w)
+            let b = try changeableBlock(id, today: today, w)
             return try change(b, start: start, minutes: minutes ?? b.minutes, today: today, now: now, w)
         }
     }
@@ -544,7 +551,7 @@ extension Clew {
         let now = clockForQueries.now()
         let today = currentDay()
         return try storeForQueries.write { w in
-            let b = try liveBlock(id, today: today, w)
+            let b = try changeableBlock(id, today: today, w)
             return try change(b, start: b.start, minutes: minutes, today: today, now: now, w)
         }
     }
@@ -579,7 +586,7 @@ extension Clew {
         let now = clockForQueries.now()
         let today = currentDay()
         try storeForQueries.write { w in
-            var b = try liveBlock(id, today: today, w)
+            var b = try changeableBlock(id, today: today, w)
             if let tick = try liveTick(of: b, w),
                !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId]) {
                 try w.voidCheckIn(id: tick.id, at: now, reason: "blockRemoved")
@@ -680,7 +687,21 @@ extension Clew {
             }
             return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
                                        content: .blockStarts(itemId: b.itemId, title: title, until: b.end))
-        } + slotQuestions(r, now: now, today: today, rows: rows)
+        } + slotQuestions(r, now: now, today: today, rows: rows) + plannedAlerts(r, now: now, today: today)
+    }
+
+    /// Blocks planned on a later day (SPEC "Other days", step 2) alert ahead, within the
+    /// reminders' days, while their task waits for that day.
+    private func plannedAlerts(_ r: any StoreReader, now: Date, today: LocalDay) throws -> [PlannedNotification] {
+        let waiting = try waitingDays(r, today: today)
+        guard !waiting.isEmpty else { return [] }
+        let last = today.adding(days: NotificationPlanner.windowDays - 1)
+        return try r.timeBlocks(from: today.adding(days: 1)).compactMap { b in
+            guard b.localDay > today, b.localDay <= last, b.removedAt == nil, b.stepId == nil, b.start > now,
+                  waiting[b.itemId] == b.localDay, let item = try r.item(id: b.itemId) else { return nil }
+            return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
+                                       content: .blockStarts(itemId: b.itemId, title: item.title, until: b.end))
+        }
     }
 
     /// "Done with Write intro?" at the end of each of today's slot blocks still waiting,
@@ -699,6 +720,12 @@ extension Clew {
     }
 
     // MARK: - Helpers
+
+    /// Today's live block, or a later day's whose task waits for it (move, resize, remove).
+    private func changeableBlock(_ id: UUID, today: LocalDay, _ r: any StoreReader) throws -> TimeBlock {
+        if let b = try r.timeBlock(id: id), b.localDay > today { return try plannedBlock(id, today: today, r) }
+        return try liveBlock(id, today: today, r)
+    }
 
     private func liveBlock(_ id: UUID, today: LocalDay, _ r: any StoreReader) throws -> TimeBlock {
         guard let b = try r.timeBlock(id: id), b.removedAt == nil, b.localDay == today else {
@@ -727,7 +754,7 @@ extension Clew {
     /// decides again (at once, if the end has passed).
     private func change(_ block: TimeBlock, start: Date, minutes: Int, today: LocalDay, now: Date,
                         _ w: any StoreWriter) throws -> TimeBlock {
-        let bounds = dayBounds(today)
+        let bounds = dayBounds(block.localDay)
         try Self.checkStart(start, bounds)
         try Self.checkLength(minutes, start: start, bounds)
         guard start != block.start || minutes != block.minutes else { return block }
