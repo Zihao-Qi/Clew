@@ -47,6 +47,7 @@ struct NewTaskBox: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 4)
             .fill(Color.accentColor.opacity(0.22))
+            .debugFrame("newTaskBox")
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1))
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 4) {

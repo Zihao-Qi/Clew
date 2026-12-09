@@ -26,6 +26,7 @@ DAYS = "CLEW_DAYS_TEST"
 TRASH = "CLEW_TRASH_TEST"
 KEYS = "CLEW_KEYS_TEST"
 LABELS = "CLEW_LABELS_TEST"
+OTHERDAYS = "CLEW_OTHERDAYS_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -63,11 +64,11 @@ M = [
      ".shadow(color: .black.opacity(isLifted ? 0.18 : 0), radius: 6, y: 2)", ".shadow(color: .black.opacity(0), radius: 6, y: 2)", EVENT),
     # A double-click opens a block's details or an event's page (user, 2026-12-01)
     ("Steps block opens on one click", A + "DayTimelineView.swift",
-     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture)",
-     "            .onTapGesture(perform: onOpen)\n            .gesture(moveGesture)", STEPS),
+     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture, including: readOnly ? .none : .all)",
+     "            .onTapGesture(perform: onOpen)\n            .gesture(moveGesture, including: readOnly ? .none : .all)", STEPS),
     ("Steps block never opens", A + "DayTimelineView.swift",
-     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture)",
-     "            .gesture(moveGesture)", STEPS),
+     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture, including: readOnly ? .none : .all)",
+     "            .gesture(moveGesture, including: readOnly ? .none : .all)", STEPS),
     ("Event opens on one click", A + "DayTimelineView.swift",
      "                .onTapGesture(count: 2, perform: onOpen)\n                .gesture(moveGesture)",
      "                .onTapGesture(perform: onOpen)\n                .gesture(moveGesture)", EVENT),
@@ -87,7 +88,7 @@ M = [
      "        menuCloses += 1\n        timelineTopOnReturn = nil\n", "        menuCloses += 1\n", STEPS),
     # The new-task check, in CI since 2026-12-01: a block's own drag still moves it
     ("NewTask block takes no drags", A + "DayTimelineView.swift",
-     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture)\n",
+     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture, including: readOnly ? .none : .all)\n",
      "            .onTapGesture(count: 2, perform: onOpen)\n", NEWTASK),
     # What next?'s highlight: about a second (waited for since 2026-12-01)
     ("AI highlight stays", A + "AppModel.swift", "if revealRequests == mine { highlightedRow = nil; highlightedBlock = nil }",
@@ -104,7 +105,7 @@ M = [
      "                    if false, let from = ids.firstIndex(of: row.id), let own = ownHeights[row.id],", STEPS),
     # A block's top edge (user, 2026-12-01): it moves the start and keeps the end.
     ("Steps no top grip", A + "DayTimelineView.swift",
-     "if block.canChange { resizeHandle(.top)", "if false { resizeHandle(.top)", STEPS),
+     "if block.canChange, !readOnly { resizeHandle(.top)", "if false { resizeHandle(.top)", STEPS),
     ("Steps top edge moves the end too", A + "DayTimelineView.swift",
      "                                                minutes: b.minutes - top)",
      "                                                minutes: b.minutes)", STEPS),
@@ -191,6 +192,28 @@ M = [
      "            Button(\"Clear\") { keyRow = nil }\n", "            Button(\"Clear\") { }\n", KEYS),
     ("Keys: Delete ignores the highlight", A + "TodayListView.swift",
      "                if let id = keyRow {\n                    guard !mouseIsDown else { return }\n", "                if let id = keyRow, false {\n                    guard !mouseIsDown else { return }\n", KEYS),
+    ('Other days: a block there takes the Delete key', A + "DayTimelineView.swift",
+     'if inside, !readOnly { hovered = hoverId }', 'if inside { hovered = hoverId }', OTHERDAYS),
+    ('Other days: a block there drags', A + "DayTimelineView.swift",
+     '.gesture(moveGesture, including: readOnly ? .none : .all)', '.gesture(moveGesture)', OTHERDAYS),
+    ('Other days: a double-click makes a task there', A + "DayTimelineView.swift",
+     'guard !isOtherDay, !isOnBlockOrBox(', 'guard !isOnBlockOrBox(', OTHERDAYS),
+    ('Other days: a row let go there moves', A + "TodayListView.swift",
+     'if model.showsOtherDay, isOverTimeline(value.location.y) {', 'if false {', OTHERDAYS),
+    ('Other days: no swipe', A + "DayTimelineView.swift",
+     'onSwipe?(sideways < 0 ? 1 : -1)', '_ = sideways', OTHERDAYS),
+    ('Other days: the swipe goes the wrong way', A + "DayTimelineView.swift",
+     'onSwipe?(sideways < 0 ? 1 : -1)', 'onSwipe?(sideways < 0 ? -1 : 1)', OTHERDAYS),
+    ('Other days: ‹ › do nothing', A + "AppModel.swift",
+     'shownDay = from.adding(days: days)', 'shownDay = from', OTHERDAYS),
+    ('Other days: Today does nothing', A + "AppModel.swift",
+     '        guard let clew, shownDay != nil else { return }\n        shownDay = nil\n', '        guard let clew, shownDay != nil else { return }\n', OTHERDAYS),
+    ('Other days: the menu closing keeps the day', A + "AppModel.swift",
+     'if shownDay != nil, let clew {', 'if false, let clew {', OTHERDAYS),
+    ('Other days: the rollover keeps the day', A + "AppModel.swift",
+     'if let before, before != timeline?.day { shownDay = nil }', '_ = before', OTHERDAYS),
+    ("Other days: events stay today's", A + "AppModel.swift",
+     'calendarAccess == .granted, let day = shownTimeline else', 'calendarAccess == .granted, let day = timeline else', OTHERDAYS),
     ("Labels: the time picker drops its label", A + "TimePicker.swift",
      "        if let label, picker.accessibilityLabel() != label { picker.setAccessibilityLabel(label) }\n", "", LABELS),
     ("Labels: both summary times read Time", A + "SettingsView.swift",

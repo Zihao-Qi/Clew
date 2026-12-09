@@ -23,7 +23,8 @@ struct EventEditView: View {
     @State private var takesClicks = false
     @FocusState private var titleFocused: Bool
 
-    private var day: TimelineDay? { model.timeline }
+    /// The day the card shows: its events are edited on that day's timeline (SPEC "Other days").
+    private var day: TimelineDay? { model.shownTimeline }
 
     /// The times as instants on today's timeline: before the rollover hour it is the night
     /// at the end; an end at the rollover hour is the timeline's end. A time not touched

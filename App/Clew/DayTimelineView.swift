@@ -226,7 +226,7 @@ struct DayTimelineView: View {
     /// Opens the name box at the quarter hour `y` points into the day, unless the double-
     /// click was on a block (its own double-click opens details) or inside the open box.
     private func openNewTask(at point: CGPoint, width: CGFloat, labelWidth: CGFloat) {
-        guard !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
+        guard !isOtherDay, !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
         newTask = NewTaskDraft(minutesIn: Double(point.y / TimelineMetrics.pointsPerMinute), day: day)
     }
 
@@ -258,7 +258,7 @@ struct DayTimelineView: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
             .updating($sweeping) { _, live, _ in live = true }
             .onChanged { value in
-                guard !sweepIgnored else { return }
+                guard !sweepIgnored, !isOtherDay else { return }
                 if sweepPress == nil {
                     // Pressed on a block or in the open box: not a new task, for the whole drag.
                     let content = CGPoint(x: value.startLocation.x - geometry.contentLeft,
@@ -317,6 +317,54 @@ struct DayTimelineView: View {
         sweepScroll = timer
     }
 
+    /// Another day than today (SPEC "Other days", step 1): Clew's blocks are read only and
+    /// nothing is made on its hours; events still take edits.
+    private var isOtherDay: Bool { day.day != model.timeline?.day }
+
+    /// "Today", "Yesterday", "Tomorrow", else "Thu, Dec 10" (with the year in another one).
+    private var dayName: String {
+        guard let today = model.timeline?.day else { return "" }
+        if day.day == today { return String(localized: "Today") }
+        if day.day == today.adding(days: -1) { return String(localized: "Yesterday") }
+        if day.day == today.adding(days: 1) { return String(localized: "Tomorrow") }
+        return Self.format(day, template: day.day.year == today.year ? "EEEMMMd" : "EEEMMMdy")
+    }
+
+    private static func format(_ day: TimelineDay, template: String) -> String {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate(template)
+        // The day's middle: its start is the 4 a.m. rollover, in the Mac's zone.
+        return f.string(from: day.start.addingTimeInterval(day.end.timeIntervalSince(day.start) / 2))
+    }
+
+    /// The day's name with ‹ ›, and Today when away from it (SPEC "Other days").
+    private var dayLine: some View {
+        HStack(spacing: 10) {
+            Text(verbatim: dayName)
+                .fontWeight(.semibold)
+                .foregroundStyle(isOtherDay ? .primary : .secondary)
+                .debugFrame("timelineDay")
+            Spacer(minLength: 0)
+            if isOtherDay {
+                Button("Today") { model.showToday() }
+                    .accessibilityLabel(Text("Back to today"))
+                    .debugFrame("dayToday")
+            }
+            Button { model.showDay(by: -1) } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel(Text("Previous day"))
+                .debugFrame("dayPrevious")
+            Button { model.showDay(by: 1) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel(Text("Next day"))
+                .debugFrame("dayNext")
+        }
+        .font(TimelineMetrics.detailFont)
+        .foregroundStyle(.secondary)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+
     /// VoiceOver's "New task on the timeline": the box at the next quarter hour (the
     /// day's last one if none is left), with now in view.
     private func openNewTaskAtNextQuarter() {
@@ -328,6 +376,7 @@ struct DayTimelineView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            dayLine
             header
             hours
             // Below the hours, so nothing in them moves when it shows.
@@ -359,11 +408,15 @@ struct DayTimelineView: View {
             if newTask == nil { centreOnNow() }
         }
         // The rollover closes the box; nothing is made. A waiting event goes back.
+        // Another day shown (‹ ›, the swipe, Today) does the same (SPEC "Other days"); the
+        // hours shown stay, inside the new day.
         .onChange(of: day.day) {
             newTask = nil
             endSweep(rest: true)
             eventDrag = nil
             model.answerPendingEventChange(nil)
+            let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
+            if let top = topQuarter { topQuarter = min(top, max(TimelineMetrics.quarters(day) - visible, 0)) }
         }
         // The menu closing puts a waiting event back.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
@@ -389,8 +442,10 @@ struct DayTimelineView: View {
             model.timelineTopOnReturn = model.isMenuOpen ? topQuarter.map { (day.day, $0) } : nil
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("Today's timeline"))
-        .accessibilityAction(named: Text("New task on the timeline"), openNewTaskAtNextQuarter)
+        .accessibilityLabel(isOtherDay ? Text("Timeline for \(Self.format(day, template: "EEEEMMMMd"))") : Text("Today's timeline"))
+        .accessibilityActions {
+            if !isOtherDay { Button("New task on the timeline", action: openNewTaskAtNextQuarter) }
+        }
     }
 
     /// Above the hours: "Show your calendar" until it is on (or closed), a note when macOS
@@ -500,6 +555,7 @@ struct DayTimelineView: View {
                     ForEach(day.blocks) { block in
                         let col = columns(place(block, layout), width: width, labelWidth: labelWidth)
                         TimelineBlockView(model: model, block: block, day: day, space: space,
+                                          readOnly: isOtherDay,
                                           isLifted: liftedBlock == block.id, hovered: $hovered,
                                           onDrag: { onDrag(block, $0) }, onDrop: { onDrop(block) },
                                           onMove: { onMove(block) }, onOpen: { onOpen(block.block.itemId) },
@@ -572,6 +628,8 @@ struct DayTimelineView: View {
         // from another page) is neither, so it never shows the marker (Gemini review: a
         // time window after opening both flashed it and hid real scrolls).
         .background(ScrollWatch { showMarker() })
+        // A two-finger sideways swipe: one day per swipe (SPEC "Other days").
+        .background(SwipeWatch { model.showDay(by: $0) })
         .onChange(of: topQuarter) {
             if edgeScrolling || liftedBlock != nil || sweepScroll != nil || eventDrag != nil { showMarker() }
         }
@@ -647,6 +705,9 @@ struct TimelineBlockView: View {
     let block: TimelineBlock
     let day: TimelineDay
     let space: String
+    /// Another day's block (SPEC "Other days", step 1): it shows, and a double-click opens
+    /// its task's details; nothing else (no drag, edges, menu, actions or Delete key).
+    var readOnly = false
     /// Being dragged: the lifted card stands in for it.
     let isLifted: Bool
     @Binding var hovered: UUID?
@@ -670,7 +731,8 @@ struct TimelineBlockView: View {
     @State private var onEdge: VerticalEdge?
 
     private var b: TimeBlock { block.block }
-    private var row: TodayRow? { model.today?.rows.first { $0.id == b.itemId } }
+    /// Today's row of its task: none for another day's block (today's row is not that day's).
+    private var row: TodayRow? { readOnly ? nil : model.today?.rows.first { $0.id == b.itemId } }
     /// A step's block (SPEC 2026-11-21): its step, while it exists.
     private var step: TaskSteps.Entry? { b.stepId.flatMap { model.stepEntry($0) } }
     /// Ticked, covered by a hand tick, or the task (a step's block: the step) is done anyway.
@@ -696,6 +758,12 @@ struct TimelineBlockView: View {
     }
     private var height: CGFloat { CGFloat(minutes) * TimelineMetrics.pointsPerMinute }
 
+    /// The pointer over it makes it the Delete key's target; another day's block never is
+    /// (it would delete the task, SPEC "Other days").
+    private func hover(_ inside: Bool) {
+        if inside, !readOnly { hovered = hoverId } else if hovered == hoverId { hovered = nil }
+    }
+
     var body: some View {
         RoundedRectangle(cornerRadius: 4)
             .fill(isNow ? Color.accentColor.opacity(0.32)
@@ -713,14 +781,14 @@ struct TimelineBlockView: View {
             // The grip is placed by layout (not a visual offset), so the hover, the cursor
             // and the drag all use the same strip (TimelineMetrics.grip).
             .overlay(alignment: .bottom) {
-                if block.canChange { resizeHandle(.bottom).alignmentGuide(.bottom) { $0[.bottom] - gripBelow } }
+                if block.canChange, !readOnly { resizeHandle(.bottom).alignmentGuide(.bottom) { $0[.bottom] - gripBelow } }
             }
             // The top edge too, mirrored: it changes the start and keeps the end (user,
             // 2026-12-01). Only a grip's part over the block takes clicks (the content shape
             // below), so neither reaches into the block above or below (checked by a drag,
             // Gemini review of #134).
             .overlay(alignment: .top) {
-                if block.canChange { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }
+                if block.canChange, !readOnly { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }
             }
             .frame(height: max(height - 1, 6))
             // The parent places it at its saved start; a top-edge drag moves it from there.
@@ -731,11 +799,12 @@ struct TimelineBlockView: View {
             // The same as a row: a double-click opens the details, right-click the menu; a
             // single click does nothing (user, 2026-12-01, as in Calendar).
             .onTapGesture(count: 2, perform: onOpen)
-            .gesture(moveGesture)
-            .onHover { inside in
-                if inside { hovered = hoverId } else if hovered == hoverId { hovered = nil }
-            }
-            .contextMenu { if b.stepId != nil { stepMenu } else { menu } }
+            .gesture(moveGesture, including: readOnly ? .none : .all)
+            .onHover(perform: hover)
+            #if DEBUG
+            .onAppear { DebugFrames.hoverBlock[b.id] = { hover($0) } }
+            #endif
+            .contextMenu { if readOnly { EmptyView() } else if b.stepId != nil { stepMenu } else { menu } }
             .debugFrame("block:\(b.id)")
             .onChange(of: resizing) { _, live in
                 // An edge's drag ended or was cancelled (on the block, so it is seen even if
@@ -764,10 +833,13 @@ struct TimelineBlockView: View {
                                 ?? Text("\(block.title), \(range)"))
             .accessibilityValue(stateText)
             .accessibilityAction(named: Text("Details"), onOpen)
-            .accessibilityAction(named: Text("Move to…"), onMove)
-            .accessibilityAction(named: Text("Remove block")) { model.removeBlock(b.id) }
             .accessibilityActions {
-                if let step {
+                if !readOnly {
+                    Button("Move to…", action: onMove)
+                    Button("Remove block") { model.removeBlock(b.id) }
+                }
+                if readOnly {
+                } else if let step {
                     Button(step.isDone ? "Undo" : "Done") { model.tapStep(step) }
                     Button("Delete") { model.deleteStep(step.step) }
                 } else {
@@ -1258,6 +1330,7 @@ struct TimelineEventView: View {
                 if isLifted { RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: .windowBackgroundColor)) }
             }
             .shadow(color: .black.opacity(isLifted ? 0.18 : 0), radius: 6, y: 2)
+            .debugFrame("event:\(event.id)")
             .help(Text(verbatim: "\(event.title) · \(range)"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Calendar: \(event.title), \(range)"))
@@ -1493,6 +1566,77 @@ private struct ScrollWatch: NSViewRepresentable {
                 }
                 return event
             }
+        }
+
+        /// Only watches: clicks and scrolls go to the hours above it.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}
+
+/// A two-finger sideways swipe over the hours (SPEC "Other days"): `onSwipe(+1)` for the
+/// next day when the fingers move left (the way pages move), -1 for the previous. One day
+/// per swipe; a mostly vertical one scrolls the hours instead; a mouse wheel and the
+/// swipe's momentum do nothing.
+struct SwipeWatch: NSViewRepresentable {
+    let onSwipe: (Int) -> Void
+
+    func makeNSView(context: Context) -> WatchView {
+        let view = WatchView()
+        view.onSwipe = onSwipe
+        return view
+    }
+
+    func updateNSView(_ view: WatchView, context: Context) { view.onSwipe = onSwipe }
+
+    static func dismantleNSView(_ view: WatchView, coordinator: ()) { view.stop() }
+
+    /// How far the fingers move sideways, in points, before it counts.
+    static let threshold: CGFloat = 40
+
+    final class WatchView: NSView {
+        var onSwipe: ((Int) -> Void)?
+        private var monitor: Any?
+        private var sideways: CGFloat = 0
+        private var upDown: CGFloat = 0
+        private var done = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated { self?.handle(event) }
+                return event
+            }
+        }
+
+        private func handle(_ event: NSEvent) {
+            // A trackpad's own swipe only: it has a phase; its momentum does not count.
+            guard let mine = window, event.momentumPhase.isEmpty, !event.phase.isEmpty else { return }
+            if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+                sideways = 0
+                upDown = 0
+                done = false
+            }
+            // A trackpad's swipe has its window; one made in code has none and a screen
+            // location: it counts while this window shows (the menu is open) and the
+            // location is on the hours.
+            let windowless = event.window == nil
+            guard event.window === mine || (windowless && mine.isVisible) else { return }
+            let inWindow = windowless ? mine.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
+            guard bounds.contains(convert(inWindow, from: nil)) else { return }
+            // The fingers' own direction, whatever the natural-scrolling setting.
+            let fingers = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+            sideways += fingers
+            upDown += abs(event.scrollingDeltaY)
+            guard !done, abs(sideways) >= SwipeWatch.threshold, abs(sideways) > 2 * upDown else { return }
+            done = true
+            onSwipe?(sideways < 0 ? 1 : -1)
         }
 
         /// Only watches: clicks and scrolls go to the hours above it.
