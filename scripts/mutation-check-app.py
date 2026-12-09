@@ -168,6 +168,8 @@ M = [
      "                if canPlaceNow { guard model.place(", "                if true { guard model.place(", MAKEUP),
     ("Event Undo overwrites a new title", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Every write refreshes", A + "AppModel.swift",
+     "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { @MainActor in self?.refresh() }\n", ARTICLES),
     ("Trash Restore does nothing", A + "TrashViews.swift",
      "        let failed = model.restore(entry)\n", "        let failed: String? = nil\n", TRASH),
     ("Trash keeps a restored row", A + "TrashViews.swift",

@@ -177,7 +177,7 @@ address or any page's content.
 
 | Job | Where | Output | Phase |
 |---|---|---|---|
-| **Suggest steps** | Add Step… and Details' Steps (SPEC "Suggest steps") | asks for 3–5 to-do items of 2–5 words, the first a 2-minute start; keeps up to 5 that pass (1–80 characters, no repeats) | AI-1 |
+| **Suggest steps** | Add Step… and Details' Steps (SPEC "Suggest steps") | asks for 3–5 to-do items of 2–5 words, the first a 2-minute start; keeps up to 5 that pass (1–80 characters, one line, no repeats) | AI-1 |
 | **Evening line** | the 21:00 summary | one line ≤ 120 characters naming something done | AI-2 |
 | **Fits today** | Goals & Later | ≤ 3 items with a free slot on today's timeline and a reason ≤ 80 | AI-3 |
 | **Notes to tasks** | ✨ on a note, Sort with ✨ on the Notes page (SPEC "Notes to tasks"), as Settings › AI › Notes allows | a task (a title ≤ 80, Today or Later, a reason ≤ 80, 0–5 steps only when the note lists them) or a thought; for Sort, one per note id (q1…q20) | AI-5 |

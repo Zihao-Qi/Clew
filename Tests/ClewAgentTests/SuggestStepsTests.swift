@@ -53,6 +53,12 @@ import Testing
         #expect(refused(#"{"steps":["Slides","",""]}"#) == [.duplicate, .empty, .none])
     }
 
+    /// A step is one line (SPEC "Suggest steps", 2026-12-09): refused, not joined.
+    @Test func aStepWithALineBreakIsRefused() {
+        #expect(kept(["Book\nflights", "Pack\u{2028}bags", "Call the bank"]) == ["Call the bank"])
+        #expect(refused(#"{"steps":["Book\nflights"]}"#) == [.lineBreak, .none])
+    }
+
     @Test func refusesAnythingButTheSchema() {
         #expect(refused("not json") == [.schema])
         #expect(refused(#"["a","b"]"#) == [.schema])
