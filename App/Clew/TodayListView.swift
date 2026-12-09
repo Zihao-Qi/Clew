@@ -1277,7 +1277,8 @@ struct RowView: View {
                 Button("Raise target…", action: onEdit)
                     .accessibilityLabel(Text("Raise the target of \(item.title)"))
                 Button("Done") { model.dismissCelebration(row) }
-                    .accessibilityLabel(Text("Close"))
+                    // It closes the congratulation; the goal stays reached (review: it read "Close").
+                    .accessibilityLabel(Text("Done, close the congratulation for \(item.title)"))
             }
             .controlSize(.small)
         }

@@ -751,8 +751,15 @@ enum Snapshot {
 
                 // Someone else's event: as before, a double-click there makes a task.
                 let opened = probe.eventsOpened
+                try await focus()
                 try await click(x, top("shared") + 10)
                 report("a click on a read-only event opens nothing", probe.eventsOpened == opened)
+                // Past the double-click interval, or the single click and the double's first
+                // count as a double: the box opens early and the third click drops it (CI flake,
+                // 2026-12-09). And the spot read after focusing: taking the keyboard back
+                // re-centres the timeline.
+                try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 200))
+                try await focus()
                 try await click(x, top("shared") + 10, clicks: 2)
                 report("a double-click on a read-only event opens the name box", probe.draft != nil)
 
