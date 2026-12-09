@@ -14,8 +14,10 @@ struct TimePicker: NSViewRepresentable {
     @Binding var time: TimeOfDay
     var isEnabled = true
     var quarterHours = false
-    /// What VoiceOver reads for the picker. Set on the NSDatePicker itself: SwiftUI's
-    /// `.accessibilityLabel` on this view does not reach the native control (2026-12-09).
+    /// What VoiceOver reads for the picker, set on the NSDatePicker itself so the Labels
+    /// check can read it in-process (SwiftUI's `.accessibilityLabel` works for VoiceOver
+    /// too, but is not visible there). Do not add one on top: SwiftUI's would win, and
+    /// the check would not see it (Gemini review, 2026-12-09).
     var label: String? = nil
 
     func makeNSView(context: Context) -> NSDatePicker {

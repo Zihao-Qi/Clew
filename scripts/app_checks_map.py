@@ -25,8 +25,9 @@ COVERS = {
     "App/Clew/TodayListView.swift": ALL, "App/Clew/EntryViews.swift": ALL, "App/Clew/StepViews.swift": ALL,
     "App/Clew/ListScroller.swift": ALL, "App/Clew/CollectionPeek.swift": ALL, "App/Clew/CollectionView.swift": ALL,
     "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/DaysViews.swift": {DAYS},
-    "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
-    "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/GoalsReachedViews.swift": {DAYS}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/GoalsReachedViews.swift": {DAYS},
+    "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
@@ -42,7 +43,7 @@ COVERS = {
     "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT},
     "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES},   # MiddayClock is used by the steps and notes checks
     "App/Clew/EventEditView.swift": {EVENT}, "App/Clew/CalendarSource.swift": {EVENT},
-    "App/Clew/TimePicker.swift": {EVENT},
+    "App/Clew/TimePicker.swift": {EVENT, LABELS},
     # No check covers these (Settings panes, the live EventKit check): check by hand.
     "App/Clew/BrowserSettings.swift": set(), "App/Clew/LoginItem.swift": set(),
     "App/Clew/OpenShortcutRecorder.swift": set(), "App/Clew/EventUndoCheck.swift": set(),

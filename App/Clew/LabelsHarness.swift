@@ -10,7 +10,8 @@ extension Snapshot {
     /// summary times (AGENTS rule 8): each its own name, not both "Time" (review
     /// 2026-12-08). Read off the NSDatePickers, as VoiceOver reads them. SwiftUI's own
     /// accessibility tree is empty in an off-screen check window, so labels on SwiftUI
-    /// controls cannot be checked here. In-memory data.
+    /// controls cannot be checked here, nor a SwiftUI label overriding the picker's
+    /// own (TimePicker's `label` says not to add one). In-memory data.
     static func startLabelsTest() {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
