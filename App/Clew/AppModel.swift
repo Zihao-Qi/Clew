@@ -207,7 +207,7 @@ final class AppModel {
             notifications = NotificationsAdapter { [weak self] action in self?.handle(action) }
         }
         observation = clew?.observeChanges { [weak self] in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in self?.refreshSoon() }
         }
         refresh()
         observeSystemTime()
@@ -222,7 +222,26 @@ final class AppModel {
 
     // MARK: - Queries
 
+    /// A change written to the database: one refresh a moment later for a whole burst
+    /// (a page of imports is many writes), not one each (review, 2026-12-08).
+    private func refreshSoon() {
+        guard pendingRefresh == nil else { return }
+        pendingRefresh = Task { [weak self] in
+            try? await Task.sleep(for: Self.refreshDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.refresh()
+        }
+    }
+    @ObservationIgnored private var pendingRefresh: Task<Void, Never>?
+    static let refreshDelay = Duration.milliseconds(150)
+    /// How many refreshes ran (the Articles check counts a burst's).
+    @ObservationIgnored private(set) var refreshes = 0
+
     func refresh() {
+        // It reads everything written so far, so a refresh still waiting is not needed.
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
+        refreshes += 1
         guard let clew else { return }
         // Each step timed; a slow refresh writes one line to this Mac's log, step names
         // and milliseconds only (SPEC 2026-11-19).
@@ -344,7 +363,7 @@ final class AppModel {
             self.store = reopened
             self.clew = fresh
             browser?.use(fresh)
-            observation = fresh.observeChanges { [weak self] in Task { @MainActor in self?.refresh() } }
+            observation = fresh.observeChanges { [weak self] in Task { @MainActor in self?.refreshSoon() } }
             // A backup from before Notes: the note shortcut's first choice, saved (SPEC "Notes").
             try? fresh.settleWriteNoteShortcut()
             refresh()

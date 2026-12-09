@@ -88,6 +88,8 @@ public struct SuggestSteps: Job {
         for raw in answer.steps {
             let step = Self.cleaned(raw)
             if step.isEmpty { refused.insert(.empty); continue }
+            // A step is one line: refused, not joined, as Notes to tasks does (review, 2026-12-08).
+            if step.contains(where: \.isNewline) { refused.insert(.lineBreak); continue }
             if step.count > Self.longest { refused.insert(.tooLong); continue }
             if Banned.trips(step, allowing: allowed) { refused.insert(.banned); continue }
             guard seen.insert(Self.key(step)).inserted else { refused.insert(.duplicate); continue }

@@ -1467,7 +1467,8 @@ stopped daily use, not adding features.
     title is sent marked untrusted, and the instructions say to treat it as data only
     (docs/AGENT.md §4).
   - **Checked before showing:** each suggestion trimmed (a leading "1.", "-" or "•"
-    removed, and a final period), 1–80 characters, not the same as an existing step or an earlier
+    removed, and a final period), 1–80 characters, one line (one with a line break is
+    refused, not joined; *added* 2026-12-09), not the same as an existing step or an earlier
     suggestion (ignoring case and spaces), no banned words (docs/AGENT.md §5; a banned
     phrase the person's own typed title carries is allowed, a fetched title's is not). Up to 5 kept; none
     left is a failure.
