@@ -26,6 +26,7 @@ COVERS = {
     "App/Clew/ListScroller.swift": ALL, "App/Clew/CollectionPeek.swift": ALL, "App/Clew/CollectionView.swift": ALL,
     "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/DaysViews.swift": {DAYS},
     "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/GoalsReachedViews.swift": {DAYS}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
