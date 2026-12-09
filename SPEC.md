@@ -621,16 +621,19 @@ stopped daily use, not adding features.
     view. Steps are not rows: they move with their task. Nothing is highlighted until
     the first arrow key, so opening the menu looks as before: ↓ starts at the first
     row, ↑ at the last.
-  - On the highlighted row: **Space** ticks it as its circle would (a goal: +1);
+  - On the highlighted row: **Space** ticks it as its circle would (a goal: +1; a
+    reached goal, whose circle takes no click, nothing);
     **Return** opens its details; **→** shows its steps and **←** hides them (a task
     with steps); **Delete** deletes it, with Undo as always, and the highlight moves to
     the next row (the previous at the end).
   - **Esc** clears the highlight; with none, Esc does what it did before.
-  - **Cleared** when the mouse moves over a row (rows scrolling under a still pointer
-    do not count), when the menu closes, and when its row leaves the list.
+  - **Cleared** when the mouse really moves in the menu (rows scrolling under a still
+    pointer do not count), when the menu closes, and when its row leaves the list (an
+    Undo bringing the row back does not bring the highlight).
   - **Off** while a name or a step is typed (Add Step…'s line, renaming a step, a new
-    task on the timeline) or something is dragged: the keys are the field's, as for
-    Delete.
+    task on the timeline), while the repeating-event question or What next? is open
+    (their own Return and Esc), and while a mouse button is down (a drag): the keys are
+    theirs, as for Delete.
   - VoiceOver keeps its own row navigation; the keys are not announced as buttons.
 
 - **Trash (user, 2026-12-08).** A way to get back something deleted after its few

@@ -109,10 +109,37 @@ extension Snapshot {
                 report("the menu closing clears it", highlighted().isEmpty)
                 // While a step is typed, the keys are the line's.
                 DebugFrames.addStep?(talk)
-                try await Task.sleep(for: .milliseconds(400))
+                for _ in 0..<20 where DebugFrames.frames["newStep:\(talk)"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let lineOpen = DebugFrames.frames["newStep:\(talk)"] != nil
                 try await down()
-                report("no highlight while a step is typed", highlighted().isEmpty)
+                report("no highlight while a step is typed", lineOpen && highlighted().isEmpty && window.isKeyWindow)
                 try await key("\u{1b}", 53)
+                report("… and Esc still closes the line", DebugFrames.frames["newStep:\(talk)"] == nil)
+                // → on a row without steps does nothing (Gemini review).
+                try await up()
+                try await key(arrow(0xF703), 124)
+                report("→ on a row without steps does nothing", isHighlighted(read) && !model.isUnfolded(read))
+                // A reached goal takes no tick, as its circle (Gemini review).
+                let walked = try clew.addItem(NewItem(title: "Walk 10 km", shape: .goal(target: 1))).id
+                _ = try clew.checkIn(itemId: walked)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                try await down()
+                try await key(" ", 49)
+                report("Space on a reached goal does nothing",
+                       isHighlighted(walked) && model.notice == nil && model.row(walked)?.isGoalReached == true)
+                // Its row leaving the list (deleted elsewhere) ends the highlight.
+                try clew.deleteItem(itemId: walked)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                // Undo brings the row back, but not the highlight.
+                try clew.undeleteItem(itemId: walked)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                report("a highlighted row deleted elsewhere takes the highlight with it; Undo does not bring it back",
+                       highlighted().isEmpty && model.row(walked) != nil)
 
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)

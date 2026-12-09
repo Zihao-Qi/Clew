@@ -614,7 +614,13 @@ struct TodayListView: View {
     /// field's, as for Delete.
     private var keysOff: Bool {
         dragging != nil || lifted != nil || newTask != nil || addingStep != nil || model.renamingStep != nil
+            // Their own Return and Esc (Gemini review).
+            || model.pendingEventChange != nil || !whatNext.shown(model).isEmpty
     }
+
+    /// A key does nothing while a mouse button is down: a step, a sweep, an event or a
+    /// block edge may be dragged by a view of its own (Gemini review).
+    private var mouseIsDown: Bool { NSEvent.pressedMouseButtons != 0 }
 
     private var keyButtons: some View {
         let on = keyRow != nil && !keysOff
@@ -625,16 +631,23 @@ struct TodayListView: View {
             Button("Previous row") { moveKey(by: -1) }
                 .keyboardShortcut(.upArrow, modifiers: [])
                 .disabled(keysOff || keyRows.isEmpty)
-            Button("Tick") { if let row = keyRow.flatMap(model.row) { model.tap(row) } }
+            Button("Tick") {
+                // As its circle: a reached goal's takes no tick (Gemini review).
+                if !mouseIsDown, let row = keyRow.flatMap(model.row), !row.isGoalReached { model.tap(row); keyPointer = NSEvent.mouseLocation }
+            }
                 .keyboardShortcut(.space, modifiers: [])
                 .disabled(!on)
-            Button("Details") { if let id = keyRow { screen = .detail(id) } }
+            Button("Details") { if !mouseIsDown, let id = keyRow { screen = .detail(id) } }
                 .keyboardShortcut(.return, modifiers: [])
                 .disabled(!on)
-            Button("Show steps") { if let id = keyRow, model.steps(of: id) != nil { model.setUnfolded(id, true) } }
+            Button("Show steps") {
+                if !mouseIsDown, let id = keyRow, model.steps(of: id) != nil { model.setUnfolded(id, true); keyPointer = NSEvent.mouseLocation }
+            }
                 .keyboardShortcut(.rightArrow, modifiers: [])
                 .disabled(!on)
-            Button("Hide steps") { if let id = keyRow { model.setUnfolded(id, false) } }
+            Button("Hide steps") {
+                if !mouseIsDown, let id = keyRow { model.setUnfolded(id, false); keyPointer = NSEvent.mouseLocation }
+            }
                 .keyboardShortcut(.leftArrow, modifiers: [])
                 .disabled(!on)
             // Esc clears the highlight; with none, Esc closes the menu as before.
@@ -651,7 +664,7 @@ struct TodayListView: View {
     /// (↓) or the last (↑). The row scrolls into view.
     private func moveKey(by step: Int) {
         let rows = keyRows
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty, !mouseIsDown else { return }
         let next: Int
         if let id = keyRow, let at = rows.firstIndex(of: id) {
             next = min(max(at + step, 0), rows.count - 1)
@@ -669,10 +682,13 @@ struct TodayListView: View {
         guard let at = keyRows.firstIndex(of: id), !rows.isEmpty else { keyRow = nil; return }
         keyRow = rows[min(at, rows.count - 1)]
         keyPointer = NSEvent.mouseLocation
+        if let next = keyRow { DispatchQueue.main.async { scrollIntoView(next) } }
     }
 
     private func scrollIntoView(_ id: UUID) {
-        guard listScrolls, let frame = rowFrames[id] else { return }
+        // The row itself, not its unfolded steps under it (Gemini review).
+        guard listScrolls, var frame = rowFrames[id] else { return }
+        if let own = ownHeights[id] { frame.size.height = min(frame.height, own) }
         if frame.minY < rowsViewport.minY {
             scroller.offset = max(scroller.offset + frame.minY - rowsViewport.minY - 4, 0)
         } else if frame.maxY > rowsViewport.maxY {
@@ -909,6 +925,8 @@ struct TodayListView: View {
             Button("Delete") {
                 // The arrow keys' row first: with it shown, the keyboard is in use.
                 if let id = keyRow {
+                    guard !mouseIsDown else { return }
+                    if hoveredItem == id { hoveredItem = nil }   // its view goes without an exit hover
                     moveKey(after: id)
                     model.delete(id)
                     return
@@ -942,7 +960,11 @@ struct TodayListView: View {
         .background(PeekWindowReader(model: model))
         .onContinuousHover { phase in
             switch phase {
-            case .active: PeekController.shared.pointerMoved()
+            case .active:
+                PeekController.shared.pointerMoved()
+                // A real move of the mouse ends the keys' highlight (Gemini review: a move
+                // inside one row sends no hover change).
+                if keyRow != nil, NSEvent.mouseLocation != keyPointer { keyRow = nil }
             case .ended: PeekController.shared.pointerLeftList()
             }
         }
