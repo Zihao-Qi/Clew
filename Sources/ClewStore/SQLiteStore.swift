@@ -398,6 +398,16 @@ private struct Access: StoreWriter {
         try Row.fetchOne(db, sql: "SELECT * FROM quickNote WHERE id = ?", arguments: [id.uuidString]).map(Self.quickNote)
     }
 
+    func deletedItems(since: Date) throws -> [Item] {
+        try Row.fetchAll(db, sql: "SELECT * FROM item WHERE deletedAt IS NOT NULL AND deletedAt >= ?",
+                         arguments: [since]).map(Self.item)
+    }
+
+    func deletedQuickNotes(since: Date) throws -> [QuickNote] {
+        try Row.fetchAll(db, sql: "SELECT * FROM quickNote WHERE deletedAt IS NOT NULL AND deletedAt >= ?",
+                         arguments: [since]).map(Self.quickNote)
+    }
+
     func save(_ n: QuickNote) throws {
         try db.execute(
             sql: """

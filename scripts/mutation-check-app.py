@@ -23,6 +23,7 @@ EVENT = "CLEW_EVENT_TEST"
 NEWTASK = "CLEW_NEWTASK_TEST"
 ARTICLES = "CLEW_ARTICLES_TEST"
 DAYS = "CLEW_DAYS_TEST"
+TRASH = "CLEW_TRASH_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -167,6 +168,12 @@ M = [
      "                if canPlaceNow { guard model.place(", "                if true { guard model.place(", MAKEUP),
     ("Event Undo overwrites a new title", A + "AppModel.swift",
      "        if now?.title != left.title || now?.end != left.end {", "        if now?.end != left.end {", EVENT),
+    ("Trash Restore does nothing", A + "TrashViews.swift",
+     "        let failed = model.restore(entry)\n", "        let failed: String? = nil\n", TRASH),
+    ("Trash keeps a restored row", A + "TrashViews.swift",
+     "        let failed = model.restore(entry)\n        read()\n",
+     "        let failed = model.restore(entry)\n", TRASH),
+    ("Trash never reads again", A + "TrashViews.swift", "        .onChange(of: reads) { _, _ in read() }\n", "", TRASH),
     ("Suggestions keep the empty line", A + "StepViews.swift",
      "    private var lineHidden: Bool { ask.isShown && !typed }\n", "    private var lineHidden: Bool { false }\n", STEPS),
     ("Dismiss leaves an empty line open", A + "StepViews.swift",

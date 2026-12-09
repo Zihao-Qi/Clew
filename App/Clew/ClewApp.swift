@@ -89,6 +89,11 @@ struct ClewApp: App {
             Snapshot.startArticlesTest()
             return
         }
+        if ProcessInfo.processInfo.environment["CLEW_TRASH_TEST"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startTrashTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_DAYS_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startDaysTest()

@@ -493,6 +493,24 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         #expect(ticks(id).count == 1)
     }
 
+    /// Restored from Trash hours later (SPEC 2026-12-08, Gemini review): a block whose time
+    /// passed while the task was deleted stays removed, so nothing ticks by itself; one
+    /// still to come is back.
+    @Test func aBlockThatEndedWhileDeletedStaysRemovedOnRestore() throws {
+        let id = try task()
+        let past = try clew.placeOnTimeline(itemId: id, start: at(10, 11))
+        let coming = try clew.addBlock(after: past.id)          // 11:30–12:00
+        try settle(at: at(10, 9, 10))
+        try clew.deleteItem(itemId: id)
+        try settle(at: at(10, 9, 20))
+        clock.set(at(10, 11, 45))                               // the first ended, the second has not
+        try clew.undeleteItem(itemId: id)
+        try settle(at: at(10, 11, 46))
+        #expect(ticks(id).isEmpty)
+        #expect(block(past.id).removedAt != nil)
+        #expect(try clew.timeline().blocks.map(\.id) == [coming.id])
+    }
+
     // MARK: Focus, alerts, display
 
     @Test func focusDoneAddsNothingWhenABlockTickedDuringIt() throws {

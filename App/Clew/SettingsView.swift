@@ -33,6 +33,7 @@ struct SettingsView: View {
     @State private var doneSoFar: DoneSoFar?
     /// Bumped each time Settings is read again, so History reads too (SPEC 2026-12-07).
     @State private var historyReads = 0
+    @State private var trashReads = 0
     @State private var progressRange: ProgressRange = .all
     @State private var pane: Pane?
 
@@ -69,7 +70,7 @@ struct SettingsView: View {
 
     /// The sidebar's sections.
     enum Pane: String, CaseIterable, Identifiable {
-        case general, notifications, progress, history, calendar, browser, data, ai, about
+        case general, notifications, progress, history, calendar, browser, data, trash, ai, about
         var id: String { rawValue }
         var title: Text {
             switch self {
@@ -80,6 +81,7 @@ struct SettingsView: View {
             case .calendar: Text("Calendar")
             case .browser: Text("Browser")
             case .data: Text("Data")
+            case .trash: Text("Trash")
             case .ai: Text("AI")
             case .about: Text("About")
             }
@@ -93,6 +95,7 @@ struct SettingsView: View {
             case .calendar: "calendar"
             case .browser: "puzzlepiece.extension"
             case .data: "externaldrive"
+            case .trash: "trash"
             case .ai: "sparkles"
             case .about: "info.circle"
             }
@@ -350,6 +353,9 @@ struct SettingsView: View {
                     Text("Not available in this window.").foregroundStyle(.secondary)
                 }
 
+                case .trash:
+                TrashSection(model: model, reads: trashReads)
+
                 case .data:
                 Section {
                     LabeledContent {
@@ -426,6 +432,7 @@ struct SettingsView: View {
             }
             // Blocks settle first, as for Progress; the section follows the list it changes.
             if new == .history { model.refresh(); historyReads += 1 }
+            if new == .trash { trashReads += 1 }
         }
         // A menu bar app shows no window at launch, so macOS must not restore this one
         // if it was open when Clew quit.
@@ -485,6 +492,7 @@ struct SettingsView: View {
         lastWeek = model.lastWeek()
         doneSoFar = model.doneSoFar()
         historyReads += 1
+        trashReads += 1
         progressRange = model.progressRange()
     }
 

@@ -1142,6 +1142,28 @@ final class AppModel {
         }
     }
 
+    /// Settings › Trash (SPEC 2026-12-08): what was deleted in the last 30 days; nil if
+    /// it could not be read (not shown as an empty Trash; Gemini review).
+    func trash() -> [TrashEntry]? {
+        guard let clew else { return nil }
+        return try? clew.trash()
+    }
+
+    /// Restore in Trash: as Undo would. Why it failed, if it did, for Trash to show; the
+    /// menu's notice is left alone (Gemini review).
+    func restore(_ entry: TrashEntry) -> String? {
+        guard let clew else { return String(localized: "That didn't save. Try again.") }
+        do {
+            try clew.restore(entry)
+            refresh()
+            return nil
+        } catch let error as ClewError {
+            return Self.message(for: error)
+        } catch {
+            return String(localized: "That didn't save. Try again.")
+        }
+    }
+
     // MARK: - Steps in a task (SPEC 2026-11-21)
 
     /// The steps of the tasks on the list (tasks without steps are missing).

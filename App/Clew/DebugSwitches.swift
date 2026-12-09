@@ -12,6 +12,7 @@ enum DebugSwitches {
         "CLEW_NEWTASK_TEST", "CLEW_NOTES_RENDER", "CLEW_NOTES_TEST", "CLEW_RECONCILE_TEST",
         "CLEW_RENDER_PNG", "CLEW_RESTORE_TEST", "CLEW_SCREEN_HEIGHT", "CLEW_SCROLL_TEST",
         "CLEW_SHORTCUT_SMOKE", "CLEW_STEPS_AI", "CLEW_STEPS_RENDER", "CLEW_STEPS_TEST", "CLEW_TIME_TEST",
+        "CLEW_TRASH_RENDER", "CLEW_TRASH_TEST",
     ]
 
     /// The build and release scripts' own settings, never read by the app: a shell that

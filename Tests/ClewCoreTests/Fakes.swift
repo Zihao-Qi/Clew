@@ -225,6 +225,12 @@ final class FakeStore: ClewStore, @unchecked Sendable {
                 .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         }
         func quickNote(id: UUID) throws -> QuickNote? { state.quickNotes[id] }
+        func deletedItems(since: Date) throws -> [Item] {
+            state.items.values.filter { ($0.deletedAt ?? .distantPast) >= since && $0.deletedAt != nil }
+        }
+        func deletedQuickNotes(since: Date) throws -> [QuickNote] {
+            state.quickNotes.values.filter { ($0.deletedAt ?? .distantPast) >= since && $0.deletedAt != nil }
+        }
         func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord] {
             state.dayRecords.values.filter { $0.day >= from && $0.day <= through }.sorted { $0.day < $1.day }
         }
