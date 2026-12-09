@@ -278,8 +278,10 @@ struct SettingsView: View {
                     Section { NotificationsOffNotice() }
                 }
                 Section {
-                    summaryRow(Text("Morning"), enabled: \.morningEnabled, time: \.morningTime)
-                    summaryRow(Text("Evening"), enabled: \.eveningEnabled, time: \.eveningTime)
+                    summaryRow(Text("Morning"), timeLabel: String(localized: "Morning summary time"),
+                               enabled: \.morningEnabled, time: \.morningTime)
+                    summaryRow(Text("Evening"), timeLabel: String(localized: "Evening summary time"),
+                               enabled: \.eveningEnabled, time: \.eveningTime)
                 } header: {
                     Text("Summaries")
                 } footer: {
@@ -447,7 +449,8 @@ struct SettingsView: View {
         }
     }
 
-    private func summaryRow(_ label: Text, enabled: WritableKeyPath<SummarySettings, Bool>,
+    /// `timeLabel` names its time picker for VoiceOver: both read "Time" before (review).
+    private func summaryRow(_ label: Text, timeLabel: String, enabled: WritableKeyPath<SummarySettings, Bool>,
                             time: WritableKeyPath<SummarySettings, TimeOfDay>) -> some View {
         HStack {
             Toggle(isOn: Binding(get: { summaries[keyPath: enabled] }, set: { on in
@@ -458,9 +461,8 @@ struct SettingsView: View {
             TimePicker(time: Binding(get: { summaries[keyPath: time] }, set: { newTime in
                 summaries[keyPath: time] = newTime
                 model.setSummaries(summaries)
-            }), isEnabled: summaries[keyPath: enabled])
+            }), isEnabled: summaries[keyPath: enabled], label: timeLabel)
                 .fixedSize()
-                .accessibilityLabel(Text("Time"))
         }
     }
 

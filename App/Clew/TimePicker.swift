@@ -14,6 +14,9 @@ struct TimePicker: NSViewRepresentable {
     @Binding var time: TimeOfDay
     var isEnabled = true
     var quarterHours = false
+    /// What VoiceOver reads for the picker. Set on the NSDatePicker itself: SwiftUI's
+    /// `.accessibilityLabel` on this view does not reach the native control (2026-12-09).
+    var label: String? = nil
 
     func makeNSView(context: Context) -> NSDatePicker {
         let picker = RoomyDatePicker()
@@ -43,6 +46,7 @@ struct TimePicker: NSViewRepresentable {
         let editing = quarterHours && picker.window?.firstResponder === picker
         if !editing, picker.dateValue != time.pickerDate { picker.dateValue = time.pickerDate }
         picker.isEnabled = isEnabled
+        if let label, picker.accessibilityLabel() != label { picker.setAccessibilityLabel(label) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
