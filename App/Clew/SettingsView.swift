@@ -342,6 +342,7 @@ struct SettingsView: View {
                 Section {
                     DaysSection(model: model, reads: historyReads)
                 }
+                GoalsReachedSection(model: model, reads: historyReads)
 
                 case .calendar:
                 CalendarSettings(model: model)
