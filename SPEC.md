@@ -104,7 +104,7 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    (Finder, Spotlight) opens its menu too. The only internet use (besides the opt-in update check below) is fetching the title of a link
    pasted or typed alone into an entry box, once typing pauses: one load of that page (and its redirects), no cookies, nothing else sent. While a
    browser is paired (v1.1), Clew also listens on this Mac only (`127.0.0.1`) for
-   its extension. With calendar access (v1.2), Clew reads today's events from macOS
+   its extension. With calendar access (v1.2), Clew reads the events of the day its timeline shows from macOS
    Calendar on this Mac; it never stores them, and changes one only when you edit it
    on the timeline (2026-11-19). Only if turned on in
    Settings › About (off by default, 2026-11-13), Clew also asks GitHub once a day
@@ -1212,7 +1212,7 @@ stopped daily use, not adding features.
     that reaches past the timeline's 4 a.m. edges) stay read only, as above.
     - **Double-click** opens a small page (*changed* 2026-12-01, *user*: a click did; a
       single click now does nothing, as on a block): its title, when it starts and when it ends (any
-      minute, on today's timeline), Cancel and Save. A title cannot be empty, and the end
+      minute, on the timeline of the day shown), Cancel and Save. A title cannot be empty, and the end
       must come after the start.
     - **Drag** it to move it, by whole quarter hours (its length kept, inside the day).
       **Drag its bottom edge** to change its end, by quarter hours (at least 15 minutes,
@@ -1235,34 +1235,50 @@ stopped daily use, not adding features.
       beside it, or elsewhere, and drag its block there (*user*, 2026-11-19).
     - If Calendar refuses (the event was changed or deleted elsewhere), nothing changes
       and a notice says so.
-  - **Other days (user, 2026-12-09).** The timeline moves to any day, earlier or later,
-    and every day can be edited.
-    - **Moving:** a line over the hours names the day ("Today", "Yesterday", "Tomorrow",
-      else "Thu, Dec 10") with **‹ ›** beside it, one day each; a two-finger sideways
-      swipe on the hours does the same (one day per swipe). Away from today a **Today**
-      button brings it back. No limit either way. The hours shown stay as they were
-      when the day changes. The menu always opens on today: closing it, or the
-      rollover, brings it back.
-    - **On every day:** that day's calendar events and Clew's blocks of that day, as on
-      today. Events can be edited as on today (drag, resize, double-click). There is no
-      line at the current time on other days.
-    - **A later day** (plan ahead): drag a row of Today or Goals & Later onto its hours,
-      or double-click there for a new task. A once task or link **moves to that day**:
-      it leaves the list and waits in Goals & Later until that day (as Later until ›
-      Pick a day), with its block there; on that morning it is on the timeline. A habit
-      or goal stays where it is, and its block waits for that day. Its blocks there move,
-      resize and come off as today's do; one dragged back onto the list is removed (and
-      the task stays where it is). Nothing ticks before the block's end.
-    - **An earlier day** (record what was done): drag a row onto its hours, or
-      double-click there for a new task: the task is **done that day** (a habit or goal:
-      +1 that day, as Making up a missed day adds), with its block there; a once task or
-      link is done and leaves the list. Moving or resizing an earlier block keeps its
-      tick; removing it, or Not finished, voids the tick (never erased). Days before an
-      item was created take no block, as for making up. A goal's rounds rule holds: a
-      tick made before the current round began is kept and the block cannot move.
-    - **Steps:** (1) moving between days, every day's events and blocks shown, events
-      editable; Clew's blocks on other days are read only; (2) later days; (3) earlier
-      days.
+  - **Other days (user, 2026-12-09; Gemini Neon and GPT reviewed the plan).** The
+    timeline moves to any day, earlier or later. It ships in three steps; each later
+    step is written here in full, reviewed, before it is built.
+    - **Moving (step 1):** a line at the top of the card, above the all-day line, names
+      the day: "Today", "Yesterday", "Tomorrow", else "Thu, Dec 10" ("Thu, Dec 10,
+      2027" in another year). **‹ ›** beside it move one day; a two-finger sideways
+      swipe on the hours does the same (one day per swipe, the way pages move: a swipe
+      to the left shows the next day). Away from today a **Today** button brings it
+      back. No limit either way. The hours shown stay as they were (the same clock
+      hours, clamped to the day). VoiceOver: "Previous day", "Next day", "Back to
+      today"; the timeline reads "Timeline for Thursday, December 10" (today: "Today's
+      timeline").
+    - **Back to today:** the menu opens on today: closing it, or the rollover, brings
+      it back. Within one opening, returning from details or an event's page shows the
+      day it showed.
+    - **Changing day cancels** what is under way on the hours: a name box, a drag, a
+      repeating event's question (the event goes back), as clicking elsewhere does.
+    - **Shown on every day:** that day's calendar events (read again when Calendar
+      changes) and Clew's live blocks of that day, of any task not deleted (done ones
+      too), with their state; the line at the current time only on today.
+    - **Events** can be edited on any day as on today (drag, edges, double-click and
+      its page, whose times are on the shown day's timeline).
+    - **Clew's blocks on other days (step 1): read only.** No drag, edge, right-click
+      menu or block actions; double-clicking one opens its task's details, as on today.
+      The Delete key does nothing over them (it would delete the task). Rows cannot be
+      dropped on another day's hours, and double-clicking or dragging on its empty
+      hours makes nothing. Nothing is settled, ticked or scheduled for the day shown:
+      the timeline is only read.
+    - **A later day (step 2, the user's decisions):** plan ahead by dragging a row onto
+      its hours or double-clicking there; a once task or link moves to that day (it
+      waits in Goals & Later with a day for Later, as Edit's "On a day" sets) with its
+      block there. **To decide before building:** habits and goals (and a habit not due
+      that day), a step's block, a row already done, a second drop on the same day,
+      what keeps the block alive when the day comes (Leaving Today removes blocks of
+      tasks not on the list), start alerts planned ahead, and what moving the task to
+      Today early, Edit's day, a drag back to the list, Delete and Undo do to it.
+    - **An earlier day (step 3, the user's decisions):** record what was done by dragging
+      a row onto its hours or double-clicking there: the task is done that day; removing
+      that block voids its tick (never erased). **To decide before building:** the tick's
+      kind (it must not count as a day Clew was used, nor show "Ticked for yesterday",
+      as Making up a missed day's), which kinds may be recorded (Making up excludes once
+      tasks and links), days before an item existed (a new task's own day included),
+      moving, resizing and Not finished on skipped, covered or slot blocks, the rounds
+      rule, a drag back to the list, Delete and Undo, and an accidental drop's Undo.
   - **Steps:** (1) the timeline with task blocks, ticks and start alerts; (2) calendar
     events; (3) editing events.
 - Weeks start on **Monday**; "N× per week" items reset then.
