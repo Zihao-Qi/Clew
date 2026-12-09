@@ -412,7 +412,9 @@ struct DayTimelineView: View {
         // hours shown stay, inside the new day.
         .onChange(of: day.day) {
             newTask = nil
-            endSweep(rest: true)
+            // Only a sweep still held does nothing more; otherwise the next one would be lost
+            // (Gemini review: visiting another day ate the next sweep on today).
+            endSweep(rest: sweeping)
             eventDrag = nil
             model.answerPendingEventChange(nil)
             let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
@@ -734,7 +736,7 @@ struct TimelineBlockView: View {
     /// Today's row of its task: none for another day's block (today's row is not that day's).
     private var row: TodayRow? { readOnly ? nil : model.today?.rows.first { $0.id == b.itemId } }
     /// A step's block (SPEC 2026-11-21): its step, while it exists.
-    private var step: TaskSteps.Entry? { b.stepId.flatMap { model.stepEntry($0) } }
+    private var step: TaskSteps.Entry? { readOnly ? nil : b.stepId.flatMap { model.stepEntry($0) } }
     /// Ticked, covered by a hand tick, or the task (a step's block: the step) is done anyway.
     /// A block still to come for something already done (a done step or task put on the
     /// timeline to show when, user 2026-11-22) looks done too, not running.
@@ -1074,7 +1076,8 @@ struct TimelineBlockView: View {
 
     /// The running focus timer, if it is this task's (never on a step's block: Focus is the
     /// task's).
-    private var timer: FocusTimer? { model.focus?.itemId == b.itemId && b.stepId == nil ? model.focus : nil }
+    /// Today's focus timer of its task: never on another day's block.
+    private var timer: FocusTimer? { !readOnly && model.focus?.itemId == b.itemId && b.stepId == nil ? model.focus : nil }
 
     /// A step's block (SPEC 2026-11-21): Done / Undo for the step, then the block's own; no
     /// Focus (it is the task's); Delete deletes the step.

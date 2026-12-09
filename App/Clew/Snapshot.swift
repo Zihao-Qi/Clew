@@ -301,10 +301,13 @@ enum Snapshot {
                     if !ok { failures += 1 }
                     print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : ""); fflush(stdout)
                 }
-                // The hours start below the card's 8-point inset.
                 let x: CGFloat = 200, y1: CGFloat = 100, y2: CGFloat = 250
 
                 print("window up", size, "key:", window.isKeyWindow); fflush(stdout)
+                // Where the hours start, measured: below the card's inset and its day line
+                // (SPEC "Other days", 2026-12-09; it was a fixed 8 points before the day line).
+                let hoursTop = probe.geometry.viewport.minY
+                report("the hours start below the day line (\(hoursTop))", hoursTop > 20 && hoursTop < y1)
                 // Clew's scroll marker (user, 2026-12-06): never for the hours moving by
                 // themselves (set from outside, or the jump back to now on becoming key),
                 // shown while the user scrolls, gone soon after.
@@ -448,7 +451,7 @@ enum Snapshot {
                     let opened = probe.opened
                     // Its middle: since the top edge resizes (2026-12-01), a press near the top
                     // is the top grip's.
-                    let blockY = 8 + TimelineMetrics.y(block.block.start, in: model.timeline!)
+                    let blockY = hoursTop + TimelineMetrics.y(block.block.start, in: model.timeline!)
                         - CGFloat(probe.topQuarter ?? 0) * CGFloat(TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute
                         + CGFloat(block.block.minutes) * TimelineMetrics.pointsPerMinute / 2
                     try await mouse(x, blockY, clicks: 1)
@@ -467,7 +470,7 @@ enum Snapshot {
                 // the block it showed, and Return makes a task that long.
                 @MainActor func expected(from y0: CGFloat, to y1: CGFloat) -> (start: Date, minutes: Int) {
                     let top = CGFloat(probe.topQuarter ?? 0) * CGFloat(TimelineMetrics.quarter) * TimelineMetrics.pointsPerMinute
-                    let minutes = { (y: CGFloat) in Double((y - 8 + top) / TimelineMetrics.pointsPerMinute) }
+                    let minutes = { (y: CGFloat) in Double((y - hoursTop + top) / TimelineMetrics.pointsPerMinute) }
                     return Clew.sweep(pressMinutes: minutes(y0), pointerMinutes: minutes(y1), day: model.timeline!)
                 }
                 probe.draft = nil
@@ -498,7 +501,7 @@ enum Snapshot {
                 let opened = probe.topQuarter ?? 0
                 probe.scroll?(opened >= 20 ? opened - 20 : opened + 20)
                 try await Task.sleep(for: .milliseconds(300))
-                let edgeY = 8 + TimelineMetrics.height - 6
+                let edgeY = hoursTop + TimelineMetrics.height - 6
                 let topBefore = probe.topQuarter ?? 0
                 let still = expected(from: 60, to: edgeY)
                 func post(_ type: NSEvent.EventType, _ y: CGFloat) {

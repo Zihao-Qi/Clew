@@ -23,7 +23,7 @@ CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 15
           ("CLEW_ARTICLES_TEST", 30), ("CLEW_DAYS_TEST", 60), ("CLEW_TRASH_TEST", 30), ("CLEW_KEYS_TEST", 40), ("CLEW_LABELS_TEST", 40), ("CLEW_OTHERDAYS_TEST", 60)]
 # Real clicks and drags in a window: another window taking the front or a slow runner
 # can trip them, so a failure runs once more (a real bug fails twice).
-POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST", "CLEW_MAKEUP_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST", "CLEW_KEYS_TEST"}
+POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST", "CLEW_MAKEUP_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST", "CLEW_KEYS_TEST", "CLEW_OTHERDAYS_TEST"}
 sys.path.insert(0, "scripts")
 from app_checks_map import ALL, covering
 

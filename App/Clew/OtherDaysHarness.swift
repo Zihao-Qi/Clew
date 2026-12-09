@@ -39,9 +39,13 @@ extension Snapshot {
                 clock.by = 0
                 let first = try clew.addItem(NewItem(title: "First", shape: .today)).id
                 let write = try clew.addItem(NewItem(title: "Write", shape: .today)).id
+                let talk = try clew.addItem(NewItem(title: "Talk", shape: .today)).id
+                let slides = try clew.addStep(taskId: talk, title: "slides").id
+                let notes = try clew.addStep(taskId: talk, title: "notes").id
                 AppModel.foldDefaults = UserDefaults(suiteName: "clew-otherdays-test")!
                 TodayListView.screenHeightForChecks = 1000
                 let model = AppModel(clew: clew, notify: false)
+                model.setUnfolded(talk, true)
                 model.refresh()
                 guard let today = model.timeline else { print("no timeline"); exit(1) }
                 let fake = FakeCalendar(now: today.start.addingTimeInterval(8 * 3600))
@@ -54,7 +58,8 @@ extension Snapshot {
                 model.refresh()
                 let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 340, height: 760),
                                       styleMask: [.titled], backing: .buffered, defer: false)
-                window.contentView = NSHostingView(rootView: OtherDaysListHarness(model: model)
+                let opened = OtherDaysProbe()
+                window.contentView = NSHostingView(rootView: OtherDaysListHarness(model: model, probe: opened)
                     .frame(width: 340, height: 760, alignment: .top))
                 window.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
@@ -92,6 +97,12 @@ extension Snapshot {
                         try await Task.sleep(for: .milliseconds(60))
                     }
                     try await Task.sleep(for: .milliseconds(400))
+                }
+                /// A frame the next step needs: its absence fails, never skips the step.
+                @MainActor func need(_ key: String) -> NSRect? {
+                    let f = frame(key)
+                    if f == nil { report("found \(key)", false) }
+                    return f
                 }
                 @MainActor func press(_ key: String) async throws {
                     guard let f = frame(key) else { report("found \(key)", false); return }
@@ -165,7 +176,7 @@ extension Snapshot {
                 DebugFrames.hoverBlock[walked.id]?(false)
                 report("the Delete key over another day's block deletes nothing", (try clew.item(id: walk)) != nil)
                 var lifted = true
-                if let b = frame("block:\(walked.id)") {
+                if let b = need("block:\(walked.id)") {
                     try await focus()
                     post(.leftMouseDown, NSPoint(x: b.midX, y: b.midY))
                     try await Task.sleep(for: .milliseconds(50))
@@ -182,7 +193,7 @@ extension Snapshot {
                 report("… a drag lifts nothing and moves nothing", !lifted && still)
                 // Nothing is made on its hours.
                 var boxed = true
-                if let b = frame("block:\(walked.id)") {
+                if let b = need("block:\(walked.id)") {
                     try await click(NSPoint(x: b.midX, y: b.minY - 150), clicks: 2)
                     boxed = frame("newTaskBox") != nil        // waited: click's own settle
                     for c in "Ghost" { try await key(String(c), 0) }
@@ -191,8 +202,36 @@ extension Snapshot {
                 report("a double-click on another day's hours opens no name box and makes nothing",
                        !boxed && !(model.today?.rows ?? []).contains { $0.item.title == "Ghost" }
                        && model.goalsAndLater.allSatisfy { $0.item.title != "Ghost" })
+                // A drag on its empty hours (a sweep) makes no name box either.
+                if let b = need("block:\(walked.id)") {
+                    try await drag(from: NSPoint(x: b.midX, y: b.minY - 120), to: NSPoint(x: b.midX, y: b.minY - 200))
+                }
+                report("a drag on another day's empty hours opens no name box", frame("newTaskBox") == nil)
+                // Its bottom edge resizes nothing (no grip).
+                if let b = need("block:\(walked.id)") {
+                    try await focus()
+                    post(.leftMouseDown, NSPoint(x: b.midX, y: b.minY + 2))
+                    try await Task.sleep(for: .milliseconds(50))
+                    for i in 1...6 {
+                        post(.leftMouseDragged, NSPoint(x: b.midX, y: b.minY + 2 - CGFloat(i) * 5))
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                    let during = frame("block:\(walked.id)")?.height ?? 0   // waited: the drag above
+                    post(.leftMouseUp, NSPoint(x: b.midX, y: b.minY - 28))
+                    try await Task.sleep(for: .milliseconds(500))
+                    report("its bottom edge resizes nothing, even while held (\(b.height) → \(during))",
+                           abs(during - b.height) < 1)
+                }
+                // A step let go over its hours: the steps keep their order.
+                if let step = need("step:\(notes)"), let b = need("block:\(walked.id)") {
+                    let from = NSPoint(x: step.midX, y: step.midY)
+                    try await drag(from: from, to: NSPoint(x: from.x, y: b.minY - 100))
+                }
+                report("a step let go over another day's hours keeps the steps' order",
+                       model.steps(of: talk)?.open.map(\.id) == [slides, notes])
                 // A row let go over its hours stays where it was.
-                if let circle = frame("circle:\(write)"), let b = frame("block:\(walked.id)") {
+                if let circle = need("circle:\(write)"), let b = need("block:\(walked.id)") {
                     let from = NSPoint(x: circle.maxX + 80, y: circle.midY)
                     try await drag(from: from, to: NSPoint(x: from.x, y: b.minY - 100))
                 }
@@ -200,6 +239,16 @@ extension Snapshot {
                        model.listRows.map(\.id).filter { $0 == first || $0 == write } == [first, write]
                        && (model.timeline?.blocks.isEmpty ?? false))
 
+                // A double-click on its block opens the task's details; back on the list, the
+                // same day shows.
+                if let b = need("block:\(walked.id)") { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
+                report("a double-click on another day's block opens its details, and back it shows that day",
+                       opened.ids.last == walk && shown() == yesterday.day)
+                // What next?'s reveal shows today.
+                model.requestReveal(write)
+                try await Task.sleep(for: .milliseconds(300))
+                report("What next?'s reveal brings it to today", shown() == today.day)
+                try await press("dayPrevious")
                 // A swipe moves one day: yesterday → today → tomorrow.
                 try await swipe(20)
                 report("a swipe (fingers left) shows the next day", shown() == today.day)
@@ -207,7 +256,7 @@ extension Snapshot {
                 report("› shows tomorrow, with its event", shown() == tomorrow && frame("event:dentist") != nil)
                 // Tomorrow's event moves, as on today.
                 let saved = fake.changes.count
-                if let e = frame("event:dentist") {
+                if let e = need("event:dentist") {
                     try await drag(from: NSPoint(x: e.midX, y: e.midY),
                                    to: NSPoint(x: e.midX, y: e.midY - 20 * TimelineMetrics.pointsPerMinute))
                 }
@@ -224,6 +273,44 @@ extension Snapshot {
                 model.menuClosed()
                 try await Task.sleep(for: .milliseconds(300))
                 report("the menu closing brings it back to today", shown() == today.day)
+                // Tomorrow's event page, left open while the card went back to today, edits
+                // tomorrow (Gemini review: it saved on today).
+                if let dentist = fake.timed.first(where: { $0.id == "dentist" }) {
+                    let page = NSWindow(contentRect: NSRect(x: -10_000, y: -9_000, width: 340, height: 300),
+                                        styleMask: [.titled], backing: .buffered, defer: false)
+                    page.contentView = NSHostingView(rootView: EventEditView(model: model, event: dentist, onDone: {})
+                        .frame(width: 340, height: 300))
+                    for _ in 0..<10 where !(page.isKeyWindow && NSApp.isActive) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        page.makeKeyAndOrderFront(nil)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    try await Task.sleep(for: .milliseconds(1000))   // waited: the page takes clicks after a moment
+                    func pickers(_ v: NSView) -> [NSDatePicker] { (v as? NSDatePicker).map { [$0] } ?? v.subviews.flatMap(pickers) }
+                    if let start = page.contentView.map(pickers)?.first {
+                        var c = Calendar.current.dateComponents([.year, .month, .day], from: start.dateValue)
+                        c.hour = 10
+                        c.minute = 30
+                        start.dateValue = Calendar.current.date(from: c)!
+                        _ = start.sendAction(start.action, to: start.target)
+                    }
+                    let before = fake.changes.count
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                                         windowNumber: page.windowNumber, context: nil, characters: "\r",
+                                                         charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!,
+                                        atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(500))
+                    report("tomorrow's event page, the card back on today, saves on tomorrow",
+                           fake.changes.count == before + 1 && fake.changes.last?.start == dentistStart.addingTimeInterval(1800)
+                           && fake.changes.last?.end == dentist.end)
+                    page.orderOut(nil)
+                    window.makeKeyAndOrderFront(nil)
+                } else {
+                    report("found the dentist", false)
+                }
                 try await press("dayPrevious")
                 clock.by = 86_400
                 model.refresh()
@@ -239,6 +326,27 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 try await key("\u{8}", 51)
                 report("control: on today, the Delete key over a block deletes its task", (try clew.item(id: probe)) == nil)
+                // The controls for the steps above: on today the same double-click opens the
+                // name box, and the same row drag places the row.
+                if let line = need("timelineDay") {
+                    // After visiting other days, the first drag on today's empty hours still
+                    // opens the box (Gemini review: a visit ate it).
+                    try await drag(from: NSPoint(x: line.midX, y: line.minY - 180), to: NSPoint(x: line.midX, y: line.minY - 230))
+                    report("control: after other days, a drag on today's empty hours opens the name box",
+                           frame("newTaskBox") != nil)
+                    try await key("\u{1b}", 53)
+                    try await click(NSPoint(x: line.midX, y: line.minY - 200), clicks: 2)
+                    report("control: on today, a double-click on empty hours opens the name box", frame("newTaskBox") != nil)
+                    try await key("\u{1b}", 53)
+                    // First, not Write: the reveal above remade Write's row, and its old view's
+                    // exit removed the new frame's entry.
+                    if let circle = need("circle:\(first)") {
+                        let from = NSPoint(x: circle.maxX + 80, y: circle.midY)
+                        try await drag(from: from, to: NSPoint(x: from.x, y: line.minY - 200))
+                    }
+                    report("control: on today, a row let go over the hours is placed there",
+                           model.timeline?.blocks.contains { $0.block.itemId == first } == true)
+                }
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("other days test failed:", error)
@@ -267,12 +375,20 @@ extension Snapshot {
         w.appearance = nil
     }
 
+    @MainActor final class OtherDaysProbe {
+        var ids: [UUID] = []
+    }
+
     private struct OtherDaysListHarness: View {
         let model: AppModel
+        let probe: OtherDaysProbe
         @State private var screen: Screen = .list
         var body: some View {
             TodayListView(model: model, screen: $screen)
-                .onChange(of: screen) { _, now in if now != .list { screen = .list } }
+                .onChange(of: screen) { _, now in
+                    if case .detail(let id) = now { probe.ids.append(id) }
+                    if now != .list { screen = .list }
+                }
         }
     }
 }

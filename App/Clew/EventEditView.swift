@@ -23,8 +23,9 @@ struct EventEditView: View {
     @State private var takesClicks = false
     @FocusState private var titleFocused: Bool
 
-    /// The day the card shows: its events are edited on that day's timeline (SPEC "Other days").
-    private var day: TimelineDay? { model.shownTimeline }
+    /// The day the event starts on, whichever day the card shows: the menu closing (or the
+    /// rollover) takes the card back to today while this page stays open (Gemini review).
+    private var day: TimelineDay? { model.timelineDay(of: event.start) }
 
     /// The times as instants on today's timeline: before the rollover hour it is the night
     /// at the end; an end at the rollover hour is the timeline's end. A time not touched

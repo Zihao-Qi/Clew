@@ -726,6 +726,13 @@ final class AppModel {
         readCalendar(clew)
     }
 
+    /// The timeline of Clew's day that `instant` falls in (an event's page edits on it).
+    func timelineDay(of instant: Date) -> TimelineDay? {
+        guard let clew else { return nil }
+        let day = LocalDay(of: instant, in: .current, rolloverHour: rolloverHour)
+        return day == timeline?.day ? timeline : try? clew.timeline(on: day)
+    }
+
     /// The Today button.
     func showToday() {
         guard let clew, shownDay != nil else { return }
