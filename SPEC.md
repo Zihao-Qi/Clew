@@ -625,9 +625,11 @@ stopped daily use, not adding features.
     None yet: "No goal reached yet." The footer: "Next round starts the goal again from
     zero, back in Goals & Later."
   - **Next round** shows on a goal whose current round is reached: as on its row, a new
-    round from zero with the same total; the goal is back in Goals & Later and the
-    button goes (the row stays, a record). Raise target stays in Edit.
-  - **Read** with the month (the pane opening, Settings coming forward). A failure shows
+    round from zero with the same total; the goal is back in Goals & Later (or stays on
+    Today if it was moved there today, as with its row's Next round) and the button goes
+    (the row stays, a record). Ticks dated after today (the clock set back) count, as
+    for its bar. Raise target stays in Edit.
+  - **Read** with the month (the pane opening, Settings coming forward, Today changing). A failure shows
     in the section, not in the menu.
   - **VoiceOver:** each row reads its title and line; the button is "Start a next round
     of Read 2 books".

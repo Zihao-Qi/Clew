@@ -21,13 +21,13 @@ extension Clew {
     /// Goals not deleted that reached their total at least once, the latest reached
     /// first (by day, then title). A deleted goal is in Trash instead.
     public func goalsReached() throws -> [GoalReached] {
-        let today = currentDay()
         let beginning = LocalDay(year: 1, month: 1, day: 1)!
         return try storeForQueries.read { r in
             let goals = try r.goals().filter { $0.deletedAt == nil }
             let ids = goals.map(\.id)
-            let ticks = Dictionary(grouping: try r.checkIns(itemIds: ids, from: beginning)
-                .filter { $0.localDay <= today }, by: \.itemId)
+            // Every live tick, as the bar and Next round count them (a tick dated after
+            // today, after the clock went back, too; Gemini review).
+            let ticks = Dictionary(grouping: try r.checkIns(itemIds: ids, from: beginning), by: \.itemId)
             let progress = try r.progressAmounts(itemIds: ids)
             return try goals.compactMap { goal -> GoalReached? in
                 guard let target = goal.progress.target else { return nil }
@@ -37,7 +37,7 @@ extension Clew {
                 return GoalReached(id: goal.id, title: goal.title, target: target, times: days.count, lastDay: last,
                                    canStartNextRound: goal.state == .active && (progress[goal.id] ?? 0) >= target)
             }
-            .sorted { ($0.lastDay, $1.title) > ($1.lastDay, $0.title) }
+            .sorted { ($0.lastDay, $1.title, $1.id.uuidString) > ($1.lastDay, $0.title, $0.id.uuidString) }
         }
     }
 }

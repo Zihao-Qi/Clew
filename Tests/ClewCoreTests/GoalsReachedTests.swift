@@ -51,6 +51,24 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(try clew.goalsReached().map(\.canStartNextRound) == [false])
     }
 
+    /// The clock set back a day: a goal reached "tomorrow" is still listed, with Next
+    /// round as its bar allows (Gemini review).
+    @Test func aGoalReachedAfterTodayAfterTheClockWentBackIsListed() throws {
+        let read = try goal("Read", 1)
+        clock.set(at(10, 9))
+        _ = try clew.checkIn(itemId: read)
+        clock.set(at(9, 9))
+        #expect(try clew.goalsReached().map(\.lastDay) == [day(10)])
+        #expect(try clew.goalsReached().map(\.canStartNextRound) == [true])
+    }
+
+    @Test func anArchivedGoalHasNoNextRound() throws {
+        let read = try goal("Read", 1)
+        _ = try clew.checkIn(itemId: read)
+        try clew.archive(itemId: read)
+        #expect(try clew.goalsReached().map(\.canStartNextRound) == [false])
+    }
+
     @Test func sameDayTiesGoByTitle() throws {
         let b = try goal("B", 1), a = try goal("A", 1)
         _ = try clew.checkIn(itemId: b); _ = try clew.checkIn(itemId: a)

@@ -120,10 +120,14 @@ extension Snapshot {
 
                 // Goals reached, under the month (SPEC 2026-12-09): a reached goal with
                 // Next round; pressed, it is back in Goals & Later and the button goes.
+                // Reached yesterday, so hidden from Goals & Later today: the list is the way back.
+                clock.by = -86_400
                 let goal = try clew.addItem(NewItem(title: "Read 2 books", shape: .goal(target: 2))).id
                 _ = try clew.checkIn(itemId: goal)
                 _ = try clew.checkIn(itemId: goal)
+                clock.by = 0
                 model.refresh()
+                let hiddenBefore = model.today?.goalsAndLater.contains { $0.id == goal } == false
                 window.contentView = NSHostingView(rootView: Form {
                     GoalsReachedSection(model: model, reads: 0)
                 }
@@ -132,13 +136,22 @@ extension Snapshot {
                 for _ in 0..<30 where DebugFrames.frames["goalNextRound:\(goal)"] == nil {
                     try await Task.sleep(for: .milliseconds(100))
                 }
-                report("a reached goal is listed with Next round",
-                       DebugFrames.frames["goalReached:\(goal)"] != nil && DebugFrames.frames["goalNextRound:\(goal)"] != nil)
+                report("a goal reached on an earlier day is hidden from the list, and listed here with Next round",
+                       hiddenBefore && DebugFrames.frames["goalReached:\(goal)"] != nil
+                           && DebugFrames.frames["goalNextRound:\(goal)"] != nil)
                 try await press("goalNextRound:\(goal)")
                 let back = model.today?.goalsAndLater.first { $0.id == goal }
                 report("Next round brings it back to Goals & Later from zero, and the button goes",
-                       back.map { !$0.isGoalReached } == true && DebugFrames.frames["goalNextRound:\(goal)"] == nil
+                       back.map { !$0.isGoalReached && !$0.isDone } == true && DebugFrames.frames["goalNextRound:\(goal)"] == nil
                            && DebugFrames.frames["goalReached:\(goal)"] != nil)
+                // Reached while History stays open: listed without reopening it.
+                let run = try clew.addItem(NewItem(title: "Run 1 race", shape: .goal(target: 1))).id
+                _ = try clew.checkIn(itemId: run)
+                model.refresh()
+                for _ in 0..<20 where DebugFrames.frames["goalReached:\(run)"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                report("a goal reached while it shows is listed", DebugFrames.frames["goalReached:\(run)"] != nil)
 
                 // The real Settings window on History, for the visual review only.
                 if ProcessInfo.processInfo.environment["CLEW_DAYS_RENDER"] != nil {
