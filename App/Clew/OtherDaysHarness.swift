@@ -6,7 +6,7 @@ import ClewStore
 import SwiftUI
 
 extension Snapshot {
-    /// `CLEW_OTHERDAYS_TEST=1`: the timeline's other days, step 1 (SPEC "Other days",
+    /// `CLEW_OTHERDAYS_TEST=1`: the timeline's other days, steps 1 and 2 (SPEC "Other days",
     /// *user* 2026-12-09) in the real list, with real clicks, drags, keys and sideways
     /// swipes in an off-screen window: ‹ › and Today move the card; yesterday's block shows
     /// and is read only (no Delete key, no drag); nothing is made or dropped on another
@@ -42,6 +42,7 @@ extension Snapshot {
                 let talk = try clew.addItem(NewItem(title: "Talk", shape: .today)).id
                 let slides = try clew.addStep(taskId: talk, title: "slides").id
                 let notes = try clew.addStep(taskId: talk, title: "notes").id
+                let stretch = try clew.addItem(NewItem(title: "Stretch", shape: .habit(.daily))).id
                 AppModel.foldDefaults = UserDefaults(suiteName: "clew-otherdays-test")!
                 TodayListView.screenHeightForChecks = 1000
                 let model = AppModel(clew: clew, notify: false)
@@ -262,6 +263,88 @@ extension Snapshot {
                 }
                 report("tomorrow's event moves by a quarter hour",
                        fake.changes.count == saved + 1 && fake.changes.last?.start == dentistStart.addingTimeInterval(900))
+
+                // Step 2: a later day plans ahead (SPEC "Other days", step 2).
+                /// A point on tomorrow's hours clear of the dentist and of `avoid`.
+                @MainActor func emptyHours(avoid: [String] = []) -> NSPoint? {
+                    guard let line = need("timelineDay") else { return nil }
+                    let taken = (["event:dentist"] + avoid).compactMap { frame($0)?.insetBy(dx: 0, dy: -20) }
+                    for dy in stride(from: 160, through: 600, by: 40) {
+                        let p = NSPoint(x: line.midX + 40, y: line.minY - CGFloat(dy))
+                        if !taken.contains(where: { $0.minY <= p.y && p.y <= $0.maxY }) { return p }
+                    }
+                    report("found empty hours", false)
+                    return nil
+                }
+                // A habit is refused: it stays a row, and the notice says why.
+                if let circle = need("circle:\(stretch)"), let to = emptyHours() {
+                    try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
+                }
+                report("a habit let go on a later day's hours is refused with its notice",
+                       try clew.timeline(on: tomorrow).blocks.isEmpty
+                       && model.notice == String(localized: "Only a task or link can be planned on a later day."))
+                model.notice = nil
+                // A step too.
+                if let step = need("step:\(notes)"), let to = emptyHours() {
+                    try await drag(from: NSPoint(x: step.midX, y: step.midY), to: to)
+                }
+                report("a step let go there is refused, the steps in their order",
+                       try model.notice == String(localized: "Only a task or link can be planned on a later day.")
+                       && model.steps(of: talk)?.open.map(\.id) == [slides, notes]
+                       && (try clew.timeline(on: tomorrow).blocks.isEmpty))
+                model.notice = nil
+                // A task: it waits for tomorrow, with its block there.
+                if let circle = need("circle:\(write)"), let to = emptyHours() {
+                    try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
+                }
+                var planned = try clew.timeline(on: tomorrow).blocks.first { $0.block.itemId == write }?.block
+                report("a task let go on a later day's hours waits for that day, with a 30-minute block there",
+                       try planned?.minutes == 30 && (try clew.laterDay(itemId: write)) == tomorrow
+                       && model.waitingRow(write) != nil && model.today?.rows.contains { $0.id == write } == false)
+                // Its block moves and resizes there.
+                if let p = planned, let b = need("block:\(p.id)") {
+                    try await drag(from: NSPoint(x: b.midX, y: b.midY),
+                                   to: NSPoint(x: b.midX, y: b.midY - 35 * TimelineMetrics.pointsPerMinute))
+                    let moved = try clew.timeline(on: tomorrow).blocks.first { $0.block.id == p.id }?.block
+                    report("its block moves on that day (\(moved.map { Int($0.start.timeIntervalSince(p.start) / 60) } ?? -1) min)",
+                           moved.map { $0.start > p.start && $0.minutes == 30 } == true)
+                    planned = moved
+                }
+                if let p = planned, let b = need("block:\(p.id)") {
+                    try await drag(from: NSPoint(x: b.midX, y: b.minY + 2),
+                                   to: NSPoint(x: b.midX, y: b.minY + 2 - 35 * TimelineMetrics.pointsPerMinute))
+                    let grown = try clew.timeline(on: tomorrow).blocks.first { $0.block.id == p.id }?.block
+                    report("its bottom edge resizes it (\(grown?.minutes ?? -1) min)", (grown?.minutes ?? 0) > 30)
+                    planned = grown
+                }
+                // A double-click on its empty hours makes a task waiting for that day.
+                if let to = emptyHours(avoid: planned.map { ["block:\($0.id)"] } ?? []) {
+                    try await click(to, clicks: 2)
+                    let boxed = frame("newTaskBox") != nil
+                    for c in "Call" { try await key(String(c), 0) }
+                    try await key("\r", 36)
+                    let call = model.goalsAndLater.first { $0.item.title == "Call" }?.id
+                    report("a double-click on a later day's hours makes a task waiting for that day",
+                           try boxed && (try call.flatMap { try clew.laterDay(itemId: $0) }) == tomorrow
+                           && (try clew.timeline(on: tomorrow).blocks.contains { $0.block.itemId == call }))
+                    // The Delete key over its block deletes it, as on today.
+                    if let call, let b = try clew.timeline(on: tomorrow).blocks.first(where: { $0.block.itemId == call }) {
+                        DebugFrames.hoverBlock[b.id]?(true)
+                        try await Task.sleep(for: .milliseconds(300))
+                        try await key("\u{8}", 51)
+                        report("the Delete key over a later day's block deletes its task", (try clew.item(id: call)) == nil)
+                    } else {
+                        report("found Call's block", false)
+                    }
+                }
+                // Dragged back onto Today's list: on Today now, its day dropped.
+                if let p = planned, let b = need("block:\(p.id)"), let row = need("circle:\(first)") {
+                    try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: row.maxX + 80, y: row.minY + 2))
+                }
+                report("its block dragged back onto Today's list puts it on Today, its day dropped",
+                       try model.today?.rows.contains { $0.id == write } == true && (try clew.laterDay(itemId: write)) == nil
+                       && (try clew.timeline(on: tomorrow).blocks.allSatisfy { $0.block.itemId != write }))
+
                 try await swipe(-20)
                 report("a swipe the other way shows the day before", shown() == today.day)
                 try await press("dayNext")

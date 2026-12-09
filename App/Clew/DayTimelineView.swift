@@ -226,7 +226,7 @@ struct DayTimelineView: View {
     /// Opens the name box at the quarter hour `y` points into the day, unless the double-
     /// click was on a block (its own double-click opens details) or inside the open box.
     private func openNewTask(at point: CGPoint, width: CGFloat, labelWidth: CGFloat) {
-        guard !isOtherDay, !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
+        guard !isEarlierDay, !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
         newTask = NewTaskDraft(minutesIn: Double(point.y / TimelineMetrics.pointsPerMinute), day: day)
     }
 
@@ -258,7 +258,7 @@ struct DayTimelineView: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
             .updating($sweeping) { _, live, _ in live = true }
             .onChanged { value in
-                guard !sweepIgnored, !isOtherDay else { return }
+                guard !sweepIgnored, !isEarlierDay else { return }
                 if sweepPress == nil {
                     // Pressed on a block or in the open box: not a new task, for the whole drag.
                     let content = CGPoint(x: value.startLocation.x - geometry.contentLeft,
@@ -320,6 +320,8 @@ struct DayTimelineView: View {
     /// Another day than today (SPEC "Other days", step 1): Clew's blocks are read only and
     /// nothing is made on its hours; events still take edits.
     private var isOtherDay: Bool { day.day != model.timeline?.day }
+    /// An earlier day: read only until step 3 (a later day plans ahead, step 2).
+    private var isEarlierDay: Bool { model.timeline.map { day.day < $0.day } ?? false }
 
     /// "Today", "Yesterday", "Tomorrow", else "Thu, Dec 10" (with the year in another one).
     private var dayName: String {
@@ -368,6 +370,11 @@ struct DayTimelineView: View {
     /// VoiceOver's "New task on the timeline": the box at the next quarter hour (the
     /// day's last one if none is left), with now in view.
     private func openNewTaskAtNextQuarter() {
+        if isOtherDay {
+            // A later day (VoiceOver's "New task on this day"): at 9:00.
+            newTask = NewTaskDraft(minutesIn: Double((9 - model.rolloverHour) * 60), day: day)
+            return
+        }
         centreOnNow()
         let minutes = model.now().timeIntervalSince(day.start) / 60
         let next = (minutes / Double(TimelineMetrics.quarter)).rounded(.down) + 1
@@ -447,6 +454,7 @@ struct DayTimelineView: View {
         .accessibilityLabel(isOtherDay ? Text("Timeline for \(Self.format(day, template: "EEEEMMMMd"))") : Text("Today's timeline"))
         .accessibilityActions {
             if !isOtherDay { Button("New task on the timeline", action: openNewTaskAtNextQuarter) }
+            if isOtherDay, !isEarlierDay { Button("New task on this day", action: openNewTaskAtNextQuarter) }
         }
     }
 
@@ -557,7 +565,7 @@ struct DayTimelineView: View {
                     ForEach(day.blocks) { block in
                         let col = columns(place(block, layout), width: width, labelWidth: labelWidth)
                         TimelineBlockView(model: model, block: block, day: day, space: space,
-                                          readOnly: isOtherDay,
+                                          readOnly: isEarlierDay, planned: isOtherDay && !isEarlierDay,
                                           isLifted: liftedBlock == block.id, hovered: $hovered,
                                           onDrag: { onDrag(block, $0) }, onDrop: { onDrop(block) },
                                           onMove: { onMove(block) }, onOpen: { onOpen(block.block.itemId) },
@@ -710,6 +718,9 @@ struct TimelineBlockView: View {
     /// Another day's block (SPEC "Other days", step 1): it shows, and a double-click opens
     /// its task's details; nothing else (no drag, edges, menu, actions or Delete key).
     var readOnly = false
+    /// A later day's block (SPEC "Other days", step 2): it moves, resizes, and its menu is
+    /// Details, Edit…, Length, Remove block and Delete; nothing ticks before its day.
+    var planned = false
     /// Being dragged: the lifted card stands in for it.
     let isLifted: Bool
     @Binding var hovered: UUID?
@@ -734,9 +745,11 @@ struct TimelineBlockView: View {
 
     private var b: TimeBlock { block.block }
     /// Today's row of its task: none for another day's block (today's row is not that day's).
-    private var row: TodayRow? { readOnly ? nil : model.today?.rows.first { $0.id == b.itemId } }
+    private var row: TodayRow? { readOnly || planned ? nil : model.today?.rows.first { $0.id == b.itemId } }
+    /// A later day's block: its task, waiting in Goals & Later.
+    private var waiting: TodayRow? { planned ? model.waitingRow(b.itemId) : nil }
     /// A step's block (SPEC 2026-11-21): its step, while it exists.
-    private var step: TaskSteps.Entry? { readOnly ? nil : b.stepId.flatMap { model.stepEntry($0) } }
+    private var step: TaskSteps.Entry? { readOnly || planned ? nil : b.stepId.flatMap { model.stepEntry($0) } }
     /// Ticked, covered by a hand tick, or the task (a step's block: the step) is done anyway.
     /// A block still to come for something already done (a done step or task put on the
     /// timeline to show when, user 2026-11-22) looks done too, not running.
@@ -806,7 +819,9 @@ struct TimelineBlockView: View {
             #if DEBUG
             .onAppear { DebugFrames.hoverBlock[b.id] = { hover($0) } }
             #endif
-            .contextMenu { if readOnly { EmptyView() } else if b.stepId != nil { stepMenu } else { menu } }
+            .contextMenu {
+                if readOnly { EmptyView() } else if planned { plannedMenu } else if b.stepId != nil { stepMenu } else { menu }
+            }
             .debugFrame("block:\(b.id)")
             .onChange(of: resizing) { _, live in
                 // An edge's drag ended or was cancelled (on the block, so it is seen even if
@@ -836,11 +851,15 @@ struct TimelineBlockView: View {
             .accessibilityValue(stateText)
             .accessibilityAction(named: Text("Details"), onOpen)
             .accessibilityActions {
-                if !readOnly {
+                if planned {
+                    if let waiting { Button("Edit…") { onEdit(waiting.item) } }
+                    Button("Remove block") { model.removeBlock(b.id) }
+                    Button("Delete") { model.delete(b.itemId) }
+                } else if !readOnly {
                     Button("Move to…", action: onMove)
                     Button("Remove block") { model.removeBlock(b.id) }
                 }
-                if readOnly {
+                if readOnly || planned {
                 } else if let step {
                     Button(step.isDone ? "Undo" : "Done") { model.tapStep(step) }
                     Button("Delete") { model.deleteStep(step.step) }
@@ -924,7 +943,7 @@ struct TimelineBlockView: View {
     /// The goal's progress in its current round, as its row counts it; a task's own block
     /// shows its steps done, as its row does (SPEC 2026-11-21).
     private var count: (done: Int, target: Int)? {
-        guard let row else { return nil }
+        guard let row = row ?? waiting else { return nil }
         if let target = row.item.progress.target { return (row.progressAmount, target) }
         if b.stepId == nil, !row.isDone, let steps = model.steps(of: row.id) { return (steps.done, steps.total) }
         return nil
@@ -1105,6 +1124,23 @@ struct TimelineBlockView: View {
         if let step {
             Button("Delete", role: .destructive) { model.deleteStep(step.step) }
         }
+    }
+
+    /// A later day's block (SPEC "Other days", step 2): no Done, Focus, Not finished, Move
+    /// to… or Add another block (nothing ticks before its day).
+    @ViewBuilder
+    private var plannedMenu: some View {
+        Button("Details", action: onOpen)
+        if let waiting { Button("Edit…") { onEdit(waiting.item) } }
+        Menu("Length") {
+            ForEach(Clew.blockLengths.filter { $0 <= TimelineMetrics.room(after: b.start, in: day) }, id: \.self) { m in
+                Button("\(m) min") { model.resizeBlock(b.id, minutes: m) }
+                    .disabled(m == b.minutes)
+            }
+        }
+        Divider()
+        Button("Remove block") { model.removeBlock(b.id) }
+        Button("Delete", role: .destructive) { model.delete(b.itemId) }
     }
 
     /// The row's menu first (user, 2026-11-10: the same operations in the list and on the

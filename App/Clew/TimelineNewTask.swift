@@ -105,7 +105,11 @@ struct NewTaskBox: View {
         fetchTask?.cancel()
         fetchTask = nil
         // Refused (a name too long): the box stays with its text, and the notice says why.
-        if model.addOnTimeline(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes) { close() }
+        // On a later day (SPEC "Other days", step 2): a task waiting for that day.
+        let made = model.showsLaterDay
+            ? model.addOnShownDay(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
+            : model.addOnTimeline(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
+        if made { close() }
     }
 
     private func cancel() {
