@@ -25,6 +25,7 @@ ARTICLES = "CLEW_ARTICLES_TEST"
 DAYS = "CLEW_DAYS_TEST"
 TRASH = "CLEW_TRASH_TEST"
 KEYS = "CLEW_KEYS_TEST"
+LABELS = "CLEW_LABELS_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -190,6 +191,10 @@ M = [
      "            Button(\"Clear\") { keyRow = nil }\n", "            Button(\"Clear\") { }\n", KEYS),
     ("Keys: Delete ignores the highlight", A + "TodayListView.swift",
      "                if let id = keyRow {\n                    guard !mouseIsDown else { return }\n", "                if let id = keyRow, false {\n                    guard !mouseIsDown else { return }\n", KEYS),
+    ("Labels: the time picker drops its label", A + "TimePicker.swift",
+     "        if let label, picker.accessibilityLabel() != label { picker.setAccessibilityLabel(label) }\n", "", LABELS),
+    ("Labels: both summary times read Time", A + "SettingsView.swift",
+     'timeLabel: String(localized: "Evening summary time"),', 'timeLabel: String(localized: "Morning summary time"),', LABELS),
     ("Keys: the highlight outlives the menu", A + "TodayListView.swift",
      "        .onChange(of: model.menuCloses) { keyRow = nil }\n", "", KEYS),
     ("Keys: arrows while a step is typed", A + "TodayListView.swift",
