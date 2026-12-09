@@ -551,7 +551,8 @@ stopped daily use, not adding features.
   - **Where:** Settings › **History**, a pane of its own right under Progress in the
     sidebar (*changed* the same day, *user*: first a section of Progress, under Done so far
     it began at the window's bottom edge and a picked day's tasks needed scrolling;
-    "History", as Calendar is taken). Not in the menu (the timeline stays today only).
+    "History", as Calendar is taken). Not in the menu (the menu's timeline moves through
+    days since 2026-12-09, "Other days", but the month of rings stays here).
   - **The month:** a regular month grid, weeks starting on Monday, the short weekday
     names over it ("Mon"), as many rows as the month needs; the month's name
     ("December 2026") with ‹ › to change month, kept between today's month and the first
@@ -965,8 +966,9 @@ stopped daily use, not adding features.
   shadow stays below a dragged row's in both, so a drag still rises highest. Briefly engraved
   the same day; the user preferred floating for focus and dark mode); the block running now stands out a little
   (a stronger tint and an accent edge); the menu grows taller
-  by that much, but never past the screen (the list scrolls when it must). **Today
-  only:** no tomorrow, nothing planned ahead. Nothing of Clew's own on it is red or says "missed".
+  by that much, but never past the screen (the list scrolls when it must). It
+  opens on today; other days are a step away (*changed* 2026-12-09, *user*: it was
+  today only; see "Other days" below). Nothing of Clew's own on it is red or says "missed".
   - **Text** (*user*, 2026-11-13): titles the size of the list's tasks (13 points),
     times and hour labels 11. A block or event shows its time under the title only when
     it lasts **more than 30 minutes**; one of 30 minutes or less shows just the title (a
@@ -1233,6 +1235,34 @@ stopped daily use, not adding features.
       beside it, or elsewhere, and drag its block there (*user*, 2026-11-19).
     - If Calendar refuses (the event was changed or deleted elsewhere), nothing changes
       and a notice says so.
+  - **Other days (user, 2026-12-09).** The timeline moves to any day, earlier or later,
+    and every day can be edited.
+    - **Moving:** a line over the hours names the day ("Today", "Yesterday", "Tomorrow",
+      else "Thu, Dec 10") with **‹ ›** beside it, one day each; a two-finger sideways
+      swipe on the hours does the same (one day per swipe). Away from today a **Today**
+      button brings it back. No limit either way. The hours shown stay as they were
+      when the day changes. The menu always opens on today: closing it, or the
+      rollover, brings it back.
+    - **On every day:** that day's calendar events and Clew's blocks of that day, as on
+      today. Events can be edited as on today (drag, resize, double-click). There is no
+      line at the current time on other days.
+    - **A later day** (plan ahead): drag a row of Today or Goals & Later onto its hours,
+      or double-click there for a new task. A once task or link **moves to that day**:
+      it leaves the list and waits in Goals & Later until that day (as Later until ›
+      Pick a day), with its block there; on that morning it is on the timeline. A habit
+      or goal stays where it is, and its block waits for that day. Its blocks there move,
+      resize and come off as today's do; one dragged back onto the list is removed (and
+      the task stays where it is). Nothing ticks before the block's end.
+    - **An earlier day** (record what was done): drag a row onto its hours, or
+      double-click there for a new task: the task is **done that day** (a habit or goal:
+      +1 that day, as Making up a missed day adds), with its block there; a once task or
+      link is done and leaves the list. Moving or resizing an earlier block keeps its
+      tick; removing it, or Not finished, voids the tick (never erased). Days before an
+      item was created take no block, as for making up. A goal's rounds rule holds: a
+      tick made before the current round began is kept and the block cannot move.
+    - **Steps:** (1) moving between days, every day's events and blocks shown, events
+      editable; Clew's blocks on other days are read only; (2) later days; (3) earlier
+      days.
   - **Steps:** (1) the timeline with task blocks, ticks and start alerts; (2) calendar
     events; (3) editing events.
 - Weeks start on **Monday**; "N× per week" items reset then.

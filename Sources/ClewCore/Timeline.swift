@@ -111,15 +111,26 @@ extension Clew {
 
     // MARK: - Queries
 
-    public func timeline() throws -> TimelineDay {
-        let today = currentDay()
+    /// Clew's day `day` (today when nil): its live blocks. Today's are of tasks on
+    /// today's list; another day's (SPEC "Other days", 2026-12-09) of any task not
+    /// deleted, with a step not deleted.
+    public func timeline(on day: LocalDay? = nil) throws -> TimelineDay {
+        let today = day ?? currentDay()
+        let isToday = today == currentDay()
         let (start, end) = dayBounds(today)
         return try storeForQueries.read { r in
-            let rows = Dictionary(uniqueKeysWithValues: try todayList(r, on: today).rows.map { ($0.id, $0) })
-            let steps = Dictionary(uniqueKeysWithValues: try r.steps(taskIds: Array(rows.keys)).map { ($0.id, $0) })
-            let live = try r.timeBlocks(from: today)
-                .filter { $0.localDay == today && $0.removedAt == nil && rows[$0.itemId] != nil
-                          && ($0.stepId.map { steps[$0] != nil } ?? true) }
+            let ofDay = try r.timeBlocks(from: today).filter { $0.localDay == today && $0.removedAt == nil }
+            var titles: [UUID: String] = [:]
+            if isToday {
+                for row in try todayList(r, on: today).rows { titles[row.id] = row.item.title }
+            } else {
+                for id in Set(ofDay.map(\.itemId)) {
+                    if let item = try r.item(id: id), item.deletedAt == nil { titles[id] = item.title }
+                }
+            }
+            let steps = Dictionary(uniqueKeysWithValues: try r.steps(taskIds: Array(titles.keys)).map { ($0.id, $0) })
+            let live = ofDay
+                .filter { titles[$0.itemId] != nil && ($0.stepId.map { steps[$0] != nil } ?? true) }
                 .sorted { ($0.start, $0.placedAt, $0.id.uuidString) < ($1.start, $1.placedAt, $1.id.uuidString) }
             let lanes = Self.lanes(live.map { ($0.start, $0.end) })
             let rounds = try r.roundStarts(itemIds: Array(Set(live.map(\.itemId))))
@@ -133,7 +144,7 @@ extension Clew {
                 if b.decidedAt != nil, b.stepTickId != nil {
                     state = try Self.stands(b.stepTickId, taskId: b.itemId, r) ? .ticked : .undone
                 }
-                let taskTitle = rows[b.itemId]?.item.title ?? ""
+                let taskTitle = titles[b.itemId] ?? ""
                 // A step's block reads "Prepare the talk - Speech notes" (user, 2026-11-21).
                 let title = b.stepId.flatMap { steps[$0] }.map { "\(taskTitle) - \($0.title)" } ?? taskTitle
                 blocks.append(TimelineBlock(
