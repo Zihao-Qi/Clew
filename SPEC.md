@@ -1124,7 +1124,7 @@ stopped daily use, not adding features.
     the rollover (moved to Later, deleted, edited or un-ticked off it), its blocks are
     removed for good (blocks not ended never tick; ticks already made stay). If it comes back the
     same day, it comes back without blocks (except Undo of a delete, above). Blocks belong to their day: at 4 a.m. the
-    timeline starts empty and an unfinished task rolls forward as usual, without its
+    timeline starts empty (but for blocks planned ahead for that day, Other days) and an unfinished task rolls forward as usual, without its
     block. The rollover is not leaving Today: a block that ended the evening before still
     decides.
   - **Start alert:** "Write intro · Now until 10:30" when a block starts (no buttons,
@@ -1257,20 +1257,63 @@ stopped daily use, not adding features.
       too), with their state; the line at the current time only on today.
     - **Events** can be edited on any day as on today (drag, edges, double-click and
       its page, whose times are on the shown day's timeline).
-    - **Clew's blocks on other days (step 1): read only.** No drag, edge, right-click
+    - **Clew's blocks on other days (step 1): read only** (step 2 changes this for
+      later days, step 3 for earlier ones). No drag, edge, right-click
       menu or block actions; double-clicking one opens its task's details, as on today.
       The Delete key does nothing over them (it would delete the task). Rows cannot be
       dropped on another day's hours, and double-clicking or dragging on its empty
       hours makes nothing. Nothing is settled, ticked or scheduled for the day shown:
       the timeline is only read.
-    - **A later day (step 2, the user's decisions):** plan ahead by dragging a row onto
-      its hours or double-clicking there; a once task or link moves to that day (it
-      waits in Goals & Later with a day for Later, as Edit's "On a day" sets) with its
-      block there. **To decide before building:** habits and goals (and a habit not due
-      that day), a step's block, a row already done, a second drop on the same day,
-      what keeps the block alive when the day comes (Leaving Today removes blocks of
-      tasks not on the list), start alerts planned ahead, and what moving the task to
-      Today early, Edit's day, a drag back to the list, Delete and Undo do to it.
+    - **A later day (step 2; user, 2026-12-09: the four choices below).** Plan ahead.
+      - **What can go there: once tasks and links** that can have a day (not ticked, not
+        a collection's item), from Today or Goals & Later. A habit, a goal or a step is
+        refused with "Only a task or link can be planned on a later day."; a row ticked
+        today with "Done today. Undo the tick to move it." (as moving it down) (*user*:
+        habits have their repeating "On the timeline"; goals and steps may come later).
+        A refused row stays a row over the hours (no block shape) and the notice shows
+        when it is let go.
+      - **Placing:** drop the row on the day's hours, or make a new task there as on
+        today (double-click, or drag across its empty hours for the drag's length; a
+        link's title is fetched as on today). In one step the task **gets that day**, as
+        Edit's "On a day" sets it (a task of Today's own goes to Goals & Later's end, one
+        in Goals & Later keeps its place, a new one goes to its end; it shows the day
+        there), and **a block** at the quarter hour under the pointer, 30 minutes long
+        (cut at the day's end) or, if it already has a later-day block, that block's
+        length. Today's blocks of it are removed, as Move to Later does (A day for Later).
+      - **One plan (*user*):** placing it again, on that day or another later day,
+        moves the plan and its block; nothing is added (a block moved to another day is
+        removed and made anew there: a block's day never changes). Add another block is
+        not offered on a later day.
+      - **Its block there:** drag to move it and its edges to resize it, on that day, as
+        today; right-click: Details, Edit…, Length, Remove block, Delete (no Done, Focus,
+        Not finished, Move to… or Add another block: nothing ticks before the day); the
+        same as VoiceOver actions. It shows its step count as on today. Double-click
+        opens the details. The Delete key deletes the task, as on today.
+      - **Drag the block back onto the list (*user*):** the block is removed and the
+        task lands where it is dropped: in Today it is on Today now (its day dropped); in
+        Goals & Later its row (already there) moves to the drop's place and waits with no
+        day. **Remove block** keeps the day: the task
+        still waits for it, with no time.
+      - **The day dropped or changed** any other way (Move to Today, Edit's "On a day" or
+        "On today's timeline"): its later-day block is removed for good; a changed day
+        has no time until it is placed again. **A tick while it waits** (the circle, a
+        step's last tick) hides the block and its alert, as it hides the day; undoing
+        the tick shows both again. A later-day block shows and alerts only while its
+        task waits for that day.
+      - **Delete and Undo:** deleting the task takes its later-day block with it; Undo
+        and the Trash bring both back, the day included, as for today's blocks (not a
+        block whose time passed while deleted, nor a day that passed).
+      - **On that day:** the task is on Today (as any day for Later) and lives on the
+        timeline, not in the list; from then on its block is today's: it ticks, decides
+        and can be changed as any. If the Mac sleeps through the block, it decides for its
+        own day when Clew runs again, as any block (Ticks); a task with no block that
+        day goes back as "A day for Later" says.
+      - **Time zones:** a block is a moment, not a clock time. If a zone change puts a
+        later-day block outside its day's hours, it is removed at the next refresh and
+        the task keeps its day, with no time.
+      - **Start alert (*user*):** planned ahead, as reminders are (within the same seven
+        days), while the task still needs something; it goes when the block moves, is
+        removed or its task is done.
     - **An earlier day (step 3, the user's decisions):** record what was done by dragging
       a row onto its hours or double-clicking there: the task is done that day; removing
       that block voids its tick (never erased). **To decide before building:** the tick's
