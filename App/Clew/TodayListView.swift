@@ -254,6 +254,17 @@ struct TodayListView: View {
                 let own = dragFrames.indices.contains(from) ? dragFrames[from] : rowFrame(centeredAt: value.location.y)
                 // Up over the hours: the card becomes the block it would be, at the
                 // quarter hour under the pointer; the other rows stay where they are.
+                // Over another day's hours (SPEC "Other days", step 1) it lands nowhere: the
+                // card stays a row and the rows stay where they are (Gemini review).
+                if isOverTimeline(value.location.y), model.showsOtherDay {
+                    dragTranslation = value.translation.height
+                    lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: false,
+                                    frame: own.offsetBy(dx: 0, dy: dragTranslation))
+                    if dragSlot != nil { withAnimation(.easeOut(duration: 0.15)) { dragSlot = nil } }
+                    scrollAtEdge(nil)
+                    listEdgeScroll(nil)
+                    return
+                }
                 if isOverTimeline(value.location.y), let day = model.timeline {
                     let start = TimelineMetrics.start(atContentY: value.location.y - timelineGeo.contentTop, in: day)
                     let open = day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
@@ -409,6 +420,7 @@ struct TodayListView: View {
             .animation(.spring(response: 0.22, dampingFraction: 0.9), value: lifted.overTimeline)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .debugFrame("liftedCard")
         }
     }
 
@@ -440,6 +452,13 @@ struct TodayListView: View {
             if lifted?.stepId == entry.id { lifted = nil }
             scrollAtEdge(nil)
             return false
+        }
+        // Over another day's hours: it lands nowhere, and the steps keep their order
+        // (Gemini review: it fell through to a reorder at the top).
+        if model.showsOtherDay {
+            if lifted?.stepId == entry.id { lifted = nil }
+            scrollAtEdge(nil)
+            return true
         }
         let start = TimelineMetrics.start(atContentY: point.y - timelineGeo.contentTop, in: day)
         let open = day.blocks.first { $0.block.stepId == entry.id && $0.block.end > model.now() }?.block.minutes
@@ -738,7 +757,7 @@ struct TodayListView: View {
                              answer: { model.answerNoticed($0, true: $1) }) { model.dropWeekCard() }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { weekCardHeight = $0 }
             }
-            if showsTimeline, let day = model.timeline {
+            if showsTimeline, let day = model.shownTimeline {
                 DayTimelineView(model: model, day: day, space: Self.listSpace,
                                 geometry: $timelineGeo, topQuarter: $topQuarter,
                                 liftedBlock: lifted?.blockId, hovered: $hoveredItem, newTask: $newTask,

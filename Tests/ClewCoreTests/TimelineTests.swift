@@ -32,6 +32,37 @@ private let tuesday = LocalDay(string: "2026-11-10")!
     private func settle(at time: Date) throws { clock.set(time); try clew.settleBlocks() }
     private func row(_ id: UUID) throws -> TodayRow? { try clew.today().rows.first { $0.id == id } }
 
+    // MARK: Other days (SPEC "Other days", 2026-12-09)
+
+    @Test func anotherDayShowsItsLiveBlocksOfTasksNotDeletedOnTheListOrNot() throws {
+        let done = try task("done"), gone = try task("deleted"), off = try task("removed"), later = try task("later")
+        let shown = try clew.placeOnTimeline(itemId: done, start: at(10, 10))
+        let left = try clew.placeOnTimeline(itemId: later, start: at(10, 10, 30))
+        _ = try clew.placeOnTimeline(itemId: gone, start: at(10, 11))
+        let removed = try clew.placeOnTimeline(itemId: off, start: at(10, 12))
+        try clew.removeBlock(id: removed.id)
+        try settle(at: at(10, 13))                     // "done" ticked by its block
+        try clew.blockNotFinished(id: left.id)         // "later": not finished
+        try clew.deleteItem(itemId: gone)
+        // The next day: "done" is no longer on the list, and Wednesday has its own block.
+        clock.set(at(11, 9))
+        try clew.moveToLater(itemId: later)            // on Wednesday: Tuesday's block stays
+        try clew.settleBlocks()
+        let wednesday = try clew.placeOnTimeline(itemId: try task("wed"), start: at(11, 10))
+        let tue = try clew.timeline(on: tuesday)
+        #expect(tue.day == tuesday && tue.start == at(10, 4) && tue.end == at(11, 4))
+        // A task off Tuesday's list since (in Later) still shows its Tuesday block.
+        #expect(tue.blocks.map(\.block.id) == [shown.id, left.id])
+        #expect(tue.blocks.first?.title == "done" && tue.blocks.first?.state == .ticked)
+        #expect(tue.blocks.last?.title == "later" && tue.blocks.last?.state == .undone)
+        // Today's, asked by its day or by none, is today's as before.
+        #expect(try clew.timeline(on: tuesday.adding(days: 1)).blocks.map(\.block.id) == [wednesday.id])
+        #expect(try clew.timeline().blocks.map(\.block.id) == [wednesday.id])
+        // A day with nothing: empty, with its own bounds.
+        let next = try clew.timeline(on: tuesday.adding(days: 5))
+        #expect(next.blocks.isEmpty && next.start == at(15, 4))
+    }
+
     // MARK: Placing
 
     @Test func aDroppedTaskGetsThirtyMinutesOnAQuarterHourOfToday() throws {

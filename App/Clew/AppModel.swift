@@ -83,8 +83,16 @@ final class AppModel {
     /// The running focus timer or break (SPEC 2026-11-10), if any.
     private(set) var focus: FocusTimer?
     private(set) var focusOffersBreak = true
-    /// Today's timeline (SPEC 2026-11-10), shown above the list when it is on.
+    /// Today's timeline (SPEC 2026-11-10), shown above the list when it is on. The list,
+    /// What next? and the alerts use it whichever day the card shows.
     private(set) var timeline: TimelineDay?
+    /// The day the card shows (SPEC "Other days", 2026-12-09): nil is today. The menu
+    /// closing and the rollover bring it back to today.
+    private(set) var shownDay: LocalDay?
+    /// The card's timeline: today's, or another day's, whose blocks are read only.
+    private(set) var shownTimeline: TimelineDay?
+    /// The card shows a day other than today.
+    var showsOtherDay: Bool { shownTimeline.map { $0.day != timeline?.day } ?? false }
     private(set) var timelineShown = true
     private(set) var blockAlerts = true
     /// Where the timeline was scrolled (its top quarter hour) when the list was left for
@@ -137,6 +145,8 @@ final class AppModel {
 
     func requestReveal(_ itemId: UUID, now given: Date? = nil) {
         let now = given ?? self.now()
+        // What it shows is on today's timeline (SPEC "Other days").
+        showToday()
         revealing = itemId
         if listRows.contains(where: { $0.id == itemId }) {
             highlightedRow = itemId
@@ -282,7 +292,11 @@ final class AppModel {
             focusOffersBreak = (try? clew.focusOffersBreak()) ?? true
             timelineShown = (try? clew.timelineShown()) ?? true
             blockAlerts = (try? clew.blockAlerts()) ?? true
+            let before = timeline?.day
             timeline = try clew.timeline()
+            // The rollover brings the card back to today (SPEC "Other days").
+            if let before, before != timeline?.day { shownDay = nil }
+            readShownDay(clew)
             timings.mark("timeline")
             lateTicks = try clew.lateTicks()
             timings.mark("lateTicks")
@@ -522,6 +536,12 @@ final class AppModel {
         menuSessionOpen = false
         menuCloses += 1
         timelineTopOnReturn = nil
+        // Each opening starts on today (SPEC "Other days"); the opening's refresh reads it.
+        if shownDay != nil, let clew {
+            shownDay = nil
+            readShownDay(clew)
+            readCalendar(clew)
+        }
         whatNext.close()
         renamingStep = nil
         closeWeekCard()
@@ -685,6 +705,42 @@ final class AppModel {
     }
     func setFocusOffersBreak(_ on: Bool) { run { try $0.setFocusOffersBreak(on) } }
 
+    // MARK: - Other days (SPEC "Other days", 2026-12-09)
+
+    /// The card's timeline for `shownDay`: today's itself, or another day's read.
+    private func readShownDay(_ clew: Clew) {
+        guard let day = shownDay, day != timeline?.day else {
+            shownDay = nil
+            shownTimeline = timeline
+            return
+        }
+        shownTimeline = (try? clew.timeline(on: day)) ?? timeline
+    }
+
+    /// ‹ › and the swipe: one day earlier or later, no limit. Only the card is read
+    /// again (the day and Calendar's events), not the whole model.
+    func showDay(by days: Int) {
+        guard let clew, let from = shownTimeline?.day ?? timeline?.day else { return }
+        shownDay = from.adding(days: days)
+        readShownDay(clew)
+        readCalendar(clew)
+    }
+
+    /// The timeline of Clew's day that `instant` falls in (an event's page edits on it).
+    func timelineDay(of instant: Date) -> TimelineDay? {
+        guard let clew else { return nil }
+        let day = LocalDay(of: instant, in: .current, rolloverHour: rolloverHour)
+        return day == timeline?.day ? timeline : try? clew.timeline(on: day)
+    }
+
+    /// The Today button.
+    func showToday() {
+        guard let clew, shownDay != nil else { return }
+        shownDay = nil
+        readShownDay(clew)
+        readCalendar(clew)
+    }
+
     // MARK: - Calendar events (SPEC 2026-11-10, day timeline step 2)
 
     private func readCalendar(_ clew: Clew) {
@@ -692,7 +748,7 @@ final class AppModel {
         calendarPromptClosed = (try? clew.calendarPromptClosed()) ?? false
         guard let source = calendarSource else { calendarEvents = nil; return }
         calendarAccess = source.access
-        guard calendarShown, calendarAccess == .granted, let day = timeline else { calendarEvents = nil; return }
+        guard calendarShown, calendarAccess == .granted, let day = shownTimeline else { calendarEvents = nil; return }
         source.observe { [weak self] in self?.refresh() }
         let hidden = (try? clew.hiddenCalendars()) ?? []
         calendarEvents = Clew.timelineEvents(source.events(from: day.start, to: day.end), day: day, hidden: hidden)

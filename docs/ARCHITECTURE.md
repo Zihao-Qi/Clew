@@ -767,8 +767,9 @@ either (Clew was not used that day).
   (after now), for a task that still needs something, when the setting `blockAlerts`
   is on (default). `wantsNotifications` counts it; the app asks permission when the
   first block is placed (by a drop, Put on timeline… or `addOnTimeline`).
-- **Display** (`timeline()`): the day's start and end, and today's live blocks of
-  tasks on the list with title, state, `canChange` (the rounds rule) and a lane, so
+- **Display** (`timeline(on:)`, today when nil): the day's start and end, and today's live blocks of
+  tasks on the list (another day, SPEC "Other days": that day's live blocks of any task
+  not deleted, with a step not deleted; the app shows them read only, step 1) with title, state, `canChange` (the rounds rule) and a lane, so
   overlapping blocks sit side by side (the double-click's open name box joins that layout
   as a draft block while it is open, so neighbours make room at once and nothing moves on
   Return). `placedItems` = tasks with a live block today:

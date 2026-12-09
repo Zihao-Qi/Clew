@@ -419,6 +419,9 @@ private struct StepFrames: PreferenceKey {
     static var hoverStep: ((UUID?) -> Void)?
     /// The pointer over an open note on the Notes page, as hovering does.
     static var hoverNote: ((UUID?) -> Void)?
+    /// The pointer entering (true) or leaving a timeline block, by block id, through the
+    /// block's own hover handling (posted events do not move the pointer).
+    static var hoverBlock: [UUID: (Bool) -> Void] = [:]
     #endif
 }
 

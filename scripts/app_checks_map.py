@@ -3,8 +3,8 @@
 
 AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"
 MAKEUP, ARTICLES, DAYS, TRASH = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST"
-KEYS, LABELS = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS}
+KEYS, LABELS, OTHERDAYS = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST", "CLEW_OTHERDAYS_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -28,6 +28,7 @@ COVERS = {
     "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/GoalsReachedViews.swift": {DAYS},
     "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
+    "App/Clew/OtherDaysHarness.swift": {OTHERDAYS},
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
@@ -39,10 +40,10 @@ COVERS = {
     "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS, MAKEUP}, "App/Clew/MakeUpViews.swift": {MAKEUP},
     "App/Clew/MakeUpHarness.swift": {MAKEUP}, "App/Clew/ArticlesHarness.swift": {ARTICLES},
     # The timeline and the event page.
-    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT},
-    "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT},
-    "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES},   # MiddayClock is used by the steps and notes checks
-    "App/Clew/EventEditView.swift": {EVENT}, "App/Clew/CalendarSource.swift": {EVENT},
+    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT, OTHERDAYS},
+    "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT, OTHERDAYS},
+    "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES, OTHERDAYS},   # MiddayClock / FakeCalendar are shared
+    "App/Clew/EventEditView.swift": {EVENT, OTHERDAYS}, "App/Clew/CalendarSource.swift": {EVENT},
     "App/Clew/TimePicker.swift": {EVENT, LABELS},
     # No check covers these (Settings panes, the live EventKit check): check by hand.
     "App/Clew/BrowserSettings.swift": set(), "App/Clew/LoginItem.swift": set(),
