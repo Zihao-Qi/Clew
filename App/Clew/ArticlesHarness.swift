@@ -126,12 +126,14 @@ extension Snapshot {
                                                         entries: [ExternalEntry(externalRef: "burst\(n)aaaaa", title: "Burst \(n)")],
                                                         listTotal: nil))
                 }
-                for _ in 0..<30 where (model.collection(.extensionYouTube)?.notStarted.count ?? 0) < 11 {
+                // What the menu shows (the refreshed rows), not a fresh read (review).
+                @MainActor func shownVideos() -> Int? { model.collections.first { $0.source == .extensionYouTube }?.toWatch }
+                for _ in 0..<30 where shownVideos() != 11 {
                     try await Task.sleep(for: .milliseconds(100))
                 }
                 try await Task.sleep(for: .milliseconds(400))   // waited: any refresh still to come
                 report("a burst of imports refreshes once, and shows them all",
-                       model.refreshes - before == 1 && model.collection(.extensionYouTube)?.notStarted.count == 11)
+                       model.refreshes - before == 1 && shownVideos() == 11)
                 // XARTICLES_PNG=1: the rows as the page shows them, for a look (not a check).
                 if ProcessInfo.processInfo.environment["XARTICLES_PNG"] != nil {
                     try clew.saveArticle(address: "https://example.com/third", canonical: nil,

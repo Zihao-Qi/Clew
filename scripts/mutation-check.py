@@ -827,6 +827,7 @@ M = [
  ("IL3 an unopenable file stops Clew", S+"InstanceLock.swift", "guard fd >= 0 else { return .unavailable }", "guard fd >= 0 else { return .heldElsewhere }", "InstanceLockTests"),
  ("IL4 the lock outlives its Clew", S+"InstanceLock.swift", "    deinit { close(fd) }\n", "", "InstanceLockTests"),
  ("SS-LB suggested step keeps a line break", "Sources/ClewAgent/SuggestSteps.swift", "            if step.contains(where: \\.isNewline) { refused.insert(.lineBreak); continue }\n", "", "aStepWithALineBreakIsRefused"),
+ ("SS-LB2 too long before a line break", "Sources/ClewAgent/SuggestSteps.swift", "            if step.contains(where: \\.isNewline) { refused.insert(.lineBreak); continue }\n            if step.count > Self.longest { refused.insert(.tooLong); continue }\n", "            if step.count > Self.longest { refused.insert(.tooLong); continue }\n            if step.contains(where: \\.isNewline) { refused.insert(.lineBreak); continue }\n", "aStepWithALineBreakIsRefused"),
  ("TR9 a block that ended while deleted comes back", C+"Timeline.swift", "            if b.decidedAt == nil, b.end <= now { continue }\n", "", "aBlockThatEndedWhileDeletedStaysRemovedOnRestore"),
  ("TR1 Trash keeps a day longer", C+"Trash.swift", "    public static let trashDays = 30", "    public static let trashDays = 31", "TrashTests"),
  ("TR2 imported videos in Trash", C+"Trash.swift", ".filter { !Self.isCollectionItem($0) }", "", "TrashTests"),

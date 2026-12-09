@@ -57,6 +57,8 @@ import Testing
     @Test func aStepWithALineBreakIsRefused() {
         #expect(kept(["Book\nflights", "Pack\u{2028}bags", "Call the bank"]) == ["Call the bank"])
         #expect(refused(#"{"steps":["Book\nflights"]}"#) == [.lineBreak, .none])
+        let long = String(repeating: "a", count: 81)
+        #expect(refused(#"{"steps":["\#(long)\n\#(long)"]}"#) == [.lineBreak, .none])   // the line break first (review)
     }
 
     @Test func refusesAnythingButTheSchema() {
