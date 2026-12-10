@@ -837,9 +837,6 @@ struct TimelineBlockView: View {
                 if readOnly { EmptyView() } else if planned { plannedMenu } else if b.stepId != nil { stepMenu } else { menu }
             }
             .debugFrame("block:\(b.id)")
-            #if DEBUG
-            .background { if timer != nil { Color.clear.debugFrame("blockTimer:\(b.id)") } }
-            #endif
             .onChange(of: resizing) { _, live in
                 // An edge's drag ended or was cancelled (on the block, so it is seen even if
                 // its grip went away): nothing of it stays, and the arrow comes back unless
@@ -942,6 +939,13 @@ struct TimelineBlockView: View {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                alignment: TimelineMetrics.textAlignment(minutes))
         .clipped()
+        .background(timerProbe)
+    }
+
+    /// For the checks: where a running timer shows (nothing in a release build).
+    @ViewBuilder
+    private var timerProbe: some View {
+        if timer != nil { Color.clear.debugFrame("blockTimer:\(b.id)") }
     }
 
     /// A counted goal's "10/30" at the right end of the title line, where the list shows
