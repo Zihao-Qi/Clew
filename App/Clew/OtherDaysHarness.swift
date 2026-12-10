@@ -278,16 +278,6 @@ extension Snapshot {
                     report("found empty hours", false)
                     return nil
                 }
-                // A habit is refused: it stays a row, and the notice says why.
-                if let circle = need("circle:\(stretch)"), let to = emptyHours() {
-                    try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
-                }
-                report("a habit let go on a later day's hours is refused with its notice",
-                       try clew.timeline(on: tomorrow).blocks.isEmpty
-                       && model.notice == String(localized: "Only a task or link can be planned on a later day."))
-                model.notice = nil
-                // A step too: a card follows the pointer (review: it vanished), and the
-                // notice says why when let go.
                 /// Presses at `p0`, drags to `p1`, reads `during` while still held, lets go.
                 @MainActor func held<T>(from p0: NSPoint, to p1: NSPoint, _ during: () -> T) async throws -> T {
                     try await focus()
@@ -304,14 +294,34 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(500))
                     return seen
                 }
-                var carded = false
-                if let step = need("step:\(notes)"), let to = emptyHours() {
-                    // While held: its card under the pointer, no notice yet.
-                    carded = try await held(from: NSPoint(x: step.midX, y: step.midY), to: to) {
-                        frame("liftedCard").map { abs($0.midY - to.y) < 25 } == true && model.notice == nil
+                /// While held, the refused card stops at the timeline's bottom line (user,
+                /// 2026-12-09: as wide as the menu over the hours, it looked broken).
+                @MainActor func stoppedBelow() -> Bool {
+                    guard let card = frame("liftedCard"), let line = frame("timelineCard") else { return false }
+                    return abs(card.maxY - line.minY) < 2
+                }
+                // A habit is refused: it stays a row, stopped at the bottom line, and the
+                // notice says why when let go.
+                var stopped = false
+                if let circle = need("circle:\(stretch)"), let to = emptyHours() {
+                    stopped = try await held(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to) {
+                        stoppedBelow() && model.notice == nil
                     }
                 }
-                try report("a step let go there shows its card, is refused, the steps in their order",
+                try report("a habit let go on a later day's hours stops below them and is refused with its notice",
+                       stopped && (try clew.timeline(on: tomorrow).blocks.isEmpty)
+                       && model.notice == String(localized: "Only a task or link can be planned on a later day."))
+                model.notice = nil
+                // A step too: its card shows (review: it vanished), stopped at the bottom
+                // line, and the notice says why when let go.
+                var carded = false
+                if let step = need("step:\(notes)"), let to = emptyHours() {
+                    // While held: its card at the bottom line, no notice yet.
+                    carded = try await held(from: NSPoint(x: step.midX, y: step.midY), to: to) {
+                        stoppedBelow() && model.notice == nil
+                    }
+                }
+                try report("a step let go there shows its card below them, is refused, the steps in their order",
                        carded && model.notice == String(localized: "Only a task or link can be planned on a later day.")
                        && model.steps(of: talk)?.open.map(\.id) == [slides, notes]
                        && (try clew.timeline(on: tomorrow).blocks.isEmpty))

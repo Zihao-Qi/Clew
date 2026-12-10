@@ -1261,7 +1261,8 @@ stopped daily use, not adding features.
       later days, step 3 for earlier ones). No drag, edge, right-click
       menu or block actions; double-clicking one opens its task's details, as on today.
       The Delete key does nothing over them (it would delete the task). Rows cannot be
-      dropped on another day's hours, and double-clicking or dragging on its empty
+      dropped on another day's hours (the dragged row stops at the timeline's bottom
+      line), and double-clicking or dragging on its empty
       hours makes nothing. Nothing is settled, ticked or scheduled for the day shown:
       the timeline is only read.
     - **A later day (step 2; user, 2026-12-09: the four choices below).** Plan ahead.
@@ -1270,8 +1271,10 @@ stopped daily use, not adding features.
         refused with "Only a task or link can be planned on a later day."; a row ticked
         today with "Done today. Undo the tick to move it." (as moving it down) (*user*:
         habits have their repeating "On the timeline"; goals and steps may come later).
-        A refused row stays a row over the hours (no block shape), a refused step its
-        card with no time, and the notice shows when it is let go.
+        A refused row stays a row, a refused step its card with no time; either stops
+        at the timeline's bottom line while the pointer is over the hours (*changed*
+        2026-12-09, user: as wide as the menu over the hours it looked broken), and the
+        notice shows when it is let go.
       - **Placing:** drop the row on the day's hours, or make a new task there as on
         today (double-click, or drag across its empty hours for the drag's length; a
         link's title is fetched as on today). In one step the task **gets that day**, as
