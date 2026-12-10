@@ -539,7 +539,8 @@ stopped daily use, not adding features.
     today.
   - **Kept apart:** stored as a tick dated that day with the time it was added and the
     source *added later*, so history and active days can tell it from a tick on the
-    day; such a tick never counts as a time block's tick. A build older than this one
+    day; such a tick never counts as a time block's tick (a block recorded on an earlier
+    day holds one, "Other days" step 3, but never decides). A build older than this one
     cannot read a database with such ticks (restore a backup, not downgrade).
   - **VoiceOver:** the heatmap stays one element; Edit's section is the way in, every
     control labelled ("Day to add", "Amount", "Add for Tue, Dec 1", "Remove 10 added
@@ -1327,14 +1328,22 @@ stopped daily use, not adding features.
         it gets **a tick for that day** and **a block** at the quarter hour under the
         pointer, 30 minutes long (cut at the day's end), whose tick it is. A notice says
         "Recorded “Write” for Tue, Dec 8 · Undo" for a few seconds; **Undo** takes back
-        the tick and the block, and the task is where it was.
+        the tick and the block, and the task is where it was, with today's blocks the
+        recording took (below); a task made there is deleted (to the Trash, as Delete
+        does).
       - **The tick (*user*):** Making up's kind (dated that day, `at` when it was
         recorded, source `addedLater`): it counts on its day where a tick counts, as
         Making up's does (heatmap, bars, days done, a habit's week, a goal's round
         under way), and is not an active day, shows no "Ticked for yesterday", asks no
-        rating and is not what Memory learns from. A once task or link is then done
-        before today: gone from both lists (as one ticked on an earlier day); a task
-        waiting for a later day stops waiting as a tick hides its day (step 2).
+        rating and is not what Memory learns from. It is never "Ticked for yesterday"
+        (no late-tick line) and never stands for a focus session's tick (Gemini review).
+        Details show it done on that day. A once task or link is then done before today:
+        gone from both lists (as one ticked on an earlier day), so a task of Today leaves
+        it as Move to Later does: today's count drops by it, its today's blocks (a
+        step's) are removed and a focus timer on it stops; a task of Goals & Later or
+        one made there changes nothing today. A task waiting for a later day stops
+        waiting, as a tick hides its day (step 2). History's ring for that day counts it
+        only if it was on that day's list (as Making up).
       - **What can be recorded (*user*):** once tasks and links on any earlier day (the
         task may be written down after it was done; a new one made there too); a habit
         or a goal with a total from its creation day, as Making up allows (a goal gets
@@ -1345,8 +1354,10 @@ stopped daily use, not adding features.
         yet on Mon, Dec 7."); a habit already done that day ("Already done on Tue, Dec
         8"); a goal whose round is reached ("This round is reached. Start the next round
         first."). A refused card stops at the timeline's bottom line, as on a later day.
-      - **A recorded block** (placed after its day ended): drag to move it and its edges
-        to resize it, on that day; its tick stays. Right-click: Details, Edit…, Length,
+      - **A recorded block** (its tick is one added later): drag to move it and its edges
+        to resize it, on that day; its tick stays. A goal's recorded block whose round
+        has ended (Next round) is read only and keeps its tick, as Making up's tick then
+        can no longer be removed (Delete still deletes the task). Right-click: Details, Edit…, Length,
         Remove block, Delete (no Done, Focus, Not finished, Move to… or Add another
         block). VoiceOver: Details, Edit…, Remove block and Delete. Double-click opens
         the details; the Delete key deletes the task, as on today.
@@ -1355,7 +1366,8 @@ stopped daily use, not adding features.
       - **Remove block** takes back its tick (voided, never erased). **Dragging it back
         onto the list (*user*)** does the same, and a task or link lands where it is
         dropped (in Today, or in Goals & Later), as a today's block does; a habit or goal
-        keeps its own row. Removing the tick elsewhere (Edit's "Add for an earlier day",
+        keeps its own row. A task made there, its tick taken back this way, is on
+        Today. Removing the tick elsewhere (Edit's "Add for an earlier day",
         the heatmap) removes its block too.
       - **Delete and Undo (*user*):** Delete deletes the task (to the Trash, with Undo);
         its recorded blocks and ticks come back with it, as for any block.
