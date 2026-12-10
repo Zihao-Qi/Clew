@@ -756,8 +756,9 @@ struct TimelineBlockView: View {
     private var b: TimeBlock { block.block }
     /// Today's row of its task: none for another day's block (today's row is not that day's).
     private var row: TodayRow? { readOnly || planned ? nil : model.today?.rows.first { $0.id == b.itemId } }
-    /// A later day's block: its task, waiting in Goals & Later.
-    private var waiting: TodayRow? { planned ? model.waitingRow(b.itemId) : nil }
+    /// A later day's block: its task, waiting in Goals & Later. Not a recorded block's:
+    /// a goal's row counts its current round, not that day's (Gemini review).
+    private var waiting: TodayRow? { planned && !block.recorded ? model.waitingRow(b.itemId) : nil }
     /// What Edit… opens on another day: the waiting task, or a recorded block's item (a
     /// task done before today is in neither list).
     private var editable: Item? { waiting?.item ?? (planned && block.recorded ? model.item(b.itemId) : nil) }
@@ -836,6 +837,9 @@ struct TimelineBlockView: View {
                 if readOnly { EmptyView() } else if planned { plannedMenu } else if b.stepId != nil { stepMenu } else { menu }
             }
             .debugFrame("block:\(b.id)")
+            #if DEBUG
+            .background { if timer != nil { Color.clear.debugFrame("blockTimer:\(b.id)") } }
+            #endif
             .onChange(of: resizing) { _, live in
                 // An edge's drag ended or was cancelled (on the block, so it is seen even if
                 // its grip went away): nothing of it stays, and the arrow comes back unless
@@ -950,6 +954,7 @@ struct TimelineBlockView: View {
                 .font(TimelineMetrics.detailFont.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .fixedSize()
+                .debugFrame("blockCount:\(b.id)")
         }
     }
 

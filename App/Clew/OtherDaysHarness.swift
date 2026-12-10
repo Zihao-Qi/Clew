@@ -322,15 +322,40 @@ extension Snapshot {
                 let swept = frame("newTaskBox") != nil
                 try await key("\u{1b}", 53)
                 report("a drag on an earlier day's empty hours opens the name box", swept)
+                // Today's focus timer never shows on that day's recorded block of the same habit.
+                if let row = model.row(reading) {
+                    model.startFocus(row, minutes: 25)
+                    let focused = try clew.recordOnDay(itemId: reading, day: yesterday.day,
+                                                       start: yesterday.start.addingTimeInterval(7 * 3600))
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(400))
+                    report("today's focus timer shows nowhere on an earlier day's recorded block",
+                           model.focus != nil && frame("block:\(focused.id)") != nil && frame("blockTimer:\(focused.id)") == nil)
+                    model.stopFocus()
+                } else {
+                    report("found Reading's row", false)
+                }
                 // A goal recorded there, then Next round: its block keeps its tick, but the
                 // Delete key still deletes the goal (SPEC step 3).
                 let pagesBlock = try clew.recordOnDay(itemId: pages, day: yesterday.day,
-                                                      start: yesterday.start.addingTimeInterval(9 * 3600))
+                                                      start: yesterday.start.addingTimeInterval(7.5 * 3600))
                 try await Task.sleep(for: .milliseconds(20))
                 _ = try clew.startNextRound(itemId: pages)
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
                 let closed = try clew.timeline(on: yesterday.day).blocks.first { $0.block.id == pagesBlock.id }
+                // It shows no count (the new round's is not that day's), and a drag lifts nothing.
+                let noCount = frame("block:\(pagesBlock.id)") != nil && frame("blockCount:\(pagesBlock.id)") == nil
+                var pagesLifted = true
+                if let b = need("block:\(pagesBlock.id)") {
+                    try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: b.midY - 60)) {
+                        pagesLifted = frame("liftedCard") != nil
+                    }
+                }
+                try report("a closed round's recorded block shows no count and lifts nothing",
+                       noCount && !pagesLifted
+                       && (try clew.timeline(on: yesterday.day).blocks.first { $0.block.id == pagesBlock.id }?.block.start)
+                          == pagesBlock.start)
                 DebugFrames.hoverBlock[pagesBlock.id]?(true)
                 try await Task.sleep(for: .milliseconds(300))
                 try await key("\u{8}", 51)
