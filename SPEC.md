@@ -692,14 +692,17 @@ stopped daily use, not adding features.
     | 10 goal rounds reached in all | 滿堂 | 懷素《自敘帖》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
-    when Clew happened to run). The shelf is a function of the live facts each time it
-    is read, as History's numbers are: undone ticks, a raised total or a changed Today
+    when Clew happened to run). The shelf is a function of the data each time it is
+    read (the live facts, plus what they are measured by: a goal's total, History's
+    day records, today), as History's numbers are: undone ticks, a raised total or a changed Today
     can take a Daruma away or move its day, and it comes back when the facts do.
     Milestones are only ever added in later versions (500, 2000…), never raised or
     removed, so an update never takes one away. Past ticks count: history earns its
     Daruma at once.
   - **Counting and dating** (a Daruma's day is the day its milestone was reached, by
-    the facts' own days, not when they were recorded; same day: by the time ticked):
+    the facts' own days, not when they were recorded; same day: by the time ticked).
+    Ticks and rings dated after today (the clock set back) are left out until their
+    day, as in Done so far, so no Daruma is ever dated after today:
     - **done n:** as Done so far counts (each item once on each day it has a live tick;
       YouTube, X and Articles items left out; ticks of items deleted since count; a
       step's tick never): the day of the nth.
@@ -729,14 +732,18 @@ stopped daily use, not adding features.
     done n; goal rounds n), in its settings (exported and backed up; two Macs would
     merge them as a set, never losing one). A Daruma earned and not in that set is
     **celebrated** when its day is today, and added **quietly** otherwise (an earlier
-    or a later day: a late tick, a made-up day, the clock set back); on the first launch
+    day: a late tick, a made-up day); on the first launch
     with Daruma, every earned one is added quietly. Undone and earned again, it is in
-    the set: no second celebration. (A backup from before a celebration, restored, can
-    celebrate it again.)
-  - **The moment:** while the menu is open (or the next time it opens that day; at the
-    rollover, what was not shown is added quietly). A **goal round**: its row's
-    congratulation paints the right eye in front of you (about half a second; with
-    Reduce Motion it simply appears). **The others**, one after another in the table's
+    the set: no second celebration. Once per Mac's data: a backup from before a
+    celebration, restored, can celebrate it again, and two Macs used the same day may
+    each celebrate it once. A goal round's key is the goal and the round's start (the
+    goal's making for round 1, its Next round's own record after), never its number,
+    so undoing a Next round gives no round another's key.
+  - **The moment:** while the menu shows its list (or the next time it does that day:
+    not while it shows a details page or Settings; at the rollover, what was not shown
+    is added quietly). A **goal round**: its row's congratulation paints the right eye
+    in front of you (about half a second; with Reduce Motion it simply appears), at the
+    same time as the first of the others, if any. **The others**, one after another in the table's
     order, each for 4 seconds in the line above Today's rows ("All done for today"'s
     line): the small Daruma and its name ("100 done"); then the line shows what Today
     now calls for. Each is added to the set when it starts showing; one that is no
@@ -745,8 +752,8 @@ stopped daily use, not adding features.
     paint, a celebration: never a mark of something not done (Design rules: no red).
   - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
     earned Daruma in a wrapping grid, about 72 pt, the newest first (same day: in the
-    table's order; habits and goals by title, then by when they were made; a goal's
-    rounds in order). Under each, its name and date: "100 done",
+    table's order; habits and goals by title, then by when they were made, then by
+    their identity; a goal's rounds in order). Under each, its name and date: "100 done",
     "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
     rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
