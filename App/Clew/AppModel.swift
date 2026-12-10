@@ -980,18 +980,22 @@ final class AppModel {
     /// (`slot` among Today's shown rows, or among Goals & Later's with `below`).
     func putPlannedBack(_ blockId: UUID, itemId: UUID, at slot: Int, below: Bool) {
         if below {
-            let rows = goalsAndLater.map(\.id).filter { $0 != itemId }
-            run {
-                try $0.putPlannedBack(blockId: blockId, in: .goalsAndLater,
-                                      after: slot > 0 && slot - 1 < rows.count ? rows[slot - 1] : nil,
-                                      before: slot < rows.count ? rows[slot] : nil)
-            }
+            // `slot` counts the task's own row, which is in Goals & Later already (review:
+            // dropped before the next row, it landed after it).
+            let rows = goalsAndLater.map(\.id)
+            var after = slot > 0 && slot - 1 < rows.count ? rows[slot - 1] : nil
+            var before = slot < rows.count ? rows[slot] : nil
+            if after == itemId { after = slot > 1 ? rows[slot - 2] : nil }
+            if before == itemId { before = slot + 1 < rows.count ? rows[slot + 1] : nil }
+            run { try $0.putPlannedBack(blockId: blockId, in: .goalsAndLater, after: after, before: before) }
         } else {
             let visible = listRows.map(\.id), all = today?.rows.map(\.id) ?? []
             let (after, before) = Clew.insertNeighbours(at: slot, in: visible, within: all, excluding: itemId)
             run { try $0.putPlannedBack(blockId: blockId, in: .today, after: after, before: before) }
         }
     }
+    /// The task's block planned on a later day, if any.
+    func blockAhead(_ itemId: UUID) -> TimeBlock? { (try? clew?.blockAhead(itemId: itemId)) ?? nil }
     /// A task waiting in Goals & Later.
     func waitingRow(_ itemId: UUID) -> TodayRow? { goalsAndLater.first { $0.id == itemId } }
 

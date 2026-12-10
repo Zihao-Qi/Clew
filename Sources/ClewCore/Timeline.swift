@@ -752,7 +752,7 @@ extension Clew {
 
     /// A new start or length (a move, or either edge dragged): its tick is undone and it
     /// decides again (at once, if the end has passed).
-    private func change(_ block: TimeBlock, start: Date, minutes: Int, today: LocalDay, now: Date,
+    func change(_ block: TimeBlock, start: Date, minutes: Int, today: LocalDay, now: Date,
                         _ w: any StoreWriter) throws -> TimeBlock {
         let bounds = dayBounds(block.localDay)
         try Self.checkStart(start, bounds)

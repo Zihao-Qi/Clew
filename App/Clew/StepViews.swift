@@ -410,9 +410,36 @@ private struct StepFrames: PreferenceKey {
 
 /// Debug harnesses find views by key: their frames in the window's content, top-left
 /// origin. Nothing in a release build.
+#if DEBUG
+/// One probe's frame under `key`, cleared on exit only if no newer probe took the key.
+private struct DebugFrameProbe: View {
+    let key: String
+    @State private var owner = UUID()
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { set(g.frame(in: .global)) }
+                .onChange(of: g.frame(in: .global)) { _, now in set(now) }
+                .onDisappear {
+                    guard DebugFrames.owners[key] == owner else { return }
+                    DebugFrames.frames[key] = nil
+                    DebugFrames.owners[key] = nil
+                }
+        }
+    }
+    private func set(_ frame: CGRect) {
+        DebugFrames.frames[key] = frame
+        DebugFrames.owners[key] = owner
+    }
+}
+#endif
+
 @MainActor enum DebugFrames {
     #if DEBUG
     static var frames: [String: CGRect] = [:]
+    /// Which probe set each frame: a view going away clears only its own (a row remade
+    /// elsewhere keeps its new frame).
+    static var owners: [String: UUID] = [:]
     /// Add Step… on a task, as its menu item does (the harness cannot open a menu).
     static var addStep: ((UUID) -> Void)?
     /// The pointer over a step, as hovering does (posted events do not move it).
@@ -428,13 +455,7 @@ private struct StepFrames: PreferenceKey {
 extension View {
     func debugFrame(_ key: @autoclosure () -> String) -> some View {
         #if DEBUG
-        let key = key()
-        return background(GeometryReader { g in
-            Color.clear
-                .onAppear { DebugFrames.frames[key] = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, now in DebugFrames.frames[key] = now }
-                .onDisappear { DebugFrames.frames[key] = nil }
-        })
+        return background(DebugFrameProbe(key: key()))
         #else
         return self
         #endif

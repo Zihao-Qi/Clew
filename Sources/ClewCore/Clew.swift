@@ -621,6 +621,8 @@ public final class Clew: Sendable {
             item.deletedAt = now
             item.updatedAt = now
             try w.update(item)
+            // Its blocks planned ahead go with it (Undo brings back those not passed).
+            try removeBlocksAhead(of: itemId, after: currentDay(), now: now, w)
             // Its reminder goes with it, in the same transaction.
             if var reminder = try w.reminders().first(where: { $0.itemId == itemId }) {
                 reminder.deletedAt = now
@@ -662,6 +664,7 @@ public final class Clew: Sendable {
             item.state = .archived
             item.updatedAt = now
             try w.update(item)
+            try removeBlocksAhead(of: itemId, after: currentDay(), now: now, w)
         }
     }
 

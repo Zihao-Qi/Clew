@@ -1286,8 +1286,9 @@ stopped daily use, not adding features.
         not offered on a later day.
       - **Its block there:** drag to move it and its edges to resize it, on that day, as
         today; right-click: Details, Edit…, Length, Remove block, Delete (no Done, Focus,
-        Not finished, Move to… or Add another block: nothing ticks before the day); the
-        same as VoiceOver actions. It shows its step count as on today. Double-click
+        Not finished, Move to… or Add another block: nothing ticks before the day);
+        VoiceOver: Details, Edit…, Remove block and Delete (Length is the menu's, as on
+        today). It shows its step count as on today. Double-click
         opens the details. The Delete key deletes the task, as on today.
       - **Drag the block back onto the list (*user*):** the block is removed and the
         task lands where it is dropped: in Today it is on Today now (its day dropped); in

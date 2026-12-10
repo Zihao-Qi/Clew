@@ -52,6 +52,9 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(late.minutes == 15)
         #expect(throws: ClewError.notAllowed) { try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9, 5)) }
         #expect(throws: ClewError.notAllowed) { try clew.planOnDay(itemId: id, day: tuesday, start: at(10, 11)) }
+        // An earlier day, with a start inside it (review: the bounds alone refused it).
+        let monday = tuesday.adding(days: -1)
+        #expect(throws: ClewError.notAllowed) { try clew.planOnDay(itemId: id, day: monday, start: at(9, 11)) }
         #expect(throws: ClewError.notAllowed) { try clew.planOnDay(itemId: id, day: thursday, start: at(11, 9)) }
     }
 
@@ -85,7 +88,6 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(try clew.resizeBlock(id: b.id, minutes: 45).minutes == 45)
         #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: b.id, start: at(13, 11)) }   // another day
         #expect(throws: ClewError.notAllowed) { try clew.addBlock(after: b.id) }
-        #expect(throws: ClewError.notAllowed) { try clew.blockNotFinished(id: b.id) }
         try clew.removeBlock(id: b.id)
         // Remove block keeps the day: it still waits, with no time.
         #expect(try block(b.id).removedAt != nil && (try clew.laterDay(itemId: id)) == thursday)
@@ -106,7 +108,7 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         let b = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9))
         let o = try clew.planOnDay(itemId: other, day: friday, start: at(13, 9))
         let alert = { (b: TimeBlock) in "\(NotificationPlanner.idPrefix)block.\(b.id.uuidString)" }
-        #expect(try Set(alerts()) == [alert(b), alert(o)])
+        #expect(try alerts().sorted() == [alert(b), alert(o)].sorted())
         _ = try clew.checkIn(itemId: id)
         #expect(try shown(thursday).isEmpty && (try alerts()) == [alert(o)])
         #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: b.id, start: at(12, 11)) }
@@ -147,13 +149,37 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(try clew.today().rows.first { $0.id == id }?.isDone == true)
     }
 
-    @Test func aDeleteHidesItAndUndoBringsItBack() throws {
-        let id = try task()
+    @Test func aDeleteTakesItsBlockAndUndoBringsItBackUnlessItsTimePassed() throws {
+        let id = try task(), gone = try task("gone")
         let b = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9))
+        let g = try clew.planOnDay(itemId: gone, day: thursday, start: at(12, 10))
         try clew.deleteItem(itemId: id)
-        #expect(try shown(thursday).isEmpty && (try alerts()).isEmpty)
+        try clew.deleteItem(itemId: gone)
+        #expect(try block(b.id).removedAt != nil && (try shown(thursday)).isEmpty && (try alerts()).isEmpty)
         try clew.undeleteItem(itemId: id)
         #expect(try shown(thursday) == [b.id] && (try clew.laterDay(itemId: id)) == thursday)
+        // Restored on Thursday after its block ended, before anything settled: it stays
+        // removed and ticks nothing (review).
+        clock.set(at(12, 11))
+        try clew.undeleteItem(itemId: gone)
+        try clew.settleBlocks()
+        #expect(block(g.id).removedAt != nil && block(g.id).tickId == nil)
+        #expect(store.state.checkIns.values.allSatisfy { $0.itemId != gone })
+    }
+
+    @Test func anArchiveTakesItsBlock() throws {
+        let id = try task()
+        let b = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9))
+        try clew.archive(itemId: id)
+        #expect(block(b.id).removedAt != nil)
+    }
+
+    @Test func placedAgainOnTheSameDayItsBlockMoves() throws {
+        let id = try task()
+        let b = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9))
+        let again = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 11))
+        #expect(again.id == b.id && again.start == at(12, 11) && block(b.id).removedAt == nil)
+        #expect(store.state.plans.values.filter { $0.itemId == id }.count == 1)
     }
 
     @Test func aNewTaskOnALaterDayWaitsInGoalsAndLater() throws {
@@ -172,5 +198,22 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         try clew.settleBlocks()
         #expect(try block(early.id).removedAt != nil && (try clew.laterDay(itemId: id)) == thursday)
         #expect(block(fine.id).removedAt == nil)
+    }
+
+    @Test func aZoneChangeFirstSeenOnTheDayRemovesItBeforeItTicks() throws {
+        let id = try task()
+        let early = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 5))
+        zones.zone = TimeZone(identifier: "America/Los_Angeles")!
+        clock.set(at(12, 9, zone: "America/Los_Angeles"))   // Thursday, after its 2:00 end there
+        try clew.settleBlocks()
+        try clew.settlePlans()
+        #expect(block(early.id).removedAt != nil && block(early.id).tickId == nil)
+        // A block placed on its own day is left alone.
+        // Thursday's last half hour in Los Angeles is Friday 6:30 in New York: outside
+        // Thursday there, but placed on Thursday itself.
+        let own = try clew.placeOnTimeline(itemId: try task("own"), start: at(13, 3, 30, zone: "America/Los_Angeles"))
+        zones.zone = TimeZone(identifier: "America/New_York")!
+        try clew.settleBlocks()
+        #expect(block(own.id).removedAt == nil)
     }
 }

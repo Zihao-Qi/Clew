@@ -269,8 +269,10 @@ struct TodayListView: View {
                 }
                 if isOverTimeline(value.location.y), let day = model.shownTimeline {
                     let start = TimelineMetrics.start(atContentY: value.location.y - timelineGeo.contentTop, in: day)
-                    let open = day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
-                                                  && $0.block.end > model.now() }?.block.minutes
+                    // On a later day its block planned ahead keeps its length (any day's).
+                    let open = model.showsLaterDay ? model.blockAhead(row.id)?.minutes
+                        : day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
+                                             && $0.block.end > model.now() }?.block.minutes
                     let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: true,
                                     frame: blockFrame(start: start, minutes: minutes), start: start, minutes: minutes)
@@ -310,7 +312,7 @@ struct TodayListView: View {
                 withTransaction(t) {
                     if let landing, landing.overTimeline, let start = landing.start, model.showsLaterDay {
                         // Its later-day block's length, if it has one (SPEC step 2), else 30.
-                        model.plan(landing.itemId, at: start)
+                        model.plan(landing.itemId, at: start, minutes: landing.minutes)
                     } else if let landing, landing.overTimeline, let start = landing.start {
                         model.place(landing.itemId, at: start, minutes: landing.minutes)
                     } else if model.showsLaterDay, isOverTimeline(value.location.y), let why = model.planRefusal(row) {
@@ -413,6 +415,7 @@ struct TodayListView: View {
             LiftedBlockCard(title: lifted.title, start: lifted.overTimeline ? lifted.start : nil, minutes: lifted.minutes)
                 .frame(width: lifted.frame.width, height: lifted.frame.height)
                 .clipped()
+                .debugFrame("liftedCard")
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                 .position(x: lifted.frame.midX, y: lifted.frame.midY)
                 .allowsHitTesting(false)
@@ -430,12 +433,13 @@ struct TodayListView: View {
             }
             .frame(width: lifted.frame.width, height: lifted.frame.height, alignment: .topLeading)
             .clipped()
+            // The card's own frame (not the layer `position` fills).
+            .debugFrame("liftedCard")
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .position(x: lifted.frame.midX, y: lifted.frame.midY)
             .animation(.spring(response: 0.22, dampingFraction: 0.9), value: lifted.overTimeline)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .debugFrame("liftedCard")
         }
     }
 
@@ -471,7 +475,8 @@ struct TodayListView: View {
         // Over another day's hours: it lands nowhere, and the steps keep their order
         // (Gemini review: it fell through to a reorder at the top).
         if model.showsOtherDay {
-            if lifted?.stepId == entry.id { lifted = nil }
+            lifted = Lifted(itemId: row.id, blockId: nil, title: "\(row.item.title) - \(entry.step.title)",
+                            overTimeline: false, frame: rowFrame(centeredAt: point.y), stepId: entry.id)
             scrollAtEdge(nil)
             return true
         }
@@ -487,9 +492,13 @@ struct TodayListView: View {
 
     /// Dropped over the hours: the step goes there.
     private func stepDropped(_ entry: TaskSteps.Entry) -> Bool {
-        // Let go over a later day's hours: steps are not planned ahead (SPEC step 2).
-        if model.showsLaterDay {
-            model.notice = String(localized: "Only a task or link can be planned on a later day.")
+        // Let go over another day's hours: it lands nowhere; on a later day the notice
+        // says why (steps are not planned ahead, SPEC step 2).
+        if model.showsOtherDay {
+            if lifted?.stepId == entry.id { lifted = nil }
+            if model.showsLaterDay {
+                model.notice = String(localized: "Only a task or link can be planned on a later day.")
+            }
             return true
         }
         guard let landing = lifted, landing.stepId == entry.id, landing.blockId == nil, landing.overTimeline,

@@ -21,6 +21,10 @@ extension Clew {
             let room = Int(bounds.end.timeIntervalSince(start) / 60)
             let length = minutes ?? min(old?.minutes ?? Self.blockDefaultMinutes, room)
             try Self.checkLength(length, start: start, bounds)
+            // Again on the day it waits for: its block moves (review: it was made anew).
+            if let old, old.localDay == day, try waitingDays(w, today: today)[itemId] == day {
+                return try change(old, start: start, minutes: length, today: today, now: now, w)
+            }
             // Its day (and Today's blocks off, the old later-day block removed).
             try setLaterDay(itemId: itemId, day: day, today: today, now: now, w)
             let block = TimeBlock(id: newID(), itemId: itemId, localDay: day, start: start, minutes: length,
@@ -65,6 +69,12 @@ extension Clew {
         }
     }
 
+    /// The task's block planned on a later day, if any (a dragged row's preview length).
+    public func blockAhead(itemId: UUID) throws -> TimeBlock? {
+        let today = currentDay()
+        return try storeForQueries.read { try Self.blocksAhead(of: itemId, after: today, $0).first }
+    }
+
     // MARK: - Inside one read or write
 
     /// The day each task waits for, among Goals & Later's rows (none once ticked).
@@ -96,14 +106,16 @@ extension Clew {
         }
     }
 
-    /// A zone change can put a later day's block outside its day's hours: it is removed
-    /// and the task keeps its day, with no time (SPEC "Other days", step 2).
+    /// A zone change can put a block planned ahead outside its day's hours: it is removed
+    /// and the task keeps its day, with no time (SPEC "Other days", step 2). Also on the
+    /// day itself, before it decides (review: a change first seen that day ticked it).
+    /// A block placed on its own day is not one planned ahead.
     @discardableResult
     func removeBlocksOutsideTheirDay(today: LocalDay, now: Date, _ w: any StoreWriter) throws -> Bool {
         var changed = false
-        for var b in try w.timeBlocks(from: today.adding(days: 1)) where b.localDay > today && b.removedAt == nil {
+        for var b in try w.timeBlocks(from: today) where b.localDay >= today && b.removedAt == nil && b.decidedAt == nil {
             let bounds = dayBounds(b.localDay)
-            guard b.start < bounds.start || b.end > bounds.end else { continue }
+            guard b.placedAt < bounds.start, b.start < bounds.start || b.end > bounds.end else { continue }
             b.removedAt = now
             b.updatedAt = now
             try w.save(b)
