@@ -12,6 +12,8 @@ struct TimelineGeometry: Equatable {
     var contentTop: CGFloat = 0
     /// The content's left edge (the hours' x = 0).
     var contentLeft: CGFloat = 0
+    /// The card's bottom line (its outer padding left out).
+    var cardBottom: CGFloat = 0
 }
 
 enum TimelineMetrics {
@@ -392,6 +394,8 @@ struct DayTimelineView: View {
         // Its own card, floating just above the menu (SPEC 2026-11-19, user): the
         // foreground of what to do now and next.
         .modifier(FloatingCard())
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(space)).maxY } action: { geometry.cardBottom = $0 }
+        .debugFrame("timelineCard")
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 4)

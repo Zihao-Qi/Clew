@@ -110,6 +110,12 @@ struct TodayListView: View {
     /// Above the list's top, the pointer is over the hours.
     private func isOverTimeline(_ y: CGFloat) -> Bool { showsTimeline && y < timelineGeo.viewport.maxY + 4 }
 
+    /// A card that lands nowhere on another day's hours stops at the timeline's bottom
+    /// line (user, 2026-12-09: a row as wide as the menu over the hours looked broken).
+    private func belowTimeline(_ frame: CGRect) -> CGRect {
+        frame.offsetBy(dx: 0, dy: max(0, timelineGeo.cardBottom - frame.minY))
+    }
+
     /// Where a block at `start` lasting `minutes` sits, in the list's coordinate space.
     private func blockFrame(start: Date, minutes: Int) -> CGRect {
         guard let day = model.shownTimeline else { return .zero }
@@ -256,12 +262,13 @@ struct TodayListView: View {
                 // quarter hour under the pointer; the other rows stay where they are.
                 // Over an earlier day's hours (SPEC "Other days", step 1), or a later day's
                 // for a row that cannot be planned (step 2), it lands nowhere: the card stays
-                // a row and the rows stay where they are (Gemini review).
+                // a row and the rows stay where they are (Gemini review), stopped at the
+                // timeline's bottom line (user, 2026-12-09).
                 if isOverTimeline(value.location.y),
                    model.showsEarlierDay || (model.showsLaterDay && model.planRefusal(row) != nil) {
                     dragTranslation = value.translation.height
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: false,
-                                    frame: own.offsetBy(dx: 0, dy: dragTranslation))
+                                    frame: own.offsetBy(dx: 0, dy: dragTranslation), refused: true)
                     if dragSlot != nil { withAnimation(.easeOut(duration: 0.15)) { dragSlot = nil } }
                     scrollAtEdge(nil)
                     listEdgeScroll(nil)
@@ -411,7 +418,20 @@ struct TodayListView: View {
     /// one tint for both. Its frame moves smoothly from one shape to the other.
     @ViewBuilder
     private var liftedCard: some View {
-        if let lifted, lifted.stepId != nil {
+        if let lifted { liftedCardBody(drawn(lifted)) }
+    }
+
+    /// A refused card stops at the timeline's bottom line as it is now (GPT review: the
+    /// timeline can grow while the card is held still).
+    private func drawn(_ lifted: Lifted) -> Lifted {
+        var lifted = lifted
+        if lifted.refused { lifted.frame = belowTimeline(lifted.frame) }
+        return lifted
+    }
+
+    @ViewBuilder
+    private func liftedCardBody(_ lifted: Lifted) -> some View {
+        if lifted.stepId != nil {
             LiftedBlockCard(title: lifted.title, start: lifted.overTimeline ? lifted.start : nil, minutes: lifted.minutes)
                 .frame(width: lifted.frame.width, height: lifted.frame.height)
                 .clipped()
@@ -420,7 +440,7 @@ struct TodayListView: View {
                 .position(x: lifted.frame.midX, y: lifted.frame.midY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-        } else if let lifted, let row = model.row(lifted.itemId) {
+        } else if let row = model.row(lifted.itemId) {
             ZStack(alignment: .topLeading) {
                 // Only the task's own row: its steps go with it, but are not drawn on the
                 // card (user, 2026-11-22).
@@ -473,10 +493,12 @@ struct TodayListView: View {
             return false
         }
         // Over another day's hours: it lands nowhere, and the steps keep their order
-        // (Gemini review: it fell through to a reorder at the top).
+        // (Gemini review: it fell through to a reorder at the top); its card stops at the
+        // timeline's bottom line (user, 2026-12-09).
         if model.showsOtherDay {
             lifted = Lifted(itemId: row.id, blockId: nil, title: "\(row.item.title) - \(entry.step.title)",
-                            overTimeline: false, frame: rowFrame(centeredAt: point.y), stepId: entry.id)
+                            overTimeline: false, frame: rowFrame(centeredAt: point.y), stepId: entry.id,
+                            refused: true)
             scrollAtEdge(nil)
             return true
         }
@@ -1056,6 +1078,9 @@ struct Lifted: Equatable {
     /// A step dragged from the list, or a step's block (SPEC 2026-11-21): drawn as a block
     /// card everywhere, and it opens no gap in the list.
     var stepId: UUID? = nil
+    /// It lands nowhere on another day's hours: drawn below the timeline's bottom line
+    /// (user, 2026-12-09), also when the timeline grows while it is held (GPT review).
+    var refused = false
 }
 
 /// The lifted card's block shape: the same tint as a dragged row, the block's title and
