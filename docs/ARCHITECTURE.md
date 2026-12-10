@@ -787,9 +787,12 @@ either (Clew was not used that day).
   live, before today, without a step, its tick live and `addedLater`: only it moves,
   resizes (the tick kept) or goes; `takeBack` (Remove block, a drag to the list:
   `putRecordedBack`, which places a once task or link) voids the tick and removes the
-  block, refused once its goal round closed. `undoRecording` also deletes a task made
-  there, or restores the blocks it released. An `addedLater` tick is never a late
-  tick, never ends a focus timer's tick, and its details are dated its day.
+  block, refused once its goal round closed. `undoRecording` (refused likewise, and
+  for a deleted task) also deletes a task made there, or brings back only today's
+  blocks the recording took: removed or released at its tick's `at` (the same write).
+  A closed round's recorded block keeps Details, Edit… and Delete. An `addedLater`
+  tick is never a late tick, never ends a focus timer's tick, and its details are
+  dated its day.
 - **Display** (`timeline(on:)`, today when nil): the day's start and end, and today's live blocks of
   tasks on the list (another day, SPEC "Other days": that day's live blocks of any task
   not deleted, with a step not deleted, an earlier day read only except its recorded blocks (`recorded`); a later

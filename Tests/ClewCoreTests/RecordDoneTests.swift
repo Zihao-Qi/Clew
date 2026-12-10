@@ -86,6 +86,12 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try #expect(try clew.recordRefusal(itemId: habit, day: sunday) == nil)
         try #expect(try clew.recordRefusal(itemId: habit, day: sunday.adding(days: -1)) == .notYet(sunday))
         try #expect(try clew.recordRefusal(itemId: try task(), day: sunday.adding(days: -30)) == nil)
+        // A goal with no total (Gemini review).
+        let countedId = try madeSunday(.goal(target: 5), "counted")
+        var counted = try #require(store.state.items[countedId])
+        counted.progress = .none
+        try store.write { try $0.update(counted) }
+        try #expect(try clew.recordRefusal(itemId: counted.id, day: monday) == .kind)
     }
 
     @Test func aHabitAndAGoalCountOnThatDay() throws {
@@ -142,6 +148,34 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try clew.undoRecording(blockId: made.block.id, deleting: true)
         #expect(store.state.items[made.item.id]?.deletedAt != nil)
         try #expect(try clew.trash().contains { $0.title == "called mom" })
+        // Deleted meanwhile: Undo does nothing (Gemini review).
+        let gone = try clew.recordOnDay(itemId: try task("gone"), day: monday, start: at(9, 12))
+        try clew.deleteItem(itemId: gone.itemId)
+        #expect(throws: ClewError.notAllowed) { try clew.undoRecording(blockId: gone.id, deleting: false) }
+        #expect(store.state.checkIns[gone.tickId!]?.voidedAt == nil)
+    }
+
+    /// Only the blocks the recording took come back (Gemini review): one removed after
+    /// it stays removed, and a goal it reached is placed again.
+    @Test func undoBringsBackOnlyWhatTheRecordingTook() throws {
+        let habit = try madeSunday(.habit(.daily))
+        let later = try clew.placeOnTimeline(itemId: habit, start: at(10, 11))
+        let b = try clew.recordOnDay(itemId: habit, day: monday, start: at(9, 8))
+        clock.set(at(10, 9, 1))
+        try clew.removeBlock(id: later.id)
+        try clew.undoRecording(blockId: b.id, deleting: false)
+        #expect(block(later.id).removedAt != nil && live(habit).isEmpty)
+        // A goal one short, on today's timeline: recorded, its round is reached and its
+        // block released; Undo places it again.
+        let goal = try madeSunday(.goal(target: 2), "read")
+        _ = try clew.checkIn(itemId: goal)
+        let placed = try clew.placeOnTimeline(itemId: goal, start: at(10, 12))
+        let g = try clew.recordOnDay(itemId: goal, day: monday, start: at(9, 9))
+        try #expect(block(placed.id).releasedAt != nil && !(try clew.timeline().placedItems.contains(goal)))
+        clock.set(at(10, 9, 2))
+        try clew.undoRecording(blockId: g.id, deleting: false)
+        try #expect(block(placed.id).releasedAt == nil && block(placed.id).removedAt == nil
+                    && (try clew.timeline().placedItems.contains(goal)))
     }
 
     @Test func draggedBackToTheListItLandsWhereLetGo() throws {
@@ -154,9 +188,16 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try #expect(try clew.today().goalsAndLater.map(\.id) == [a, id, c])
         // A habit keeps its own row.
         let habit = try madeSunday(.habit(.daily))
+        let other = try task("other")
         let hb = try clew.recordOnDay(itemId: habit, day: monday, start: at(9, 8))
         let before = try clew.today().rows.map(\.id)
         try clew.putRecordedBack(blockId: hb.id, in: .goalsAndLater, after: nil, before: a)
+        try #expect(live(habit).isEmpty && (try clew.today().rows.map(\.id)) == before)
+        // Let go above the first row of Today: still its own place (Gemini review).
+        let hb2 = try clew.recordOnDay(itemId: habit, day: monday, start: at(9, 8))
+        try #require(before == [habit, other] || before == [other, habit])
+        try clew.putRecordedBack(blockId: hb2.id, in: .today, after: before[0] == habit ? other : nil,
+                                 before: before[0] == habit ? nil : other)
         try #expect(live(habit).isEmpty && (try clew.today().rows.map(\.id)) == before)
     }
 
@@ -176,6 +217,7 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try #expect(try clew.timeline(on: monday).blocks.first?.canChange == false)
         #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: b.id, start: at(9, 12)) }
         #expect(throws: ClewError.notAllowed) { try clew.removeBlock(id: b.id) }
+        #expect(throws: ClewError.notAllowed) { try clew.undoRecording(blockId: b.id, deleting: false) }
         #expect(block(b.id).removedAt == nil && live(goal).contains { $0.id == b.tickId })
     }
 

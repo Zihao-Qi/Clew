@@ -38,6 +38,7 @@ extension Snapshot {
                 try clew.blockNotFinished(id: walked.id)
                 // A habit there since yesterday, so it can be recorded for yesterday (step 3).
                 let reading = try clew.addItem(NewItem(title: "Reading", shape: .habit(.daily))).id
+                let pages = try clew.addItem(NewItem(title: "Pages", shape: .goal(target: 1))).id
                 clock.by = 0
                 let first = try clew.addItem(NewItem(title: "First", shape: .today)).id
                 let write = try clew.addItem(NewItem(title: "Write", shape: .today)).id
@@ -111,7 +112,8 @@ extension Snapshot {
                     guard let f = frame(key) else { report("found \(key)", false); return }
                     try await click(NSPoint(x: f.midX, y: f.midY))
                 }
-                @MainActor func drag(from p0: NSPoint, to p1: NSPoint) async throws {
+                /// `held`: called while the mouse is still down at `p1`.
+                @MainActor func drag(from p0: NSPoint, to p1: NSPoint, held: (@MainActor () -> Void)? = nil) async throws {
                     try await focus()
                     post(.leftMouseDown, p0)
                     try await Task.sleep(for: .milliseconds(50))
@@ -119,6 +121,10 @@ extension Snapshot {
                         let f = CGFloat(i) / 8
                         post(.leftMouseDragged, NSPoint(x: p0.x + (p1.x - p0.x) * f, y: p0.y + (p1.y - p0.y) * f))
                         try await Task.sleep(for: .milliseconds(40))
+                    }
+                    if let held {
+                        try await Task.sleep(for: .milliseconds(150))
+                        held()
                     }
                     post(.leftMouseUp, p1)
                     try await Task.sleep(for: .milliseconds(500))
@@ -251,11 +257,14 @@ extension Snapshot {
                        && model.notice == nil && model.lastRecorded?.title == "Write" && frame("undoRecording") != nil)
                 // Its block moves there, keeping its tick: 35 minutes of drag is half an hour.
                 if let r = recorded, let b = need("block:\(r.block.id)") {
+                    var card = false
                     try await drag(from: NSPoint(x: b.midX, y: b.midY),
-                                   to: NSPoint(x: b.midX, y: b.midY - 35 * TimelineMetrics.pointsPerMinute))
+                                   to: NSPoint(x: b.midX, y: b.midY - 35 * TimelineMetrics.pointsPerMinute)) {
+                        card = frame("liftedCard") != nil
+                    }
                     let now = try clew.timeline(on: yesterday.day).blocks.first { $0.block.id == r.block.id }
-                    report("its block moves half an hour and stays done",
-                           now?.block.start == r.block.start.addingTimeInterval(1800) && now?.state == .ticked)
+                    report("its block moves half an hour and stays done, its card shown while held",
+                           card && now?.block.start == r.block.start.addingTimeInterval(1800) && now?.state == .ticked)
                 }
                 // Undo: the tick and the block go, the task is back in its place.
                 if let u = need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }
@@ -268,10 +277,13 @@ extension Snapshot {
                 }
                 recorded = try clew.timeline(on: yesterday.day).blocks.first { $0.block.itemId == write }
                 if let r = recorded, let b = need("block:\(r.block.id)"), let row = need("circle:\(first)") {
-                    try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: row.midY - 10))
+                    try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: row.maxY + 4))
                 }
-                try report("a recorded block dragged onto the list takes its tick back, the task on Today",
-                       recorded != nil && model.row(write) != nil && model.today?.rows.contains { $0.id == write } == true
+                // Let go above First: it lands there, not in its old place below it.
+                let order = model.today?.rows.map(\.id) ?? []
+                try report("a recorded block dragged onto the list takes its tick back, the task on Today where let go",
+                       recorded != nil && model.row(write) != nil
+                       && (order.firstIndex(of: write) ?? .max) < (order.firstIndex(of: first) ?? -1)
                        && (try clew.timeline(on: yesterday.day).blocks.allSatisfy { $0.block.itemId != write }))
                 // A habit recorded there, then dragged back above the first row: its tick goes,
                 // and it keeps its own place in the list (SPEC step 3).
@@ -286,6 +298,7 @@ extension Snapshot {
                 }
                 try report("a recorded habit dragged onto the list takes its tick back and keeps its place (\(model.notice ?? "none"))",
                        readBlock?.recorded == true && model.listRows.map(\.id) == habits
+                       && (try clew.recordRefusal(itemId: reading, day: yesterday.day)) == nil   // tick voided
                        && (try clew.timeline(on: yesterday.day).blocks.allSatisfy { $0.block.itemId != reading }))
                 // A double-click on its empty hours: a new task, done that day.
                 if let b = need("block:\(walked.id)") {
@@ -309,6 +322,21 @@ extension Snapshot {
                 let swept = frame("newTaskBox") != nil
                 try await key("\u{1b}", 53)
                 report("a drag on an earlier day's empty hours opens the name box", swept)
+                // A goal recorded there, then Next round: its block keeps its tick, but the
+                // Delete key still deletes the goal (SPEC step 3).
+                let pagesBlock = try clew.recordOnDay(itemId: pages, day: yesterday.day,
+                                                      start: yesterday.start.addingTimeInterval(9 * 3600))
+                try await Task.sleep(for: .milliseconds(20))
+                _ = try clew.startNextRound(itemId: pages)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                let closed = try clew.timeline(on: yesterday.day).blocks.first { $0.block.id == pagesBlock.id }
+                DebugFrames.hoverBlock[pagesBlock.id]?(true)
+                try await Task.sleep(for: .milliseconds(300))
+                try await key("\u{8}", 51)
+                DebugFrames.hoverBlock[pagesBlock.id]?(false)
+                try report("a closed round's recorded block still takes the Delete key",
+                       closed?.canChange == false && (try clew.trash()).contains { $0.title == "Pages" })
 
                 // A double-click on its block opens the task's details; back on the list, the
                 // same day shows.

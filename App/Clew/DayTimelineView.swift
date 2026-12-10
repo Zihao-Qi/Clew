@@ -570,8 +570,9 @@ struct DayTimelineView: View {
                     ForEach(day.blocks) { block in
                         let col = columns(place(block, layout), width: width, labelWidth: labelWidth)
                         // An earlier day's own blocks stay read only; one recorded there
-                        // changes as a later day's does (step 3), unless a round closed over it.
-                        let fixed = isEarlierDay && !(block.recorded && block.canChange)
+                        // changes as a later day's does (step 3); a round closed over it
+                        // leaves only Details, Edit… and Delete (`canChange`).
+                        let fixed = isEarlierDay && !block.recorded
                         TimelineBlockView(model: model, block: block, day: day, space: space,
                                           readOnly: fixed, planned: isOtherDay && !fixed,
                                           isLifted: liftedBlock == block.id, hovered: $hovered,
@@ -826,7 +827,7 @@ struct TimelineBlockView: View {
             // The same as a row: a double-click opens the details, right-click the menu; a
             // single click does nothing (user, 2026-12-01, as in Calendar).
             .onTapGesture(count: 2, perform: onOpen)
-            .gesture(moveGesture, including: readOnly ? .none : .all)
+            .gesture(moveGesture, including: readOnly || (planned && !block.canChange) ? .none : .all)
             .onHover(perform: hover)
             #if DEBUG
             .onAppear { DebugFrames.hoverBlock[b.id] = { hover($0) } }
@@ -865,7 +866,7 @@ struct TimelineBlockView: View {
             .accessibilityActions {
                 if planned {
                     if let editable { Button("Edit…") { onEdit(editable) } }
-                    Button("Remove block") { model.removeBlock(b.id) }
+                    if block.canChange { Button("Remove block") { model.removeBlock(b.id) } }
                     Button("Delete") { model.delete(b.itemId) }
                 } else if !readOnly {
                     Button("Move to…", action: onMove)
@@ -1108,7 +1109,7 @@ struct TimelineBlockView: View {
     /// The running focus timer, if it is this task's (never on a step's block: Focus is the
     /// task's).
     /// Today's focus timer of its task: never on another day's block.
-    private var timer: FocusTimer? { !readOnly && model.focus?.itemId == b.itemId && b.stepId == nil ? model.focus : nil }
+    private var timer: FocusTimer? { !readOnly && !planned && model.focus?.itemId == b.itemId && b.stepId == nil ? model.focus : nil }
 
     /// A step's block (SPEC 2026-11-21): Done / Undo for the step, then the block's own; no
     /// Focus (it is the task's); Delete deletes the step.
@@ -1144,14 +1145,16 @@ struct TimelineBlockView: View {
     private var plannedMenu: some View {
         Button("Details", action: onOpen)
         if let editable { Button("Edit…") { onEdit(editable) } }
-        Menu("Length") {
-            ForEach(Clew.blockLengths.filter { $0 <= TimelineMetrics.room(after: b.start, in: day) }, id: \.self) { m in
-                Button("\(m) min") { model.resizeBlock(b.id, minutes: m) }
-                    .disabled(m == b.minutes)
+        if block.canChange {
+            Menu("Length") {
+                ForEach(Clew.blockLengths.filter { $0 <= TimelineMetrics.room(after: b.start, in: day) }, id: \.self) { m in
+                    Button("\(m) min") { model.resizeBlock(b.id, minutes: m) }
+                        .disabled(m == b.minutes)
+                }
             }
         }
         Divider()
-        Button("Remove block") { model.removeBlock(b.id) }
+        if block.canChange { Button("Remove block") { model.removeBlock(b.id) } }
         Button("Delete", role: .destructive) { model.delete(b.itemId) }
     }
 

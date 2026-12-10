@@ -79,7 +79,10 @@ extension Clew {
         let today = currentDay()
         try storeForQueries.write { w in
             var b = try recordedBlock(blockId, today: today, w)
-            guard let tick = try liveTick(ofRecorded: b, w) else { throw ClewError.notAllowed }
+            guard let tick = try liveTick(ofRecorded: b, w),
+                  // Next round closed over it meanwhile: read only, as for Remove block.
+                  !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId])
+            else { throw ClewError.notAllowed }
             try w.voidCheckIn(id: tick.id, at: now, reason: "undone")
             b.removedAt = now
             b.updatedAt = now
@@ -89,7 +92,7 @@ extension Clew {
                 item.updatedAt = now
                 try w.update(item)
             } else {
-                try restoreBlocks(removedSince: tick.at, today: today, now: now, w) { $0.itemId == b.itemId }
+                try restoreReleased(at: tick.at, itemId: b.itemId, today: today, now: now, w)
             }
         }
     }
@@ -159,9 +162,28 @@ extension Clew {
         try w.save(b)
     }
 
-    /// A live block of an earlier day holding a tick added later (not a step's).
+    /// Today's blocks of `itemId` the recording at `at` took (removed or released in the
+    /// same write, so at that very instant), and only those, back where they were.
+    private func restoreReleased(at: Date, itemId: UUID, today: LocalDay, now: Date, _ w: any StoreWriter) throws {
+        for var b in try w.timeBlocks(from: today) where b.itemId == itemId && b.localDay == today {
+            if b.removedAt == at {
+                if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil { continue }
+                b.removedAt = nil
+            } else if b.removedAt == nil, b.releasedAt == at {
+                b.releasedAt = nil          // a goal the recording reached: placed again
+            } else {
+                continue
+            }
+            b.updatedAt = now
+            try w.save(b)
+        }
+    }
+
+    /// A live block of an earlier day holding a tick added later (not a step's), of a
+    /// task not deleted.
     func recordedBlock(_ id: UUID, today: LocalDay, _ r: any StoreReader) throws -> TimeBlock {
         guard let b = try r.timeBlock(id: id), b.removedAt == nil, b.localDay < today, b.stepId == nil,
+              try r.item(id: b.itemId)?.deletedAt == nil,
               try liveTick(ofRecorded: b, r) != nil
         else { throw ClewError.notAllowed }
         return b

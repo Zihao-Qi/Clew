@@ -446,7 +446,9 @@ struct TodayListView: View {
 
     @ViewBuilder
     private func liftedCardBody(_ lifted: Lifted) -> some View {
-        if lifted.stepId != nil {
+        // A step's, or a block whose task is in neither list (done on an earlier day, step
+        // 3): the block card only (Gemini review: it drew nothing).
+        if lifted.stepId != nil || model.row(lifted.itemId) == nil {
             LiftedBlockCard(title: lifted.title, start: lifted.overTimeline ? lifted.start : nil, minutes: lifted.minutes)
                 .frame(width: lifted.frame.width, height: lifted.frame.height)
                 .clipped()
