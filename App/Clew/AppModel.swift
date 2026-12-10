@@ -93,6 +93,13 @@ final class AppModel {
     private(set) var shownTimeline: TimelineDay?
     /// The card shows a day other than today.
     var showsOtherDay: Bool { shownTimeline.map { $0.day != timeline?.day } ?? false }
+    /// A later day shows (SPEC "Other days", step 2): tasks are planned there.
+    var showsLaterDay: Bool {
+        guard let shown = shownTimeline?.day, let today = timeline?.day else { return false }
+        return shown > today
+    }
+    /// An earlier day shows: read only until step 3.
+    var showsEarlierDay: Bool { showsOtherDay && !showsLaterDay }
     private(set) var timelineShown = true
     private(set) var blockAlerts = true
     /// Where the timeline was scrolled (its top quarter hour) when the list was left for
@@ -941,6 +948,57 @@ final class AppModel {
         }
         refresh()
     }
+    // MARK: - Planned on a later day (SPEC "Other days", step 2)
+
+    /// Why `row` cannot be planned on a later day, or nil if it can.
+    func planRefusal(_ row: TodayRow) -> String? {
+        if Clew.canHaveDay(row) { return nil }
+        if (row.item.kind == .once || row.item.kind == .link) && (row.todayAmount > 0 || row.isDone) {
+            return Self.message(for: .doneToday)
+        }
+        return String(localized: "Only a task or link can be planned on a later day.")
+    }
+    /// A row dropped on a later day's hours: it waits for that day, with its block there.
+    @discardableResult
+    func plan(_ itemId: UUID, at start: Date, minutes: Int? = nil) -> Bool {
+        guard let day = shownTimeline?.day, showsLaterDay else { return false }
+        if blockAlerts { askForNotifications() }
+        return run { try $0.planOnDay(itemId: itemId, day: day, start: start, minutes: minutes) }
+    }
+    /// The name box on a later day's hours: a new task waiting for that day.
+    @discardableResult
+    func addOnShownDay(_ text: String, fetchedTitle: String?, at start: Date, minutes: Int) -> Bool {
+        guard let day = shownTimeline?.day, showsLaterDay else { return false }
+        let parsed = QuickEntry.parse(text)
+        if blockAlerts { askForNotifications() }
+        return run {
+            try $0.addOnDay(title: parsed.title, titleOrigin: parsed.title == fetchedTitle ? .fetched : .typed,
+                            url: parsed.url, day: day, start: start, minutes: minutes)
+        }
+    }
+    /// A later day's block dragged onto the list: its day dropped, the task in the gap
+    /// (`slot` among Today's shown rows, or among Goals & Later's with `below`).
+    func putPlannedBack(_ blockId: UUID, itemId: UUID, at slot: Int, below: Bool) {
+        if below {
+            // `slot` counts the task's own row, which is in Goals & Later already (review:
+            // dropped before the next row, it landed after it).
+            let rows = goalsAndLater.map(\.id)
+            var after = slot > 0 && slot - 1 < rows.count ? rows[slot - 1] : nil
+            var before = slot < rows.count ? rows[slot] : nil
+            if after == itemId { after = slot > 1 ? rows[slot - 2] : nil }
+            if before == itemId { before = slot + 1 < rows.count ? rows[slot + 1] : nil }
+            run { try $0.putPlannedBack(blockId: blockId, in: .goalsAndLater, after: after, before: before) }
+        } else {
+            let visible = listRows.map(\.id), all = today?.rows.map(\.id) ?? []
+            let (after, before) = Clew.insertNeighbours(at: slot, in: visible, within: all, excluding: itemId)
+            run { try $0.putPlannedBack(blockId: blockId, in: .today, after: after, before: before) }
+        }
+    }
+    /// The task's block planned on a later day, if any.
+    func blockAhead(_ itemId: UUID) -> TimeBlock? { (try? clew?.blockAhead(itemId: itemId)) ?? nil }
+    /// A task waiting in Goals & Later.
+    func waitingRow(_ itemId: UUID) -> TodayRow? { goalsAndLater.first { $0.id == itemId } }
+
     func blockNotFinished(_ id: UUID) { run { try $0.blockNotFinished(id: id) } }
     func undoLateTicks(_ itemId: UUID) { run { try $0.undoLateTicks(itemId: itemId) } }
     func dismissLateTicks(_ itemId: UUID) { run { try $0.dismissLateTicks(itemId: itemId) } }

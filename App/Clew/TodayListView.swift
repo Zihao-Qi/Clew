@@ -112,7 +112,7 @@ struct TodayListView: View {
 
     /// Where a block at `start` lasting `minutes` sits, in the list's coordinate space.
     private func blockFrame(start: Date, minutes: Int) -> CGRect {
-        guard let day = model.timeline else { return .zero }
+        guard let day = model.shownTimeline else { return .zero }
         let view = timelineGeo.viewport
         let labelWidth = TimelineMetrics.labelWidth(for: day, locale: locale)
         return CGRect(x: view.minX + labelWidth,
@@ -144,7 +144,7 @@ struct TodayListView: View {
         let direction = step
         let timer = Timer(timeInterval: 0.12, repeats: true) { _ in
             Task { @MainActor in
-                guard let day = model.timeline else { return }
+                guard let day = model.shownTimeline else { return }
                 let visible = Int(TimelineMetrics.height) / TimelineMetrics.quarter
                 let top = (topQuarter ?? 0) + direction
                 topQuarter = min(max(top, 0), TimelineMetrics.quarters(day) - visible)
@@ -254,9 +254,11 @@ struct TodayListView: View {
                 let own = dragFrames.indices.contains(from) ? dragFrames[from] : rowFrame(centeredAt: value.location.y)
                 // Up over the hours: the card becomes the block it would be, at the
                 // quarter hour under the pointer; the other rows stay where they are.
-                // Over another day's hours (SPEC "Other days", step 1) it lands nowhere: the
-                // card stays a row and the rows stay where they are (Gemini review).
-                if isOverTimeline(value.location.y), model.showsOtherDay {
+                // Over an earlier day's hours (SPEC "Other days", step 1), or a later day's
+                // for a row that cannot be planned (step 2), it lands nowhere: the card stays
+                // a row and the rows stay where they are (Gemini review).
+                if isOverTimeline(value.location.y),
+                   model.showsEarlierDay || (model.showsLaterDay && model.planRefusal(row) != nil) {
                     dragTranslation = value.translation.height
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: false,
                                     frame: own.offsetBy(dx: 0, dy: dragTranslation))
@@ -265,10 +267,12 @@ struct TodayListView: View {
                     listEdgeScroll(nil)
                     return
                 }
-                if isOverTimeline(value.location.y), let day = model.timeline {
+                if isOverTimeline(value.location.y), let day = model.shownTimeline {
                     let start = TimelineMetrics.start(atContentY: value.location.y - timelineGeo.contentTop, in: day)
-                    let open = day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
-                                                  && $0.block.end > model.now() }?.block.minutes
+                    // On a later day its block planned ahead keeps its length (any day's).
+                    let open = model.showsLaterDay ? model.blockAhead(row.id)?.minutes
+                        : day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
+                                             && $0.block.end > model.now() }?.block.minutes
                     let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: true,
                                     frame: blockFrame(start: start, minutes: minutes), start: start, minutes: minutes)
@@ -301,13 +305,18 @@ struct TodayListView: View {
                     withAnimation(.easeOut(duration: 0.15)) { dragSlot = slot }
                 }
             }
-            .onEnded { _ in
+            .onEnded { value in
                 let landing = lifted
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) {
-                    if let landing, landing.overTimeline, let start = landing.start {
+                    if let landing, landing.overTimeline, let start = landing.start, model.showsLaterDay {
+                        // Its later-day block's length, if it has one (SPEC step 2), else 30.
+                        model.plan(landing.itemId, at: start, minutes: landing.minutes)
+                    } else if let landing, landing.overTimeline, let start = landing.start {
                         model.place(landing.itemId, at: start, minutes: landing.minutes)
+                    } else if model.showsLaterDay, isOverTimeline(value.location.y), let why = model.planRefusal(row) {
+                        model.notice = why
                     } else if let from = ids.firstIndex(of: row.id), let to = dragSlot, to != from {
                         model.drop(row.id, in: ids.map { $0 == Self.labelID ? nil : $0 }, from: from, to: to)
                     }
@@ -327,7 +336,7 @@ struct TodayListView: View {
             dragScrollStart = scroller.offset
             blockGrab = value.startLocation.y - blockFrame(start: b.start, minutes: b.minutes).minY
         }
-        if isOverTimeline(value.location.y), let day = model.timeline {
+        if isOverTimeline(value.location.y), let day = model.shownTimeline {
             // Measured on the hours under the pointer, so the block stays under it while
             // the timeline scrolls at its edges (user, 2026-11-10).
             let top = value.location.y - blockGrab - timelineGeo.contentTop
@@ -375,6 +384,14 @@ struct TodayListView: View {
         withTransaction(t) {
             if let landing, !landing.overTimeline, block.block.stepId != nil {
                 model.removeBlock(block.block.id)              // back under its task
+            } else if let landing, !landing.overTimeline, model.showsLaterDay {
+                // A later day's block (SPEC "Other days", step 2): its day dropped.
+                let slot = landing.slot ?? 0
+                if let label = sequence.firstIndex(of: Self.labelID), slot > label {
+                    model.putPlannedBack(block.block.id, itemId: block.block.itemId, at: slot - label - 1, below: true)
+                } else {
+                    model.putPlannedBack(block.block.id, itemId: block.block.itemId, at: slot, below: false)
+                }
             } else if let landing, !landing.overTimeline {
                 let slot = landing.slot ?? 0
                 if let label = sequence.firstIndex(of: Self.labelID), slot > label {
@@ -398,6 +415,7 @@ struct TodayListView: View {
             LiftedBlockCard(title: lifted.title, start: lifted.overTimeline ? lifted.start : nil, minutes: lifted.minutes)
                 .frame(width: lifted.frame.width, height: lifted.frame.height)
                 .clipped()
+                .debugFrame("liftedCard")
                 .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                 .position(x: lifted.frame.midX, y: lifted.frame.midY)
                 .allowsHitTesting(false)
@@ -415,12 +433,13 @@ struct TodayListView: View {
             }
             .frame(width: lifted.frame.width, height: lifted.frame.height, alignment: .topLeading)
             .clipped()
+            // The card's own frame (not the layer `position` fills).
+            .debugFrame("liftedCard")
             .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             .position(x: lifted.frame.midX, y: lifted.frame.midY)
             .animation(.spring(response: 0.22, dampingFraction: 0.9), value: lifted.overTimeline)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .debugFrame("liftedCard")
         }
     }
 
@@ -448,7 +467,7 @@ struct TodayListView: View {
             scrollAtEdge(nil)
             return false
         }
-        guard isOverTimeline(point.y), let day = model.timeline else {
+        guard isOverTimeline(point.y), let day = model.shownTimeline else {
             if lifted?.stepId == entry.id { lifted = nil }
             scrollAtEdge(nil)
             return false
@@ -456,7 +475,8 @@ struct TodayListView: View {
         // Over another day's hours: it lands nowhere, and the steps keep their order
         // (Gemini review: it fell through to a reorder at the top).
         if model.showsOtherDay {
-            if lifted?.stepId == entry.id { lifted = nil }
+            lifted = Lifted(itemId: row.id, blockId: nil, title: "\(row.item.title) - \(entry.step.title)",
+                            overTimeline: false, frame: rowFrame(centeredAt: point.y), stepId: entry.id)
             scrollAtEdge(nil)
             return true
         }
@@ -472,6 +492,15 @@ struct TodayListView: View {
 
     /// Dropped over the hours: the step goes there.
     private func stepDropped(_ entry: TaskSteps.Entry) -> Bool {
+        // Let go over another day's hours: it lands nowhere; on a later day the notice
+        // says why (steps are not planned ahead, SPEC step 2).
+        if model.showsOtherDay {
+            if lifted?.stepId == entry.id { lifted = nil }
+            if model.showsLaterDay {
+                model.notice = String(localized: "Only a task or link can be planned on a later day.")
+            }
+            return true
+        }
         guard let landing = lifted, landing.stepId == entry.id, landing.blockId == nil, landing.overTimeline,
               let start = landing.start else { return false }
         lifted = nil
