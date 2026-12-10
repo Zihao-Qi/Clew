@@ -682,7 +682,7 @@ stopped daily use, not adding features.
     | Earned by | Word | Master, work |
     |---|---|---|
     | 1 done | 初 | 智永《真草千字文》, cursive |
-    | 10 done | 步 | 黃庭堅《千字文》 |
+    | 10 done | 十 | 黃庭堅《廉頗藺相如列傳》 |
     | 100 done | 百 | 王羲之《集王聖教序》 |
     | 1,000 done | 千 | 顏真卿《多寶塔碑》 |
     | 10,000 done | 萬 | 趙孟頫《前後赤壁賦》 |

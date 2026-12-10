@@ -1,19 +1,20 @@
 # Where each character comes from
 
-All scans are public domain on Wikimedia Commons; the National Palace Museum (Taipei)
+All scans are public domain, on Wikimedia Commons or (十) the Met's Open Access; the National Palace Museum (Taipei)
 publishes its own under CC BY 4.0, so it is credited in Settings › About. Crop boxes are
 in pixels of the page rendered at the width given (Wikimedia's thumbnailer), top-left
 origin; "up 3x" means the crop was enlarged before tracing.
 
-Each Daruma shows one character (user, 2026-12-10): 初 (chuxin-1), 步 (qibu-2), 成
+Each Daruma shows one character (user, 2026-12-10): 初 (chuxin-1), 十 (shi), 成
 (dacheng-2), 恆 (hengxin-1), 滿 (mantang-1). Their partners stay here, traced, in case.
 
 | File | Word | Master, work | Commons file | Page, render | Crop | From the text |
 |---|---|---|---|---|---|---|
 | chuxin-1 | 初 | 智永《真草千字文》 (cursive column) | NDL853671 真草千字文.pdf (National Diet Library) | p19, 3840 | 2560,800,415,385 | 「篤初誠美」 |
 | chuxin-2 | 心 | 〃 | 〃 | p24, 3840 | 1225,2160,440,245 | 「心動神疲」 |
-| qibu-1 | 起 | 黃庭堅《千字文》 | NPM-故書000602 宋黃庭堅書千文 冊.pdf | p19, 3055 | 666,682,264,263; up 2x | 「起翦頗牧」 |
-| qibu-2 | 步 | 〃 | 〃 | p31, 3055 | 1176,934,213,282; up 2x | 「矩步引領」 |
+| shi | 十 | 黃庭堅《廉頗藺相如列傳》 | The Metropolitan Museum of Art 1989.363.4, open access (public domain): DP-18548-003.jpg | 4000 × 3000 | 1525,825,260,180; up 2x | 「趙惠文王十六年」 |
+| qibu-1 (unused) | 起 | 黃庭堅《千字文》 | NPM-故書000602 宋黃庭堅書千文 冊.pdf | p19, 3055 | 666,682,264,263; up 2x | 「起翦頗牧」 |
+| qibu-2 (unused) | 步 | 〃 | 〃 | p31, 3055 | 1176,934,213,282; up 2x | 「矩步引領」 |
 | bai | 百 | 王羲之《集王聖教序》 | NPM-贈拓000445 (rubbing) | p10, 3840 | 915,2985,230,270 | 「凡六百五十七部」 |
 | qian | 千 | 顏真卿《多寶塔碑》 | 多宝塔碑.唐.颜真卿.书.清中晚期拓片.东京国立博物馆藏.jpg (Tokyo National Museum) | whole stele, 2540×6200 | 1928,1848,74,84; up 4x | 「流注千福」 |
 | wan | 萬 | 趙孟頫《前後赤壁賦》 | NPM-故書000081 元趙孟頫書前後赤壁賦 卷.pdf | p2, 3840 | 1427,215,190,228; up 4x | 「凌萬頃之茫然」 |

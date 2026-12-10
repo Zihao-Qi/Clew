@@ -233,7 +233,7 @@ let black = doll(body: SIMD4(0.22, 0.21, 0.22, 1), darkerStripes: false)
 
 // One character each (user, 2026-12-10).
 render("done-1", base: redDoll, glyph: "chuxin-1", word: gold, paintedEyes: 2)
-render("done-10", base: redDoll, glyph: "qibu-2", word: gold, paintedEyes: 2)
+render("done-10", base: redDoll, glyph: "shi", word: gold, paintedEyes: 2)
 render("done-100", base: redDoll, glyph: "bai", word: gold, paintedEyes: 2)
 render("done-1000", base: redDoll, glyph: "qian", word: gold, paintedEyes: 2)
 render("done-10000", base: redDoll, glyph: "wan", word: gold, paintedEyes: 2)
