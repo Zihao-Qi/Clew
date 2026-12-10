@@ -228,7 +228,7 @@ struct DayTimelineView: View {
     /// Opens the name box at the quarter hour `y` points into the day, unless the double-
     /// click was on a block (its own double-click opens details) or inside the open box.
     private func openNewTask(at point: CGPoint, width: CGFloat, labelWidth: CGFloat) {
-        guard !isEarlierDay, !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
+        guard !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }
         newTask = NewTaskDraft(minutesIn: Double(point.y / TimelineMetrics.pointsPerMinute), day: day)
     }
 
@@ -260,7 +260,7 @@ struct DayTimelineView: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
             .updating($sweeping) { _, live, _ in live = true }
             .onChanged { value in
-                guard !sweepIgnored, !isEarlierDay else { return }
+                guard !sweepIgnored else { return }
                 if sweepPress == nil {
                     // Pressed on a block or in the open box: not a new task, for the whole drag.
                     let content = CGPoint(x: value.startLocation.x - geometry.contentLeft,
@@ -322,7 +322,8 @@ struct DayTimelineView: View {
     /// Another day than today (SPEC "Other days", step 1): Clew's blocks are read only and
     /// nothing is made on its hours; events still take edits.
     private var isOtherDay: Bool { day.day != model.timeline?.day }
-    /// An earlier day: read only until step 3 (a later day plans ahead, step 2).
+    /// An earlier day: what was done is recorded there (step 3); a later day plans ahead
+    /// (step 2).
     private var isEarlierDay: Bool { model.timeline.map { day.day < $0.day } ?? false }
 
     /// "Today", "Yesterday", "Tomorrow", else "Thu, Dec 10" (with the year in another one).
@@ -458,7 +459,7 @@ struct DayTimelineView: View {
         .accessibilityLabel(isOtherDay ? Text("Timeline for \(Self.format(day, template: "EEEEMMMMd"))") : Text("Today's timeline"))
         .accessibilityActions {
             if !isOtherDay { Button("New task on the timeline", action: openNewTaskAtNextQuarter) }
-            if isOtherDay, !isEarlierDay { Button("New task on this day", action: openNewTaskAtNextQuarter) }
+            if isOtherDay { Button("New task on this day", action: openNewTaskAtNextQuarter) }
         }
     }
 
@@ -568,8 +569,11 @@ struct DayTimelineView: View {
                     }
                     ForEach(day.blocks) { block in
                         let col = columns(place(block, layout), width: width, labelWidth: labelWidth)
+                        // An earlier day's own blocks stay read only; one recorded there
+                        // changes as a later day's does (step 3), unless a round closed over it.
+                        let fixed = isEarlierDay && !(block.recorded && block.canChange)
                         TimelineBlockView(model: model, block: block, day: day, space: space,
-                                          readOnly: isEarlierDay, planned: isOtherDay && !isEarlierDay,
+                                          readOnly: fixed, planned: isOtherDay && !fixed,
                                           isLifted: liftedBlock == block.id, hovered: $hovered,
                                           onDrag: { onDrag(block, $0) }, onDrop: { onDrop(block) },
                                           onMove: { onMove(block) }, onOpen: { onOpen(block.block.itemId) },
@@ -722,8 +726,9 @@ struct TimelineBlockView: View {
     /// Another day's block (SPEC "Other days", step 1): it shows, and a double-click opens
     /// its task's details; nothing else (no drag, edges, menu, actions or Delete key).
     var readOnly = false
-    /// A later day's block (SPEC "Other days", step 2): it moves, resizes, and its menu is
-    /// Details, Edit…, Length, Remove block and Delete; nothing ticks before its day.
+    /// A later day's block (SPEC "Other days", step 2), or one recorded on an earlier day
+    /// (step 3): it moves, resizes, and its menu is Details, Edit…, Length, Remove block and
+    /// Delete; nothing ticks or decides there.
     var planned = false
     /// Being dragged: the lifted card stands in for it.
     let isLifted: Bool
@@ -752,6 +757,9 @@ struct TimelineBlockView: View {
     private var row: TodayRow? { readOnly || planned ? nil : model.today?.rows.first { $0.id == b.itemId } }
     /// A later day's block: its task, waiting in Goals & Later.
     private var waiting: TodayRow? { planned ? model.waitingRow(b.itemId) : nil }
+    /// What Edit… opens on another day: the waiting task, or a recorded block's item (a
+    /// task done before today is in neither list).
+    private var editable: Item? { waiting?.item ?? (planned && block.recorded ? model.item(b.itemId) : nil) }
     /// A step's block (SPEC 2026-11-21): its step, while it exists.
     private var step: TaskSteps.Entry? { readOnly || planned ? nil : b.stepId.flatMap { model.stepEntry($0) } }
     /// Ticked, covered by a hand tick, or the task (a step's block: the step) is done anyway.
@@ -856,7 +864,7 @@ struct TimelineBlockView: View {
             .accessibilityAction(named: Text("Details"), onOpen)
             .accessibilityActions {
                 if planned {
-                    if let waiting { Button("Edit…") { onEdit(waiting.item) } }
+                    if let editable { Button("Edit…") { onEdit(editable) } }
                     Button("Remove block") { model.removeBlock(b.id) }
                     Button("Delete") { model.delete(b.itemId) }
                 } else if !readOnly {
@@ -1135,7 +1143,7 @@ struct TimelineBlockView: View {
     @ViewBuilder
     private var plannedMenu: some View {
         Button("Details", action: onOpen)
-        if let waiting { Button("Edit…") { onEdit(waiting.item) } }
+        if let editable { Button("Edit…") { onEdit(editable) } }
         Menu("Length") {
             ForEach(Clew.blockLengths.filter { $0 <= TimelineMetrics.room(after: b.start, in: day) }, id: \.self) { m in
                 Button("\(m) min") { model.resizeBlock(b.id, minutes: m) }

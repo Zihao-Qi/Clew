@@ -83,7 +83,10 @@ extension Clew {
                 let plans = Dictionary(grouping: came, by: \.localDay)
                     .compactMapValues { $0.max { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) } }
                 history += plans.values.map { HistoryEntry(at: max($0.at, start($0.localDay)), event: .picked) }
-                history += checkIns.map { HistoryEntry(at: $0.at, event: .done(rating: $0.rating)) }
+                // One recorded for an earlier day is dated by that day (SPEC "Other days", step 3).
+                history += checkIns.map {
+                    HistoryEntry(at: $0.source == .addedLater ? start($0.localDay) : $0.at, event: .done(rating: $0.rating))
+                }
                 history += try r.laterReviews(itemIds: [itemId]).filter { $0.decision == .keep }
                     .map { HistoryEntry(at: $0.at, event: .kept) }
                 history = Array(history.sorted { $0.at < $1.at }.suffix(Self.historyLength))

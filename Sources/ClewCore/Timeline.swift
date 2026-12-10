@@ -30,6 +30,9 @@ public struct TimelineBlock: Hashable, Sendable, Identifiable {
     /// its group of overlapping blocks needs.
     public let lane: Int
     public let lanes: Int
+    /// Recorded on an earlier day (SPEC "Other days", step 3): its tick was added later.
+    /// It moves, resizes and is removed on its day; a day's other blocks there are read only.
+    public var recorded = false
 
     public var id: UUID { block.id }
 }
@@ -156,7 +159,8 @@ extension Clew {
                 blocks.append(TimelineBlock(
                     block: b, title: title, state: state,
                     canChange: !Self.roundClosed(over: tick, roundStart: rounds[b.itemId]),
-                    lane: lane.lane, lanes: lane.lanes))
+                    lane: lane.lane, lanes: lane.lanes,
+                    recorded: b.stepId == nil && tick.map { !$0.isVoided && $0.source == .addedLater } == true))
             }
             return TimelineDay(day: today, start: start, end: end, blocks: blocks)
         }
@@ -187,7 +191,9 @@ extension Clew {
         return try r.timeBlocks(from: today.adding(days: -Self.lateTickWindowDays)).compactMap { b in
             guard b.localDay < today, let decided = b.decidedAt,
                   LocalDay(of: decided, in: zone, rolloverHour: rolloverHour) == today,
-                  let id = b.tickId, let tick = try r.checkIn(id: id), !tick.isVoided
+                  let id = b.tickId, let tick = try r.checkIn(id: id), !tick.isVoided,
+                  // A block recorded on an earlier day is no late tick (SPEC step 3).
+                  tick.source != .addedLater
             else { return nil }
             return (b, tick)
         }
@@ -587,6 +593,8 @@ extension Clew {
         let today = currentDay()
         try storeForQueries.write { w in
             var b = try changeableBlock(id, today: today, w)
+            // A recorded block (SPEC "Other days", step 3): its tick goes with it.
+            if b.localDay < today { return try takeBack(b, now: now, w) }
             if let tick = try liveTick(of: b, w),
                !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId]) {
                 try w.voidCheckIn(id: tick.id, at: now, reason: "blockRemoved")
@@ -721,9 +729,11 @@ extension Clew {
 
     // MARK: - Helpers
 
-    /// Today's live block, or a later day's whose task waits for it (move, resize, remove).
+    /// Today's live block, a later day's whose task waits for it, or an earlier day's
+    /// recorded one (move, resize, remove).
     private func changeableBlock(_ id: UUID, today: LocalDay, _ r: any StoreReader) throws -> TimeBlock {
         if let b = try r.timeBlock(id: id), b.localDay > today { return try plannedBlock(id, today: today, r) }
+        if let b = try r.timeBlock(id: id), b.localDay < today { return try recordedBlock(id, today: today, r) }
         return try liveBlock(id, today: today, r)
     }
 
@@ -762,6 +772,14 @@ extension Clew {
         if let tick = try liveTick(of: b, w) {
             guard !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId]) else {
                 throw ClewError.notAllowed
+            }
+            // A recorded block keeps its tick: it is what was done that day (SPEC step 3).
+            if tick.source == .addedLater {
+                b.start = start
+                b.minutes = minutes
+                b.updatedAt = now
+                try w.save(b)
+                return b
             }
             try w.voidCheckIn(id: tick.id, at: now, reason: "blockMoved")
         }

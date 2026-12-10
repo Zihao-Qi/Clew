@@ -98,7 +98,7 @@ final class AppModel {
         guard let shown = shownTimeline?.day, let today = timeline?.day else { return false }
         return shown > today
     }
-    /// An earlier day shows: read only until step 3.
+    /// An earlier day shows (SPEC "Other days", step 3): what was done is recorded there.
     var showsEarlierDay: Bool { showsOtherDay && !showsLaterDay }
     private(set) var timelineShown = true
     private(set) var blockAlerts = true
@@ -998,6 +998,81 @@ final class AppModel {
     func blockAhead(_ itemId: UUID) -> TimeBlock? { (try? clew?.blockAhead(itemId: itemId)) ?? nil }
     /// A task waiting in Goals & Later.
     func waitingRow(_ itemId: UUID) -> TodayRow? { goalsAndLater.first { $0.id == itemId } }
+
+    // MARK: - Recorded on an earlier day (SPEC "Other days", step 3)
+
+    /// The recording made last, for a few seconds: "Recorded “Write” for Tue, Dec 8 · Undo".
+    /// `made`: a task made there, which Undo deletes.
+    private(set) var lastRecorded: (blockId: UUID, title: String, day: LocalDay, made: Bool)?
+    @ObservationIgnored private var lastRecordedTask: Task<Void, Never>?
+
+    /// Why `row` cannot be recorded on the earlier day shown, or nil if it can.
+    func recordRefusal(_ row: TodayRow) -> String? {
+        guard let day = shownTimeline?.day, showsEarlierDay,
+              let refusal = (try? clew?.recordRefusal(itemId: row.id, day: day)) ?? nil else { return nil }
+        switch refusal {
+        case .kind: return String(localized: "Only a task, link, habit or goal with a total can be recorded on an earlier day.")
+        case .doneToday: return Self.message(for: .doneToday)
+        case .notYet: return String(localized: "Not in Clew yet on \(day.shortLabel).")
+        case .alreadyDone: return String(localized: "Already done on \(day.shortLabel)")
+        case .roundReached: return String(localized: "This round is reached. Start the next round first.")
+        }
+    }
+    /// A row dropped on an earlier day's hours: done that day, with its block there.
+    @discardableResult
+    func record(_ itemId: UUID, at start: Date, minutes: Int? = nil) -> Bool {
+        guard let day = shownTimeline?.day, showsEarlierDay, let title = row(itemId)?.item.title else { return false }
+        var block: TimeBlock?
+        guard run({ block = try $0.recordOnDay(itemId: itemId, day: day, start: start, minutes: minutes) }),
+              let block else { return false }
+        showRecorded(block.id, title, day, made: false)
+        return true
+    }
+    /// The name box on an earlier day's hours: a new task, done that day.
+    @discardableResult
+    func recordOnShownDay(_ text: String, fetchedTitle: String?, at start: Date, minutes: Int) -> Bool {
+        guard let day = shownTimeline?.day, showsEarlierDay else { return false }
+        let parsed = QuickEntry.parse(text)
+        var made: (item: Item, block: TimeBlock)?
+        guard run({
+            made = try $0.addRecordedOnDay(title: parsed.title, titleOrigin: parsed.title == fetchedTitle ? .fetched : .typed,
+                                           url: parsed.url, day: day, start: start, minutes: minutes)
+        }), let made else { return false }
+        showRecorded(made.block.id, made.item.title, day, made: true)
+        return true
+    }
+    private func showRecorded(_ blockId: UUID, _ title: String, _ day: LocalDay, made: Bool) {
+        lastRecorded = (blockId, title, day, made)
+        lastRecordedTask?.cancel()
+        lastRecordedTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, self?.lastRecorded?.blockId == blockId else { return }
+            self?.lastRecorded = nil
+        }
+    }
+    /// The notice's Undo: the tick and the block taken back; a task made there deleted.
+    func undoRecording() {
+        guard let last = lastRecorded else { return }
+        lastRecorded = nil
+        lastRecordedTask?.cancel()
+        run { try $0.undoRecording(blockId: last.blockId, deleting: last.made) }
+    }
+    /// A recorded block dragged onto the list: its tick taken back, a task in the gap
+    /// (`slot` among Today's shown rows, or among Goals & Later's with `below`).
+    func putRecordedBack(_ blockId: UUID, itemId: UUID, at slot: Int, below: Bool) {
+        if below {
+            let rows = goalsAndLater.map(\.id).filter { $0 != itemId }
+            run {
+                try $0.putRecordedBack(blockId: blockId, in: .goalsAndLater,
+                                       after: slot > 0 && slot - 1 < rows.count ? rows[slot - 1] : nil,
+                                       before: slot < rows.count ? rows[slot] : nil)
+            }
+        } else {
+            let visible = listRows.map(\.id), all = today?.rows.map(\.id) ?? []
+            let (after, before) = Clew.insertNeighbours(at: slot, in: visible, within: all, excluding: itemId)
+            run { try $0.putRecordedBack(blockId: blockId, in: .today, after: after, before: before) }
+        }
+    }
 
     func blockNotFinished(_ id: UUID) { run { try $0.blockNotFinished(id: id) } }
     func undoLateTicks(_ itemId: UUID) { run { try $0.undoLateTicks(itemId: itemId) } }

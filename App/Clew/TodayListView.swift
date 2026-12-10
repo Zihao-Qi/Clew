@@ -110,6 +110,12 @@ struct TodayListView: View {
     /// Above the list's top, the pointer is over the hours.
     private func isOverTimeline(_ y: CGFloat) -> Bool { showsTimeline && y < timelineGeo.viewport.maxY + 4 }
 
+    /// Why `row` cannot land on the day shown: planned on a later day (SPEC "Other days",
+    /// step 2) or recorded on an earlier one (step 3); nil on today, or if it can.
+    private func refusal(_ row: TodayRow) -> String? {
+        model.showsLaterDay ? model.planRefusal(row) : model.showsEarlierDay ? model.recordRefusal(row) : nil
+    }
+
     /// A card that lands nowhere on another day's hours stops at the timeline's bottom
     /// line (user, 2026-12-09: a row as wide as the menu over the hours looked broken).
     private func belowTimeline(_ frame: CGRect) -> CGRect {
@@ -260,12 +266,11 @@ struct TodayListView: View {
                 let own = dragFrames.indices.contains(from) ? dragFrames[from] : rowFrame(centeredAt: value.location.y)
                 // Up over the hours: the card becomes the block it would be, at the
                 // quarter hour under the pointer; the other rows stay where they are.
-                // Over an earlier day's hours (SPEC "Other days", step 1), or a later day's
-                // for a row that cannot be planned (step 2), it lands nowhere: the card stays
-                // a row and the rows stay where they are (Gemini review), stopped at the
-                // timeline's bottom line (user, 2026-12-09).
-                if isOverTimeline(value.location.y),
-                   model.showsEarlierDay || (model.showsLaterDay && model.planRefusal(row) != nil) {
+                // Over another day's hours for a row that cannot be planned there (SPEC
+                // "Other days", step 2) or recorded there (step 3), it lands nowhere: the card
+                // stays a row and the rows stay where they are (Gemini review), stopped at
+                // the timeline's bottom line (user, 2026-12-09).
+                if isOverTimeline(value.location.y), refusal(row) != nil {
                     dragTranslation = value.translation.height
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: false,
                                     frame: own.offsetBy(dx: 0, dy: dragTranslation), refused: true)
@@ -320,9 +325,11 @@ struct TodayListView: View {
                     if let landing, landing.overTimeline, let start = landing.start, model.showsLaterDay {
                         // Its later-day block's length, if it has one (SPEC step 2), else 30.
                         model.plan(landing.itemId, at: start, minutes: landing.minutes)
+                    } else if let landing, landing.overTimeline, let start = landing.start, model.showsEarlierDay {
+                        model.record(landing.itemId, at: start, minutes: landing.minutes)     // step 3
                     } else if let landing, landing.overTimeline, let start = landing.start {
                         model.place(landing.itemId, at: start, minutes: landing.minutes)
-                    } else if model.showsLaterDay, isOverTimeline(value.location.y), let why = model.planRefusal(row) {
+                    } else if isOverTimeline(value.location.y), let why = refusal(row) {
                         model.notice = why
                     } else if let from = ids.firstIndex(of: row.id), let to = dragSlot, to != from {
                         model.drop(row.id, in: ids.map { $0 == Self.labelID ? nil : $0 }, from: from, to: to)
@@ -391,6 +398,14 @@ struct TodayListView: View {
         withTransaction(t) {
             if let landing, !landing.overTimeline, block.block.stepId != nil {
                 model.removeBlock(block.block.id)              // back under its task
+            } else if let landing, !landing.overTimeline, model.showsEarlierDay {
+                // A block recorded on an earlier day (step 3): its tick taken back.
+                let slot = landing.slot ?? 0
+                if let label = sequence.firstIndex(of: Self.labelID), slot > label {
+                    model.putRecordedBack(block.block.id, itemId: block.block.itemId, at: slot - label - 1, below: true)
+                } else {
+                    model.putRecordedBack(block.block.id, itemId: block.block.itemId, at: slot, below: false)
+                }
             } else if let landing, !landing.overTimeline, model.showsLaterDay {
                 // A later day's block (SPEC "Other days", step 2): its day dropped.
                 let slot = landing.slot ?? 0
@@ -514,13 +529,13 @@ struct TodayListView: View {
 
     /// Dropped over the hours: the step goes there.
     private func stepDropped(_ entry: TaskSteps.Entry) -> Bool {
-        // Let go over another day's hours: it lands nowhere; on a later day the notice
-        // says why (steps are not planned ahead, SPEC step 2).
+        // Let go over another day's hours: it lands nowhere, and the notice says why
+        // (steps are not planned ahead, SPEC step 2, nor recorded, step 3).
         if model.showsOtherDay {
             if lifted?.stepId == entry.id { lifted = nil }
-            if model.showsLaterDay {
-                model.notice = String(localized: "Only a task or link can be planned on a later day.")
-            }
+            model.notice = model.showsLaterDay
+                ? String(localized: "Only a task or link can be planned on a later day.")
+                : String(localized: "Only a task, link, habit or goal with a total can be recorded on an earlier day.")
             return true
         }
         guard let landing = lifted, landing.stepId == entry.id, landing.blockId == nil, landing.overTimeline,
@@ -886,6 +901,22 @@ struct TodayListView: View {
                     Spacer(minLength: 4)
                     Button("Undo") { model.undoDelete() }
                         .accessibilityLabel(Text("Undo deleting \(deleted.title)"))
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+            }
+            if let recorded = model.lastRecorded {
+                // A recording on an earlier day can be taken back for a few seconds (SPEC
+                // "Other days", step 3).
+                HStack(spacing: 8) {
+                    Text("Recorded “\(recorded.title)” for \(recorded.day.shortLabel)").lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Button("Undo") { model.undoRecording() }
+                        .accessibilityLabel(Text("Undo recording \(recorded.title)"))
+                        .debugFrame("undoRecording")
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
