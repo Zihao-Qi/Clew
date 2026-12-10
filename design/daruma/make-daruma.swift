@@ -61,67 +61,33 @@ for y in stripeRows {
     }
 }
 
-// --- The face, cut out so it can be drawn smaller (user, 2026-12-10): every pixel reached
-// from its middle without crossing the red paint, each row filled between its ends (the red
-// nose inside), grown 4 px every way for the soft edge. Behind it the body is painted in smoothly
-// (each pixel the mean of its neighbours, the red around the face held), and the face keeps
-// only its own paint: at its rim each pixel is as opaque as it is far from the red behind it.
+// --- Where the character may go: below the face (every pixel reached from its middle
+// without crossing the red paint), between the gold stripes left on the belly, and not
+// down at the doll's foot (user, 2026-12-10: as big as it can be, never touching the face,
+// not too low).
 func isPaint(_ p: SIMD4<Double>) -> Bool { p.x - p.y > 0.25 && p.w > 0.5 }
 var inFace = [Bool](repeating: false, count: W * H)
 var reach = [(512, 330)]
+var faceBottom = 0
 while let (x, y) = reach.popLast() {
     guard x >= 0, y >= 0, x < W, y < H, !inFace[y * W + x], !isPaint(at(x, y)), px[y * W + x].w > 0 else { continue }
     inFace[y * W + x] = true
+    faceBottom = max(faceBottom, y)
     reach += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
 }
-/// Grows a mask by r pixels every way (a square, one direction at a time).
-func dilate(_ m: [Bool], _ r: Int) -> [Bool] {
-    var h = m, v = m
-    for y in 0..<H { for x in 0..<W where m[y * W + x] { for xx in max(0, x - r)...min(W - 1, x + r) { h[y * W + xx] = true } } }
-    for y in 0..<H { for x in 0..<W where h[y * W + x] { for yy in max(0, y - r)...min(H - 1, y + r) { v[yy * W + x] = true } } }
-    return v
+let wordTop = faceBottom + 16, wordBottom = 812        // rows, from the top of the source
+var wordLeft = 0, wordRight = W
+for y in wordTop...wordBottom {                         // the stripes nearest the middle, less 10 px
+    if let l = (330..<512).last(where: { isGold(at($0, y)) }) { wordLeft = max(wordLeft, l + 10) }
+    if let r = (512..<700).first(where: { isGold(at($0, y)) }) { wordRight = min(wordRight, r - 10) }
 }
-var filled = [Bool](repeating: false, count: W * H)   // each row between its ends: the nose inside
-for y in 0..<H {
-    let xs = (0..<W).filter { inFace[y * W + $0] }
-    if let l = xs.first, let r = xs.last { for x in l...r { filled[y * W + x] = true } }
-}
-let hole = dilate(filled, 4)
-let rim = dilate(hole.map { !$0 }, 7)               // within 7 px of the body: the soft edge
-var faceRows: [Int: ClosedRange<Int>] = [:]
-for y in 0..<H {
-    let xs = (0..<W).filter { hole[y * W + $0] }
-    if let l = xs.first, let r = xs.last { faceRows[y] = l...r }
-}
-let faceTop = faceRows.keys.min()!, faceBottom = faceRows.keys.max()!
-let original = px
-for (y, span) in faceRows {           // a first guess: each row blended from end to end
-    let pl = at(span.lowerBound - 1, y), pr = at(span.upperBound + 1, y)
-    for x in span where hole[y * W + x] { let t = Double(x - span.lowerBound + 1) / Double(span.count + 1); px[y * W + x] = pl * (1 - t) + pr * t }
-}
-let holeIndices = (0..<(W * H)).filter { hole[$0] }
-for _ in 0..<1500 { for i in holeIndices { px[i] = (px[i - 1] + px[i + 1] + px[i - W] + px[i + W]) * 0.25 } }
-var facePx = [SIMD4<Double>](repeating: .zero, count: W * H)
-for (y, span) in faceRows {
-    for x in span where hole[y * W + x] {
-        let i = y * W + x, p = original[i], behind = px[i]
-        if !rim[i] { facePx[i] = p; continue }
-        let alpha = min(1, dist(p, behind) / dist(cream, behind))
-        if alpha > 0.04 { var c = (p - behind * (1 - alpha)) / alpha; c.w = alpha; facePx[i] = c }
-    }
-}
-let faceScale: CGFloat = 0.84
-// Drawn smaller about the middle of its top, so the room it gives up is on the belly.
-let faceAnchor = CGPoint(x: 512, y: CGFloat(H - faceTop))
-let faceShrink = CGAffineTransform(translationX: faceAnchor.x, y: faceAnchor.y)
-    .scaledBy(x: faceScale, y: faceScale).translatedBy(x: -faceAnchor.x, y: -faceAnchor.y)
-/// The face's lowest point once drawn smaller, in the source (y up).
-let faceFoot = faceAnchor.y - (faceAnchor.y - CGFloat(H - faceBottom)) * faceScale
+let wordBox = CGRect(x: wordLeft, y: H - wordBottom, width: wordRight - wordLeft, height: wordBottom - wordTop)
+print("the character's room: x \(wordLeft)–\(wordRight), y \(wordTop)–\(wordBottom) from the top")
 
 // --- A colour per kind: the red paint recoloured, its shading kept.
 func luminance(_ p: SIMD4<Double>) -> Double { 0.3 * p.x + 0.59 * p.y + 0.11 * p.z }
-func doll(_ pixels: [SIMD4<Double>], body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
-    var o = pixels
+func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
+    var o = px
     for i in 0..<(W * H) where o[i].w > 0 {
         let p = o[i]
         // On a gold doll the gold stripes would vanish: they are painted a darker gold.
@@ -174,29 +140,22 @@ let faceCream = CGColor(red: 0.97, green: 0.93, blue: 0.83, alpha: 1)
 // The whole doll with a little room, in the source (y up); it spans x 172–851, y 170–853
 // from the top. The first crop was tighter and cut its sides (user, 2026-12-10).
 let crop = CGRect(x: 160, y: 1024 - 866, width: 704, height: 708)
-// The one character sits on the belly between the gold stripes, below the face with a
-// little room (it must never touch it: user), clear of the doll's foot.
-let belly = CGRect(x: 402, y: 1024 - 812, width: 220, height: 0)
 
-func render(_ name: String, base: (body: CGImage, face: CGImage), glyph: String, word: CGColor, paintedEyes: Int) {
+func render(_ name: String, base: CGImage, glyph: String, word: CGColor, paintedEyes: Int) {
     let height = Int((Double(width) * crop.height / crop.width).rounded())
     let g = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     g.interpolationQuality = .high
     let s = CGFloat(width) / crop.width
     g.scaleBy(x: s, y: s); g.translateBy(x: -crop.minX, y: -crop.minY)
-    g.draw(base.body, in: CGRect(x: 0, y: 0, width: W, height: H))
-    g.saveGState(); g.concatenate(faceShrink)
-    g.draw(base.face, in: CGRect(x: 0, y: 0, width: W, height: H))
+    g.draw(base, in: CGRect(x: 0, y: 0, width: W, height: H))
     // Eyes: the doll's left eye (the viewer's right) is painted first; a blank eye is the
     // face's cream inside its gold ring.
     for (i, c) in [CGPoint(x: 627, y: 1024 - 406), CGPoint(x: 397, y: 1024 - 405)].enumerated() where i >= paintedEyes {
         g.setFillColor(faceCream); g.fillEllipse(in: CGRect(x: c.x - 47.5, y: c.y - 47.5, width: 95, height: 95))
     }
-    g.restoreGState()
-    let box = CGRect(x: belly.minX, y: belly.minY, width: belly.width, height: min(200, faceFoot - 26 - belly.minY))
-    let glyphPath = fitted(path(glyph), in: box)
-    precondition(glyphPath.boundingBoxOfPath.maxY <= faceFoot - 20, "\(name): the character touches the face")
+    let glyphPath = fitted(path(glyph), in: wordBox)
+    precondition(glyphPath.boundingBoxOfPath.maxY < CGFloat(H - faceBottom), "\(name): the character touches the face")
     g.addPath(glyphPath); g.setFillColor(word); g.fillPath(using: .evenOdd)
     let image = g.makeImage()!
     let dir = "\(out)/\(name).imageset"
@@ -222,9 +181,6 @@ try! """
 
 """.write(toFile: "\(out)/Contents.json", atomically: true, encoding: .utf8)
 
-func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> (body: CGImage, face: CGImage) {
-    (doll(px, body: body, darkerStripes: darkerStripes), doll(facePx, body: body, darkerStripes: false))
-}
 let redDoll = doll(body: nil, darkerStripes: false)
 let blue = doll(body: SIMD4(0.20, 0.36, 0.62, 1), darkerStripes: false)
 let green = doll(body: SIMD4(0.22, 0.50, 0.36, 1), darkerStripes: false)

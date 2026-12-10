@@ -20,10 +20,10 @@ these by:
 swift -O design/daruma/make-daruma.swift
 ```
 
-It cuts the doll from the icon art, paints out the three middle belly stripes, draws the
-face a little smaller (the body painted in behind it), recolours the body for each kind
-(keeping the paint's shading), writes the one character in gold (the stripes' gold) below
-the face, never touching it (user; it stops if one would), and
+It cuts the doll from the icon art, paints out the three middle belly stripes, recolours
+the body for each kind (keeping the paint's shading), writes the one character in gold
+(the stripes' gold) as large as fits below the face and between the stripes left on the
+belly, never touching the face (user; it stops if one would), and
 blanks the eyes that are not painted (the doll's left eye, the viewer's right, is
 painted first).
 
