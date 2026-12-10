@@ -91,7 +91,8 @@ func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
     for i in 0..<(W * H) where o[i].w > 0 {
         let p = o[i]
         // On a gold doll the gold stripes would vanish: they are painted a darker gold.
-        if darkerStripes, stripeRows.contains(i / W), isGold(p) {
+        // Only below the face: its blended lower edge looks gold too (a dark line, user).
+        if darkerStripes, stripeRows.contains(i / W), i / W > faceBottom + 4, isGold(p) {
             o[i] = SIMD4(0.62, 0.45, 0.18, p.w); continue
         }
         if let body {
