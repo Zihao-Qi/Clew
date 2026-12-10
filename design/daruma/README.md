@@ -21,8 +21,9 @@ swift -O design/daruma/make-daruma.swift
 ```
 
 It cuts the doll from the icon art, paints out the three middle belly stripes, recolours
-the body for each kind (keeping the paint's shading), writes the word in gold (the
-stripes' gold), the first of two characters a little higher and larger (user), and
+the body for each kind (keeping the paint's shading), writes the one character in gold
+(the stripes' gold) as large as fits below the face and between the stripes left on the
+belly, never touching the face (user; it stops if one would), and
 blanks the eyes that are not painted (the doll's left eye, the viewer's right, is
 painted first).
 

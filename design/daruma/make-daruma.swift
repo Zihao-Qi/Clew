@@ -8,7 +8,7 @@ let root = FileManager.default.currentDirectoryPath
 let source = "\(root)/design/app-icon/daruma-source.png"
 let words = "\(root)/design/daruma/words"
 let out = "\(root)/App/Clew/Assets.xcassets/Daruma"
-let width = 300                                   // pixels; the doll is about 1.07 times as tall
+let width = 300                                   // pixels; the frame is about square
 
 // --- The icon's doll, once: background cut away, the three middle belly stripes painted out.
 let src = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: source)))!
@@ -61,6 +61,29 @@ for y in stripeRows {
     }
 }
 
+// --- Where the character may go: below the face (every pixel reached from its middle
+// without crossing the red paint), between the gold stripes left on the belly, and not
+// down at the doll's foot (user, 2026-12-10: as big as it can be, never touching the face,
+// not too low).
+func isPaint(_ p: SIMD4<Double>) -> Bool { p.x - p.y > 0.25 && p.w > 0.5 }
+var inFace = [Bool](repeating: false, count: W * H)
+var reach = [(512, 330)]
+var faceBottom = 0
+while let (x, y) = reach.popLast() {
+    guard x >= 0, y >= 0, x < W, y < H, !inFace[y * W + x], !isPaint(at(x, y)), px[y * W + x].w > 0 else { continue }
+    inFace[y * W + x] = true
+    faceBottom = max(faceBottom, y)
+    reach += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+}
+let wordTop = faceBottom + 16, wordBottom = 812        // rows, from the top of the source
+var wordLeft = 0, wordRight = W
+for y in wordTop...wordBottom {                         // the stripes nearest the middle, less 10 px
+    if let l = (330..<512).last(where: { isGold(at($0, y)) }) { wordLeft = max(wordLeft, l + 10) }
+    if let r = (512..<700).first(where: { isGold(at($0, y)) }) { wordRight = min(wordRight, r - 10) }
+}
+let wordBox = CGRect(x: wordLeft, y: H - wordBottom, width: wordRight - wordLeft, height: wordBottom - wordTop)
+print("the character's room: x \(wordLeft)–\(wordRight), y \(wordTop)–\(wordBottom) from the top")
+
 // --- A colour per kind: the red paint recoloured, its shading kept.
 func luminance(_ p: SIMD4<Double>) -> Double { 0.3 * p.x + 0.59 * p.y + 0.11 * p.z }
 func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
@@ -68,7 +91,8 @@ func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
     for i in 0..<(W * H) where o[i].w > 0 {
         let p = o[i]
         // On a gold doll the gold stripes would vanish: they are painted a darker gold.
-        if darkerStripes, stripeRows.contains(i / W), isGold(p) {
+        // Only below the face: its blended lower edge looks gold too (a dark line, user).
+        if darkerStripes, stripeRows.contains(i / W), i / W > faceBottom + 4, isGold(p) {
             o[i] = SIMD4(0.62, 0.45, 0.18, p.w); continue
         }
         if let body {
@@ -114,9 +138,11 @@ func fitted(_ path: CGPath, in box: CGRect) -> CGPath {
 let gold = CGColor(red: 0.80, green: 0.66, blue: 0.43, alpha: 1)
 let deepRed = CGColor(red: 0.62, green: 0.12, blue: 0.08, alpha: 1)
 let faceCream = CGColor(red: 0.97, green: 0.93, blue: 0.83, alpha: 1)
-let crop = CGRect(x: 190, y: 1024 - 858, width: 644, height: 690)    // the doll, in the source (y up)
+// The whole doll with a little room, in the source (y up); it spans x 172–851, y 170–853
+// from the top. The first crop was tighter and cut its sides (user, 2026-12-10).
+let crop = CGRect(x: 160, y: 1024 - 866, width: 704, height: 708)
 
-func render(_ name: String, base: CGImage, glyphs: [String], word: CGColor, paintedEyes: Int) {
+func render(_ name: String, base: CGImage, glyph: String, word: CGColor, paintedEyes: Int) {
     let height = Int((Double(width) * crop.height / crop.width).rounded())
     let g = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -124,20 +150,14 @@ func render(_ name: String, base: CGImage, glyphs: [String], word: CGColor, pain
     let s = CGFloat(width) / crop.width
     g.scaleBy(x: s, y: s); g.translateBy(x: -crop.minX, y: -crop.minY)
     g.draw(base, in: CGRect(x: 0, y: 0, width: W, height: H))
-    // The word across the belly; the first of two characters a little higher and larger (user).
-    let belly = CGRect(x: 385, y: 1024 - 805, width: 255, height: 190)
-    let n = CGFloat(glyphs.count)
-    for (i, glyph) in glyphs.enumerated() {
-        let cw = belly.width / n
-        var cell = CGRect(x: belly.minX + cw * CGFloat(i), y: belly.minY, width: cw, height: belly.height).insetBy(dx: cw * 0.06, dy: 6)
-        if n > 1 && i == 0 { cell = cell.insetBy(dx: -cell.width * 0.04, dy: -cell.height * 0.04).offsetBy(dx: 0, dy: belly.height * 0.06) }
-        g.addPath(fitted(path(glyph), in: cell)); g.setFillColor(word); g.fillPath(using: .evenOdd)
-    }
     // Eyes: the doll's left eye (the viewer's right) is painted first; a blank eye is the
     // face's cream inside its gold ring.
     for (i, c) in [CGPoint(x: 627, y: 1024 - 406), CGPoint(x: 397, y: 1024 - 405)].enumerated() where i >= paintedEyes {
         g.setFillColor(faceCream); g.fillEllipse(in: CGRect(x: c.x - 47.5, y: c.y - 47.5, width: 95, height: 95))
     }
+    let glyphPath = fitted(path(glyph), in: wordBox)
+    precondition(glyphPath.boundingBoxOfPath.maxY < CGFloat(H - faceBottom), "\(name): the character touches the face")
+    g.addPath(glyphPath); g.setFillColor(word); g.fillPath(using: .evenOdd)
     let image = g.makeImage()!
     let dir = "\(out)/\(name).imageset"
     try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -168,15 +188,16 @@ let green = doll(body: SIMD4(0.22, 0.50, 0.36, 1), darkerStripes: false)
 let goldDoll = doll(body: SIMD4(0.88, 0.70, 0.30, 1), darkerStripes: true)
 let black = doll(body: SIMD4(0.22, 0.21, 0.22, 1), darkerStripes: false)
 
-render("done-1", base: redDoll, glyphs: ["chuxin-1", "chuxin-2"], word: gold, paintedEyes: 2)
-render("done-10", base: redDoll, glyphs: ["qibu-1", "qibu-2"], word: gold, paintedEyes: 2)
-render("done-100", base: redDoll, glyphs: ["bai"], word: gold, paintedEyes: 2)
-render("done-1000", base: redDoll, glyphs: ["qian"], word: gold, paintedEyes: 2)
-render("done-10000", base: redDoll, glyphs: ["wan"], word: gold, paintedEyes: 2)
-render("goal-round", base: blue, glyphs: ["dacheng-1", "dacheng-2"], word: gold, paintedEyes: 2)
-render("goal-round-begun", base: blue, glyphs: ["dacheng-1", "dacheng-2"], word: gold, paintedEyes: 1)
-render("habit-30", base: green, glyphs: ["hengxin-1", "hengxin-2"], word: gold, paintedEyes: 2)
-render("habit-365", base: green, glyphs: ["nian"], word: gold, paintedEyes: 2)
-render("days-all-done-10", base: goldDoll, glyphs: ["fu"], word: deepRed, paintedEyes: 2)
-render("goal-rounds-10", base: black, glyphs: ["mantang-1", "mantang-2"], word: gold, paintedEyes: 2)
+// One character each (user, 2026-12-10).
+render("done-1", base: redDoll, glyph: "chuxin-1", word: gold, paintedEyes: 2)
+render("done-10", base: redDoll, glyph: "shi", word: gold, paintedEyes: 2)
+render("done-100", base: redDoll, glyph: "bai", word: gold, paintedEyes: 2)
+render("done-1000", base: redDoll, glyph: "qian", word: gold, paintedEyes: 2)
+render("done-10000", base: redDoll, glyph: "wan", word: gold, paintedEyes: 2)
+render("goal-round", base: blue, glyph: "dacheng-2", word: gold, paintedEyes: 2)
+render("goal-round-begun", base: blue, glyph: "dacheng-2", word: gold, paintedEyes: 1)
+render("habit-30", base: green, glyph: "hengxin-1", word: gold, paintedEyes: 2)
+render("habit-365", base: green, glyph: "nian", word: gold, paintedEyes: 2)
+render("days-all-done-10", base: goldDoll, glyph: "fu", word: deepRed, paintedEyes: 2)
+render("goal-rounds-10", base: black, glyph: "mantang-1", word: gold, paintedEyes: 2)
 print("Wrote \(out)")

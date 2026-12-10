@@ -11,33 +11,33 @@ struct DarumaArt {
     let work: String
     let collection: LocalizedStringResource
 
-    static let chuxin = DarumaArt(asset: "Daruma/done-1", word: "初心", master: "智永", work: "《真草千字文》",
+    static let chuxin = DarumaArt(asset: "Daruma/done-1", word: "初", master: "智永", work: "《真草千字文》",
                                   collection: "National Diet Library, Japan")
-    static let qibu = DarumaArt(asset: "Daruma/done-10", word: "起步", master: "黃庭堅", work: "《千字文》",
-                                collection: "National Palace Museum, Taipei")
+    static let shi = DarumaArt(asset: "Daruma/done-10", word: "十", master: "黃庭堅", work: "《廉頗藺相如列傳》",
+                               collection: "The Metropolitan Museum of Art, New York")
     static let bai = DarumaArt(asset: "Daruma/done-100", word: "百", master: "王羲之", work: "《集王聖教序》",
                                collection: "National Palace Museum, Taipei")
     static let qian = DarumaArt(asset: "Daruma/done-1000", word: "千", master: "顏真卿", work: "《多寶塔碑》",
                                 collection: "Tokyo National Museum")
     static let wan = DarumaArt(asset: "Daruma/done-10000", word: "萬", master: "趙孟頫", work: "《前後赤壁賦》",
                                collection: "National Palace Museum, Taipei")
-    static let dacheng = DarumaArt(asset: "Daruma/goal-round", word: "達成", master: "文徵明", work: "《四體千字文》",
+    static let dacheng = DarumaArt(asset: "Daruma/goal-round", word: "成", master: "文徵明", work: "《四體千字文》",
                                    collection: "National Palace Museum, Taipei")
-    static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆心", master: "柳公權", work: "《金剛經》",
+    static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆", master: "柳公權", work: "《金剛經》",
                                    collection: "Bibliothèque nationale de France")
     static let nian = DarumaArt(asset: "Daruma/habit-365", word: "年", master: "蘇軾", work: "《黃州寒食詩帖》",
                                 collection: "National Palace Museum, Taipei")
     static let fu = DarumaArt(asset: "Daruma/days-all-done-10", word: "福", master: "米芾", work: "《行書三札卷》",
                               collection: "Palace Museum, Beijing")
-    static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿堂", master: "懷素", work: "《自敘帖》",
+    static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿", master: "懷素", work: "《自敘帖》",
                                    collection: "National Palace Museum, Taipei")
 
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, qibu, bai, qian, wan, dacheng, hengxin, nian, fu, mantang]
+    static let all = [chuxin, shi, bai, qian, wan, dacheng, hengxin, nian, fu, mantang]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
-        case let .done(n): [1: chuxin, 10: qibu, 100: bai, 1000: qian, 10000: wan][n]
+        case let .done(n): [1: chuxin, 10: shi, 100: bai, 1000: qian, 10000: wan][n]
         case .goalRound: dacheng
         case let .habitDays(_, n): [30: hengxin, 365: nian][n]
         case let .daysAllDone(n): n == 10 ? fu : nil
@@ -108,7 +108,7 @@ private struct DarumaCell: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 72, height: 77)
+                    .frame(width: 64, height: 64)
                     .debugFrame("darumaImage:\(daruma.id)")
             }
             Text(verbatim: Self.name(daruma))

@@ -86,9 +86,9 @@ extension Snapshot {
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)
                     .frame(width: 520, height: 600, alignment: .top))
                 // Written out here, so a credit changed or lost in the app shows.
-                let credits = ["初心 · 智永《真草千字文》", "起步 · 黃庭堅《千字文》", "百 · 王羲之《集王聖教序》",
-                               "千 · 顏真卿《多寶塔碑》", "萬 · 趙孟頫《前後赤壁賦》", "達成 · 文徵明《四體千字文》",
-                               "恆心 · 柳公權《金剛經》", "年 · 蘇軾《黃州寒食詩帖》", "福 · 米芾《行書三札卷》", "滿堂 · 懷素《自敘帖》"]
+                let credits = ["初 · 智永《真草千字文》", "十 · 黃庭堅《廉頗藺相如列傳》", "百 · 王羲之《集王聖教序》",
+                               "千 · 顏真卿《多寶塔碑》", "萬 · 趙孟頫《前後赤壁賦》", "成 · 文徵明《四體千字文》",
+                               "恆 · 柳公權《金剛經》", "年 · 蘇軾《黃州寒食詩帖》", "福 · 米芾《行書三札卷》", "滿 · 懷素《自敘帖》"]
                 try await waitFor { frame("darumaCredit:\(credits.last!)") != nil }
                 report("About credits each word's master and work", credits.allSatisfy { frame("darumaCredit:\($0)") != nil })
                 exit(failures == 0 ? 0 : 1)
