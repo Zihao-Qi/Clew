@@ -660,12 +660,13 @@ stopped daily use, not adding features.
     of Read 2 books".
 
 - **Daruma (user, 2026-12-10).** Badges for what got done, each a Daruma doll with one
-  word on its belly in a master calligrapher's real hand (Design rules: celebrate what
+  character on its belly in a master calligrapher's real hand (Design rules: celebrate what
   got done; lifetime totals only, never streaks, nothing "missing").
-  - **The Daruma:** the app icon's own doll (body, brows, eyes, moustache), its three
-    middle belly stripes left out for the word, written in gold (the stripes' gold)
-    across the belly, the first character of a two-character word a little higher and
-    larger (*user*). The same in light and dark. A **blank eye** is the cream face colour
+  - **The Daruma:** the app icon's own doll (body, brows, eyes, moustache), its face a
+    little smaller and its three middle belly stripes left out for the word: **one
+    character**, written in gold (the stripes' gold) on the belly below the face, never
+    touching it (*user*, after seeing two-character words). The whole doll shows,
+    nothing cut (*user*). The same in light and dark. A **blank eye** is the cream face colour
     inside its gold ring, no pupil; the doll's left eye (the viewer's right) is painted
     first, as by custom.
   - **A colour per kind** (*user*, after a render; the traditional Daruma colours): the
@@ -680,16 +681,16 @@ stopped daily use, not adding features.
 
     | Earned by | Word | Master, work |
     |---|---|---|
-    | 1 done | 初心 | 智永《真草千字文》, cursive |
-    | 10 done | 起步 | 黃庭堅《千字文》 |
+    | 1 done | 初 | 智永《真草千字文》, cursive |
+    | 10 done | 步 | 黃庭堅《千字文》 |
     | 100 done | 百 | 王羲之《集王聖教序》 |
     | 1,000 done | 千 | 顏真卿《多寶塔碑》 |
     | 10,000 done | 萬 | 趙孟頫《前後赤壁賦》 |
-    | each goal round reached | 達成 | 文徵明《四體千字文》, regular script |
-    | a habit done on 30 days | 恆心 | 柳公權《金剛經》 (written 恒) |
+    | each goal round reached | 成 | 文徵明《四體千字文》, regular script |
+    | a habit done on 30 days | 恆 | 柳公權《金剛經》 (written 恒) |
     | a habit done on 365 days | 年 | 蘇軾《黃州寒食詩帖》 |
     | 10 days all done | 福 | 米芾《行書三札卷》 |
-    | 10 goal rounds reached in all | 滿堂 | 懷素《自敘帖》 |
+    | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
     when Clew happened to run). The shelf is a function of the data each time it is

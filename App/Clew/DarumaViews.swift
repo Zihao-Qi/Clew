@@ -11,9 +11,9 @@ struct DarumaArt {
     let work: String
     let collection: LocalizedStringResource
 
-    static let chuxin = DarumaArt(asset: "Daruma/done-1", word: "初心", master: "智永", work: "《真草千字文》",
+    static let chuxin = DarumaArt(asset: "Daruma/done-1", word: "初", master: "智永", work: "《真草千字文》",
                                   collection: "National Diet Library, Japan")
-    static let qibu = DarumaArt(asset: "Daruma/done-10", word: "起步", master: "黃庭堅", work: "《千字文》",
+    static let qibu = DarumaArt(asset: "Daruma/done-10", word: "步", master: "黃庭堅", work: "《千字文》",
                                 collection: "National Palace Museum, Taipei")
     static let bai = DarumaArt(asset: "Daruma/done-100", word: "百", master: "王羲之", work: "《集王聖教序》",
                                collection: "National Palace Museum, Taipei")
@@ -21,15 +21,15 @@ struct DarumaArt {
                                 collection: "Tokyo National Museum")
     static let wan = DarumaArt(asset: "Daruma/done-10000", word: "萬", master: "趙孟頫", work: "《前後赤壁賦》",
                                collection: "National Palace Museum, Taipei")
-    static let dacheng = DarumaArt(asset: "Daruma/goal-round", word: "達成", master: "文徵明", work: "《四體千字文》",
+    static let dacheng = DarumaArt(asset: "Daruma/goal-round", word: "成", master: "文徵明", work: "《四體千字文》",
                                    collection: "National Palace Museum, Taipei")
-    static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆心", master: "柳公權", work: "《金剛經》",
+    static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆", master: "柳公權", work: "《金剛經》",
                                    collection: "Bibliothèque nationale de France")
     static let nian = DarumaArt(asset: "Daruma/habit-365", word: "年", master: "蘇軾", work: "《黃州寒食詩帖》",
                                 collection: "National Palace Museum, Taipei")
     static let fu = DarumaArt(asset: "Daruma/days-all-done-10", word: "福", master: "米芾", work: "《行書三札卷》",
                               collection: "Palace Museum, Beijing")
-    static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿堂", master: "懷素", work: "《自敘帖》",
+    static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿", master: "懷素", work: "《自敘帖》",
                                    collection: "National Palace Museum, Taipei")
 
     /// In the SPEC table's order, for the credits.

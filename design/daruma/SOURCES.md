@@ -5,6 +5,9 @@ publishes its own under CC BY 4.0, so it is credited in Settings › About. Crop
 in pixels of the page rendered at the width given (Wikimedia's thumbnailer), top-left
 origin; "up 3x" means the crop was enlarged before tracing.
 
+Each Daruma shows one character (user, 2026-12-10): 初 (chuxin-1), 步 (qibu-2), 成
+(dacheng-2), 恆 (hengxin-1), 滿 (mantang-1). Their partners stay here, traced, in case.
+
 | File | Word | Master, work | Commons file | Page, render | Crop | From the text |
 |---|---|---|---|---|---|---|
 | chuxin-1 | 初 | 智永《真草千字文》 (cursive column) | NDL853671 真草千字文.pdf (National Diet Library) | p19, 3840 | 2560,800,415,385 | 「篤初誠美」 |

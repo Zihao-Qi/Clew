@@ -61,10 +61,67 @@ for y in stripeRows {
     }
 }
 
+// --- The face, cut out so it can be drawn smaller (user, 2026-12-10): every pixel reached
+// from its middle without crossing the red paint, each row filled between its ends (the red
+// nose inside), grown 4 px every way for the soft edge. Behind it the body is painted in smoothly
+// (each pixel the mean of its neighbours, the red around the face held), and the face keeps
+// only its own paint: at its rim each pixel is as opaque as it is far from the red behind it.
+func isPaint(_ p: SIMD4<Double>) -> Bool { p.x - p.y > 0.25 && p.w > 0.5 }
+var inFace = [Bool](repeating: false, count: W * H)
+var reach = [(512, 330)]
+while let (x, y) = reach.popLast() {
+    guard x >= 0, y >= 0, x < W, y < H, !inFace[y * W + x], !isPaint(at(x, y)), px[y * W + x].w > 0 else { continue }
+    inFace[y * W + x] = true
+    reach += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+}
+/// Grows a mask by r pixels every way (a square, one direction at a time).
+func dilate(_ m: [Bool], _ r: Int) -> [Bool] {
+    var h = m, v = m
+    for y in 0..<H { for x in 0..<W where m[y * W + x] { for xx in max(0, x - r)...min(W - 1, x + r) { h[y * W + xx] = true } } }
+    for y in 0..<H { for x in 0..<W where h[y * W + x] { for yy in max(0, y - r)...min(H - 1, y + r) { v[yy * W + x] = true } } }
+    return v
+}
+var filled = [Bool](repeating: false, count: W * H)   // each row between its ends: the nose inside
+for y in 0..<H {
+    let xs = (0..<W).filter { inFace[y * W + $0] }
+    if let l = xs.first, let r = xs.last { for x in l...r { filled[y * W + x] = true } }
+}
+let hole = dilate(filled, 4)
+let rim = dilate(hole.map { !$0 }, 7)               // within 7 px of the body: the soft edge
+var faceRows: [Int: ClosedRange<Int>] = [:]
+for y in 0..<H {
+    let xs = (0..<W).filter { hole[y * W + $0] }
+    if let l = xs.first, let r = xs.last { faceRows[y] = l...r }
+}
+let faceTop = faceRows.keys.min()!, faceBottom = faceRows.keys.max()!
+let original = px
+for (y, span) in faceRows {           // a first guess: each row blended from end to end
+    let pl = at(span.lowerBound - 1, y), pr = at(span.upperBound + 1, y)
+    for x in span where hole[y * W + x] { let t = Double(x - span.lowerBound + 1) / Double(span.count + 1); px[y * W + x] = pl * (1 - t) + pr * t }
+}
+let holeIndices = (0..<(W * H)).filter { hole[$0] }
+for _ in 0..<1500 { for i in holeIndices { px[i] = (px[i - 1] + px[i + 1] + px[i - W] + px[i + W]) * 0.25 } }
+var facePx = [SIMD4<Double>](repeating: .zero, count: W * H)
+for (y, span) in faceRows {
+    for x in span where hole[y * W + x] {
+        let i = y * W + x, p = original[i], behind = px[i]
+        if !rim[i] { facePx[i] = p; continue }
+        let alpha = min(1, dist(p, behind) / dist(cream, behind))
+        if alpha > 0.04 { var c = (p - behind * (1 - alpha)) / alpha; c.w = alpha; facePx[i] = c }
+    }
+}
+let faceScale: CGFloat = 0.84
+// Drawn smaller about the middle of its top, so the room it gives up is on the belly.
+let faceAnchor = CGPoint(x: 512, y: CGFloat(H - faceTop))
+let faceShrink = CGAffineTransform(translationX: faceAnchor.x, y: faceAnchor.y)
+    .scaledBy(x: faceScale, y: faceScale).translatedBy(x: -faceAnchor.x, y: -faceAnchor.y)
+/// The face's lowest point once drawn smaller, in the source (y up).
+let faceFoot = faceAnchor.y - (faceAnchor.y - CGFloat(H - faceBottom)) * faceScale
+
 // --- A colour per kind: the red paint recoloured, its shading kept.
 func luminance(_ p: SIMD4<Double>) -> Double { 0.3 * p.x + 0.59 * p.y + 0.11 * p.z }
-func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
-    var o = px
+func doll(_ pixels: [SIMD4<Double>], body: SIMD4<Double>?, darkerStripes: Bool) -> CGImage {
+    var o = pixels
     for i in 0..<(W * H) where o[i].w > 0 {
         let p = o[i]
         // On a gold doll the gold stripes would vanish: they are painted a darker gold.
@@ -117,34 +174,30 @@ let faceCream = CGColor(red: 0.97, green: 0.93, blue: 0.83, alpha: 1)
 // The whole doll with a little room, in the source (y up); it spans x 172–851, y 170–853
 // from the top. The first crop was tighter and cut its sides (user, 2026-12-10).
 let crop = CGRect(x: 160, y: 1024 - 866, width: 704, height: 708)
-// The doll is shown smaller than before (64 pt for 704 source pixels, was 72 for 644); the
-// word is drawn this much larger on the belly so it keeps its size on screen (user).
-let wordScale: CGFloat = (72.0 / 644) / (64.0 / 704)
+// The one character sits on the belly between the gold stripes, below the face with a
+// little room (it must never touch it: user), clear of the doll's foot.
+let belly = CGRect(x: 402, y: 1024 - 812, width: 220, height: 0)
 
-func render(_ name: String, base: CGImage, glyphs: [String], word: CGColor, paintedEyes: Int) {
+func render(_ name: String, base: (body: CGImage, face: CGImage), glyph: String, word: CGColor, paintedEyes: Int) {
     let height = Int((Double(width) * crop.height / crop.width).rounded())
     let g = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     g.interpolationQuality = .high
     let s = CGFloat(width) / crop.width
     g.scaleBy(x: s, y: s); g.translateBy(x: -crop.minX, y: -crop.minY)
-    g.draw(base, in: CGRect(x: 0, y: 0, width: W, height: H))
-    // The word across the belly; the first of two characters a little higher and larger (user).
-    let belly = CGRect(x: 385, y: 1024 - 805, width: 255, height: 190)
-        .insetBy(dx: -255 * (wordScale - 1) / 2, dy: -190 * (wordScale - 1) / 2)
-        .offsetBy(dx: 0, dy: 16)   // grown, it sits a little higher, clear of the doll's foot
-    let n = CGFloat(glyphs.count)
-    for (i, glyph) in glyphs.enumerated() {
-        let cw = belly.width / n
-        var cell = CGRect(x: belly.minX + cw * CGFloat(i), y: belly.minY, width: cw, height: belly.height).insetBy(dx: cw * 0.06, dy: 6)
-        if n > 1 && i == 0 { cell = cell.insetBy(dx: -cell.width * 0.04, dy: -cell.height * 0.04).offsetBy(dx: 0, dy: belly.height * 0.06) }
-        g.addPath(fitted(path(glyph), in: cell)); g.setFillColor(word); g.fillPath(using: .evenOdd)
-    }
+    g.draw(base.body, in: CGRect(x: 0, y: 0, width: W, height: H))
+    g.saveGState(); g.concatenate(faceShrink)
+    g.draw(base.face, in: CGRect(x: 0, y: 0, width: W, height: H))
     // Eyes: the doll's left eye (the viewer's right) is painted first; a blank eye is the
     // face's cream inside its gold ring.
     for (i, c) in [CGPoint(x: 627, y: 1024 - 406), CGPoint(x: 397, y: 1024 - 405)].enumerated() where i >= paintedEyes {
         g.setFillColor(faceCream); g.fillEllipse(in: CGRect(x: c.x - 47.5, y: c.y - 47.5, width: 95, height: 95))
     }
+    g.restoreGState()
+    let box = CGRect(x: belly.minX, y: belly.minY, width: belly.width, height: min(200, faceFoot - 26 - belly.minY))
+    let glyphPath = fitted(path(glyph), in: box)
+    precondition(glyphPath.boundingBoxOfPath.maxY <= faceFoot - 20, "\(name): the character touches the face")
+    g.addPath(glyphPath); g.setFillColor(word); g.fillPath(using: .evenOdd)
     let image = g.makeImage()!
     let dir = "\(out)/\(name).imageset"
     try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -169,21 +222,25 @@ try! """
 
 """.write(toFile: "\(out)/Contents.json", atomically: true, encoding: .utf8)
 
+func doll(body: SIMD4<Double>?, darkerStripes: Bool) -> (body: CGImage, face: CGImage) {
+    (doll(px, body: body, darkerStripes: darkerStripes), doll(facePx, body: body, darkerStripes: false))
+}
 let redDoll = doll(body: nil, darkerStripes: false)
 let blue = doll(body: SIMD4(0.20, 0.36, 0.62, 1), darkerStripes: false)
 let green = doll(body: SIMD4(0.22, 0.50, 0.36, 1), darkerStripes: false)
 let goldDoll = doll(body: SIMD4(0.88, 0.70, 0.30, 1), darkerStripes: true)
 let black = doll(body: SIMD4(0.22, 0.21, 0.22, 1), darkerStripes: false)
 
-render("done-1", base: redDoll, glyphs: ["chuxin-1", "chuxin-2"], word: gold, paintedEyes: 2)
-render("done-10", base: redDoll, glyphs: ["qibu-1", "qibu-2"], word: gold, paintedEyes: 2)
-render("done-100", base: redDoll, glyphs: ["bai"], word: gold, paintedEyes: 2)
-render("done-1000", base: redDoll, glyphs: ["qian"], word: gold, paintedEyes: 2)
-render("done-10000", base: redDoll, glyphs: ["wan"], word: gold, paintedEyes: 2)
-render("goal-round", base: blue, glyphs: ["dacheng-1", "dacheng-2"], word: gold, paintedEyes: 2)
-render("goal-round-begun", base: blue, glyphs: ["dacheng-1", "dacheng-2"], word: gold, paintedEyes: 1)
-render("habit-30", base: green, glyphs: ["hengxin-1", "hengxin-2"], word: gold, paintedEyes: 2)
-render("habit-365", base: green, glyphs: ["nian"], word: gold, paintedEyes: 2)
-render("days-all-done-10", base: goldDoll, glyphs: ["fu"], word: deepRed, paintedEyes: 2)
-render("goal-rounds-10", base: black, glyphs: ["mantang-1", "mantang-2"], word: gold, paintedEyes: 2)
+// One character each (user, 2026-12-10).
+render("done-1", base: redDoll, glyph: "chuxin-1", word: gold, paintedEyes: 2)
+render("done-10", base: redDoll, glyph: "qibu-2", word: gold, paintedEyes: 2)
+render("done-100", base: redDoll, glyph: "bai", word: gold, paintedEyes: 2)
+render("done-1000", base: redDoll, glyph: "qian", word: gold, paintedEyes: 2)
+render("done-10000", base: redDoll, glyph: "wan", word: gold, paintedEyes: 2)
+render("goal-round", base: blue, glyph: "dacheng-2", word: gold, paintedEyes: 2)
+render("goal-round-begun", base: blue, glyph: "dacheng-2", word: gold, paintedEyes: 1)
+render("habit-30", base: green, glyph: "hengxin-1", word: gold, paintedEyes: 2)
+render("habit-365", base: green, glyph: "nian", word: gold, paintedEyes: 2)
+render("days-all-done-10", base: goldDoll, glyph: "fu", word: deepRed, paintedEyes: 2)
+render("goal-rounds-10", base: black, glyph: "mantang-1", word: gold, paintedEyes: 2)
 print("Wrote \(out)")
