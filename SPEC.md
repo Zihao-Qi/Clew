@@ -1319,14 +1319,47 @@ stopped daily use, not adding features.
       - **Start alert (*user*):** planned ahead, as reminders are (within the same seven
         days), while the task still needs something; it goes when the block moves, is
         removed or its task is done.
-    - **An earlier day (step 3, the user's decisions):** record what was done by dragging
-      a row onto its hours or double-clicking there: the task is done that day; removing
-      that block voids its tick (never erased). **To decide before building:** the tick's
-      kind (it must not count as a day Clew was used, nor show "Ticked for yesterday",
-      as Making up a missed day's), which kinds may be recorded (Making up excludes once
-      tasks and links), days before an item existed (a new task's own day included),
-      moving, resizing and Not finished on skipped, covered or slot blocks, the rounds
-      rule, a drag back to the list, Delete and Undo, and an accidental drop's Undo.
+    - **An earlier day (step 3; user, 2026-12-09: the eight choices below).** Record what
+      was done.
+      - **Recording:** drag a row onto the day's hours, or make a new task there as on
+        today (double-click, or drag across its empty hours; a link's title is fetched as
+        on today; VoiceOver: "New task on this day" opens the box at 9:00). In one step
+        it gets **a tick for that day** and **a block** at the quarter hour under the
+        pointer, 30 minutes long (cut at the day's end), whose tick it is. A notice says
+        "Recorded “Write” for Tue, Dec 8 · Undo" for a few seconds; **Undo** takes back
+        the tick and the block, and the task is where it was.
+      - **The tick (*user*):** Making up's kind (dated that day, `at` when it was
+        recorded, source `addedLater`): it counts on its day where a tick counts, as
+        Making up's does (heatmap, bars, days done, a habit's week, a goal's round
+        under way), and is not an active day, shows no "Ticked for yesterday", asks no
+        rating and is not what Memory learns from. A once task or link is then done
+        before today: gone from both lists (as one ticked on an earlier day); a task
+        waiting for a later day stops waiting as a tick hides its day (step 2).
+      - **What can be recorded (*user*):** once tasks and links on any earlier day (the
+        task may be written down after it was done; a new one made there too); a habit
+        or a goal with a total from its creation day, as Making up allows (a goal gets
+        1). Refused, with a notice when it is let go: a step, a goal with no total or a
+        collection's item ("Only a task, link, habit or goal with a total can be
+        recorded on an earlier day."); a task or link ticked today ("Done today. Undo
+        the tick to move it."); a habit or goal before its creation day ("Not in Clew
+        yet on Mon, Dec 7."); a habit already done that day ("Already done on Tue, Dec
+        8"); a goal whose round is reached ("This round is reached. Start the next round
+        first."). A refused card stops at the timeline's bottom line, as on a later day.
+      - **A recorded block** (placed after its day ended): drag to move it and its edges
+        to resize it, on that day; its tick stays. Right-click: Details, Edit…, Length,
+        Remove block, Delete (no Done, Focus, Not finished, Move to… or Add another
+        block). VoiceOver: Details, Edit…, Remove block and Delete. Double-click opens
+        the details; the Delete key deletes the task, as on today.
+      - **Blocks from when that day was today stay read only (*user*):** done, skipped,
+        covered and slot blocks, as in step 1: they are what happened.
+      - **Remove block** takes back its tick (voided, never erased). **Dragging it back
+        onto the list (*user*)** does the same, and a task or link lands where it is
+        dropped (in Today, or in Goals & Later), as a today's block does; a habit or goal
+        keeps its own row. Removing the tick elsewhere (Edit's "Add for an earlier day",
+        the heatmap) removes its block too.
+      - **Delete and Undo (*user*):** Delete deletes the task (to the Trash, with Undo);
+        its recorded blocks and ticks come back with it, as for any block.
+      - **Time zones:** a recorded block keeps its day; a zone change never removes it.
   - **Steps:** (1) the timeline with task blocks, ticks and start alerts; (2) calendar
     events; (3) editing events.
 - Weeks start on **Monday**; "N× per week" items reset then.
