@@ -8,7 +8,7 @@ let root = FileManager.default.currentDirectoryPath
 let source = "\(root)/design/app-icon/daruma-source.png"
 let words = "\(root)/design/daruma/words"
 let out = "\(root)/App/Clew/Assets.xcassets/Daruma"
-let width = 300                                   // pixels; the doll is about 1.07 times as tall
+let width = 300                                   // pixels; the frame is about square
 
 // --- The icon's doll, once: background cut away, the three middle belly stripes painted out.
 let src = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: source)))!
@@ -114,7 +114,12 @@ func fitted(_ path: CGPath, in box: CGRect) -> CGPath {
 let gold = CGColor(red: 0.80, green: 0.66, blue: 0.43, alpha: 1)
 let deepRed = CGColor(red: 0.62, green: 0.12, blue: 0.08, alpha: 1)
 let faceCream = CGColor(red: 0.97, green: 0.93, blue: 0.83, alpha: 1)
-let crop = CGRect(x: 190, y: 1024 - 858, width: 644, height: 690)    // the doll, in the source (y up)
+// The whole doll with a little room, in the source (y up); it spans x 172–851, y 170–853
+// from the top. The first crop was tighter and cut its sides (user, 2026-12-10).
+let crop = CGRect(x: 160, y: 1024 - 866, width: 704, height: 708)
+// The doll is shown smaller than before (64 pt for 704 source pixels, was 72 for 644); the
+// word is drawn this much larger on the belly so it keeps its size on screen (user).
+let wordScale: CGFloat = (72.0 / 644) / (64.0 / 704)
 
 func render(_ name: String, base: CGImage, glyphs: [String], word: CGColor, paintedEyes: Int) {
     let height = Int((Double(width) * crop.height / crop.width).rounded())
@@ -126,6 +131,8 @@ func render(_ name: String, base: CGImage, glyphs: [String], word: CGColor, pain
     g.draw(base, in: CGRect(x: 0, y: 0, width: W, height: H))
     // The word across the belly; the first of two characters a little higher and larger (user).
     let belly = CGRect(x: 385, y: 1024 - 805, width: 255, height: 190)
+        .insetBy(dx: -255 * (wordScale - 1) / 2, dy: -190 * (wordScale - 1) / 2)
+        .offsetBy(dx: 0, dy: 16)   // grown, it sits a little higher, clear of the doll's foot
     let n = CGFloat(glyphs.count)
     for (i, glyph) in glyphs.enumerated() {
         let cw = belly.width / n

@@ -108,7 +108,7 @@ private struct DarumaCell: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 72, height: 77)
+                    .frame(width: 64, height: 64)
                     .debugFrame("darumaImage:\(daruma.id)")
             }
             Text(verbatim: Self.name(daruma))
