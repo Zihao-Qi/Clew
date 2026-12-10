@@ -177,7 +177,8 @@ extension Clew {
                 // answered block is skipped with no `coverId`, as before.)
                 let id = b.tickId
                 guard b.itemId == running.itemId, let id, let t = try r.checkIn(id: id) else { return false }
-                return !t.isVoided && t.at >= running.startedAt && t.at <= now
+                // A tick recorded for an earlier day is no block's tick (SPEC step 3).
+                return !t.isVoided && t.source != .addedLater && t.at >= running.startedAt && t.at <= now
             }
         }
         if !blockTicked {

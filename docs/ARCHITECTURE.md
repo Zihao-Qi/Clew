@@ -779,9 +779,23 @@ either (Clew was not used that day).
   shows; a tick hides the block without writing. `settleBlocks` removes a later
   block a zone change put outside its day. On its day the task is on Today (a booked
   plan), so the block is an ordinary today block.
+- **Recorded on an earlier day** (SPEC "Other days", step 3; `RecordDone.swift`):
+  `recordOnDay` checks `recordRefusal` (kind, ticked today, before the item existed,
+  already done that day, round reached), then writes an `addedLater` tick (amount 1,
+  `at` now) and a block holding it (`tickId`) at once, and releases the task's blocks
+  left today. `addRecordedOnDay` makes a `.today` task with both. A recorded block is
+  live, before today, without a step, its tick live and `addedLater`: only it moves,
+  resizes (the tick kept) or goes; `takeBack` (Remove block, a drag to the list:
+  `putRecordedBack`, which places a once task or link) voids the tick and removes the
+  block, refused once its goal round closed. `undoRecording` (refused likewise, and
+  for a deleted task) also deletes a task made there, or brings back only today's
+  blocks the recording took: removed or released at its tick's `at` (the same write).
+  A closed round's recorded block keeps Details, Edit… and Delete. An `addedLater`
+  tick is never a late tick, never ends a focus timer's tick, and its details are
+  dated its day.
 - **Display** (`timeline(on:)`, today when nil): the day's start and end, and today's live blocks of
   tasks on the list (another day, SPEC "Other days": that day's live blocks of any task
-  not deleted, with a step not deleted, an earlier day read only until step 3; a later
+  not deleted, with a step not deleted, an earlier day read only except its recorded blocks (`recorded`); a later
   day only blocks of tasks waiting for it) with title, state, `canChange` (the rounds rule) and a lane, so
   overlapping blocks sit side by side (the double-click's open name box joins that layout
   as a draft block while it is open, so neighbours make room at once and nothing moves on

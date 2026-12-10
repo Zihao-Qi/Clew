@@ -108,6 +108,8 @@ struct NewTaskBox: View {
         // On a later day (SPEC "Other days", step 2): a task waiting for that day.
         let made = model.showsLaterDay
             ? model.addOnShownDay(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
+            : model.showsEarlierDay
+            ? model.recordOnShownDay(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
             : model.addOnTimeline(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
         if made { close() }
     }

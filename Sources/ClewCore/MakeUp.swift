@@ -78,6 +78,9 @@ extension Clew {
                 throw ClewError.notAllowed
             }
             try w.voidCheckIn(id: checkInId, at: now, reason: "removed")
+            // A block recorded with it on that day's timeline goes too (SPEC "Other days",
+            // step 3).
+            try removeBlocks(holding: checkIn, now: now, w)
         }
     }
 
