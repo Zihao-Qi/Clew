@@ -758,7 +758,8 @@ stopped daily use, not adding features.
     rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
     None yet: "Daruma come from what you get done." Nothing is shown for what is not
-    earned yet. Read with the rest of History, from the same read of the data.
+    earned yet. Read when the rest of History is (each section reads the data once on
+    its own, as Goals reached does; GPT Astra review: not one shared read).
   - **Credits:** Settings › About lists each word, its master and work, and the
     collection its scan comes from; the sources and the tracing are kept in the
     repository (design/daruma/).

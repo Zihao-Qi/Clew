@@ -10,8 +10,9 @@ extension Clew {
         let beginning = LocalDay(year: 1, month: 1, day: 1)!
         return try storeForQueries.read { r in
             let goals = try r.goals()
-            let goalTicks = Dictionary(grouping: try r.checkIns(itemIds: goals.map(\.id), from: beginning)
-                .filter { $0.localDay <= today }, by: \.itemId)
+            // Every live tick, as Done so far's dots count them; a round dated after today
+            // waits for its day in the rules.
+            let goalTicks = Dictionary(grouping: try r.checkIns(itemIds: goals.map(\.id), from: beginning), by: \.itemId)
             let goalFacts = try goals.map {
                 DarumaRules.Goal(item: $0, rounds: try r.goalRounds(itemId: $0.id), checkIns: goalTicks[$0.id] ?? [])
             }
@@ -36,7 +37,7 @@ extension Clew {
             let live = try todayList(r, on: today)
             if live.total > 0, live.done >= live.total { allDone.insert(today) }
             return DarumaRules.shelf(doneByDay: try r.doneByDay(through: today), goals: goalFacts,
-                                     habits: habitFacts, allDoneDays: allDone)
+                                     habits: habitFacts, allDoneDays: allDone, today: today)
         }
     }
 }

@@ -56,7 +56,7 @@ extension Snapshot {
                 }
                 model.refresh()
                 reads.count += 1
-                let ten = "done.10", one = "done.1"
+                let ten = "done.10", one = "done.1", roundOne = "goal.round.\(read.uuidString).first"
                 let roundTwo = try clew.darumaShelf().first { if case .goalRound(_, .some) = $0.kind { true } else { false } }?.id ?? "?"
                 try await waitFor { frame("daruma:\(ten)") != nil }
                 @MainActor func order(_ keys: [String]) -> Bool {
@@ -66,9 +66,10 @@ extension Snapshot {
                         a.minY < b.minY - 1 || (abs(a.minY - b.minY) <= 1 && a.minX < b.minX)
                     }
                 }
-                report("earned Daruma show the newest first", frame("darumaEmpty") == nil && order([ten, roundTwo, one]))
-                report("every Daruma's image is in the app",
-                       DarumaArt.all.allSatisfy { NSImage(named: $0.asset) != nil } && NSImage(named: "Daruma/goal-round-begun") != nil)
+                report("earned Daruma show the newest first", frame("darumaEmpty") == nil && order([ten, roundTwo, one, roundOne]))
+                report("every Daruma's image is in the app, and each one shown has it",
+                       DarumaArt.all.allSatisfy { NSImage(named: $0.asset) != nil } && NSImage(named: "Daruma/goal-round-begun") != nil
+                           && [ten, roundTwo, one, roundOne].allSatisfy { frame("darumaImage:\($0)") != nil })
 
                 // The CLEW_DARUMA_RENDER run renders and stops.
                 if ProcessInfo.processInfo.environment["CLEW_DARUMA_RENDER"] != nil {
@@ -84,9 +85,12 @@ extension Snapshot {
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)
                     .frame(width: 520, height: 600, alignment: .top))
-                try await waitFor { frame("darumaCredit:滿堂") != nil }
-                report("About credits each word's master and work",
-                       DarumaArt.all.allSatisfy { frame("darumaCredit:\($0.word)") != nil })
+                // Written out here, so a credit changed or lost in the app shows.
+                let credits = ["初心 · 智永《真草千字文》", "起步 · 黃庭堅《千字文》", "百 · 王羲之《集王聖教序》",
+                               "千 · 顏真卿《多寶塔碑》", "萬 · 趙孟頫《前後赤壁賦》", "達成 · 文徵明《四體千字文》",
+                               "恆心 · 柳公權《金剛經》", "年 · 蘇軾《黃州寒食詩帖》", "福 · 米芾《行書三札卷》", "滿堂 · 懷素《自敘帖》"]
+                try await waitFor { frame("darumaCredit:\(credits.last!)") != nil }
+                report("About credits each word's master and work", credits.allSatisfy { frame("darumaCredit:\($0)") != nil })
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("daruma test failed:", error)

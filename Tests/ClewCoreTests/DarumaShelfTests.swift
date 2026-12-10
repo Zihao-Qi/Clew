@@ -53,6 +53,10 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         _ = try clew.checkIn(itemId: open)
         #expect(try !clew.darumaShelf().contains { $0.kind == .daysAllDone(10) })  // Task 3 carried over, open
         _ = try clew.checkIn(itemId: ticks[2].itemId)
+        // Today is the live list, not its record: a task added since and left open counts.
+        let late = try task("Late")
+        #expect(try !clew.darumaShelf().contains { $0.kind == .daysAllDone(10) })
+        _ = try clew.checkIn(itemId: late)
         #expect(try clew.darumaShelf().first { $0.kind == .daysAllDone(10) }?.day == day(11))
     }
 

@@ -46,7 +46,7 @@ struct DarumaArt {
     }
 
     /// "百 · 王羲之《集王聖教序》"
-    var credit: String { "\(word) · \(master)\(work)" }
+    var credit: String { String(localized: "\(word) · \(master)\(work)") }
 }
 
 /// Settings › History › Daruma: every Daruma earned, the newest first (SPEC "Daruma").
@@ -109,6 +109,7 @@ private struct DarumaCell: View {
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 72, height: 77)
+                    .debugFrame("darumaImage:\(daruma.id)")
             }
             Text(verbatim: Self.name(daruma))
                 .font(.caption)
@@ -152,10 +153,13 @@ private struct DarumaCell: View {
         return String(localized: "Daruma, \(name(d)), earned \(when), the word \(art.word) by \(art.master)")
     }
 
+    /// A LocalDay is a Gregorian date, whatever the system's calendar (GPT Astra review).
     private static func noon(_ day: LocalDay) -> Date? {
         var c = DateComponents()
         (c.year, c.month, c.day, c.hour) = (day.year, day.month, day.day, 12)
-        return Calendar.current.date(from: c)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = .current
+        return gregorian.date(from: c)
     }
 }
 
@@ -169,7 +173,7 @@ struct DarumaCredits: View {
                 } label: {
                     Text(verbatim: art.credit)
                 }
-                .debugFrame("darumaCredit:\(art.word)")
+                .debugFrame("darumaCredit:\(art.credit)")
             }
         } header: {
             Text("Daruma calligraphy")

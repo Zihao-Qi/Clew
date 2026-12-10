@@ -16,6 +16,7 @@
     "%@ on 1 day" : {},
     "%@ this week" : {},
     "%@ was not finished" : {},
+    "%@ · %@%@" : {},
     "%@ · %lld days" : {},
     "%@ · Added by you" : {},
     "%@ · Deleted %@" : {},

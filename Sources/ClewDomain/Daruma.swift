@@ -68,7 +68,7 @@ public enum DarumaRules {
     public struct Goal: Sendable {
         public let item: Item
         public let rounds: [GoalRound]
-        /// Its check-ins dated today or before (voided ones too: undone ticks never count).
+        /// Its check-ins (voided ones too: undone ticks never count).
         public let checkIns: [CheckIn]
         public init(item: Item, rounds: [GoalRound], checkIns: [CheckIn]) {
             self.item = item
@@ -95,15 +95,17 @@ public enum DarumaRules {
     ///   Daruma are not shown while deleted).
     /// - habits: habits not deleted.
     /// - allDoneDays: the days whose ring in History is the filled ✓, today's as it is now.
+    /// - today: no Daruma is dated after it (a round's day can be its first day, later than
+    ///   the tick that reached it; the clock set back).
     public static func shelf(doneByDay: [LocalDay: Int], goals: [Goal], habits: [Habit],
-                             allDoneDays: Set<LocalDay>) -> [Daruma] {
-        var earned: [(daruma: Daruma, order: [String])] = []
+                             allDoneDays: Set<LocalDay>, today: LocalDay) -> [Daruma] {
+        var earned: [(daruma: Daruma, order: Order)] = []
         var running = 0
         var pending = done[...]
         for day in doneByDay.keys.sorted() {
             running += doneByDay[day] ?? 0
             while let n = pending.first, running >= n {
-                earned.append((Daruma(kind: .done(n), day: day), [pad(n)]))
+                earned.append((Daruma(kind: .done(n), day: day), Order(n: n)))
                 pending = pending.dropFirst()
             }
         }
@@ -111,39 +113,45 @@ public enum DarumaRules {
         for goal in goals {
             guard let target = goal.item.progress.target else { continue }
             let reached = DoneSoFar.reachedRounds(target: target, rounds: goal.rounds, checkIns: goal.checkIns)
+                .filter { $0.day <= today }
             allRounds += reached
             guard goal.item.deletedAt == nil else { continue }
             for round in reached {
                 earned.append((Daruma(kind: .goalRound(goal: goal.item.id, round: round.roundId), day: round.day,
                                       title: goal.item.title, round: reached.count > 1 ? round.ordinal : nil),
-                               identity(goal.item) + [pad(round.ordinal)]))
+                               Order(goal.item, n: round.ordinal)))
             }
         }
         for habit in habits where habit.item.deletedAt == nil {
             let days = habit.days.sorted()
             for n in habitDays where days.count >= n {
                 earned.append((Daruma(kind: .habitDays(habit: habit.item.id, days: n), day: days[n - 1],
-                                      title: habit.item.title), identity(habit.item) + [pad(n)]))
+                                      title: habit.item.title), Order(habit.item, n: n)))
             }
         }
         let allDone = allDoneDays.sorted()
         for n in daysAllDone where allDone.count >= n {
-            earned.append((Daruma(kind: .daysAllDone(n), day: allDone[n - 1]), [pad(n)]))
+            earned.append((Daruma(kind: .daysAllDone(n), day: allDone[n - 1]), Order(n: n)))
         }
         let rounds = allRounds.sorted { ($0.day, $0.at) < ($1.day, $1.at) }
         for n in goalRounds where rounds.count >= n {
-            earned.append((Daruma(kind: .goalRounds(n), day: rounds[n - 1].day), [pad(n)]))
+            earned.append((Daruma(kind: .goalRounds(n), day: rounds[n - 1].day), Order(n: n)))
         }
         return earned.sorted { a, b in
             if a.daruma.day != b.daruma.day { return a.daruma.day > b.daruma.day }
             if a.daruma.kind.rank != b.daruma.kind.rank { return a.daruma.kind.rank < b.daruma.kind.rank }
-            return a.order.lexicographicallyPrecedes(b.order)
+            return a.order < b.order
         }.map(\.daruma)
     }
 
-    private static func identity(_ item: Item) -> [String] {
-        [item.title, String(format: "%020.6f", item.createdAt.timeIntervalSinceReferenceDate + 1e9), item.id.uuidString]
+    /// Within a day and a kind: habits and goals by title, then when they were made, then
+    /// their identity; then the round or the milestone, upward.
+    struct Order: Comparable {
+        var title = "", made = Date.distantPast, id = "", n: Int
+        init(n: Int) { self.n = n }
+        init(_ item: Item, n: Int) {
+            (title, made, id, self.n) = (item.title, item.createdAt, item.id.uuidString, n)
+        }
+        static func < (a: Order, b: Order) -> Bool { (a.title, a.made, a.id, a.n) < (b.title, b.made, b.id, b.n) }
     }
-
-    private static func pad(_ n: Int) -> String { String(format: "%010d", n) }
 }
