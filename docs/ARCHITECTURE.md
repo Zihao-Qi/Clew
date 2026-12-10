@@ -78,7 +78,7 @@ The core split: **what you intend** is mutable; **what happened** is append-only
 - **Definitions** (edited freely, soft-deleted): `Item`, `Reminder`, `Settings`,
   `TimeBlock` (v1.2), `Step` (2026-11-21), `QuickNote` (2026-11-22, SPEC "Notes").
 - **Facts** (inserted, never updated in substance; corrected by voiding):
-  `CheckIn`, `Plan`, `GoalRound`, `LaterReview`, `DayReflection` (v1.2), `Award` (v1.3),
+  `CheckIn`, `Plan`, `GoalRound`, `LaterReview`, `DayReflection` (v1.2) (`Award` is derived, not stored: §9),
   `StepTick` (2026-11-21). (`WatchProgress` is
   latest-state; see §4.2. `DayRecord`, 2026-12-07, is a snapshot of a day's list: see
   "Days" in §6.)
@@ -123,8 +123,7 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
                   (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
 DayReflection   localDay (PK), valence (-1…1), bestItemId?, at, updatedAt  (v1.2)
-Award           id, kind, itemId?, roundId?, milestone?, localDay, at, ruleVersion, voidedAt?
-                  (SPEC "Daruma", 2026-12-10) ← a fact; its key is (kind, itemId, roundId, milestone)
+Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 ```
 
 - `kind` is `once | habit | goal | link`. SPEC's "Once / Repeating / Counted goal"
@@ -1016,7 +1015,6 @@ was false, because some fact fields change after insert.)
 | CheckIn rows | union by `id`, which is then conflict-free |
 | `CheckIn.rating` | last writer wins by `ratedAt` |
 | `CheckIn.voidedAt` | monotonic: voided on any device means voided everywhere |
-| Award | union by `id`; a key's live award is its earliest non-voided row, so two devices earning the same milestone show one (2026-12-10: the id is no longer a hash of the key, as an award can be voided and earned again) |
 | Plan | union by `id`; void is monotonic |
 | GoalRound | union by `id`; void is monotonic; the current round is the latest non-voided `startedAt` |
 | LaterReview | union by `id`; void is monotonic |
@@ -1025,7 +1023,7 @@ was false, because some fact fields change after insert.)
 | QuickNote | row-level last writer wins by `updatedAt`; `createdAt` and `during*` never change; tombstones (2026-11-22) |
 | StepTick | union by `id`; void is monotonic |
 | Item, Reminder, Settings | **row-level** last writer wins by `updatedAt` (every definition table has `updatedAt` + `deletedAt`). Field-level merge, if two devices editing different fields of one item ever matters, uses CKSyncEngine's server-record conflict callback with stored system fields; decided in v2 |
-| `Award.voidedAt` | monotonic |
+| Settings `celebratedAwards` | set union (2026-12-10: a Daruma celebrated on either device stays celebrated) |
 | WatchProgress | newest `observedAt` wins |
 | DayRecord | one row per `localDay`; last writer wins by `updatedAt` (two Macs on one day: the later list) |
 | Deletes | tombstones (`deletedAt`), never hard deletes |
@@ -1042,21 +1040,21 @@ per table.
 
 ## 9. Derived rewards and reward themes (v1.3)
 
-- Rules are pure functions over facts: `rules(facts) -> [AwardCandidate]`.
-- When a candidate first appears it is **persisted as an `Award` fact** with
-  `ruleVersion`, dated by the tick that reached it. A later rule change never takes
-  away a badge already earned (an award is checked against its own `ruleVersion`).
-- **But undo does** (2026-12-10: by the count, not by one tick): when live facts no
-  longer reach an award's milestone, it is voided, and a new row is inserted when
-  they reach it again. Core's `settleAwards()` runs with `settleBlocks()` on
-  refresh: it inserts the candidates with no live award and voids the live awards
-  with no candidate, in one transaction.
-- **Celebrated once:** the keys already celebrated are a Settings value
-  (`celebratedAwards`), so an award earned again is not celebrated again; awards
-  dated before today, and all of them on the first run, are added to it quietly.
-- **Awards are culture-neutral milestones; themes only change how they look.** Stored
-  kinds are neutral (`goal.started`, `goal.halfway`, `goal.finished`,
-  `total.milestone(n)`). A **RewardTheme** maps each kind to visuals and one
+- Rules are pure functions over facts: `rules(facts) -> [Award]`, read with the
+  rest of History (2026-12-10, GPT Astra review: **not persisted**. A stored award
+  was dated by when Clew happened to run, and voiding and earning again needed
+  duplicate rows; derived, the same facts always give the same shelf). Each award is
+  dated by its facts (SPEC "Daruma"). Milestones are only added, never raised or
+  removed, so a new version never takes one away.
+- **Undo** therefore takes an award away with no stored state to repair, as
+  "finished" (§4) is derived.
+- **Celebrated once:** the award keys already celebrated are a Settings value
+  (`celebratedAwards`, merged as a set); the menu's celebration reads the derived
+  awards against it. The kinds: `done(n)`, `goal.round(itemId, round)`,
+  `habit.days(itemId, n)`, `days.allDone(n)`, `goal.rounds(n)` (`goal.started` and
+  `goal.halfway` are not awards: the first eye is the round itself).
+- **Awards are culture-neutral milestones; themes only change how they look.** The
+  kinds are neutral (the list above). A **RewardTheme** maps each kind to visuals and one
   short label. Switching theme re-skins every past award; no data changes.
 - Theme catalogue (first is v1.3, others later): **Daruma** (Japan): first eye
   at start, second eye at finish; the kinds, words and masters are SPEC "Daruma"

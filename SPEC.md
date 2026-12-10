@@ -145,7 +145,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
 
 ## Out of scope for v1 (planned later)
 
-- More Daruma milestones (500, 2000…) and an item's own Daruma in its details
+- More Daruma milestones (500, 2000…) and an item's own Daruma in its details (a
+  goal's current round aside)
   (*changed* 2026-12-10: Daruma themselves are in scope, see "Daruma").
 - Opt-in AI help beyond Suggest steps, Memory and Notes to tasks: an evening line, "fits today" from Goals & Later,
   a reader (see docs/AGENT.md, v2 2026-11-22).
@@ -690,44 +691,67 @@ stopped daily use, not adding features.
     | 10 days all done | 福 | 米芾《行書三札卷》 |
     | 10 goal rounds reached in all | 滿堂 | 懷素《自敘帖》 |
 
-  - **Counting**, from live facts only (an undone tick never counts), as History
-    counts: **done** as Done so far (each item once on each day it has a tick; YouTube,
-    X and Articles items left out; ticks of items deleted since still count); a
-    **habit's days**: distinct days with a live tick, made-up days included; a **goal
-    round** is reached when its live ticks reach its total (an earlier round's total
-    is the one recorded at Next round, as Done so far's dots); **days all done**: days
-    whose ring in History is the filled ✓; **goal rounds reached in all**: every goal's,
-    deleted goals' included.
-  - **Earned once, kept while true:** a Daruma is earned the first time Clew sees its
-    milestone reached, dated by the day of the tick that reached it (the nth done, the
-    tick that took the round to its total, and so on). If undone ticks take the count
-    back below it, it goes; reached again, it comes back, dated anew, and is not
-    celebrated again. A later version that changes a milestone never takes away one
-    already earned. A deleted habit's or goal's own Daruma are not shown while it is in
-    Trash and come back with Restore.
-  - **Past ticks count:** the first launch with Daruma earns everything history
-    already reached, quietly (no celebration), dated by their ticks.
-  - **The eye rite** for goals: a goal's details show its current round's Daruma
-    beside its counts: the left eye painted (the round has begun: the goal was made, or
-    Next round chosen), the right eye blank until the round is reached, then painted.
-    When a tick in the menu reaches the round, its row's congratulation shows the
-    Daruma and the right eye is painted in front of you (about half a second; with
-    Reduce Motion it simply appears).
-  - **The moment** for the others: a tick in the menu that earns a Daruma (other than a
-    goal round's) shows, in the line above Today's rows where "All done for today"
-    shows, the small Daruma and its name ("100 done") for 4 seconds, then that line
-    returns. Several at once show one after another. Earned while the menu is closed
-    (a time block's tick, a reminder's Done): shown once the next time the menu opens
-    that day. Earned on an earlier day (a late tick, a made-up day): quietly. Never a
-    notification. Each Daruma is celebrated at most once, ever.
+  - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
+    when Clew happened to run). The shelf is a function of the live facts each time it
+    is read, as History's numbers are: undone ticks, a raised total or a changed Today
+    can take a Daruma away or move its day, and it comes back when the facts do.
+    Milestones are only ever added in later versions (500, 2000…), never raised or
+    removed, so an update never takes one away. Past ticks count: history earns its
+    Daruma at once.
+  - **Counting and dating** (a Daruma's day is the day its milestone was reached, by
+    the facts' own days, not when they were recorded; same day: by the time ticked):
+    - **done n:** as Done so far counts (each item once on each day it has a live tick;
+      YouTube, X and Articles items left out; ticks of items deleted since count; a
+      step's tick never): the day of the nth.
+    - **a goal round:** reached and dated exactly as its dot in Done so far (live ticks'
+      amounts; an earlier round's total is the one recorded at Next round, the current
+      round's the goal's own; a made-up amount on its day, or the round's first day if
+      that is later). A total lowered in Edit dates it by the tick that reached the new
+      total. Rounds are the goal's live ones: round 1 from the goal's making, then each
+      live Next round; an undone Next round is no round.
+    - **a habit's 30 or 365 days:** its distinct days with a live tick, made-up days
+      included: the nth.
+    - **10 days all done:** the days whose ring in History is the filled ✓ (today's as
+      it is now): the 10th.
+    - **10 goal rounds in all:** every goal's reached rounds, deleted goals' included,
+      by their days: the 10th.
+  - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
+    deleted (`deletedAt`, in Trash or not), and are back with Restore; its ticks and
+    rounds still count for the others (done, days all done, goal rounds in all).
+  - **The eye rite** for goals: a goal's details show its current round's Daruma beside
+    its counts (the one Daruma an item's details show; *Out of scope* keeps the rest
+    for later): the left eye painted (the round has begun), the right eye blank until
+    the round is reached, then painted. On a reached goal's row, its congratulation
+    shows the Daruma with both eyes painted on the days it shows. Shelf Daruma have
+    both eyes painted.
+  - **Celebrated once:** Clew keeps the Daruma already celebrated, by key (done n; a
+    goal round: the goal and its round; a habit's n days: the habit and n; days all
+    done n; goal rounds n), in its settings (exported and backed up; two Macs would
+    merge them as a set, never losing one). A Daruma earned and not in that set is
+    **celebrated** when its day is today, and added **quietly** otherwise (an earlier
+    or a later day: a late tick, a made-up day, the clock set back); on the first launch
+    with Daruma, every earned one is added quietly. Undone and earned again, it is in
+    the set: no second celebration. (A backup from before a celebration, restored, can
+    celebrate it again.)
+  - **The moment:** while the menu is open (or the next time it opens that day; at the
+    rollover, what was not shown is added quietly). A **goal round**: its row's
+    congratulation paints the right eye in front of you (about half a second; with
+    Reduce Motion it simply appears). **The others**, one after another in the table's
+    order, each for 4 seconds in the line above Today's rows ("All done for today"'s
+    line): the small Daruma and its name ("100 done"); then the line shows what Today
+    now calls for. Each is added to the set when it starts showing; one that is no
+    longer earned is dropped; the menu closing keeps the rest for its next opening that
+    day. Never a notification. The Daruma's red (and 福's deep-red word) is the doll's
+    paint, a celebration: never a mark of something not done (Design rules: no red).
   - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
     earned Daruma in a wrapping grid, about 72 pt, the newest first (same day: in the
-    table's order, goal rounds by title). Under each, its name and date: "100 done",
-    "Walk · 30 days", "Read 2 books" (with "· round 2" when the goal has more than one
-    reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
+    table's order; habits and goals by title, then by when they were made; a goal's
+    rounds in order). Under each, its name and date: "100 done",
+    "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
+    rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
-    None yet: "Your first tick earns the first Daruma." Nothing is shown for what is
-    not earned yet. Read with the rest of History.
+    None yet: "Daruma come from what you get done." Nothing is shown for what is not
+    earned yet. Read with the rest of History, from the same read of the data.
   - **Credits:** Settings › About lists each word, its master and work, and the
     collection its scan comes from; the sources and the tracing are kept in the
     repository (design/daruma/).
