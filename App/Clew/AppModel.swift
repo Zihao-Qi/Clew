@@ -1378,6 +1378,12 @@ final class AppModel {
         return try? clew.goalsReached()
     }
 
+    /// Settings › History › Daruma (SPEC "Daruma", 2026-12-10); nil if it could not be read.
+    func darumaShelf() -> [Daruma]? {
+        guard let clew else { return nil }
+        return try? clew.darumaShelf()
+    }
+
     /// Next round from Goals reached: why it failed, if it did, for the section to show.
     func startNextRound(goalId: UUID) -> String? {
         guard let clew else { return String(localized: "That didn't save. Try again.") }

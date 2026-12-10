@@ -1,0 +1,149 @@
+import Foundation
+
+/// A Daruma earned (SPEC "Daruma", 2026-12-10): worked out from the data each time it is
+/// read, never stored, so the same facts always give the same shelf.
+public struct Daruma: Hashable, Sendable, Identifiable {
+    public enum Kind: Hashable, Sendable {
+        /// The nth thing done, counted as Done so far counts.
+        case done(Int)
+        /// A goal's round reached: the goal, and the round's start record (nil for round 1).
+        case goalRound(goal: UUID, round: UUID?)
+        /// A habit done on n distinct days.
+        case habitDays(habit: UUID, days: Int)
+        /// The nth day whose ring was all done.
+        case daysAllDone(Int)
+        /// The nth goal round reached, every goal's.
+        case goalRounds(Int)
+
+        /// The order on the shelf for the same day: the SPEC table's.
+        var rank: Int {
+            switch self {
+            case .done: 0
+            case .goalRound: 1
+            case .habitDays: 2
+            case .daysAllDone: 3
+            case .goalRounds: 4
+            }
+        }
+
+        /// A stable key, kept once celebrated (ARCHITECTURE §9, `celebratedAwards`).
+        public var key: String {
+            switch self {
+            case let .done(n): "done.\(n)"
+            case let .goalRound(goal, round): "goal.round.\(goal.uuidString).\(round?.uuidString ?? "first")"
+            case let .habitDays(habit, n): "habit.days.\(habit.uuidString).\(n)"
+            case let .daysAllDone(n): "days.allDone.\(n)"
+            case let .goalRounds(n): "goal.rounds.\(n)"
+            }
+        }
+    }
+
+    public let kind: Kind
+    /// The day its milestone was reached.
+    public let day: LocalDay
+    /// A goal's or habit's title; nil for the others.
+    public let title: String?
+    /// A goal round's place among the goal's live rounds, when the goal has more than one
+    /// reached round ("· round 2"); nil otherwise.
+    public let round: Int?
+
+    public var id: String { kind.key }
+
+    public init(kind: Kind, day: LocalDay, title: String? = nil, round: Int? = nil) {
+        self.kind = kind
+        self.day = day
+        self.title = title
+        self.round = round
+    }
+}
+
+public enum DarumaRules {
+    /// Milestones are only ever added, never raised or removed (SPEC "Daruma"), so a new
+    /// version never takes a Daruma away.
+    public static let done = [1, 10, 100, 1000, 10000]
+    public static let habitDays = [30, 365]
+    public static let daysAllDone = [10]
+    public static let goalRounds = [10]
+
+    public struct Goal: Sendable {
+        public let item: Item
+        public let rounds: [GoalRound]
+        /// Its check-ins dated today or before (voided ones too: undone ticks never count).
+        public let checkIns: [CheckIn]
+        public init(item: Item, rounds: [GoalRound], checkIns: [CheckIn]) {
+            self.item = item
+            self.rounds = rounds
+            self.checkIns = checkIns
+        }
+    }
+
+    public struct Habit: Sendable {
+        public let item: Item
+        /// Days with a live tick, today or before.
+        public let days: Set<LocalDay>
+        public init(item: Item, days: Set<LocalDay>) {
+            self.item = item
+            self.days = days
+        }
+    }
+
+    /// Every Daruma earned, the newest first (same day: the SPEC table's order; habits and
+    /// goals by title, then when they were made, then their identity; a goal's rounds in
+    /// order; a milestone's n upward).
+    /// - doneByDay: items done each day, as Done so far counts, through today.
+    /// - goals: every goal, deleted ones too (their rounds count in all; their own
+    ///   Daruma are not shown while deleted).
+    /// - habits: habits not deleted.
+    /// - allDoneDays: the days whose ring in History is the filled ✓, today's as it is now.
+    public static func shelf(doneByDay: [LocalDay: Int], goals: [Goal], habits: [Habit],
+                             allDoneDays: Set<LocalDay>) -> [Daruma] {
+        var earned: [(daruma: Daruma, order: [String])] = []
+        var running = 0
+        var pending = done[...]
+        for day in doneByDay.keys.sorted() {
+            running += doneByDay[day] ?? 0
+            while let n = pending.first, running >= n {
+                earned.append((Daruma(kind: .done(n), day: day), [pad(n)]))
+                pending = pending.dropFirst()
+            }
+        }
+        var allRounds: [DoneSoFar.ReachedRound] = []
+        for goal in goals {
+            guard let target = goal.item.progress.target else { continue }
+            let reached = DoneSoFar.reachedRounds(target: target, rounds: goal.rounds, checkIns: goal.checkIns)
+            allRounds += reached
+            guard goal.item.deletedAt == nil else { continue }
+            for round in reached {
+                earned.append((Daruma(kind: .goalRound(goal: goal.item.id, round: round.roundId), day: round.day,
+                                      title: goal.item.title, round: reached.count > 1 ? round.ordinal : nil),
+                               identity(goal.item) + [pad(round.ordinal)]))
+            }
+        }
+        for habit in habits where habit.item.deletedAt == nil {
+            let days = habit.days.sorted()
+            for n in habitDays where days.count >= n {
+                earned.append((Daruma(kind: .habitDays(habit: habit.item.id, days: n), day: days[n - 1],
+                                      title: habit.item.title), identity(habit.item) + [pad(n)]))
+            }
+        }
+        let allDone = allDoneDays.sorted()
+        for n in daysAllDone where allDone.count >= n {
+            earned.append((Daruma(kind: .daysAllDone(n), day: allDone[n - 1]), [pad(n)]))
+        }
+        let rounds = allRounds.sorted { ($0.day, $0.at) < ($1.day, $1.at) }
+        for n in goalRounds where rounds.count >= n {
+            earned.append((Daruma(kind: .goalRounds(n), day: rounds[n - 1].day), [pad(n)]))
+        }
+        return earned.sorted { a, b in
+            if a.daruma.day != b.daruma.day { return a.daruma.day > b.daruma.day }
+            if a.daruma.kind.rank != b.daruma.kind.rank { return a.daruma.kind.rank < b.daruma.kind.rank }
+            return a.order.lexicographicallyPrecedes(b.order)
+        }.map(\.daruma)
+    }
+
+    private static func identity(_ item: Item) -> [String] {
+        [item.title, String(format: "%020.6f", item.createdAt.timeIntervalSinceReferenceDate + 1e9), item.id.uuidString]
+    }
+
+    private static func pad(_ n: Int) -> String { String(format: "%010d", n) }
+}

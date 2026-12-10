@@ -75,9 +75,24 @@ public struct DoneSoFar: Equatable, Sendable {
     /// is the goal's own (Raise target changes it). Undone ticks and voided rounds do
     /// not count.
     public static func reachedDays(target: Int, rounds: [GoalRound], checkIns: [CheckIn]) -> [LocalDay] {
+        reachedRounds(target: target, rounds: rounds, checkIns: checkIns).map(\.day)
+    }
+
+    /// A reached round: its start record (nil for round 1), its place among the goal's live
+    /// rounds (1 for the first), and the tick that reached it, with the day it is dated.
+    public struct ReachedRound: Hashable, Sendable {
+        public let roundId: UUID?
+        public let ordinal: Int
+        public let day: LocalDay
+        public let at: Date
+    }
+
+    /// The rounds that reached their total, as `reachedDays` dates them (SPEC "Daruma":
+    /// a goal round's Daruma sits on its Done so far dot).
+    public static func reachedRounds(target: Int, rounds: [GoalRound], checkIns: [CheckIn]) -> [ReachedRound] {
         let starts = rounds.filter { $0.voidedAt == nil }.sorted { ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString) }
         let live = checkIns.filter { !$0.isVoided }.sorted { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) }
-        var days: [LocalDay] = []
+        var reached: [ReachedRound] = []
         for index in 0...starts.count {
             let begin = index == 0 ? Date.distantPast : starts[index - 1].startedAt
             let end = index < starts.count ? starts[index].startedAt : Date.distantFuture
@@ -88,12 +103,14 @@ public struct DoneSoFar: Equatable, Sendable {
                 if sum >= total {
                     // A tick made up for a day before this round began reaches it on the
                     // round's first day (SPEC "Making up a missed day").
-                    days.append(index == 0 ? tick.localDay : max(tick.localDay, starts[index - 1].localDay))
+                    reached.append(ReachedRound(
+                        roundId: index == 0 ? nil : starts[index - 1].id, ordinal: index + 1,
+                        day: index == 0 ? tick.localDay : max(tick.localDay, starts[index - 1].localDay), at: tick.at))
                     break
                 }
             }
         }
-        return days
+        return reached
     }
 }
 
