@@ -106,16 +106,16 @@ extension Clew {
         }
     }
 
-    /// A zone change can put a block planned ahead outside its day's hours: it is removed
-    /// and the task keeps its day, with no time (SPEC "Other days", step 2). Also on the
-    /// day itself, before it decides (review: a change first seen that day ticked it).
-    /// A block placed on its own day is not one planned ahead.
+    /// A zone change can put a later day's block outside its day's hours: it is removed
+    /// and the task keeps its day, with no time (SPEC "Other days", step 2). Once its day
+    /// has come it is a today's block, which a zone change leaves as it is (review: telling
+    /// a block planned ahead from one placed that day needs the zone it was placed in).
     @discardableResult
     func removeBlocksOutsideTheirDay(today: LocalDay, now: Date, _ w: any StoreWriter) throws -> Bool {
         var changed = false
-        for var b in try w.timeBlocks(from: today) where b.localDay >= today && b.removedAt == nil && b.decidedAt == nil {
+        for var b in try w.timeBlocks(from: today.adding(days: 1)) where b.localDay > today && b.removedAt == nil {
             let bounds = dayBounds(b.localDay)
-            guard b.placedAt < bounds.start, b.start < bounds.start || b.end > bounds.end else { continue }
+            guard b.start < bounds.start || b.end > bounds.end else { continue }
             b.removedAt = now
             b.updatedAt = now
             try w.save(b)

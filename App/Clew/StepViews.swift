@@ -420,6 +420,12 @@ private struct DebugFrameProbe: View {
             Color.clear
                 .onAppear { set(g.frame(in: .global)) }
                 .onChange(of: g.frame(in: .global)) { _, now in set(now) }
+                // A reused view given another key (a heatmap cell on a new date): the old
+                // key goes, the new one takes the frame.
+                .onChange(of: key) { old, _ in
+                    if DebugFrames.owners[old] == owner { DebugFrames.frames[old] = nil; DebugFrames.owners[old] = nil }
+                    set(g.frame(in: .global))
+                }
                 .onDisappear {
                     guard DebugFrames.owners[key] == owner else { return }
                     DebugFrames.frames[key] = nil

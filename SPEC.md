@@ -1270,8 +1270,8 @@ stopped daily use, not adding features.
         refused with "Only a task or link can be planned on a later day."; a row ticked
         today with "Done today. Undo the tick to move it." (as moving it down) (*user*:
         habits have their repeating "On the timeline"; goals and steps may come later).
-        A refused row stays a row over the hours (no block shape) and the notice shows
-        when it is let go.
+        A refused row stays a row over the hours (no block shape), a refused step its
+        card with no time, and the notice shows when it is let go.
       - **Placing:** drop the row on the day's hours, or make a new task there as on
         today (double-click, or drag across its empty hours for the drag's length; a
         link's title is fetched as on today). In one step the task **gets that day**, as
@@ -1311,7 +1311,8 @@ stopped daily use, not adding features.
         day goes back as "A day for Later" says.
       - **Time zones:** a block is a moment, not a clock time. If a zone change puts a
         later-day block outside its day's hours, it is removed at the next refresh and
-        the task keeps its day, with no time.
+        the task keeps its day, with no time. Once its day has come it is a today's block,
+        which a zone change leaves as it is.
       - **Start alert (*user*):** planned ahead, as reminders are (within the same seven
         days), while the task still needs something; it goes when the block moves, is
         removed or its task is done.

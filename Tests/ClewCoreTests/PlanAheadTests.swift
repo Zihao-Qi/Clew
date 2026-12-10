@@ -113,7 +113,7 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(try shown(thursday).isEmpty && (try alerts()) == [alert(o)])
         #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: b.id, start: at(12, 11)) }
         _ = try clew.undoToday(itemId: id)
-        #expect(try shown(thursday) == [b.id] && (try alerts()).count == 2)
+        #expect(try shown(thursday) == [b.id] && (try alerts()).sorted() == [alert(b), alert(o)].sorted())
     }
 
     @Test func alertsArePlannedWithinTheRemindersDaysOnly() throws {
@@ -198,22 +198,5 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         try clew.settleBlocks()
         #expect(try block(early.id).removedAt != nil && (try clew.laterDay(itemId: id)) == thursday)
         #expect(block(fine.id).removedAt == nil)
-    }
-
-    @Test func aZoneChangeFirstSeenOnTheDayRemovesItBeforeItTicks() throws {
-        let id = try task()
-        let early = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 5))
-        zones.zone = TimeZone(identifier: "America/Los_Angeles")!
-        clock.set(at(12, 9, zone: "America/Los_Angeles"))   // Thursday, after its 2:00 end there
-        try clew.settleBlocks()
-        try clew.settlePlans()
-        #expect(block(early.id).removedAt != nil && block(early.id).tickId == nil)
-        // A block placed on its own day is left alone.
-        // Thursday's last half hour in Los Angeles is Friday 6:30 in New York: outside
-        // Thursday there, but placed on Thursday itself.
-        let own = try clew.placeOnTimeline(itemId: try task("own"), start: at(13, 3, 30, zone: "America/Los_Angeles"))
-        zones.zone = TimeZone(identifier: "America/New_York")!
-        try clew.settleBlocks()
-        #expect(block(own.id).removedAt == nil)
     }
 }

@@ -306,7 +306,10 @@ extension Snapshot {
                 }
                 var carded = false
                 if let step = need("step:\(notes)"), let to = emptyHours() {
-                    carded = try await held(from: NSPoint(x: step.midX, y: step.midY), to: to) { frame("liftedCard") != nil }
+                    // While held: its card under the pointer, no notice yet.
+                    carded = try await held(from: NSPoint(x: step.midX, y: step.midY), to: to) {
+                        frame("liftedCard").map { abs($0.midY - to.y) < 25 } == true && model.notice == nil
+                    }
                 }
                 try report("a step let go there shows its card, is refused, the steps in their order",
                        carded && model.notice == String(localized: "Only a task or link can be planned on a later day.")
