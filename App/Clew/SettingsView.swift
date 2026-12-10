@@ -345,6 +345,7 @@ struct SettingsView: View {
                     DaysSection(model: model, reads: historyReads)
                 }
                 GoalsReachedSection(model: model, reads: historyReads)
+                DarumaShelfSection(model: model, reads: historyReads)
 
                 case .calendar:
                 CalendarSettings(model: model)
@@ -404,6 +405,7 @@ struct SettingsView: View {
 
                 case .about:
                 AboutPane(updates: model.updates)
+                DarumaCredits()
                 }
             }
             .formStyle(.grouped)

@@ -27,6 +27,7 @@ TRASH = "CLEW_TRASH_TEST"
 KEYS = "CLEW_KEYS_TEST"
 LABELS = "CLEW_LABELS_TEST"
 OTHERDAYS = "CLEW_OTHERDAYS_TEST"
+DARUMA = "CLEW_DARUMA_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -305,6 +306,12 @@ M = [
      "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { }\n", ARTICLES),
     ("Every write refreshes", A + "AppModel.swift",
      "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { @MainActor in self?.refresh() }\n", ARTICLES),
+    # Daruma (SPEC 2026-12-10): Settings › History's shelf and About's credits.
+    ("Daruma: nothing earned says nothing", A + "DarumaViews.swift", "            if shelf.isEmpty && failure == nil {", "            if false {", DARUMA),
+    ("Daruma: the oldest first", A + "DarumaViews.swift", "                    ForEach(shelf) { daruma in", "                    ForEach(shelf.reversed()) { daruma in", DARUMA),
+    ("Daruma: never read again", A + "DarumaViews.swift", "        .onChange(of: reads) { _, _ in read() }\n        // Earned or taken back while History stays open, as the month.\n        .onChange(of: model.today) { _, _ in read() }\n", "", DARUMA),
+    ("Daruma: an image missing", A + "DarumaViews.swift", 'asset: "Daruma/done-1", word: "初心"', 'asset: "Daruma/done-one", word: "初心"', DARUMA),
+    ("Daruma: a credit missing", A + "DarumaViews.swift", "ForEach(DarumaArt.all, id: \\.word) { art in", "ForEach(DarumaArt.all.dropLast(), id: \\.word) { art in", DARUMA),
     ("Trash Restore does nothing", A + "TrashViews.swift",
      "        let failed = model.restore(entry)\n", "        let failed: String? = nil\n", TRASH),
     ("Trash keeps a restored row", A + "TrashViews.swift",

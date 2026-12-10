@@ -1,0 +1,24 @@
+# Where each character comes from
+
+All scans are public domain on Wikimedia Commons; the National Palace Museum (Taipei)
+publishes its own under CC BY 4.0, so it is credited in Settings › About. Crop boxes are
+in pixels of the page rendered at the width given (Wikimedia's thumbnailer), top-left
+origin; "up 3x" means the crop was enlarged before tracing.
+
+| File | Word | Master, work | Commons file | Page, render | Crop | From the text |
+|---|---|---|---|---|---|---|
+| chuxin-1 | 初 | 智永《真草千字文》 (cursive column) | NDL853671 真草千字文.pdf (National Diet Library) | p19, 3840 | 2560,800,415,385 | 「篤初誠美」 |
+| chuxin-2 | 心 | 〃 | 〃 | p24, 3840 | 1225,2160,440,245 | 「心動神疲」 |
+| qibu-1 | 起 | 黃庭堅《千字文》 | NPM-故書000602 宋黃庭堅書千文 冊.pdf | p19, 3055 | 666,682,264,263; up 2x | 「起翦頗牧」 |
+| qibu-2 | 步 | 〃 | 〃 | p31, 3055 | 1176,934,213,282; up 2x | 「矩步引領」 |
+| bai | 百 | 王羲之《集王聖教序》 | NPM-贈拓000445 (rubbing) | p10, 3840 | 915,2985,230,270 | 「凡六百五十七部」 |
+| qian | 千 | 顏真卿《多寶塔碑》 | 多宝塔碑.唐.颜真卿.书.清中晚期拓片.东京国立博物馆藏.jpg (Tokyo National Museum) | whole stele, 2540×6200 | 1928,1848,74,84; up 4x | 「流注千福」 |
+| wan | 萬 | 趙孟頫《前後赤壁賦》 | NPM-故書000081 元趙孟頫書前後赤壁賦 卷.pdf | p2, 3840 | 1427,215,190,228; up 4x | 「凌萬頃之茫然」 |
+| dacheng-1 | 達 | 文徵明《四體千字文》, regular script | NPM-故書000103 明文徵明書四體千文 卷.pdf | p5, 3058 | 1997,853,61,63; up 7x | 「左達承明」 |
+| dacheng-2 | 成 | 〃 | 〃 | p4, 3058 | 1402,738,70,66; up 7x | 「閏餘成歲」 |
+| hengxin-1 | 恒 | 柳公權《金剛經》 (Dunhuang rubbing, BnF Pelliot chinois 4503) | 唐 柳公权 金刚经拓本.pdf | p17, 1920 | 497,297,200,206; up 3x | 「如恒河」 |
+| hengxin-2 | 心 | 〃 | 〃 | p27, 1920 | 990,1035,215,165; up 3x | 「若心有住」 |
+| nian | 年 | 蘇軾《黃州寒食詩帖》 | NPM-購書001001 北宋蘇東坡書黃州寒食詩 卷.pdf | p4, 3840 | 2372,240,205,335; up 2x | 「何殊病少年」 |
+| fu | 福 | 米芾《行書三札卷》 | 米芾行书三札卷.png (Palace Museum, Beijing) | original, 17794×2160 | 11445,1100,235,220; up 3x | 「台候起居萬福」 |
+| mantang-1 | 滿 | 懷素《自敘帖》 | NPM-故書000062 唐懷素自敘帖 卷.pdf | p21, 3840 | 1300,2005,275,232 | 「滿座失聲看不及」 |
+| mantang-2 | 堂 | 〃 | 〃 | p15, 3840 | 715,1290,330,290; neighbours painted out | 「驟雨旋風聲滿堂」 |
