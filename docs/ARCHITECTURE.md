@@ -123,8 +123,8 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
                   (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
 DayReflection   localDay (PK), valence (-1…1), bestItemId?, at, updatedAt  (v1.2)
-Award           id = hash(kind, itemId, milestone), kind (e.g. goal.finished),
-                itemId?, localDay, at, ruleVersion, voidedAt?  (v1.3)
+Award           id, kind, itemId?, roundId?, milestone?, localDay, at, ruleVersion, voidedAt?
+                  (SPEC "Daruma", 2026-12-10) ← a fact; its key is (kind, itemId, roundId, milestone)
 ```
 
 - `kind` is `once | habit | goal | link`. SPEC's "Once / Repeating / Counted goal"
@@ -1016,7 +1016,7 @@ was false, because some fact fields change after insert.)
 | CheckIn rows | union by `id`, which is then conflict-free |
 | `CheckIn.rating` | last writer wins by `ratedAt` |
 | `CheckIn.voidedAt` | monotonic: voided on any device means voided everywhere |
-| Award | deterministic `id = hash(kind, itemId, milestone)`, so two devices earning the same milestone produce one row |
+| Award | union by `id`; a key's live award is its earliest non-voided row, so two devices earning the same milestone show one (2026-12-10: the id is no longer a hash of the key, as an award can be voided and earned again) |
 | Plan | union by `id`; void is monotonic |
 | GoalRound | union by `id`; void is monotonic; the current round is the latest non-voided `startedAt` |
 | LaterReview | union by `id`; void is monotonic |
@@ -1044,16 +1044,23 @@ per table.
 
 - Rules are pure functions over facts: `rules(facts) -> [AwardCandidate]`.
 - When a candidate first appears it is **persisted as an `Award` fact** with
-  `ruleVersion`. A later rule change never takes away a badge already earned.
-- **But undo does:** if the CheckIn that triggered an award is voided (e.g. an
-  accidental 30th tick), the award is voided with it, and re-earned on the real
-  30th tick.
+  `ruleVersion`, dated by the tick that reached it. A later rule change never takes
+  away a badge already earned (an award is checked against its own `ruleVersion`).
+- **But undo does** (2026-12-10: by the count, not by one tick): when live facts no
+  longer reach an award's milestone, it is voided, and a new row is inserted when
+  they reach it again. Core's `settleAwards()` runs with `settleBlocks()` on
+  refresh: it inserts the candidates with no live award and voids the live awards
+  with no candidate, in one transaction.
+- **Celebrated once:** the keys already celebrated are a Settings value
+  (`celebratedAwards`), so an award earned again is not celebrated again; awards
+  dated before today, and all of them on the first run, are added to it quietly.
 - **Awards are culture-neutral milestones; themes only change how they look.** Stored
   kinds are neutral (`goal.started`, `goal.halfway`, `goal.finished`,
   `total.milestone(n)`). A **RewardTheme** maps each kind to visuals and one
   short label. Switching theme re-skins every past award; no data changes.
 - Theme catalogue (first is v1.3, others later): **Daruma** (Japan): first eye
-  at start, second eye at finish. Candidates: stamp book (East Asian station
+  at start, second eye at finish; the kinds, words and masters are SPEC "Daruma"
+  (2026-12-10). Candidates: stamp book (East Asian station
   stamps), laurel (Greco-Roman victory), constellation (a star lights up per
   milestone). Themes are data + assets, so adding one needs no schema change.
 - Levels come from lifetime totals, never streaks (SPEC: no shame).

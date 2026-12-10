@@ -61,8 +61,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
      Later"). **Reaching the total means the goal
      is reached:** Clew congratulates you and counting stops until you choose
      *Next round* (same total, from zero), *Raise target*, or *Done* (it leaves the
-     list after the day). Every round stays in the history; the Daruma's second eye
-     comes in v1.3.
+     list after the day). Every round stays in the history; each reached round
+     earns a Daruma (see "Daruma", 2026-12-10).
 3. **Links.** Any item can have a URL. The small link mark after its title opens
    it in the default browser. Pasting a link into `+ add` fills in the page's title,
    which you can edit before saving.
@@ -145,8 +145,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
 
 ## Out of scope for v1 (planned later)
 
-- **Daruma goals and badges.** Paint one eye when a counted goal starts and the
-  second when it's finished. Levels come from lifetime totals.
+- More Daruma milestones (500, 2000…) and an item's own Daruma in its details
+  (*changed* 2026-12-10: Daruma themselves are in scope, see "Daruma").
 - Opt-in AI help beyond Suggest steps, Memory and Notes to tasks: an evening line, "fits today" from Goals & Later,
   a reader (see docs/AGENT.md, v2 2026-11-22).
 - Sync with Dayflow (its local JSON API: `GET /api/day`, `PATCH /api/tasks/:id`).
@@ -657,6 +657,83 @@ stopped daily use, not adding features.
     in the section, not in the menu.
   - **VoiceOver:** each row reads its title and line; the button is "Start a next round
     of Read 2 books".
+
+- **Daruma (user, 2026-12-10).** Badges for what got done, each a Daruma doll with one
+  word on its belly in a master calligrapher's real hand (Design rules: celebrate what
+  got done; lifetime totals only, never streaks, nothing "missing").
+  - **The Daruma:** the app icon's own doll (body, brows, eyes, moustache), its three
+    middle belly stripes left out for the word, written in gold (the stripes' gold)
+    across the belly, the first character of a two-character word a little higher and
+    larger (*user*). The same in light and dark. A **blank eye** is the cream face colour
+    inside its gold ring, no pupil; the doll's left eye (the viewer's right) is painted
+    first, as by custom.
+  - **A colour per kind** (*user*, after a render; the traditional Daruma colours): the
+    painted body is recoloured, its shading kept (the nose marks with it). **Red** (the
+    icon's own) for done; **blue** for goal rounds; **green** for a habit's days; **gold**
+    for days all done, its word in deep red and its side stripes darker so they show;
+    **black** for goal rounds in all, the word in gold. **Purple** is kept for a kind to
+    come.
+  - **The words** are cut from public-domain museum scans of the masters' own works and
+    traced (never a font, never images from sites that do not allow it; *user*): one
+    master per Daruma, a different master for each.
+
+    | Earned by | Word | Master, work |
+    |---|---|---|
+    | 1 done | 初心 | 智永《真草千字文》, cursive |
+    | 10 done | 起步 | 黃庭堅《千字文》 |
+    | 100 done | 百 | 王羲之《集王聖教序》 |
+    | 1,000 done | 千 | 顏真卿《多寶塔碑》 |
+    | 10,000 done | 萬 | 趙孟頫《前後赤壁賦》 |
+    | each goal round reached | 達成 | 文徵明《四體千字文》, regular script |
+    | a habit done on 30 days | 恆心 | 柳公權《金剛經》 (written 恒) |
+    | a habit done on 365 days | 年 | 蘇軾《黃州寒食詩帖》 |
+    | 10 days all done | 福 | 米芾《行書三札卷》 |
+    | 10 goal rounds reached in all | 滿堂 | 懷素《自敘帖》 |
+
+  - **Counting**, from live facts only (an undone tick never counts), as History
+    counts: **done** as Done so far (each item once on each day it has a tick; YouTube,
+    X and Articles items left out; ticks of items deleted since still count); a
+    **habit's days**: distinct days with a live tick, made-up days included; a **goal
+    round** is reached when its live ticks reach its total (an earlier round's total
+    is the one recorded at Next round, as Done so far's dots); **days all done**: days
+    whose ring in History is the filled ✓; **goal rounds reached in all**: every goal's,
+    deleted goals' included.
+  - **Earned once, kept while true:** a Daruma is earned the first time Clew sees its
+    milestone reached, dated by the day of the tick that reached it (the nth done, the
+    tick that took the round to its total, and so on). If undone ticks take the count
+    back below it, it goes; reached again, it comes back, dated anew, and is not
+    celebrated again. A later version that changes a milestone never takes away one
+    already earned. A deleted habit's or goal's own Daruma are not shown while it is in
+    Trash and come back with Restore.
+  - **Past ticks count:** the first launch with Daruma earns everything history
+    already reached, quietly (no celebration), dated by their ticks.
+  - **The eye rite** for goals: a goal's details show its current round's Daruma
+    beside its counts: the left eye painted (the round has begun: the goal was made, or
+    Next round chosen), the right eye blank until the round is reached, then painted.
+    When a tick in the menu reaches the round, its row's congratulation shows the
+    Daruma and the right eye is painted in front of you (about half a second; with
+    Reduce Motion it simply appears).
+  - **The moment** for the others: a tick in the menu that earns a Daruma (other than a
+    goal round's) shows, in the line above Today's rows where "All done for today"
+    shows, the small Daruma and its name ("100 done") for 4 seconds, then that line
+    returns. Several at once show one after another. Earned while the menu is closed
+    (a time block's tick, a reminder's Done): shown once the next time the menu opens
+    that day. Earned on an earlier day (a late tick, a made-up day): quietly. Never a
+    notification. Each Daruma is celebrated at most once, ever.
+  - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
+    earned Daruma in a wrapping grid, about 72 pt, the newest first (same day: in the
+    table's order, goal rounds by title). Under each, its name and date: "100 done",
+    "Walk · 30 days", "Read 2 books" (with "· round 2" when the goal has more than one
+    reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
+    this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
+    None yet: "Your first tick earns the first Daruma." Nothing is shown for what is
+    not earned yet. Read with the rest of History.
+  - **Credits:** Settings › About lists each word, its master and work, and the
+    collection its scan comes from; the sources and the tracing are kept in the
+    repository (design/daruma/).
+  - **VoiceOver:** each Daruma on the shelf is one element: "Daruma, 100 done, earned
+    Monday, December 7, the word 百 by 王羲之"; the goal's details: "Daruma, left eye
+    painted" or "both eyes painted"; the moment is announced ("Daruma earned: 100 done").
 
 - **Trash (user, 2026-12-08).** A way to get back something deleted after its few
   seconds of Undo have passed.
