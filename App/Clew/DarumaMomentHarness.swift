@@ -24,14 +24,16 @@ extension Snapshot {
                 fflush(stdout)
             }
             do {
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: MiddayClock(), zones: SystemTimeZone())
+                let clock = MiddayClock()
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 // Earned before the first launch with Daruma: today's first done.
                 _ = try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Task 1", shape: .today)).id)
                 let read = try clew.addItem(NewItem(title: "Read 2 books", shape: .goal(target: 1))).id
                 let render = ProcessInfo.processInfo.environment["CLEW_DARUMA_RENDER"] != nil
-                // Rendered, the whole list shows: the goal's row is below the tasks.
-                if render { TodayListView.screenHeightForChecks = 2400 }
+                // A tall screen, so the whole list shows whatever the Mac's: the goal's row is
+                // below the tasks, and its eye is painted only in view.
+                TodayListView.screenHeightForChecks = 2400
                 let model = AppModel(clew: clew, notify: false)
                 model.darumaSeconds = 1.5
                 let probe = MomentProbe()
@@ -135,6 +137,108 @@ extension Snapshot {
                 try await waitFor { frame("goalDaruma:both") != nil }
                 report("one reached while the menu is closed waits, and is painted at its next opening",
                        waitedWhileClosed && frame("goalDaruma:both") != nil)
+
+                // Reached in view while another Daruma shows in the line: painted at once, not
+                // after the line's time (GPT Astra review). A second goal's rounds bring the
+                // rounds in all to 10, which shows in the line.
+                let run = try clew.addItem(NewItem(title: "Run", shape: .goal(target: 1))).id
+                while try !clew.darumaShelf().contains(where: { $0.id == "goal.rounds.10" }) {
+                    if try clew.darumaShelf().contains(where: { $0.id.hasPrefix("goal.round.\(run.uuidString)") }) {
+                        try clew.startNextRound(itemId: run)
+                    }
+                    _ = try clew.checkIn(itemId: run)
+                }
+                try clew.startNextRound(itemId: read)
+                model.darumaSeconds = 4
+                model.refresh()
+                try await waitFor { frame("darumaMoment:goal.rounds.10") != nil }
+                try await waitFor { model.darumaEyePainting.isEmpty }
+                let lineShows = frame("darumaMoment:goal.rounds.10") != nil
+                _ = try clew.checkIn(itemId: read)
+                model.refresh()
+                var paintedDuringLine = false
+                for _ in 0..<20 where !paintedDuringLine {
+                    paintedDuringLine = model.darumaEyePainting.contains(read) && frame("darumaMoment:goal.rounds.10") != nil
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                report("a round reached in view while the line shows another is painted at once",
+                       lineShows && paintedDuringLine)
+                try await waitFor(5) { !moment() }
+                model.darumaSeconds = 1.5
+                // Run's next round: its congratulation (both eyes) leaves the list, so the
+                // checks below see only Read's Daruma.
+                try clew.startNextRound(itemId: run)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(500))
+
+                // A short screen: the list scrolls, and a round reached with its row out of
+                // view waits until the row is scrolled into view (GPT Astra review).
+                TodayListView.screenHeightForChecks = 420
+                try clew.startNextRound(itemId: read)
+                model.refresh()
+                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                @MainActor func finders(_ v: NSView) -> [NSView] {
+                    (v is ScrollViewFinder.FinderView ? [v] : []) + v.subviews.flatMap(finders)
+                }
+                guard let host = window.contentView, let scroll = finders(host).first?.enclosingScrollView else {
+                    report("the list scrolls on a short screen", false)
+                    exit(1)
+                }
+                let scroller = ListScroller()
+                scroller.scrollView = scroll
+                /// The goal's Daruma wholly inside the list's visible part.
+                @MainActor func goalInView() -> Bool {
+                    guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both") else { return false }
+                    let r = scroll.convert(scroll.bounds, to: nil)
+                    let list = CGRect(x: r.minX, y: host.bounds.height - r.maxY, width: r.width, height: r.height)
+                    return list.contains(d)
+                }
+                /// Scrolls to the top or the end, whichever puts the goal's row out of (or in) view.
+                @MainActor func scrollGoal(inView: Bool) async throws {
+                    for offset in [0, scroller.maxOffset] {
+                        scroller.offset = offset
+                        try await Task.sleep(for: .milliseconds(300))
+                        if goalInView() == inView { return }
+                    }
+                }
+                try await scrollGoal(inView: false)
+                let outOfView = !goalInView() && scroller.maxOffset > 0
+                GoalDaruma.appeared = []
+                _ = try clew.checkIn(itemId: read)
+                model.refresh()
+                try await waitFor { model.darumaRoundWaits(read) }
+                try await Task.sleep(for: .milliseconds(800))
+                let waitedOutOfView = outOfView && model.darumaRoundWaits(read) && model.darumaEyePainting.isEmpty
+                try await scrollGoal(inView: true)
+                try await waitFor { frame("goalDaruma:both") != nil }
+                report("a round reached with its row out of view waits, and is painted when scrolled into view",
+                       waitedOutOfView && goalInView() && frame("goalDaruma:both") != nil
+                       && GoalDaruma.appeared.first == "left")
+
+                // The same out of view at the rollover: in view the next day, it is not
+                // painted (the next read adds it quietly). The next day its row has left the
+                // list, so the list's report is given to the model directly.
+                try clew.startNextRound(itemId: read)
+                model.refresh()
+                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                try await scrollGoal(inView: false)
+                _ = try clew.checkIn(itemId: read)
+                model.refresh()
+                try await waitFor { model.darumaRoundWaits(read) }
+                // Round 4's painting over (it is marked as painting for 1.5 s).
+                try await waitFor { model.darumaEyePainting.isEmpty }
+                let waitedAgain = !goalInView() && model.darumaRoundWaits(read)
+                clock.shift = 24 * 3600
+                model.rowsInView = model.rowsInView.union([read])
+                var paintedNextDay = false
+                for _ in 0..<30 {
+                    // Painting, not painted: dropped, the round is added quietly and its Daruma
+                    // simply shows both eyes until the list is read again.
+                    if !model.darumaEyePainting.isEmpty { paintedNextDay = true }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                report("one still waiting at the rollover is not painted the next day",
+                       waitedAgain && !paintedNextDay)
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("daruma moment test failed:", error)

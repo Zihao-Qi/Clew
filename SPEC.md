@@ -746,7 +746,8 @@ stopped daily use, not adding features.
     not while it shows a details page or Settings; at the rollover, what was not shown
     is added quietly). A **goal round**: its row's congratulation paints the right eye
     in front of you (about half a second; with Reduce Motion it simply appears), at the
-    same time as the first of the others, if any. **The others**, one after another in the table's
+    same time as the first of the others, if any; a row scrolled out of view keeps the
+    eye blank until it is scrolled wholly into view (GPT Astra review). **The others**, one after another in the table's
     order, each for 4 seconds in the line above Today's rows ("All done for today"'s
     line): the small Daruma and its name ("100 done"); then the line shows what Today
     now calls for. Each is added to the set when it starts showing; one that is no

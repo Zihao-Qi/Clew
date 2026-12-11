@@ -12,6 +12,8 @@ import UserNotifications
 /// in UTC) the checks ran off the day's end at 4 a.m. (2026-12-03).
 final class MiddayClock: Clock, @unchecked Sendable {
     private let offset: TimeInterval
+    /// Moves it on, e.g. a day for the rollover.
+    var shift: TimeInterval = 0
 
     init() {
         let real = Date()
@@ -28,7 +30,7 @@ final class MiddayClock: Clock, @unchecked Sendable {
         offset = (calendar.date(from: parts) ?? real).timeIntervalSince(real)
     }
 
-    func now() -> Date { Date().addingTimeInterval(offset) }
+    func now() -> Date { Date().addingTimeInterval(offset + shift) }
 }
 
 /// Development only: render each screen to a PNG with sample data, then exit.

@@ -1515,9 +1515,20 @@ final class AppModel {
     private(set) var darumaEyePainting: Set<UUID> = []
     /// Today's list is on screen (not a details page or another page of the menu).
     var listShown = false {
-        didSet { if listShown { playDaruma() } else { stopDaruma() } }
+        // Gone, it has no rows in view; shown again, it reports them as it lays them out.
+        didSet { if listShown { playDaruma() } else { rowsInView = []; stopDaruma() } }
     }
     @ObservationIgnored private var darumaPlayer: Task<Void, Never>?
+    /// The rows wholly in view on the list, which reports them as it scrolls: a goal
+    /// round waits, its right eye blank, until its row is in view, so the eye is painted
+    /// in front of you (GPT Astra review of step 2).
+    @ObservationIgnored var rowsInView: Set<UUID> = [] {
+        didSet {
+            guard rowsInView != oldValue, isMenuOpen, listShown, !darumaNews.toCelebrate.isEmpty, let clew else { return }
+            dropOtherDays(clew)
+            announceDaruma(paintRoundsInView(clew))
+        }
+    }
 
     /// The goal has a round reached today and not celebrated yet: its congratulation keeps
     /// the right eye blank for the moment to paint.
@@ -1557,8 +1568,15 @@ final class AppModel {
     /// others; then the others one after another. Each is added to the celebrated ones as
     /// it starts showing; what is not shown waits for the next opening that day.
     func playDaruma() {
-        guard isMenuOpen, listShown, darumaPlayer == nil, let clew else { return }
+        guard isMenuOpen, listShown, let clew else { return }
         guard !darumaNews.toCelebrate.isEmpty else { return }
+        // While one shows in the line, a round in view is still painted at once (GPT Astra
+        // review: it waited for the line's 4 s).
+        guard darumaPlayer == nil else {
+            dropOtherDays(clew)
+            announceDaruma(paintRoundsInView(clew))
+            return
+        }
         startNextDaruma(clew)
         guard darumaShowing != nil else { return }
         darumaPlayer = Task { @MainActor [weak self] in
@@ -1574,38 +1592,59 @@ final class AppModel {
     }
 
     private func startNextDaruma(_ clew: Clew) {
-        // Only today's: one still queued at the rollover is added quietly by the next read
-        // (GPT Astra review).
-        let today = clew.currentDay()
-        darumaNews.toCelebrate.removeAll { $0.day != today }
-        var announced: [String] = []
-        let rounds = darumaNews.toCelebrate.filter { if case .goalRound = $0.kind { true } else { false } }
-        darumaNews.toCelebrate.removeAll { rounds.contains($0) }
-        for round in rounds {
-            // Shown only once it is kept: if the setting cannot be written it is not shown,
-            // and comes again (GPT Astra review).
-            guard case let .goalRound(goal, _) = round.kind, (try? clew.markDarumaCelebrated(round.id)) != nil else { continue }
-            darumaEyePainting.insert(goal)
-            announced.append(round.name)
-            // Painted once: a row drawn again later shows it painted, not painting.
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(1.5))
-                self?.darumaEyePainting.remove(goal)
-            }
-        }
-        while let next = darumaNews.toCelebrate.first {
+        dropOtherDays(clew)
+        var announced = paintRoundsInView(clew)
+        // The others in the table's order; a round out of view stays queued meanwhile.
+        while let next = darumaNews.toCelebrate.first(where: { !Self.isGoalRound($0) }) {
             guard (try? clew.markDarumaCelebrated(next.id)) != nil else {
-                darumaNews.toCelebrate.removeFirst()
+                darumaNews.toCelebrate.removeAll { $0.id == next.id }
                 continue
             }
             darumaShowing = next
             announced.append(next.name)
             break
         }
-        if !announced.isEmpty {
-            let names = announced.formatted(.list(type: .and))
-            AccessibilityNotification.Announcement(String(localized: "Daruma earned: \(names)")).post()
+        announceDaruma(announced)
+    }
+
+    /// Only today's: one still queued at the rollover is added quietly by the next read
+    /// (GPT Astra review).
+    private func dropOtherDays(_ clew: Clew) {
+        let today = clew.currentDay()
+        // Changed only when there is one: the list redraws on any change (GPT Astra review).
+        if darumaNews.toCelebrate.contains(where: { $0.day != today }) {
+            darumaNews.toCelebrate.removeAll { $0.day != today }
         }
+    }
+
+    private static func isGoalRound(_ d: Daruma) -> Bool {
+        if case .goalRound = d.kind { true } else { false }
+    }
+
+    /// Paints the right eye of each waiting round whose row is in view; returns their names.
+    private func paintRoundsInView(_ clew: Clew) -> [String] {
+        var painted: [String] = []
+        for round in darumaNews.toCelebrate {
+            guard case let .goalRound(goal, _) = round.kind, rowsInView.contains(goal) else { continue }
+            darumaNews.toCelebrate.removeAll { $0.id == round.id }
+            // Shown only once it is kept: if the setting cannot be written it is not shown,
+            // and comes again (GPT Astra review).
+            guard (try? clew.markDarumaCelebrated(round.id)) != nil else { continue }
+            darumaEyePainting.insert(goal)
+            painted.append(round.name)
+            // Painted once: a row drawn again later shows it painted, not painting.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                self?.darumaEyePainting.remove(goal)
+            }
+        }
+        return painted
+    }
+
+    private func announceDaruma(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        let list = names.formatted(.list(type: .and))
+        AccessibilityNotification.Announcement(String(localized: "Daruma earned: \(list)")).post()
     }
 
     private func stopDaruma() {

@@ -783,6 +783,17 @@ struct TodayListView: View {
         }
     }
 
+    /// The rows wholly in view, for the Daruma moment: a goal round's eye is painted only
+    /// once its row has scrolled into view (SPEC "Daruma", "The moment").
+    private func reportRowsInView() {
+        let v = rowsViewport
+        let shown = rowFrames.filter { _, f in
+            // Wholly in view, or (a row taller than the list) covering it.
+            !listScrolls || (f.minY >= v.minY - 1 && f.maxY <= v.maxY + 1) || (f.minY <= v.minY && f.maxY >= v.maxY)
+        }
+        model.rowsInView = Set(shown.keys)
+    }
+
     @ViewBuilder
     private func rowsStack() -> some View {
         let today = model.listRows
@@ -883,7 +894,9 @@ struct TodayListView: View {
                         rowsStack()
                     }
                 }
-                .onPreferenceChange(RowFrames.self) { rowFrames = $0 }
+                .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
+                .onChange(of: rowsViewport) { reportRowsInView() }
+                .onChange(of: listScrolls) { reportRowsInView() }
             }
 
             // Imported lists, below the tasks with no heading (SPEC 2026-11-09), then the
