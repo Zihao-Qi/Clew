@@ -214,8 +214,10 @@ extension Snapshot {
                 report("while the band sweeps, During stays where it was", during != nil && during == sweptDuring)
                 /// The band's width through the sweep and after: it never goes back.
                 var bandWidths: [CGFloat] = []
+                /// Never past 1.6 s after Return: the banner goes at 2 s, and on a slow Mac the
+                /// sleeps overran it (CI, 2026-12-11).
                 @MainActor func sampleBand(_ ms: Int) async throws {
-                    for _ in 0..<(ms / 40) {
+                    for _ in 0..<(ms / 40) where ProcessInfo.processInfo.systemUptime - savedAt < 1.6 {
                         if let w = DebugFrames.frames["band\(box.state.bannerShown)"]?.width { bandWidths.append(w) }
                         try await Task.sleep(for: .milliseconds(40))
                     }
@@ -234,7 +236,10 @@ extension Snapshot {
                 // Until it settles (about 0.7 s after Return) and the band has enough samples,
                 // never past 1.6 s: the banner goes at 2 s, and on a slow Mac fixed sleeps ran
                 // past it (CI, 2026-12-11).
-                while ProcessInfo.processInfo.systemUptime - savedAt < 1.6, !(box.state.settled && bandWidths.count > 5) {
+                // Sampled on to 1.4 s, as long as before, so a band going back after it
+                // settles is still seen (GPT Astra review).
+                while ProcessInfo.processInfo.systemUptime - savedAt < 1.6,
+                      !(box.state.settled && bandWidths.count > 5 && ProcessInfo.processInfo.systemUptime - savedAt >= 1.4) {
                     try await sampleBand(40)
                 }
                 report("the banner stays after the sweep, settled", box.isBannerShown && box.state.settled)

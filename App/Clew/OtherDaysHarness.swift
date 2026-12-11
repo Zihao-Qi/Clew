@@ -121,7 +121,7 @@ extension Snapshot {
                     return f
                 }
                 @MainActor func press(_ key: String) async throws {
-                    guard let f = frame(key) else { report("found \(key)", false); return }
+                    guard let f = try await need(key) else { return }
                     try await click(NSPoint(x: f.midX, y: f.midY))
                 }
                 /// `held`: called while the mouse is still down at `p1`.
