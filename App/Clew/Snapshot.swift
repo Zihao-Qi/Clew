@@ -243,11 +243,24 @@ enum Snapshot {
                 /// while this runs (as in the Steps check). Another app in front is said so.
                 var failures = 0, lostFront = false
                 @MainActor func focus() async throws {
-                    for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
-                        if !NSApp.isActive { lostFront = true }
-                        NSApp.activate(ignoringOtherApps: true)
-                        window.makeKeyAndOrderFront(nil)
-                        try await Task.sleep(for: .milliseconds(200))
+                    let top = probe.topQuarter
+                    // Twice at most: the window can lose the keyboard again while the hours
+                    // are put back (GPT Astra review).
+                    for _ in 0..<2 {
+                        var rekeyed = false
+                        for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                            if !NSApp.isActive { lostFront = true }
+                            rekeyed = true
+                            NSApp.activate(ignoringOtherApps: true)
+                            window.makeKeyAndOrderFront(nil)
+                            try await Task.sleep(for: .milliseconds(200))
+                        }
+                        // Taking the keyboard back re-centres the hours on now: they go back
+                        // where they were, so a spot worked out before still hits (CI flake,
+                        // 2026-12-11).
+                        guard rekeyed, let top else { return }
+                        probe.scroll?(top)
+                        try await Task.sleep(for: .milliseconds(300))
                     }
                 }
                 /// Points from the window content's top-left.
@@ -597,8 +610,11 @@ enum Snapshot {
                                                        clickCount: clicks,
                                                        pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
-                @MainActor func click(_ x: CGFloat, _ y: CGFloat, clicks: Int = 1) async throws {
+                /// `y` is read after taking the keyboard back, which re-centres the hours (CI
+                /// flake, 2026-12-11): a spot read before it could miss.
+                @MainActor func click(_ x: CGFloat, _ yNow: @autoclosure () -> CGFloat, clicks: Int = 1) async throws {
                     try await focus()
+                    let y = yNow()
                     // Every press and release posted at once, stamped from one moment (as in
                     // #189: posted with pauses, a busy main thread on CI split a double-click).
                     let start = ProcessInfo.processInfo.systemUptime
@@ -608,8 +624,9 @@ enum Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(400 + 90 * clicks))
                 }
-                @MainActor func drag(_ x: CGFloat, from y0: CGFloat, to y1: CGFloat) async throws {
+                @MainActor func drag(_ x: CGFloat, from y0Now: @autoclosure () -> CGFloat, to y1Now: @autoclosure () -> CGFloat) async throws {
                     try await focus()
+                    let y0 = y0Now(), y1 = y1Now()
                     post(.leftMouseDown, x, y0)
                     try await Task.sleep(for: .milliseconds(50))
                     for i in 1...6 {
@@ -685,9 +702,10 @@ enum Snapshot {
                 }
 
                 // Its bottom edge: the end only.
-                let callBottom = top("call") + TimelineEventView.height(call.start, call.end) - 1
+                // The edges read after focusing (the drag's autoclosures), not before.
+                let callHeight = TimelineEventView.height(call.start, call.end)
                 let before = fake.changes.count
-                try await drag(x, from: callBottom, to: callBottom + 30)
+                try await drag(x, from: top("call") + callHeight - 1, to: top("call") + callHeight - 1 + 30)
                 let resized = fake.changes.count > before ? fake.changes.last : nil
                 report("its bottom edge changes the end by quarter hours",
                        resized?.start == call.start && resized?.end == call.end.addingTimeInterval(1800))
@@ -695,9 +713,8 @@ enum Snapshot {
                 model.undoEventChange()
 
                 // Its top edge: the start only, the end kept (user, 2026-12-01).
-                let callTop = top("call") + 1
                 let beforeTop = fake.changes.count
-                try await drag(x, from: callTop, to: callTop - 30)
+                try await drag(x, from: top("call") + 1, to: top("call") + 1 - 30)
                 let started = fake.changes.count > beforeTop ? fake.changes.last : nil
                 report("its top edge changes the start by quarter hours and keeps the end",
                        started?.start == call.start.addingTimeInterval(-1800) && started?.end == call.end)
@@ -716,9 +733,9 @@ enum Snapshot {
                     return rep.colorAt(x: Int((x * scale).rounded()), y: Int((y * scale).rounded()))?
                         .usingColorSpace(.sRGB)?.brightnessComponent ?? -1
                 }
+                try await focus()   // first: taking the keyboard back re-centres the hours
                 let below = top("call") - 60 + TimelineEventView.height(call.start, call.end) + 3
                 let rest = brightness(below)
-                try await focus()
                 post(.leftMouseDown, x, top("call") + 10)
                 try await Task.sleep(for: .milliseconds(50))
                 for i in 1...6 {
