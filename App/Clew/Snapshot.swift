@@ -587,23 +587,24 @@ enum Snapshot {
                     }
                 }
                 let height = window.contentView!.frame.height
-                func post(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) {
+                func post(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1, at time: TimeInterval? = nil) {
                     number += 1
                     NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: height - y), modifierFlags: [],
-                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       timestamp: time ?? ProcessInfo.processInfo.systemUptime,
                                                        windowNumber: window.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: clicks,
                                                        pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
                 @MainActor func click(_ x: CGFloat, _ y: CGFloat, clicks: Int = 1) async throws {
                     try await focus()
+                    // Every press and release posted at once, stamped from one moment (as in
+                    // #189: posted with pauses, a busy main thread on CI split a double-click).
+                    let start = ProcessInfo.processInfo.systemUptime
                     for n in 1...clicks {
-                        post(.leftMouseDown, x, y, clicks: n)
-                        try await Task.sleep(for: .milliseconds(30))
-                        post(.leftMouseUp, x, y, clicks: n)
-                        try await Task.sleep(for: .milliseconds(60))
+                        post(.leftMouseDown, x, y, clicks: n, at: start + Double((n - 1) * 3) * 0.03)
+                        post(.leftMouseUp, x, y, clicks: n, at: start + Double((n - 1) * 3 + 1) * 0.03)
                     }
-                    try await Task.sleep(for: .milliseconds(400))
+                    try await Task.sleep(for: .milliseconds(400 + 90 * clicks))
                 }
                 @MainActor func drag(_ x: CGFloat, from y0: CGFloat, to y1: CGFloat) async throws {
                     try await focus()
