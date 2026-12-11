@@ -118,8 +118,10 @@ extension Snapshot {
                 @MainActor func sweptNow() -> CGRect? { DebugFrames.frames["sweptText\(box.state.bannerShown)"] }
                 /// Return, then wait until the banner's copy of the text is drawn (a slow Mac
                 /// takes longer), at most until the sweep settles.
+                var savedAt: TimeInterval = 0
                 @MainActor func returnUntilSwept() async throws {
                     key("\r", code: 36)
+                    savedAt = ProcessInfo.processInfo.systemUptime
                     // Drawn, and inside the banner (a slow Mac lays it out a frame later).
                     for _ in 0..<20 where (sweptNow()?.minY ?? -1) < 0 {
                         try await Task.sleep(for: .milliseconds(20))
@@ -229,7 +231,12 @@ extension Snapshot {
                        && saved?.duringTitle == "Write the intro" && !box.isOpen)
                 report("then the banner: Saved. Back to: the task, with its minutes left",
                        box.isBannerShown && box.bannerText?.hasPrefix("Saved. Back to: Write the intro · ") == true)
-                try await sampleBand(880)
+                // Until it settles (about 0.7 s after Return) and the band has enough samples,
+                // never past 1.6 s: the banner goes at 2 s, and on a slow Mac fixed sleeps ran
+                // past it (CI, 2026-12-11).
+                while ProcessInfo.processInfo.systemUptime - savedAt < 1.6, !(box.state.settled && bandWidths.count > 5) {
+                    try await sampleBand(40)
+                }
                 report("the banner stays after the sweep, settled", box.isBannerShown && box.state.settled)
                 print("  band widths", bandWidths.map { Int($0) })
                 report("the band sweeps across and never goes back (user, 2026-11-24)",
@@ -244,8 +251,14 @@ extension Snapshot {
                        title.map { abs($0.height - lineHeight) < 1.5 } == true && back.map { abs($0.height - lineHeight) < 1.5 } == true)
                 let whole = DebugFrames.frames["noteBanner"]
                 report("… and fit inside the banner", whole != nil && [title, back].allSatisfy { $0.map { whole!.contains($0) } == true })
-                try await Task.sleep(for: .milliseconds(1700))
-                report("the banner goes by itself after about 2 seconds (sweep and 1.5 s)", !box.isBannerShown)
+                // Gone by itself: 2 s and a 0.3 s fade after Return, waited for from Return,
+                // not from here (CI, 2026-12-11).
+                while ProcessInfo.processInfo.systemUptime - savedAt < 3.5, box.isBannerShown {
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                let goneAfter = ProcessInfo.processInfo.systemUptime - savedAt
+                report("the banner goes by itself after about 2 seconds (sweep and 1.5 s; \(String(format: "%.1f", goneAfter)) s)",
+                       !box.isBannerShown && goneAfter > 1.9)
 
                 box.open()
                 try await Task.sleep(for: .milliseconds(300))

@@ -243,11 +243,20 @@ enum Snapshot {
                 /// while this runs (as in the Steps check). Another app in front is said so.
                 var failures = 0, lostFront = false
                 @MainActor func focus() async throws {
+                    let top = probe.topQuarter
+                    var rekeyed = false
                     for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
                         if !NSApp.isActive { lostFront = true }
+                        rekeyed = true
                         NSApp.activate(ignoringOtherApps: true)
                         window.makeKeyAndOrderFront(nil)
                         try await Task.sleep(for: .milliseconds(200))
+                    }
+                    // Taking the keyboard back re-centres the hours on now: they go back where
+                    // they were, so a spot worked out before still hits (CI flake, 2026-12-11).
+                    if rekeyed, let top {
+                        probe.scroll?(top)
+                        try await Task.sleep(for: .milliseconds(300))
                     }
                 }
                 /// Points from the window content's top-left.
@@ -597,8 +606,11 @@ enum Snapshot {
                                                        clickCount: clicks,
                                                        pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
                 }
-                @MainActor func click(_ x: CGFloat, _ y: CGFloat, clicks: Int = 1) async throws {
+                /// `y` is read after taking the keyboard back, which re-centres the hours (CI
+                /// flake, 2026-12-11): a spot read before it could miss.
+                @MainActor func click(_ x: CGFloat, _ yNow: @autoclosure () -> CGFloat, clicks: Int = 1) async throws {
                     try await focus()
+                    let y = yNow()
                     // Every press and release posted at once, stamped from one moment (as in
                     // #189: posted with pauses, a busy main thread on CI split a double-click).
                     let start = ProcessInfo.processInfo.systemUptime
@@ -608,8 +620,9 @@ enum Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(400 + 90 * clicks))
                 }
-                @MainActor func drag(_ x: CGFloat, from y0: CGFloat, to y1: CGFloat) async throws {
+                @MainActor func drag(_ x: CGFloat, from y0Now: @autoclosure () -> CGFloat, to y1Now: @autoclosure () -> CGFloat) async throws {
                     try await focus()
+                    let y0 = y0Now(), y1 = y1Now()
                     post(.leftMouseDown, x, y0)
                     try await Task.sleep(for: .milliseconds(50))
                     for i in 1...6 {

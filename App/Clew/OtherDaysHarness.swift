@@ -111,8 +111,11 @@ extension Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(400 + 90 * clicks))
                 }
-                /// A frame the next step needs: its absence fails, never skips the step.
-                @MainActor func need(_ key: String) -> NSRect? {
+                /// A frame the next step needs: its absence fails, never skips the step. Read
+                /// after taking the keyboard back: the window becoming key re-centres the
+                /// timeline on now, which moved a block read before it (CI flake, 2026-12-11).
+                @MainActor func need(_ key: String) async throws -> NSRect? {
+                    try await focus()
                     let f = frame(key)
                     if f == nil { report("found \(key)", false) }
                     return f
@@ -194,7 +197,7 @@ extension Snapshot {
                 DebugFrames.hoverBlock[walked.id]?(false)
                 report("the Delete key over another day's block deletes nothing", (try clew.item(id: walk)) != nil)
                 var lifted = true
-                if let b = need("block:\(walked.id)") {
+                if let b = try await need("block:\(walked.id)") {
                     try await focus()
                     post(.leftMouseDown, NSPoint(x: b.midX, y: b.midY))
                     try await Task.sleep(for: .milliseconds(50))
@@ -210,7 +213,7 @@ extension Snapshot {
                 let still = try clew.timeline(on: yesterday.day).blocks.first?.block.start == walked.start
                 report("… a drag lifts nothing and moves nothing", !lifted && still)
                 // Its bottom edge resizes nothing (no grip).
-                if let b = need("block:\(walked.id)") {
+                if let b = try await need("block:\(walked.id)") {
                     try await focus()
                     post(.leftMouseDown, NSPoint(x: b.midX, y: b.minY + 2))
                     try await Task.sleep(for: .milliseconds(50))
@@ -226,8 +229,8 @@ extension Snapshot {
                            abs(during - b.height) < 1)
                 }
                 /// A point on the shown day's hours clear of the dentist (tomorrow's) and of `avoid`.
-                @MainActor func emptyHours(avoid: [String] = []) -> NSPoint? {
-                    guard let line = need("timelineDay") else { return nil }
+                @MainActor func emptyHours(avoid: [String] = []) async throws -> NSPoint? {
+                    guard let line = try await need("timelineDay") else { return nil }
                     let taken = (["event:dentist"] + avoid).compactMap { frame($0)?.insetBy(dx: 0, dy: -20) }
                     for dy in stride(from: 160, through: 600, by: 40) {
                         let p = NSPoint(x: line.midX + 40, y: line.minY - CGFloat(dy))
@@ -241,14 +244,14 @@ extension Snapshot {
                 let record = String(localized: "Only a task, link, habit or goal with a total can be recorded on an earlier day.")
                 // A step let go over its hours: the steps keep their order, the notice says why.
                 model.notice = nil
-                if let step = need("step:\(notes)"), let to = emptyHours(avoid: away) {
+                if let step = try await need("step:\(notes)"), let to = try await emptyHours(avoid: away) {
                     try await drag(from: NSPoint(x: step.midX, y: step.midY), to: to)
                 }
                 report("a step let go over an earlier day's hours keeps the steps' order, with its notice (\(model.notice ?? "none"))",
                        model.steps(of: talk)?.open.map(\.id) == [slides, notes] && model.notice == record)
                 model.notice = nil
                 // A habit made today has no earlier day: it stays a row, and says why.
-                if let circle = need("circle:\(stretch)"), let to = emptyHours(avoid: away) {
+                if let circle = try await need("circle:\(stretch)"), let to = try await emptyHours(avoid: away) {
                     try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
                 }
                 report("a habit made today let go there is refused with its notice (\(model.notice ?? "none"))",
@@ -257,7 +260,7 @@ extension Snapshot {
                 model.notice = nil
                 // A task let go there is done that day, with its block, and Undo shows.
                 let listed = model.listRows.map(\.id)
-                if let circle = need("circle:\(write)"), let to = emptyHours(avoid: away) {
+                if let circle = try await need("circle:\(write)"), let to = try await emptyHours(avoid: away) {
                     try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
                 }
                 var recorded = try clew.timeline(on: yesterday.day).blocks.first { $0.block.itemId == write }
@@ -265,7 +268,7 @@ extension Snapshot {
                        recorded?.recorded == true && recorded?.block.minutes == 30 && model.row(write) == nil
                        && model.notice == nil && model.lastRecorded?.title == "Write" && frame("undoRecording") != nil)
                 // Its block moves there, keeping its tick: 35 minutes of drag is half an hour.
-                if let r = recorded, let b = need("block:\(r.block.id)") {
+                if let r = recorded, let b = try await need("block:\(r.block.id)") {
                     var card = false
                     try await drag(from: NSPoint(x: b.midX, y: b.midY),
                                    to: NSPoint(x: b.midX, y: b.midY - 35 * TimelineMetrics.pointsPerMinute)) {
@@ -276,16 +279,16 @@ extension Snapshot {
                            card && now?.block.start == r.block.start.addingTimeInterval(1800) && now?.state == .ticked)
                 }
                 // Undo: the tick and the block go, the task is back in its place.
-                if let u = need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }
+                if let u = try await need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }
                 try report("Undo takes the recording back, the task in its place",
                        model.listRows.map(\.id) == listed
                        && (try clew.timeline(on: yesterday.day).blocks.allSatisfy { $0.block.itemId != write }))
                 // Recorded again, then dragged back onto the list: its tick goes.
-                if let circle = need("circle:\(write)"), let to = emptyHours(avoid: away) {
+                if let circle = try await need("circle:\(write)"), let to = try await emptyHours(avoid: away) {
                     try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
                 }
                 recorded = try clew.timeline(on: yesterday.day).blocks.first { $0.block.itemId == write }
-                if let r = recorded, let b = need("block:\(r.block.id)"), let row = need("circle:\(first)") {
+                if let r = recorded, let b = try await need("block:\(r.block.id)"), let row = try await need("circle:\(first)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: row.maxY + 4))
                 }
                 // Let go above First: it lands there, not in its old place below it.
@@ -298,11 +301,11 @@ extension Snapshot {
                 // and it keeps its own place in the list (SPEC step 3).
                 model.notice = nil
                 let habits = model.listRows.map(\.id)
-                if let circle = need("circle:\(reading)"), let to = emptyHours(avoid: away) {
+                if let circle = try await need("circle:\(reading)"), let to = try await emptyHours(avoid: away) {
                     try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
                 }
                 let readBlock = try clew.timeline(on: yesterday.day).blocks.first { $0.block.itemId == reading }
-                if let r = readBlock, let b = need("block:\(r.block.id)"), let row = need("circle:\(first)") {
+                if let r = readBlock, let b = try await need("block:\(r.block.id)"), let row = try await need("circle:\(first)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: row.maxY + 4))
                 }
                 try report("a recorded habit dragged onto the list takes its tick back and keeps its place (\(model.notice ?? "none"))",
@@ -310,7 +313,7 @@ extension Snapshot {
                        && (try clew.recordRefusal(itemId: reading, day: yesterday.day)) == nil   // tick voided
                        && (try clew.timeline(on: yesterday.day).blocks.allSatisfy { $0.block.itemId != reading }))
                 // A double-click on its empty hours: a new task, done that day.
-                if let b = need("block:\(walked.id)") {
+                if let b = try await need("block:\(walked.id)") {
                     try await click(NSPoint(x: b.midX, y: b.minY - 150), clicks: 2)
                     for c in "Called" { try await key(String(c), 0) }
                     try await key("\r", 36)
@@ -320,12 +323,12 @@ extension Snapshot {
                        called?.recorded == true && model.listRows.allSatisfy { $0.item.title != "Called" }
                        && model.lastRecorded?.made == true)
                 // Its Undo deletes it, to the Trash.
-                if let u = need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }
+                if let u = try await need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }
                 try report("Undo deletes a task made there",
                        called != nil && (try called.map { try clew.item(id: $0.block.itemId) }) == .some(nil)
                        && (try clew.trash()).contains { $0.title == "Called" })
                 // A drag on its empty hours opens the name box; Escape closes it.
-                if let b = need("block:\(walked.id)") {
+                if let b = try await need("block:\(walked.id)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.minY - 120), to: NSPoint(x: b.midX, y: b.minY - 200))
                 }
                 let swept = frame("newTaskBox") != nil
@@ -356,7 +359,7 @@ extension Snapshot {
                 // It shows no count (the new round's is not that day's), and a drag lifts nothing.
                 let noCount = frame("block:\(pagesBlock.id)") != nil && frame("blockCount:\(pagesBlock.id)") == nil
                 var pagesLifted = true
-                if let b = need("block:\(pagesBlock.id)") {
+                if let b = try await need("block:\(pagesBlock.id)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: b.midX, y: b.midY - 60)) {
                         pagesLifted = frame("liftedCard") != nil
                     }
@@ -374,8 +377,8 @@ extension Snapshot {
 
                 // A double-click on its block opens the task's details; back on the list, the
                 // same day shows.
-                if let b = need("block:\(walked.id)") { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
-                report("a double-click on another day's block opens its details, and back it shows that day",
+                if let b = try await need("block:\(walked.id)") { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
+                report("a double-click on another day's block opens its details, and back it shows that day (opened \(opened.ids.last == walk), day \(shown().map { "\($0)" } ?? "none"))",
                        opened.ids.last == walk && shown() == yesterday.day)
                 // What next?'s reveal shows today.
                 model.requestReveal(write)
@@ -389,7 +392,7 @@ extension Snapshot {
                 report("› shows tomorrow, with its event", shown() == tomorrow && frame("event:dentist") != nil)
                 // Tomorrow's event moves, as on today.
                 let saved = fake.changes.count
-                if let e = need("event:dentist") {
+                if let e = try await need("event:dentist") {
                     try await drag(from: NSPoint(x: e.midX, y: e.midY),
                                    to: NSPoint(x: e.midX, y: e.midY - 20 * TimelineMetrics.pointsPerMinute))
                 }
@@ -422,7 +425,7 @@ extension Snapshot {
                 // A habit is refused: it stays a row, stopped at the bottom line, and the
                 // notice says why when let go.
                 var stopped = false
-                if let circle = need("circle:\(stretch)"), let to = emptyHours() {
+                if let circle = try await need("circle:\(stretch)"), let to = try await emptyHours() {
                     stopped = try await held(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to) {
                         stoppedBelow() && model.notice == nil
                     }
@@ -434,7 +437,7 @@ extension Snapshot {
                 // A step too: its card shows (review: it vanished), stopped at the bottom
                 // line, and the notice says why when let go.
                 var carded = false
-                if let step = need("step:\(notes)"), let to = emptyHours() {
+                if let step = try await need("step:\(notes)"), let to = try await emptyHours() {
                     // While held: its card at the bottom line, no notice yet.
                     carded = try await held(from: NSPoint(x: step.midX, y: step.midY), to: to) {
                         stoppedBelow() && model.notice == nil
@@ -446,7 +449,7 @@ extension Snapshot {
                        && (try clew.timeline(on: tomorrow).blocks.isEmpty))
                 model.notice = nil
                 // A task: it waits for tomorrow, with its block there.
-                if let circle = need("circle:\(write)"), let to = emptyHours() {
+                if let circle = try await need("circle:\(write)"), let to = try await emptyHours() {
                     try await drag(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to)
                 }
                 var planned = try clew.timeline(on: tomorrow).blocks.first { $0.block.itemId == write }?.block
@@ -454,7 +457,7 @@ extension Snapshot {
                        planned?.minutes == 30 && (try clew.laterDay(itemId: write)) == tomorrow
                        && model.waitingRow(write) != nil && model.today?.rows.contains { $0.id == write } == false)
                 // Its block moves and resizes there: 35 minutes of drag is half an hour.
-                if let p = planned, let b = need("block:\(p.id)") {
+                if let p = planned, let b = try await need("block:\(p.id)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY),
                                    to: NSPoint(x: b.midX, y: b.midY - 35 * TimelineMetrics.pointsPerMinute))
                     let moved = try clew.timeline(on: tomorrow).blocks.first { $0.block.id == p.id }?.block
@@ -462,7 +465,7 @@ extension Snapshot {
                            moved.map { $0.start == p.start.addingTimeInterval(1800) && $0.minutes == 30 } == true)
                     planned = moved
                 }
-                if let p = planned, let b = need("block:\(p.id)") {
+                if let p = planned, let b = try await need("block:\(p.id)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.minY + 2),
                                    to: NSPoint(x: b.midX, y: b.minY + 2 - 35 * TimelineMetrics.pointsPerMinute))
                     let grown = try clew.timeline(on: tomorrow).blocks.first { $0.block.id == p.id }?.block
@@ -470,7 +473,7 @@ extension Snapshot {
                     planned = grown
                 }
                 // A double-click on its empty hours makes a task waiting for that day.
-                if let to = emptyHours(avoid: planned.map { ["block:\($0.id)"] } ?? []) {
+                if let to = try await emptyHours(avoid: planned.map { ["block:\($0.id)"] } ?? []) {
                     try await click(to, clicks: 2)
                     let boxed = frame("newTaskBox") != nil
                     for c in "Call" { try await key(String(c), 0) }
@@ -495,7 +498,7 @@ extension Snapshot {
                 let shop = try clew.addItem(NewItem(title: "Shop", shape: .later)).id
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(500))
-                if let p = planned, let b = need("block:\(p.id)"), let r = need("circle:\(read)"), let sh = need("circle:\(shop)") {
+                if let p = planned, let b = try await need("block:\(p.id)"), let r = try await need("circle:\(read)"), let sh = try await need("circle:\(shop)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: r.maxX + 80, y: (r.minY + sh.maxY) / 2))
                 }
                 let below = model.goalsAndLater.map(\.id).filter { [write, read, shop].contains($0) }
@@ -510,7 +513,7 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(500))
                 let after = tomorrow.adding(days: 1)
                 var tall: CGFloat = 0
-                if let circle = need("circle:\(write)"), let to = emptyHours() {
+                if let circle = try await need("circle:\(write)"), let to = try await emptyHours() {
                     tall = try await held(from: NSPoint(x: circle.maxX + 80, y: circle.midY), to: to) {
                         frame("liftedCard")?.height ?? 0
                     }
@@ -520,7 +523,7 @@ extension Snapshot {
                        abs(tall - 60 * TimelineMetrics.pointsPerMinute) < 3 && moved?.minutes == 60
                        && (try clew.timeline(on: tomorrow).blocks.isEmpty))
                 // Dragged back onto Today's list: on Today now, its day dropped.
-                if let m = moved, let b = need("block:\(m.id)"), let row = need("circle:\(first)") {
+                if let m = moved, let b = try await need("block:\(m.id)"), let row = try await need("circle:\(first)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: row.maxX + 80, y: row.minY + 2))
                 }
                 try report("its block dragged back onto Today's list puts it on Today, its day dropped",
@@ -594,7 +597,7 @@ extension Snapshot {
                 report("control: on today, the Delete key over a block deletes its task", (try clew.item(id: probe)) == nil)
                 // The controls for the steps above: on today the same double-click opens the
                 // name box, and the same row drag places the row.
-                if let line = need("timelineDay") {
+                if let line = try await need("timelineDay") {
                     // After visiting other days, the first drag on today's empty hours still
                     // opens the box (Gemini review: a visit ate it).
                     try await drag(from: NSPoint(x: line.midX, y: line.minY - 180), to: NSPoint(x: line.midX, y: line.minY - 230))
@@ -606,7 +609,7 @@ extension Snapshot {
                     try await key("\u{1b}", 53)
                     // First, not Write: the reveal above remade Write's row, and its old view's
                     // exit removed the new frame's entry.
-                    if let circle = need("circle:\(first)") {
+                    if let circle = try await need("circle:\(first)") {
                         let from = NSPoint(x: circle.maxX + 80, y: circle.midY)
                         try await drag(from: from, to: NSPoint(x: from.x, y: line.minY - 200))
                     }
