@@ -1389,7 +1389,7 @@ struct RowView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 GoalDaruma(reached: true, size: 30, waits: model.darumaRoundWaits(item.id),
-                           paintsEye: model.darumaEyePainting.contains(item.id))
+                           paintsEye: model.darumaEyePainting.contains(item.id), newsPending: model.darumaNewsPending)
                 Text("🎉 Goal reached. Well done!")
                     .font(.callout.weight(.semibold))
             }

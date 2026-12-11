@@ -98,7 +98,11 @@ struct GoalDaruma: View {
     let size: CGFloat
     var waits = false
     var paintsEye = false
+    /// The model is reading whether there is news: one appearing now stays hidden until it
+    /// knows, so a round about to be painted never shows both eyes first.
+    var newsPending = false
     @State private var painted: Bool
+    @State private var settled: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if DEBUG
     /// How each one first showed ("left" or "both"), for the moment's check: a flash of both
@@ -106,9 +110,10 @@ struct GoalDaruma: View {
     @MainActor static var appeared: [String] = []
     #endif
 
-    init(reached: Bool, size: CGFloat, waits: Bool = false, paintsEye: Bool = false) {
-        (self.reached, self.size, self.waits, self.paintsEye) = (reached, size, waits, paintsEye)
+    init(reached: Bool, size: CGFloat, waits: Bool = false, paintsEye: Bool = false, newsPending: Bool = false) {
+        (self.reached, self.size, self.waits, self.paintsEye, self.newsPending) = (reached, size, waits, paintsEye, newsPending)
         _painted = State(initialValue: !(waits || paintsEye))
+        _settled = State(initialValue: !newsPending)
     }
 
     var body: some View {
@@ -117,15 +122,18 @@ struct GoalDaruma: View {
             image(DarumaArt.dacheng.asset).opacity(reached && painted ? 1 : 0)
         }
         .frame(width: size, height: size)
+        .opacity(settled ? 1 : 0)
         .help(DarumaArt.dacheng.credit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(reached ? Text("Daruma, both eyes painted") : Text("Daruma, left eye painted"))
-        .debugFrame(reached && painted ? "goalDaruma:both" : "goalDaruma:left")
-        .onAppear {
-            #if DEBUG
-            Self.appeared.append(reached && painted ? "both" : "left")
-            #endif
-            if paintsEye { paint() }
+        .accessibilityLabel(reached && painted ? Text("Daruma, both eyes painted") : Text("Daruma, left eye painted"))
+        .accessibilityHidden(!settled)
+        .debugFrame(!settled ? "goalDaruma:hidden" : reached && painted ? "goalDaruma:both" : "goalDaruma:left")
+        .onAppear { if settled { shown() } }
+        .onChange(of: newsPending) { _, now in
+            guard !now, !settled else { return }
+            painted = !(waits || paintsEye)
+            settled = true
+            shown()
         }
         .onChange(of: paintsEye) { _, now in
             if now { painted = false; paint() }
@@ -138,6 +146,13 @@ struct GoalDaruma: View {
 
     private func image(_ name: String) -> some View {
         Image(name).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+    }
+
+    private func shown() {
+        #if DEBUG
+        Self.appeared.append(reached && painted ? "both" : "left")
+        #endif
+        if paintsEye { paint() }
     }
 
     private func paint() {

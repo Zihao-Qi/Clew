@@ -114,10 +114,12 @@ extension Snapshot {
                 try clew.startNextRound(itemId: read)
                 model.refresh()
                 try await waitFor { frame("goalDaruma:both") == nil }
+                GoalDaruma.appeared = []
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()
                 let second = try await goalDarumaShows()
-                report("a round reached with the list open is painted at once", second.first == "left" && second.both)
+                report("a round reached with the list open is painted at once, never both eyes first",
+                       second.first == "left" && second.both && GoalDaruma.appeared.first == "left")
 
                 // Round 3, reached while the menu is closed: it waits for the next opening.
                 model.menuClosed()

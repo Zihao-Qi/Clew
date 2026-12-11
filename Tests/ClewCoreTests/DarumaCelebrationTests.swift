@@ -23,8 +23,12 @@ private func at(_ d: Int, _ h: Int) -> Date {
         let first = try clew.darumaNews()
         #expect(first.toCelebrate.isEmpty)
         #expect(first.earned == ["done.1"])
-        // Quietly added: still nothing to celebrate on the next read.
+        // Quietly added: still nothing to celebrate on the next read; one earned after it is
+        // news (the first launch is over).
         #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        let read = try clew.addItem(NewItem(title: "Read", shape: .goal(target: 1))).id
+        _ = try clew.checkIn(itemId: read)
+        #expect(try clew.darumaNews().toCelebrate.map(\.kind) == [.goalRound(goal: read, round: nil)])
     }
 
     /// One earned today is handed out until it starts showing; undone and earned again,
