@@ -324,6 +324,8 @@ final class AppModel {
             let reached = Set((list.rows + list.goalsAndLater).filter(\.isGoalReached).map(\.id))
             dismissedCelebrations.formIntersection(reached)
             timings.mark("focus")
+            readDarumaNews(clew)
+            timings.mark("daruma")
         } catch {
             notice = String(localized: "Couldn't load today's list.")
             timings.mark("failed")   // the step that threw, not the next one (review)
@@ -554,6 +556,7 @@ final class AppModel {
         closeWeekCard()
         // A refusal line never greets the next opening or the next day (SPEC 2026-11-17).
         notice = nil
+        stopDaruma()
     }
 
     /// × on the card, or leaving the list: it does not come back this week.
@@ -1501,6 +1504,117 @@ final class AppModel {
     }
     func nextRound(_ row: TodayRow) { run { try $0.startNextRound(itemId: row.id) } }
     func dismissCelebration(_ row: TodayRow) { dismissedCelebrations.insert(row.id) }
+
+    // MARK: - The Daruma moment (SPEC "Daruma", "The moment")
+
+    /// Earned today and not celebrated yet, read at each refresh.
+    private(set) var darumaNews = DarumaNews(toCelebrate: [], earned: [])
+    /// Shown now in the line above Today's rows, 4 s each.
+    private(set) var darumaShowing: Daruma?
+    /// Goals whose congratulation paints the right eye now.
+    private(set) var darumaEyePainting: Set<UUID> = []
+    /// Today's list is on screen (not a details page or another page of the menu).
+    var listShown = false {
+        didSet { if listShown { playDaruma() } else { stopDaruma() } }
+    }
+    @ObservationIgnored private var darumaPlayer: Task<Void, Never>?
+
+    /// The goal has a round reached today and not celebrated yet: its congratulation keeps
+    /// the right eye blank for the moment to paint.
+    func darumaRoundWaits(_ goal: UUID) -> Bool {
+        darumaNews.toCelebrate.contains { if case .goalRound(goal, _) = $0.kind { true } else { false } }
+    }
+    /// How long each one shows; the checks shorten it.
+    @ObservationIgnored var darumaSeconds: Double = 4
+
+    /// Between a refresh and its news: a goal's Daruma that appears now waits for it.
+    private(set) var darumaNewsPending = false
+    @ObservationIgnored private var darumaReads = 0
+
+    /// The shelf reads the whole history (about 60 ms for three years of a dozen ticks a
+    /// day: GPT Astra review), so it is read off the main actor; only the latest read counts.
+    private func readDarumaNews(_ clew: Clew) {
+        darumaReads += 1
+        let read = darumaReads
+        darumaNewsPending = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let news = try? clew.darumaNews()
+            await MainActor.run { self?.applyDarumaNews(news, read: read) }
+        }
+    }
+
+    private func applyDarumaNews(_ news: DarumaNews?, read: Int) {
+        guard read == darumaReads else { return }
+        darumaNewsPending = false
+        guard let news else { return }
+        darumaNews = news
+        // One no longer earned (undone while it shows) leaves the line.
+        if let showing = darumaShowing, !news.earned.contains(showing.id) { darumaShowing = nil }
+        playDaruma()
+    }
+
+    /// While the menu shows its list: the goal rounds' eyes at once, with the first of the
+    /// others; then the others one after another. Each is added to the celebrated ones as
+    /// it starts showing; what is not shown waits for the next opening that day.
+    func playDaruma() {
+        guard isMenuOpen, listShown, darumaPlayer == nil, let clew else { return }
+        guard !darumaNews.toCelebrate.isEmpty else { return }
+        startNextDaruma(clew)
+        guard darumaShowing != nil else { return }
+        darumaPlayer = Task { @MainActor [weak self] in
+            while let self, let showing = self.darumaShowing {
+                try? await Task.sleep(for: .seconds(self.darumaSeconds))
+                guard !Task.isCancelled else { return }
+                self.darumaNews.toCelebrate.removeAll { $0.id == showing.id }
+                self.darumaShowing = nil
+                self.startNextDaruma(clew)
+            }
+            self?.darumaPlayer = nil
+        }
+    }
+
+    private func startNextDaruma(_ clew: Clew) {
+        // Only today's: one still queued at the rollover is added quietly by the next read
+        // (GPT Astra review).
+        let today = clew.currentDay()
+        darumaNews.toCelebrate.removeAll { $0.day != today }
+        var announced: [String] = []
+        let rounds = darumaNews.toCelebrate.filter { if case .goalRound = $0.kind { true } else { false } }
+        darumaNews.toCelebrate.removeAll { rounds.contains($0) }
+        for round in rounds {
+            // Shown only once it is kept: if the setting cannot be written it is not shown,
+            // and comes again (GPT Astra review).
+            guard case let .goalRound(goal, _) = round.kind, (try? clew.markDarumaCelebrated(round.id)) != nil else { continue }
+            darumaEyePainting.insert(goal)
+            announced.append(round.name)
+            // Painted once: a row drawn again later shows it painted, not painting.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                self?.darumaEyePainting.remove(goal)
+            }
+        }
+        while let next = darumaNews.toCelebrate.first {
+            guard (try? clew.markDarumaCelebrated(next.id)) != nil else {
+                darumaNews.toCelebrate.removeFirst()
+                continue
+            }
+            darumaShowing = next
+            announced.append(next.name)
+            break
+        }
+        if !announced.isEmpty {
+            let names = announced.formatted(.list(type: .and))
+            AccessibilityNotification.Announcement(String(localized: "Daruma earned: \(names)")).post()
+        }
+    }
+
+    private func stopDaruma() {
+        darumaPlayer?.cancel()
+        darumaPlayer = nil
+        if let showing = darumaShowing { darumaNews.toCelebrate.removeAll { $0.id == showing.id } }
+        darumaShowing = nil
+        darumaEyePainting = []
+    }
 
     /// The page title for a pasted link, or nil.
     func fetchTitle(for url: URL) async -> String? {

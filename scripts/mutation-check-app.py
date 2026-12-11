@@ -28,6 +28,7 @@ KEYS = "CLEW_KEYS_TEST"
 LABELS = "CLEW_LABELS_TEST"
 OTHERDAYS = "CLEW_OTHERDAYS_TEST"
 DARUMA = "CLEW_DARUMA_TEST"
+MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -312,6 +313,16 @@ M = [
     ("Daruma: never read again", A + "DarumaViews.swift", "        .onChange(of: reads) { _, _ in read() }\n        // Earned or taken back while History stays open, as the month.\n        .onChange(of: model.today) { _, _ in read() }\n", "", DARUMA),
     ("Daruma: an image missing", A + "DarumaViews.swift", 'asset: "Daruma/done-1", word: "初"', 'asset: "Daruma/done-one", word: "初"', DARUMA),
     ("Daruma: a credit missing", A + "DarumaViews.swift", "ForEach(DarumaArt.all, id: \\.word) { art in", "ForEach(DarumaArt.all.dropLast(), id: \\.word) { art in", DARUMA),
+    ("Daruma moment: never in the top line", A + "TodayListView.swift", "            if let daruma = model.darumaShowing {", "            if let daruma = model.darumaShowing, false {", MOMENT),
+    ("Daruma moment: never leaves the line", A + "AppModel.swift", "                self.darumaShowing = nil\n                self.startNextDaruma(clew)", "                self.startNextDaruma(clew)", MOMENT),
+    ("Daruma moment: played on the details too", A + "AppModel.swift", "        guard isMenuOpen, listShown, darumaPlayer == nil, let clew else { return }", "        guard isMenuOpen, darumaPlayer == nil, let clew else { return }", MOMENT),
+    ("Daruma moment: played with the menu closed", A + "AppModel.swift", "        guard isMenuOpen, listShown, darumaPlayer == nil, let clew else { return }", "        guard listShown, darumaPlayer == nil, let clew else { return }", MOMENT),
+    ("Daruma moment: the shown one not kept", A + "AppModel.swift", "            guard (try? clew.markDarumaCelebrated(next.id)) != nil else {", "            guard true else {", MOMENT),
+    ("Daruma moment: a goal's Daruma shown before its news", A + "DarumaViews.swift", "        _settled = State(initialValue: !newsPending)", "        _settled = State(initialValue: true)", MOMENT),
+    ("Daruma moment: a round's eye painted again", A + "AppModel.swift", "                self?.darumaEyePainting.remove(goal)\n", "", MOMENT),
+    ("Daruma moment: the right eye never painted", A + "AppModel.swift", "            darumaEyePainting.insert(goal)\n", "", MOMENT),
+    ("Daruma moment: a waiting round shows both eyes", A + "DarumaViews.swift", "        _painted = State(initialValue: !(waits || paintsEye))", "        _painted = State(initialValue: !paintsEye)", MOMENT),
+    ("Daruma moment: details show both eyes before it is reached", A + "DetailView.swift", "GoalDaruma(reached: d.progressAmount >= target, size: 52)", "GoalDaruma(reached: true, size: 52)", MOMENT),
     ("Trash Restore does nothing", A + "TrashViews.swift",
      "        let failed = model.restore(entry)\n", "        let failed: String? = nil\n", TRASH),
     ("Trash keeps a restored row", A + "TrashViews.swift",
