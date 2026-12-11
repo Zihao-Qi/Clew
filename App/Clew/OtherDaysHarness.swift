@@ -94,13 +94,22 @@ extension Snapshot {
                 }
                 @MainActor func click(_ p: NSPoint, clicks: Int = 1) async throws {
                     try await focus()
+                    // Every press and release posted at once, stamped 30 ms apart from one
+                    // moment: posted one by one with pauses, a busy main thread on CI spread a
+                    // double-click over two single clicks (2026-12-11).
+                    let start = ProcessInfo.processInfo.systemUptime
                     for n in 1...clicks {
-                        post(.leftMouseDown, p, clicks: n)
-                        try await Task.sleep(for: .milliseconds(30))
-                        post(.leftMouseUp, p, clicks: n)
-                        try await Task.sleep(for: .milliseconds(60))
+                        for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                            number += 1
+                            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                               timestamp: start + Double((n - 1) * 3 + i) * 0.03,
+                                                               windowNumber: window.windowNumber, context: nil,
+                                                               eventNumber: number, clickCount: n,
+                                                               pressure: type == .leftMouseUp ? 0 : 1)!,
+                                            atStart: false)
+                        }
                     }
-                    try await Task.sleep(for: .milliseconds(400))
+                    try await Task.sleep(for: .milliseconds(400 + 90 * clicks))
                 }
                 /// A frame the next step needs: its absence fails, never skips the step.
                 @MainActor func need(_ key: String) -> NSRect? {

@@ -252,17 +252,21 @@ enum Snapshot {
                 @MainActor func mouse(_ x: CGFloat, _ yFromTop: CGFloat, clicks: Int) async throws {
                     try await focus()
                     let p = NSPoint(x: x, y: size.height - yFromTop)
+                    // Every press and release posted at once, stamped from one moment: posted
+                    // with pauses, a busy main thread on CI spread a double-click over two single
+                    // clicks (2026-12-11).
+                    let start = ProcessInfo.processInfo.systemUptime
                     for n in 1...clicks {
                         for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
                             number += 1
                             let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
-                                                       timestamp: ProcessInfo.processInfo.systemUptime + Double(i) * 0.03,
+                                                       timestamp: start + Double((n - 1) * 3 + i) * 0.03,
                                                        windowNumber: window.windowNumber, context: nil, eventNumber: number,
                                                        clickCount: n, pressure: type == .leftMouseDown ? 1 : 0)!
                             NSApp.postEvent(e, atStart: false)
                         }
-                        try await Task.sleep(for: .milliseconds(60))
                     }
+                    try await Task.sleep(for: .milliseconds(90 * clicks))
                     try await Task.sleep(for: .milliseconds(400))
                 }
                 @MainActor func key(_ chars: String, code: UInt16 = 0) async throws {
