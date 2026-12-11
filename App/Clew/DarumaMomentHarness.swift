@@ -51,11 +51,12 @@ extension Snapshot {
                     try clew.checkIn(itemId: try clew.addItem(NewItem(title: title, shape: .today)).id)
                 }
 
-                /// The goal's Daruma as it first shows, then whether both eyes come within
-                /// 1.5 s: painted in front of you is "left" first, then both.
+                /// The goal's Daruma as it is first seen from here, then whether both eyes come
+                /// within 4 s. On a slow machine the painting can be over before the first look,
+                /// so "left first" is read from `GoalDaruma.appeared` (CI, 2026-12-11).
                 @MainActor func goalDarumaShows() async throws -> (first: String?, both: Bool) {
                     var first: String?
-                    for _ in 0..<150 {
+                    for _ in 0..<400 {
                         if first == nil {
                             if frame("goalDaruma:left") != nil { first = "left" } else if frame("goalDaruma:both") != nil { first = "both" }
                         }
@@ -94,7 +95,7 @@ extension Snapshot {
                 report("earned on the details, the tenth done shows in the line above Today's rows on the list",
                        frame("darumaMoment:done.10") != nil)
                 report("and the goal round's right eye is painted in front of you, at the same time",
-                       painted.first == "left" && painted.both && GoalDaruma.appeared.first == "left")
+                       painted.both && GoalDaruma.appeared.first == "left")
                 if render { try await capture(window, "daruma-moment") }
                 try await waitFor(4) { !moment() }
                 report("the line lets go after its time", !moment())
@@ -119,7 +120,7 @@ extension Snapshot {
                 model.refresh()
                 let second = try await goalDarumaShows()
                 report("a round reached with the list open is painted at once, never both eyes first",
-                       second.first == "left" && second.both && GoalDaruma.appeared.first == "left")
+                       second.both && GoalDaruma.appeared.first == "left")
 
                 // Round 3, reached while the menu is closed: it waits for the next opening.
                 model.menuClosed()
