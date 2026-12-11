@@ -104,6 +104,11 @@ struct ClewApp: App {
             Snapshot.startKeysTest()
             return
         }
+        if ProcessInfo.processInfo.environment["CLEW_DARUMA_MOMENT_TEST"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startDarumaMomentTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_DARUMA_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startDarumaTest()

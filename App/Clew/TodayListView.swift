@@ -840,8 +840,15 @@ struct TodayListView: View {
                 LateTickLine(late: late, today: model.today?.day, model: model)
             }
             // "All done for today" only when everything counted is done; otherwise the
-            // empty states as before (SPEC 2026-11-15).
-            if model.today?.allDone == true {
+            // empty states as before (SPEC 2026-11-15). A Daruma just earned takes the
+            // line for its 4 seconds (SPEC "Daruma", "The moment").
+            if let daruma = model.darumaShowing {
+                DarumaMomentLine(daruma: daruma)
+                    .padding(.top, 10)
+                    .padding(.bottom, model.listRows.isEmpty ? 4 : 0)
+                    .transition(.opacity)
+                    .id(daruma.id)
+            } else if model.today?.allDone == true {
                 Text("All done for today")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -1055,6 +1062,10 @@ struct TodayListView: View {
         }
         .background { keyButtons }
         .onChange(of: model.menuCloses) { keyRow = nil }
+        // The Daruma moment plays only while the list shows (SPEC "Daruma").
+        .onAppear { model.listShown = true }
+        .onDisappear { model.listShown = false }
+        .animation(.easeInOut(duration: 0.3), value: model.darumaShowing)
         .onChange(of: keyRows) { _, rows in if let id = keyRow, !rows.contains(id) { keyRow = nil } }
         // One space for the timeline and the rows, so a row can be dragged onto an hour.
         .coordinateSpace(name: Self.listSpace)
@@ -1372,11 +1383,16 @@ struct RowView: View {
     }
 
     /// SPEC: reaching the count means the goal is reached. Congratulate, then offer
-    /// a next round or a higher bar. (The Daruma's second eye comes in v1.3.)
+    /// a next round or a higher bar. The round's Daruma has both eyes painted; reached
+    /// just now, the right eye is painted in front of you (SPEC "Daruma", "The moment").
     private var celebration: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("🎉 Goal reached. Well done!")
-                .font(.callout.weight(.semibold))
+            HStack(spacing: 8) {
+                GoalDaruma(reached: true, size: 30, waits: model.darumaRoundWaits(item.id),
+                           paintsEye: model.darumaEyePainting.contains(item.id))
+                Text("🎉 Goal reached. Well done!")
+                    .font(.callout.weight(.semibold))
+            }
             HStack(spacing: 8) {
                 Button("Next round") { model.nextRound(row) }
                     .accessibilityLabel(Text("Start a next round of \(item.title)"))

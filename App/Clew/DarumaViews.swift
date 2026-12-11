@@ -49,6 +49,107 @@ struct DarumaArt {
     var credit: String { String(localized: "\(word) · \(master)\(work)") }
 }
 
+extension Daruma {
+    /// "100 done", "Walk · 30 days", "Read 2 books · round 2", "10 days all done", "10 goal rounds".
+    var name: String {
+        let title = self.title ?? ""
+        switch kind {
+        case let .done(n): return String(localized: "\(n.formatted()) done")
+        case .goalRound: return round.map { String(localized: "\(title) · round \($0)") } ?? title
+        case let .habitDays(_, n): return String(localized: "\(title) · \(n) days")
+        case let .daysAllDone(n): return String(localized: "\(n) days all done")
+        case let .goalRounds(n): return String(localized: "\(n) goal rounds")
+        }
+    }
+}
+
+/// The moment (SPEC "Daruma"): a Daruma just earned, for 4 seconds in the line above
+/// Today's rows: the small Daruma and its name.
+struct DarumaMomentLine: View {
+    let daruma: Daruma
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let art = DarumaArt.of(daruma.kind) {
+                Image(art.asset)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 30, height: 30)
+                    .help(art.credit)
+            }
+            Text(verbatim: daruma.name)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Daruma earned: \(daruma.name)"))
+        .debugFrame("darumaMoment:\(daruma.id)")
+    }
+}
+
+/// A goal round's Daruma (SPEC "Daruma", "The eye rite"): the left eye painted when the
+/// round has begun, the right one when it is reached. On the congratulation, a round not
+/// celebrated yet (`waits`) keeps its right eye blank until the moment paints it in front
+/// of you (`paintsEye`: about half a second; with Reduce Motion it simply appears).
+struct GoalDaruma: View {
+    let reached: Bool
+    let size: CGFloat
+    var waits = false
+    var paintsEye = false
+    @State private var painted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if DEBUG
+    /// How each one first showed ("left" or "both"), for the moment's check: a flash of both
+    /// eyes lasts one frame, too short to see from outside.
+    @MainActor static var appeared: [String] = []
+    #endif
+
+    init(reached: Bool, size: CGFloat, waits: Bool = false, paintsEye: Bool = false) {
+        (self.reached, self.size, self.waits, self.paintsEye) = (reached, size, waits, paintsEye)
+        _painted = State(initialValue: !(waits || paintsEye))
+    }
+
+    var body: some View {
+        ZStack {
+            image(DarumaArt.dacheng.asset + "-begun")
+            image(DarumaArt.dacheng.asset).opacity(reached && painted ? 1 : 0)
+        }
+        .frame(width: size, height: size)
+        .help(DarumaArt.dacheng.credit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(reached ? Text("Daruma, both eyes painted") : Text("Daruma, left eye painted"))
+        .debugFrame(reached && painted ? "goalDaruma:both" : "goalDaruma:left")
+        .onAppear {
+            #if DEBUG
+            Self.appeared.append(reached && painted ? "both" : "left")
+            #endif
+            if paintsEye { paint() }
+        }
+        .onChange(of: paintsEye) { _, now in
+            if now { painted = false; paint() }
+        }
+        .onChange(of: waits) { _, now in
+            // Waiting again (the menu closed before it showed), or added quietly instead.
+            if now { painted = false } else if !paintsEye { painted = true }
+        }
+    }
+
+    private func image(_ name: String) -> some View {
+        Image(name).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+    }
+
+    private func paint() {
+        guard !painted else { return }
+        if reduceMotion { painted = true; return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.easeIn(duration: 0.5)) { painted = true }
+        }
+    }
+}
+
 /// Settings › History › Daruma: every Daruma earned, the newest first (SPEC "Daruma").
 struct DarumaShelfSection: View {
     let model: AppModel
@@ -111,7 +212,7 @@ private struct DarumaCell: View {
                     .frame(width: 64, height: 64)
                     .debugFrame("darumaImage:\(daruma.id)")
             }
-            Text(verbatim: Self.name(daruma))
+            Text(verbatim: daruma.name)
                 .font(.caption)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -126,18 +227,6 @@ private struct DarumaCell: View {
         .debugFrame("daruma:\(daruma.id)")
     }
 
-    /// "100 done", "Walk · 30 days", "Read 2 books · round 2", "10 days all done", "10 goal rounds".
-    static func name(_ d: Daruma) -> String {
-        let title = d.title ?? ""
-        switch d.kind {
-        case let .done(n): return String(localized: "\(n.formatted()) done")
-        case .goalRound: return d.round.map { String(localized: "\(title) · round \($0)") } ?? title
-        case let .habitDays(_, n): return String(localized: "\(title) · \(n) days")
-        case let .daysAllDone(n): return String(localized: "\(n) days all done")
-        case let .goalRounds(n): return String(localized: "\(n) goal rounds")
-        }
-    }
-
     /// "Dec 7", with the year when not this year.
     static func date(_ day: LocalDay, thisYear: Int?) -> String {
         guard let date = noon(day) else { return day.description }
@@ -149,8 +238,8 @@ private struct DarumaCell: View {
     /// "Daruma, 100 done, earned Monday, December 7, the word 百 by 王羲之".
     static func spoken(_ d: Daruma, art: DarumaArt?) -> String {
         let when = noon(d.day).map { $0.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? d.day.description
-        guard let art else { return String(localized: "Daruma, \(name(d)), earned \(when)") }
-        return String(localized: "Daruma, \(name(d)), earned \(when), the word \(art.word) by \(art.master)")
+        guard let art else { return String(localized: "Daruma, \(d.name), earned \(when)") }
+        return String(localized: "Daruma, \(d.name), earned \(when), the word \(art.word) by \(art.master)")
     }
 
     /// A LocalDay is a Gregorian date, whatever the system's calendar (GPT Astra review).

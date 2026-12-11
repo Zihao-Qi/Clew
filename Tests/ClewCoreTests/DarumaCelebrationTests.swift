@@ -1,0 +1,99 @@
+import ClewCore
+import ClewDomain
+import Foundation
+import Testing
+
+private func at(_ d: Int, _ h: Int) -> Date {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "America/New_York")!
+    return cal.date(from: DateComponents(year: 2026, month: 11, day: d, hour: h))!
+}
+
+/// SPEC "Daruma" (2026-12-10), "Celebrated once": each Daruma is celebrated at most once.
+@Suite struct DarumaCelebrationTests {
+    let store = FakeStore()
+    let clock = TestClock(at(1, 9))
+    var clew: Clew { Clew(store: store, clock: clock, zones: FixedZone("America/New_York")) }
+
+    func task(_ title: String) throws -> UUID { try clew.addItem(NewItem(title: title, shape: .today)).id }
+
+    /// The first launch with Daruma adds every earned one quietly, today's too.
+    @Test func theFirstLaunchAddsEveryEarnedOneQuietly() throws {
+        _ = try clew.checkIn(itemId: try task("Write"))
+        let first = try clew.darumaNews()
+        #expect(first.toCelebrate.isEmpty)
+        #expect(first.earned == ["done.1"])
+        // Quietly added: still nothing to celebrate on the next read.
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
+    /// One earned today is handed out until it starts showing; undone and earned again,
+    /// it is not celebrated twice.
+    @Test func oneEarnedTodayIsCelebratedOnce() throws {
+        _ = try clew.darumaNews()                      // the first launch, nothing earned
+        let write = try task("Write")
+        let tick = try clew.checkIn(itemId: write)
+        #expect(try clew.darumaNews().toCelebrate.map(\.kind) == [.done(1)])
+        // Not shown yet (the menu was on a details page): still handed out.
+        #expect(try clew.darumaNews().toCelebrate.map(\.kind) == [.done(1)])
+        try clew.markDarumaCelebrated("done.1")
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        try clew.voidCheckIn(id: tick.id, reason: "undo")
+        #expect(try clew.darumaNews().earned.isEmpty)
+        _ = try clew.checkIn(itemId: write)
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
+    /// Undone before it showed: it is no longer handed out.
+    @Test func oneUndoneBeforeItShowsIsDropped() throws {
+        _ = try clew.darumaNews()
+        let tick = try clew.checkIn(itemId: try task("Write"))
+        #expect(try clew.darumaNews().toCelebrate.count == 1)
+        try clew.voidCheckIn(id: tick.id, reason: "undo")
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
+    /// One dated before today (a made-up day, or one not shown before the rollover) is
+    /// added quietly.
+    @Test func oneDatedBeforeTodayIsAddedQuietly() throws {
+        _ = try clew.darumaNews()
+        let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+        clock.set(at(3, 9))
+        _ = try clew.makeUp(itemId: walk, day: LocalDay(year: 2026, month: 11, day: 2)!)
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        // A goal reached on day 3, the menu never shown that day: on day 4 it is added
+        // quietly, not just left out (with the clock set back to day 3 it is not news).
+        let read = try clew.addItem(NewItem(title: "Read", shape: .goal(target: 1))).id
+        _ = try clew.checkIn(itemId: read)
+        clock.set(at(4, 9))
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        clock.set(at(3, 20))
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        #expect(try clew.darumaNews().earned.contains("goal.round.\(read.uuidString).first"))
+    }
+
+    /// The celebrated set only grows: a Daruma no longer earned stays in it.
+    @Test func theCelebratedOnesAreKept() throws {
+        _ = try clew.darumaNews()
+        let write = try task("Write")
+        var tick = try clew.checkIn(itemId: write)
+        try clew.markDarumaCelebrated("done.1")
+        try clew.voidCheckIn(id: tick.id, reason: "undo")
+        _ = try clew.checkIn(itemId: try task("Read"))        // another done.1, earned anew
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+        tick = try clew.checkIn(itemId: write)
+        // A second done.10 later: celebrating it keeps done.1.
+        for n in 1...8 { _ = try clew.checkIn(itemId: try task("T\(n)")) }
+        #expect(try clew.darumaNews().toCelebrate.map(\.kind) == [.done(10)])
+        try clew.markDarumaCelebrated("done.10")
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
+    /// Several earned at once come in the table's order.
+    @Test func severalComeInTheTablesOrder() throws {
+        _ = try clew.darumaNews()
+        let read = try clew.addItem(NewItem(title: "Read", shape: .goal(target: 1))).id
+        _ = try clew.checkIn(itemId: read)
+        #expect(try clew.darumaNews().toCelebrate.map(\.kind) == [.done(1), .goalRound(goal: read, round: nil)])
+    }
+}

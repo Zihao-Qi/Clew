@@ -133,6 +133,8 @@ struct DetailView: View {
     private func statTiles(_ d: ItemDetails) -> some View {
         HStack(alignment: .top, spacing: 8) {
             if let target = d.item.progress.target {
+                // The current round's Daruma (SPEC "Daruma", "The eye rite").
+                GoalDaruma(reached: d.progressAmount >= target, size: 52)
                 tile(value: "\(d.progressAmount)/\(target)", label: Text("This round"))
                 tile(value: "\(d.stats.roundsFinished ?? 0)", label: Text("Rounds done"))
                 tile(value: "\(d.stats.totalAmount)", label: Text("All time"))

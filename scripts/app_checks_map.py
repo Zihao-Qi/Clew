@@ -4,7 +4,8 @@
 AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"
 MAKEUP, ARTICLES, DAYS, TRASH = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST"
 KEYS, LABELS, OTHERDAYS, DARUMA = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST", "CLEW_OTHERDAYS_TEST", "CLEW_DARUMA_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA}
+MOMENT = "CLEW_DARUMA_MOMENT_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -29,7 +30,9 @@ COVERS = {
     "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
     "App/Clew/OtherDaysHarness.swift": {OTHERDAYS},
-    "App/Clew/DarumaViews.swift": {DARUMA}, "App/Clew/DarumaHarness.swift": {DARUMA},
+    # The moment and the goal's Daruma are on the list and the details (SPEC "Daruma").
+    "App/Clew/DarumaViews.swift": ALL, "App/Clew/DarumaHarness.swift": {DARUMA},
+    "App/Clew/DarumaMomentHarness.swift": {MOMENT},
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
     "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
@@ -55,7 +58,7 @@ COVERS = {
 # what is not part of the app (docs, the extension, its gateway, tests, other scripts)
 # under none.
 PREFIXES = [("Sources/ClewDomain/", ALL), ("Sources/ClewCore/", ALL), ("Sources/ClewStore/", ALL),
-            ("Sources/ClewAI/", {AI}), ("Sources/ClewAgent/", {AI}), ("App/Clew/Assets.xcassets/Daruma/", {DARUMA}), ("App/Clew/Assets.xcassets/", set()),
+            ("Sources/ClewAI/", {AI}), ("Sources/ClewAgent/", {AI}), ("App/Clew/Assets.xcassets/Daruma/", {DARUMA, MOMENT}), ("App/Clew/Assets.xcassets/", set()),
             ("Sources/ClewGateway/", set()), ("design/daruma/", {DARUMA}), ("Extension/", set()), ("Contract/", set()), ("Tests/", set()), ("docs/", set()),
             ("scripts/", set()), ("Casks/", set()), (".github/", set()), (".claude/", set())]
 NONE_FILES = {"SPEC.md", "AGENTS.md", "README.md", "CHANGELOG.md", ".gitignore"}

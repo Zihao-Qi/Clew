@@ -727,8 +727,9 @@ stopped daily use, not adding features.
     its counts (the one Daruma an item's details show; *Out of scope* keeps the rest
     for later): the left eye painted (the round has begun), the right eye blank until
     the round is reached, then painted. On a reached goal's row, its congratulation
-    shows the Daruma with both eyes painted on the days it shows. Shelf Daruma have
-    both eyes painted.
+    shows the Daruma with both eyes painted on the days it shows (a round not celebrated
+    yet keeps its right eye blank until the moment paints it). Shelf Daruma have both
+    eyes painted.
   - **Celebrated once:** Clew keeps the Daruma already celebrated, by key (done n; a
     goal round: the goal and its round; a habit's n days: the habit and n; days all
     done n; goal rounds n), in its settings (exported and backed up; two Macs would
@@ -753,7 +754,7 @@ stopped daily use, not adding features.
     day. Never a notification. The Daruma's red (and 福's deep-red word) is the doll's
     paint, a celebration: never a mark of something not done (Design rules: no red).
   - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
-    earned Daruma in a wrapping grid, about 72 pt, the newest first (same day: in the
+    earned Daruma in a wrapping grid, about 64 pt, the newest first (same day: in the
     table's order; habits and goals by title, then by when they were made, then by
     their identity; a goal's rounds in order). Under each, its name and date: "100 done",
     "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
