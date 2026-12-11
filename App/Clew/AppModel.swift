@@ -1524,7 +1524,7 @@ final class AppModel {
     /// in front of you (GPT Astra review of step 2).
     @ObservationIgnored var rowsInView: Set<UUID> = [] {
         didSet {
-            guard rowsInView != oldValue, isMenuOpen, listShown, let clew else { return }
+            guard rowsInView != oldValue, isMenuOpen, listShown, !darumaNews.toCelebrate.isEmpty, let clew else { return }
             dropOtherDays(clew)
             announceDaruma(paintRoundsInView(clew))
         }
@@ -1568,8 +1568,15 @@ final class AppModel {
     /// others; then the others one after another. Each is added to the celebrated ones as
     /// it starts showing; what is not shown waits for the next opening that day.
     func playDaruma() {
-        guard isMenuOpen, listShown, darumaPlayer == nil, let clew else { return }
+        guard isMenuOpen, listShown, let clew else { return }
         guard !darumaNews.toCelebrate.isEmpty else { return }
+        // While one shows in the line, a round in view is still painted at once (GPT Astra
+        // review: it waited for the line's 4 s).
+        guard darumaPlayer == nil else {
+            dropOtherDays(clew)
+            announceDaruma(paintRoundsInView(clew))
+            return
+        }
         startNextDaruma(clew)
         guard darumaShowing != nil else { return }
         darumaPlayer = Task { @MainActor [weak self] in
@@ -1604,7 +1611,10 @@ final class AppModel {
     /// (GPT Astra review).
     private func dropOtherDays(_ clew: Clew) {
         let today = clew.currentDay()
-        darumaNews.toCelebrate.removeAll { $0.day != today }
+        // Changed only when there is one: the list redraws on any change (GPT Astra review).
+        if darumaNews.toCelebrate.contains(where: { $0.day != today }) {
+            darumaNews.toCelebrate.removeAll { $0.day != today }
+        }
     }
 
     private static func isGoalRound(_ d: Daruma) -> Bool {

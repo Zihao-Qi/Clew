@@ -138,6 +138,39 @@ extension Snapshot {
                 report("one reached while the menu is closed waits, and is painted at its next opening",
                        waitedWhileClosed && frame("goalDaruma:both") != nil)
 
+                // Reached in view while another Daruma shows in the line: painted at once, not
+                // after the line's time (GPT Astra review). A second goal's rounds bring the
+                // rounds in all to 10, which shows in the line.
+                let run = try clew.addItem(NewItem(title: "Run", shape: .goal(target: 1))).id
+                while try !clew.darumaShelf().contains(where: { $0.id == "goal.rounds.10" }) {
+                    if try clew.darumaShelf().contains(where: { $0.id.hasPrefix("goal.round.\(run.uuidString)") }) {
+                        try clew.startNextRound(itemId: run)
+                    }
+                    _ = try clew.checkIn(itemId: run)
+                }
+                try clew.startNextRound(itemId: read)
+                model.darumaSeconds = 4
+                model.refresh()
+                try await waitFor { frame("darumaMoment:goal.rounds.10") != nil }
+                try await waitFor { model.darumaEyePainting.isEmpty }
+                let lineShows = frame("darumaMoment:goal.rounds.10") != nil
+                _ = try clew.checkIn(itemId: read)
+                model.refresh()
+                var paintedDuringLine = false
+                for _ in 0..<20 where !paintedDuringLine {
+                    paintedDuringLine = model.darumaEyePainting.contains(read) && frame("darumaMoment:goal.rounds.10") != nil
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                report("a round reached in view while the line shows another is painted at once",
+                       lineShows && paintedDuringLine)
+                try await waitFor(5) { !moment() }
+                model.darumaSeconds = 1.5
+                // Run's next round: its congratulation (both eyes) leaves the list, so the
+                // checks below see only Read's Daruma.
+                try clew.startNextRound(itemId: run)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(500))
+
                 // A short screen: the list scrolls, and a round reached with its row out of
                 // view waits until the row is scrolled into view (GPT Astra review).
                 TodayListView.screenHeightForChecks = 420
