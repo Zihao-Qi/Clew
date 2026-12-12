@@ -93,6 +93,25 @@ private func at(_ d: Int, _ h: Int) -> Date {
         #expect(try clew.darumaNews().toCelebrate.isEmpty)
     }
 
+    /// An existing installation already celebrated the first tick. On upgrade the
+    /// newly supported seventh day is in the past; only today's other habit is news.
+    @Test func pastHabitMilestonesAreQuietWhileTodaysAreNews() throws {
+        let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+        let swim = try clew.addItem(NewItem(title: "Swim", shape: .habit(.daily))).id
+        for day in 1...8 {
+            clock.set(at(day, 9))
+            if day <= 7 { _ = try clew.checkIn(itemId: walk) }
+            if day >= 2 { _ = try clew.checkIn(itemId: swim) }
+        }
+        try clew.markDarumaCelebrated("done.1")
+        try clew.markDarumaCelebrated("done.10")
+        let news = try clew.darumaNews()
+        #expect(news.earned.contains("habit.days.\(walk.uuidString).7"))
+        #expect(news.toCelebrate.map(\.kind) == [.habitDays(habit: swim, days: 7)])
+        clock.set(at(7, 10))
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
     /// Several earned at once come in the table's order.
     @Test func severalComeInTheTablesOrder() throws {
         _ = try clew.darumaNews()

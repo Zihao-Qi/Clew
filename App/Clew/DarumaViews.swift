@@ -33,10 +33,18 @@ struct DarumaArt {
                                collection: "National Palace Museum, Taipei",
                                meaning: "One hundred", excerpt: "「凡六百五十七部」",
                                source: commons("NPM-贈拓000445 唐懷仁集王聖教序.pdf", page: 10))
+    static let deng = DarumaArt(asset: "Daruma/done-500", word: "登", master: "俞和", work: "《篆隸千文》",
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Ascend", excerpt: "「學優登仕」",
+                                source: commons("NPM-故書000175 元俞和篆隸千文 冊.pdf", page: 12))
     static let qian = DarumaArt(asset: "Daruma/done-1000", word: "千", master: "顏真卿", work: "《多寶塔碑》",
                                 collection: "Tokyo National Museum",
                                 meaning: "One thousand", excerpt: "「流注千福」",
                                 source: commons("多宝塔碑.唐.颜真卿.书.清中晚期拓片.东京国立博物馆藏.jpg"))
+    static let yuan = DarumaArt(asset: "Daruma/done-5000", word: "遠", master: "康熙", work: "《御書千字文》",
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Far", excerpt: "「曠遠綿邈」",
+                                source: commons("NPM-故書001125 清康熙御書千字文 卷.pdf", page: 13))
     static let wan = DarumaArt(asset: "Daruma/done-10000", word: "萬", master: "趙孟頫", work: "《前後赤壁賦》",
                                collection: "National Palace Museum, Taipei",
                                meaning: "Ten thousand", excerpt: "「凌萬頃之茫然」",
@@ -45,10 +53,18 @@ struct DarumaArt {
                                    collection: "National Palace Museum, Taipei",
                                    meaning: "Achievement", excerpt: "「閏餘成歲」",
                                    source: commons("NPM-故書000103 明文徵明書四體千文 卷.pdf", page: 4))
+    static let qi = DarumaArt(asset: "Daruma/habit-7", word: "起", master: "祝允明", work: "《千字文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Begin", excerpt: "「起翦頗牧」",
+                              source: commons("NPM-故書000177 明祝允明書千字文 冊.pdf", page: 17))
     static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆", master: "柳公權", work: "《金剛經》",
                                    collection: "Bibliothèque nationale de France",
                                    meaning: "Constancy (written 恒)", excerpt: "「如恒河」",
                                    source: commons("唐 柳公权 金刚经拓本.pdf", page: 17))
+    static let chang = DarumaArt(asset: "Daruma/habit-100", word: "常", master: "文彭", work: "《千文》",
+                                 collection: "National Palace Museum, Taipei",
+                                 meaning: "Steadiness", excerpt: "「四大五常」",
+                                 source: commons("NPM-故書000183 明文彭書千文 冊.pdf", page: 3))
     static let nian = DarumaArt(asset: "Daruma/habit-365", word: "年", master: "蘇軾", work: "《黃州寒食詩帖》",
                                 collection: "National Palace Museum, Taipei",
                                 meaning: "Year", excerpt: "「何殊病少年」",
@@ -57,21 +73,37 @@ struct DarumaArt {
                               collection: "Palace Museum, Beijing",
                               meaning: "Good fortune", excerpt: "「台候起居萬福」",
                               source: commons("米芾行书三札卷.png"))
+    static let he = DarumaArt(asset: "Daruma/days-all-done-100", word: "和", master: "董其昌", work: "《楷書千文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Harmony", excerpt: "「上和下睦」",
+                              source: commons("NPM-故書000204 明董其昌楷書千文 冊.pdf", page: 2))
+    static let sui = DarumaArt(asset: "Daruma/days-all-done-365", word: "歲", master: "王寵", work: "《千字文》",
+                               collection: "National Palace Museum, Taipei",
+                               meaning: "A year", excerpt: "「閏餘成歲」",
+                               source: commons("NPM-中書000003 明王寵千字文 卷.pdf", page: 2))
     static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿", master: "懷素", work: "《自敘帖》",
                                    collection: "National Palace Museum, Taipei",
                                    meaning: "Fullness", excerpt: "「滿座失聲看不及」",
                                    source: commons("NPM-故書000062 唐懷素自敘帖 卷.pdf", page: 21))
+    static let da = DarumaArt(asset: "Daruma/goal-rounds-50", word: "達", master: "邊武", work: "《千文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Reach", excerpt: "「左達承明」",
+                              source: commons("NPM-故書000169 元邊武書千文 冊.pdf", page: 14))
+    static let gong = DarumaArt(asset: "Daruma/goal-rounds-100", word: "功", master: "張照", work: "《千字文》",
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Accomplishment", excerpt: "「策功茂實」",
+                                source: commons("NPM-故書000695 清張照書千字文 冊.pdf", page: 6))
 
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, qian, wan, dacheng, hengxin, nian, fu, mantang]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
-        case let .done(n): [1: chuxin, 10: shi, 100: bai, 1000: qian, 10000: wan][n]
+        case let .done(n): [1: chuxin, 10: shi, 100: bai, 500: deng, 1000: qian, 5000: yuan, 10000: wan][n]
         case .goalRound: dacheng
-        case let .habitDays(_, n): [30: hengxin, 365: nian][n]
-        case let .daysAllDone(n): n == 10 ? fu : nil
-        case let .goalRounds(n): n == 10 ? mantang : nil
+        case let .habitDays(_, n): [7: qi, 30: hengxin, 100: chang, 365: nian][n]
+        case let .daysAllDone(n): [10: fu, 100: he, 365: sui][n]
+        case let .goalRounds(n): [10: mantang, 50: da, 100: gong][n]
         }
     }
 
@@ -397,7 +429,7 @@ struct DarumaCredits: View {
         } header: {
             Text("Daruma calligraphy")
         } footer: {
-            Text("Each Daruma's word is traced from a public-domain scan of the master's own work.")
+            Text("Each character is traced and recolored from a public-domain or openly licensed scan. National Palace Museum, Taipei: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

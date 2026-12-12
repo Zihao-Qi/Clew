@@ -145,7 +145,7 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
 
 ## Out of scope for v1 (planned later)
 
-- More Daruma milestones (500, 2000…) and an item's own Daruma in its details (a
+- Further Daruma milestones and an item's own Daruma in its details (a
   goal's current round aside)
   (*changed* 2026-12-10: Daruma themselves are in scope, see "Daruma").
 - Opt-in AI help beyond Suggest steps, Memory and Notes to tasks: an evening line, "fits today" from Goals & Later,
@@ -685,20 +685,28 @@ stopped daily use, not adding features.
     | 1 done | 初 | 智永《真草千字文》, cursive |
     | 10 done | 十 | 黃庭堅《廉頗藺相如列傳》 |
     | 100 done | 百 | 王羲之《集王聖教序》 |
+    | 500 done | 登 | 俞和《篆隸千文》 |
     | 1,000 done | 千 | 顏真卿《多寶塔碑》 |
+    | 5,000 done | 遠 | 康熙《御書千字文》 |
     | 10,000 done | 萬 | 趙孟頫《前後赤壁賦》 |
     | each goal round reached | 成 | 文徵明《四體千字文》, regular script |
+    | a habit done on 7 days | 起 | 祝允明《千字文》 |
     | a habit done on 30 days | 恆 | 柳公權《金剛經》 (written 恒) |
+    | a habit done on 100 days | 常 | 文彭《千文》 |
     | a habit done on 365 days | 年 | 蘇軾《黃州寒食詩帖》 |
     | 10 days all done | 福 | 米芾《行書三札卷》 |
+    | 100 days all done | 和 | 董其昌《楷書千文》 |
+    | 365 days all done | 歲 | 王寵《千字文》 |
     | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
+    | 50 goal rounds reached in all | 達 | 邊武《千文》 |
+    | 100 goal rounds reached in all | 功 | 張照《千字文》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
     when Clew happened to run). The shelf is a function of the data each time it is
     read (the live facts, plus what they are measured by: a goal's total, History's
     day records, today), as History's numbers are: undone ticks, a raised total or a changed Today
     can take a Daruma away or move its day, and it comes back when the facts do.
-    Milestones are only ever added in later versions (500, 2000…), never raised or
+    Milestones are only ever added in later versions, never raised or
     removed, so an update never takes one away. Past ticks count: history earns its
     Daruma at once.
   - **Counting and dating** (a Daruma's day is the day its milestone was reached, by
@@ -707,19 +715,20 @@ stopped daily use, not adding features.
     day, as in Done so far, so no Daruma is ever dated after today:
     - **done n:** as Done so far counts (each item once on each day it has a live tick;
       YouTube, X and Articles items left out; ticks of items deleted since count; a
-      step's tick never): the day of the nth.
+      step's tick never): the day of the nth. The captions give the exact totals;
+      登 (ascend) and 遠 (far) are words for the journey, not numerals.
     - **a goal round:** reached and dated exactly as its dot in Done so far (live ticks'
       amounts; an earlier round's total is the one recorded at Next round, the current
       round's the goal's own; a made-up amount on its day, or the round's first day if
       that is later). A total lowered in Edit dates it by the tick that reached the new
       total. Rounds are the goal's live ones: round 1 from the goal's making, then each
       live Next round; an undone Next round is no round.
-    - **a habit's 30 or 365 days:** its distinct days with a live tick, made-up days
-      included: the nth.
-    - **10 days all done:** the days whose ring in History is the filled ✓ (today's as
-      it is now): the 10th.
-    - **10 goal rounds in all:** every goal's reached rounds, deleted goals' included,
-      by their days: the 10th.
+    - **a habit's 7, 30, 100 or 365 days:** its distinct days with a live tick,
+      made-up days included: the nth. Each habit separately, no streak required.
+    - **10, 100 or 365 days all done:** the days whose ring in History is the filled ✓
+      (today's as it is now): the nth, not necessarily consecutive.
+    - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
+      included, by their days: the nth.
   - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
     deleted (`deletedAt`, in Trash or not), and are back with Restore; its ticks and
     rounds still count for the others (done, days all done, goal rounds in all).
@@ -774,8 +783,9 @@ stopped daily use, not adding features.
     refreshes and goes away if the Daruma is no longer earned. No card for a blank
     space, a goal under way or an About credit.
   - **Credits:** Settings › About lists each word, its master and work, and the
-    collection its scan comes from; the sources and the tracing are kept in the
-    repository (design/daruma/).
+    collection its scan comes from. The footer credits the National Palace Museum,
+    Taipei, with a link to its CC BY 4.0 licence and notes the tracing and recolouring.
+    The sources and the tracing are kept in the repository (design/daruma/).
   - **VoiceOver:** each Daruma on the shelf is one element: "Daruma, 100 done, earned
     Monday, December 7, the word 百 by 王羲之"; the goal's details: "Daruma, left eye
     painted" or "both eyes painted"; the moment is announced ("Daruma earned: 100 done").

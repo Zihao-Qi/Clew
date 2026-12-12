@@ -91,8 +91,8 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         let walk = item(.habit, "Walk")
         let days = Set((1...40).map(d))
         let shelf = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [.init(item: walk, days: days)], allDoneDays: [], today: d(400))
-        #expect(shelf.map(\.kind) == [.habitDays(habit: walk.id, days: 30)])
-        #expect(shelf.map(\.day) == [d(30)])
+        #expect(shelf.map(\.kind) == [30, 7].map { .habitDays(habit: walk.id, days: $0) })
+        #expect(shelf.map(\.day) == [d(30), d(7)])
         let deleted = item(.habit, "Gone", deleted: true)
         #expect(DarumaRules.shelf(doneByDay: [:], goals: [], habits: [.init(item: deleted, days: days)],
                                   allDoneDays: [], today: d(400)).isEmpty)
@@ -116,7 +116,48 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
             allDoneDays: [], today: d(400))
         #expect(shelf.map(\.kind) == [.done(10), .done(1), .goalRound(goal: read.id, round: nil),
                                       .habitDays(habit: walkOld.id, days: 30), .habitDays(habit: walkNew.id, days: 30),
-                                      .habitDays(habit: zed.id, days: 30)])
+                                      .habitDays(habit: zed.id, days: 30),
+                                      .habitDays(habit: walkOld.id, days: 7), .habitDays(habit: walkNew.id, days: 7),
+                                      .habitDays(habit: zed.id, days: 7)])
+    }
+
+    @Test func lifetimeTotalsKeepTheDayAndOrderOfEachCrossing() {
+        let shelf = DarumaRules.shelf(doneByDay: [d(1): 499, d(2): 500, d(3): 4_000, d(4): 5_001],
+                                      goals: [], habits: [], allDoneDays: [], today: d(5))
+        #expect(shelf.map(\.kind) == [.done(5000), .done(10000), .done(1000), .done(500), .done(1), .done(10), .done(100)])
+        #expect(shelf.map(\.day) == [d(4), d(4), d(3), d(2), d(1), d(1), d(1)])
+    }
+
+    @Test func habitMilestonesCountEachHabitsOwnDaysAcrossGaps() {
+        let walk = item(.habit, "Walk"), swim = item(.habit, "Swim")
+        let days = Set((1...100).map { d(2 * $0) })
+        let shelf = DarumaRules.shelf(doneByDay: [:], goals: [],
+                                      habits: [.init(item: walk, days: days), .init(item: swim, days: Set((1...6).map(d)))],
+                                      allDoneDays: [], today: d(200))
+        #expect(shelf.map(\.kind) == [100, 30, 7].map { .habitDays(habit: walk.id, days: $0) })
+        #expect(shelf.map(\.day) == [d(200), d(60), d(14)])
+    }
+
+    @Test func fullRingsCountAcrossGapsAndStopBelowTheThreshold() {
+        let days = Set((1...365).map { d(2 * $0) })
+        let shelf = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: days, today: d(730))
+        #expect(shelf.map(\.kind) == [.daysAllDone(365), .daysAllDone(100), .daysAllDone(10)])
+        #expect(shelf.map(\.day) == [d(730), d(200), d(20)])
+        let fewer = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: days.subtracting([d(2)]), today: d(730))
+        #expect(fewer.map(\.kind) == [.daysAllDone(100), .daysAllDone(10)])
+        #expect(fewer.map(\.day) == [d(202), d(22)])
+    }
+
+    @Test func lifetimeRoundsCombineGoalsWithoutReplacingTheirOwnDolls() {
+        let goals = (1...100).map { n in
+            let goal = item(.goal, "Goal \(n)", target: 1, deleted: n.isMultiple(of: 2))
+            return DarumaRules.Goal(item: goal, rounds: [], checkIns: [tick(goal, n)])
+        }
+        let shelf = DarumaRules.shelf(doneByDay: [:], goals: goals.reversed(), habits: [], allDoneDays: [], today: d(100))
+        let totals = shelf.filter { if case .goalRounds = $0.kind { true } else { false } }
+        #expect(totals.map(\.kind) == [.goalRounds(100), .goalRounds(50), .goalRounds(10)])
+        #expect(totals.map(\.day) == [d(100), d(50), d(10)])
+        #expect(shelf.count == 53) // 50 individual rounds still visible, plus three lifetime totals.
     }
 
     @Test func keysAreStable() {
@@ -152,7 +193,10 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         let days = Set((1...30).map(d))
         let shelf = DarumaRules.shelf(doneByDay: [:], goals: [],
                                       habits: [c, b, a].map { .init(item: $0, days: days) }, allDoneDays: [], today: d(400))
-        #expect(shelf.map(\.kind) == [a, b, c].map { .habitDays(habit: $0.id, days: 30) })
+        let expected: [Daruma.Kind] = [30, 7].flatMap { n in
+            [a, b, c].map { .habitDays(habit: $0.id, days: n) }
+        }
+        #expect(shelf.map(\.kind) == expected)
     }
 
     /// A round reached by a tick made up for a day before it began is dated on its first

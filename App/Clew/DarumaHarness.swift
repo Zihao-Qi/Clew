@@ -134,13 +134,29 @@ extension Snapshot {
                 report("a withdrawn Daruma leaves no open card (contents gone \(emptied), popover closed \(closed))",
                        emptied && closed)
 
+                let milestones: [(Daruma.Kind, String, String)] = [
+                    (.done(500), "Daruma/done-500", "登 · 俞和《篆隸千文》"),
+                    (.done(5000), "Daruma/done-5000", "遠 · 康熙《御書千字文》"),
+                    (.habitDays(habit: read, days: 7), "Daruma/habit-7", "起 · 祝允明《千字文》"),
+                    (.habitDays(habit: read, days: 100), "Daruma/habit-100", "常 · 文彭《千文》"),
+                    (.daysAllDone(100), "Daruma/days-all-done-100", "和 · 董其昌《楷書千文》"),
+                    (.daysAllDone(365), "Daruma/days-all-done-365", "歲 · 王寵《千字文》"),
+                    (.goalRounds(50), "Daruma/goal-rounds-50", "達 · 邊武《千文》"),
+                    (.goalRounds(100), "Daruma/goal-rounds-100", "功 · 張照《千字文》"),
+                ]
+                report("each new milestone selects its own image and calligraphy", milestones.allSatisfy { kind, asset, credit in
+                    guard let art = DarumaArt.of(kind) else { return false }
+                    return art.asset == asset && art.credit == credit
+                })
+
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)
-                    .frame(width: 520, height: 600, alignment: .top))
+                    .frame(width: 520, height: 1200, alignment: .top))
                 // Written out here, so a credit changed or lost in the app shows.
                 let credits = ["初 · 智永《真草千字文》", "十 · 黃庭堅《廉頗藺相如列傳》", "百 · 王羲之《集王聖教序》",
                                "千 · 顏真卿《多寶塔碑》", "萬 · 趙孟頫《前後赤壁賦》", "成 · 文徵明《四體千字文》",
                                "恆 · 柳公權《金剛經》", "年 · 蘇軾《黃州寒食詩帖》", "福 · 米芾《行書三札卷》", "滿 · 懷素《自敘帖》"]
+                    + milestones.map { $0.2 }
                 try await waitFor { frame("darumaCredit:\(credits.last!)") != nil }
                 report("About credits each word's master and work", credits.allSatisfy { frame("darumaCredit:\($0)") != nil })
                 exit(failures == 0 ? 0 : 1)

@@ -26,3 +26,18 @@ Each Daruma shows one character (user, 2026-12-10): 初 (chuxin-1), 十 (shi), �
 | fu | 福 | 米芾《行書三札卷》 | 米芾行书三札卷.png (Palace Museum, Beijing) | original, 17794×2160 | 11445,1100,235,220; up 3x | 「台候起居萬福」 |
 | mantang-1 | 滿 | 懷素《自敘帖》 | NPM-故書000062 唐懷素自敘帖 卷.pdf | p21, 3840 | 1300,2005,275,232 | 「滿座失聲看不及」 |
 | mantang-2 | 堂 | 〃 | 〃 | p15, 3840 | 715,1290,330,290; neighbours painted out | 「驟雨旋風聲滿堂」 |
+
+## Additional milestones · Thousand Character Classic
+
+Each work below: [The National Palace Museum, Taipei](https://www.npm.gov.tw/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The scans are on Wikimedia Commons. Each character was cropped, traced with Vision and recoloured. Crops are x,y,width,height from the top left of the PDF page rendered at 3,600 px wide.
+
+| Trace | Word | Hand | Commons file | Page | Crop | From the text |
+|---|---|---|---|---|---|---|
+| deng | 登 | 俞和 | [NPM-故書000175 元俞和篆隸千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000175_元俞和篆隸千文_冊.pdf?page=12) | 12 | 1250,1860,275,265 | 「學優登仕」 |
+| yuan | 遠 | 康熙 | [NPM-故書001125 清康熙御書千字文 卷.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書001125_清康熙御書千字文_卷.pdf?page=13) | 13 | 1425,2055,325,320 | 「曠遠綿邈」 |
+| qi | 起 | 祝允明 | [NPM-故書000177 明祝允明書千字文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000177_明祝允明書千字文_冊.pdf?page=17) | 17 | 1910,690,335,280 | 「起翦頗牧」 |
+| chang | 常 | 文彭 | [NPM-故書000183 明文彭書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000183_明文彭書千文_冊.pdf?page=3) | 3 | 555,1855,110,120 | 「四大五常」 |
+| he | 和 | 董其昌 | [NPM-故書000204 明董其昌楷書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000204_明董其昌楷書千文_冊.pdf?page=2) | 2 | 1580,2180,105,110 | 「上和下睦」 |
+| sui | 歲 | 王寵 | [NPM-中書000003 明王寵千字文 卷.pdf](https://commons.wikimedia.org/wiki/File:NPM-中書000003_明王寵千字文_卷.pdf?page=2) | 2 | 2235,905,255,305 | 「閏餘成歲」 |
+| da | 達 | 邊武 | [NPM-故書000169 元邊武書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000169_元邊武書千文_冊.pdf?page=14) | 14 | 1020,730,320,400 | 「左達承明」 |
+| gong | 功 | 張照 | [NPM-故書000695 清張照書千字文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000695_清張照書千字文_冊.pdf?page=6) | 6 | 1195,1860,215,140 | 「策功茂實」 |
