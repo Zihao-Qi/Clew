@@ -8,7 +8,7 @@ import SwiftUI
 extension Snapshot {
     /// `CLEW_DARUMA_TEST=1`: Settings › History › Daruma (SPEC "Daruma", 2026-12-10) in an
     /// off-screen window: nothing earned says where Daruma come from; earned ones show the
-    /// newest first, each with its image; an undone tick takes one away when the pane reads
+    /// newest first under their earned years; an undone tick takes one away when the pane reads
     /// again; About credits every word. In-memory data.
     /// `CLEW_DARUMA_RENDER=1` also prints the real History pane as PNG, for a visual review.
     static func startDarumaTest() {
@@ -41,15 +41,30 @@ extension Snapshot {
                 try await waitFor { frame("darumaEmpty") != nil }
                 report("nothing earned yet says where Daruma come from", frame("darumaEmpty") != nil)
 
-                // Two days ago: the first done and a goal reached; yesterday the goal again
-                // (round 2); today the tenth done.
-                clock.by = -2 * 86_400
+                @MainActor func year(_ n: Int) -> String {
+                    "darumaYear:\(n.formatted(.number.grouping(.never)))"
+                }
+                @MainActor func under(_ n: Int, _ ids: [String], before older: Int? = nil) -> Bool {
+                    guard let heading = frame(year(n)) else { return false }
+                    let bottom = older.flatMap { frame(year($0))?.minY } ?? .infinity
+                    return ids.allSatisfy { id in
+                        guard let cell = frame("daruma:\(id)") else { return false }
+                        return heading.maxY <= cell.minY && cell.maxY <= bottom
+                    }
+                }
+                // First done and a goal reached in 2024. No milestones in 2025.
                 let read = try clew.addItem(NewItem(title: "Read 2 books", shape: .goal(target: 1))).id
                 _ = try clew.checkIn(itemId: read)
-                clock.by = -86_400
+                model.refresh()
+                reads.count += 1
+                try await waitFor { frame("daruma:done.1") != nil }
+                report("even the first year's dolls have a heading", under(2024, ["done.1"]))
+
+                // Round 2 and the tenth done, on different days in 2026.
+                clock.day = LocalDay(string: "2026-12-30")!
                 try clew.startNextRound(itemId: read)
                 _ = try clew.checkIn(itemId: read)
-                clock.by = 0
+                clock.day = LocalDay(string: "2026-12-31")!
                 var ticks: [CheckIn] = []
                 for n in 1...8 {
                     ticks.append(try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Task \(n)", shape: .today)).id))
@@ -67,6 +82,8 @@ extension Snapshot {
                     }
                 }
                 report("earned Daruma show the newest first", frame("darumaEmpty") == nil && order([ten, roundTwo, one, roundOne]))
+                report("each earned year starts a new row, newest year first, skipping the empty year",
+                       under(2026, [ten, roundTwo], before: 2024) && under(2024, [one, roundOne]) && frame(year(2025)) == nil)
                 report("every Daruma's image is in the app, and each one shown has it",
                        DarumaArt.all.allSatisfy { NSImage(named: $0.asset) != nil } && NSImage(named: "Daruma/goal-round-begun") != nil
                            && [ten, roundTwo, one, roundOne].allSatisfy { frame("darumaImage:\($0)") != nil })
@@ -93,7 +110,9 @@ extension Snapshot {
                 }
                 let source = "https://images.metmuseum.org/CRDImages/as/original/DP-18548-003.jpg"
                 let noon = ticks.last!.localDay.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
-                let date = noon.formatted(.dateTime.month(.abbreviated).day().year())
+                var fullDate = Date.FormatStyle.dateTime.month(.abbreviated).day().year()
+                fullDate.calendar = Calendar(identifier: .gregorian)
+                let date = noon.formatted(fullDate)
                 try await waitFor { frame("darumaTitle:10 done") != nil }
                 report("clicking the tenth opens its card with the full date and enlarged doll",
                        frame("darumaCard") != nil && frame("darumaTitle:10 done") != nil && frame("darumaDate:\(date)") != nil
@@ -103,16 +122,20 @@ extension Snapshot {
 
                 // An eleventh tick tomorrow, then undo an earlier one: the same
                 // milestone now falls on a different day while its card is open.
-                clock.by = 86_400
+                clock.day = LocalDay(string: "2027-01-01")!
                 let next = try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Task 9", shape: .today)).id)
                 try clew.voidCheckIn(id: ticks[0].id, reason: "undo")
                 model.refresh()
                 reads.count += 1
                 let moved = next.localDay.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
-                let newDate = moved.formatted(.dateTime.month(.abbreviated).day().year())
+                let newDate = moved.formatted(fullDate)
                 try await waitFor { frame("darumaDate:\(newDate)") != nil }
                 report("an open card follows its corrected day", frame("darumaDate:\(newDate)") != nil
                        && frame("darumaDate:\(date)") == nil && frame("darumaTitle:10 done") != nil)
+
+                report("a corrected day moves the doll across New Year while its card stays open",
+                       under(2027, [ten], before: 2026) && under(2026, [roundTwo], before: 2024)
+                           && under(2024, [one, roundOne]) && frame("darumaCard") != nil)
 
                 // A tick undone: the tenth done goes when the pane reads again.
                 try clew.voidCheckIn(id: next.id, reason: "undo")
@@ -120,6 +143,8 @@ extension Snapshot {
                 try await waitFor { frame("daruma:\(ten)") == nil }
                 report("an undone tick takes its Daruma away", frame("daruma:\(ten)") == nil && frame("daruma:\(one)") != nil)
 
+                report("withdrawing a year's last doll removes only that heading",
+                       frame(year(2027)) == nil && under(2026, [roundTwo], before: 2024) && under(2024, [one, roundOne]))
                 try await waitFor { frame("darumaCard") == nil }
                 report("a withdrawn Daruma leaves no open card", frame("darumaCard") == nil)
 
@@ -199,9 +224,9 @@ private struct DarumaTestPane: View {
     }
 }
 
-/// The clock of the Daruma check: days ago, then now.
+/// Local noon keeps the year boundaries independent of the Mac's time zone and test run date.
 private final class DarumaClock: Clock, @unchecked Sendable {
-    var by: TimeInterval = 0
-    func now() -> Date { Date().addingTimeInterval(by) }
+    var day = LocalDay(string: "2024-12-31")!
+    func now() -> Date { day.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0) }
 }
 #endif

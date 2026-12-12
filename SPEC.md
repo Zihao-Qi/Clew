@@ -765,9 +765,13 @@ stopped daily use, not adding features.
     day. Never a notification. The Daruma's red (and 福's deep-red word) is the doll's
     paint, a celebration: never a mark of something not done (Design rules: no red).
   - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
-    earned Daruma in a wrapping grid, about 64 pt, the newest first (same day: in the
-    table's order; habits and goals by title, then by when they were made, then by
-    their identity; a goal's rounds in order). Under each, its name and date: "100 done",
+    earned Daruma in a wrapping grid, about 64 pt. Group them by the year of the day
+    earned, newest year first, with a VoiceOver heading for each year (even a single
+    year). Each year starts a fresh row. No empty years. Corrections move a doll to
+    its new year and empty headings disappear (*user*, 2026-12-12). Within each year,
+    newest first (same day: in the table's order; habits and goals by title, then by
+    when they were made, then by their identity; a goal's rounds in order).
+    Under each, its name and date: "100 done",
     "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
     rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
