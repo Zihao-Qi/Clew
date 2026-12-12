@@ -147,10 +147,12 @@ struct DarumaMomentLine: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 30, height: 30)
                     .help(art.credit)
+                    .debugFrame("darumaMomentImage:\(art.asset)")
             }
             Text(verbatim: daruma.name)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
+                .debugFrame("darumaMomentName:\(daruma.name)")
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .accessibilityElement(children: .ignore)

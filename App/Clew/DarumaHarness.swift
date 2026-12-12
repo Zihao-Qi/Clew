@@ -209,11 +209,16 @@ extension Snapshot {
                 }
                 let purpleName = "\(1000.formatted()) active days"
                 let todayDate = clock.now().formatted(fullDate)
-                let purpleScan = DarumaArt.yong.source.absoluteString
+                // Written out here, so a wrong page in the app shows.
+                let purpleScan = "https://commons.wikimedia.org/wiki/File:NPM-故書000161_元趙雍草書千文_冊.pdf?page=7"
+                @MainActor func cardCites(_ url: String) -> Bool {
+                    DebugFrames.frames.keys.contains { $0.hasPrefix("darumaSource:")
+                        && String($0.dropFirst("darumaSource:".count)).removingPercentEncoding == url }
+                }
                 try await waitFor { frame("darumaTitle:\(purpleName)") != nil }
                 report("clicking it opens its card: 1,000 active days, today, 永 · Enduring, Zhao Yong's scan",
                        frame("darumaTitle:\(purpleName)") != nil && frame("darumaDate:\(todayDate)") != nil
-                           && frame("darumaMeaning:永:Enduring") != nil && frame("darumaSource:\(purpleScan)") != nil
+                           && frame("darumaMeaning:永:Enduring") != nil && cardCites(purpleScan)
                            && (frame("darumaPortrait:Daruma/active-days-1000")?.width ?? 0) > 64)
 
                 // Today: earned today, so it waits to be celebrated, and the line shows it.
@@ -224,7 +229,11 @@ extension Snapshot {
                     window.contentView = NSHostingView(rootView: DarumaMomentLine(daruma: news).frame(width: 340))
                     try await waitFor { frame("darumaMoment:\(purpleId)") != nil }
                 }
-                report("Today's line shows the purple Daruma by name", frame("darumaMoment:\(purpleId)") != nil)
+                report("Today's line shows the purple Daruma's image and name",
+                       frame("darumaMoment:\(purpleId)") != nil
+                           && (frame("darumaMomentImage:Daruma/active-days-1000")?.width ?? 0) >= 20
+                           // The frame is keyed by the name; its width shows the text is drawn.
+                           && (frame("darumaMomentName:\(purpleName)")?.width ?? 0) > 40)
 
                 let milestones: [(Daruma.Kind, String, String)] = [
                     (.done(500), "Daruma/done-500", "登 · 俞和《篆隸千文》"),
