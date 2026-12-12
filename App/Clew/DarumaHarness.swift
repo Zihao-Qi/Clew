@@ -120,8 +120,13 @@ extension Snapshot {
                 try await waitFor { frame("daruma:\(ten)") == nil }
                 report("an undone tick takes its Daruma away", frame("daruma:\(ten)") == nil && frame("daruma:\(one)") != nil)
 
-                try await waitFor { frame("darumaCard") == nil }
-                report("a withdrawn Daruma leaves no open card", frame("darumaCard") == nil)
+                // Its contents go at once; the popover window itself can take longer than 3 s
+                // to close on a slow Mac (CI, 2026-12-12), so it gets 10 s.
+                @MainActor func cardEmpty() -> Bool { !DebugFrames.frames.keys.contains { $0.hasPrefix("darumaTitle:") } }
+                try await waitFor { cardEmpty() }
+                let emptied = cardEmpty()
+                for _ in 0..<100 where frame("darumaCard") != nil { try await Task.sleep(for: .milliseconds(100)) }
+                report("a withdrawn Daruma leaves no open card", emptied && frame("darumaCard") == nil)
 
                 let milestones: [(Daruma.Kind, String, String)] = [
                     (.done(500), "Daruma/done-500", "登 · 俞和《篆隸千文》"),
