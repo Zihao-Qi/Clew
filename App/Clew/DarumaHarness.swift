@@ -150,8 +150,13 @@ extension Snapshot {
 
                 report("withdrawing a year's last doll removes only that heading",
                        frame(year(2027)) == nil && under(2026, [roundTwo], before: 2024) && under(2024, [one, roundOne]))
-                try await waitFor { frame("darumaCard") == nil }
-                report("a withdrawn Daruma leaves no open card", frame("darumaCard") == nil)
+                // Its contents go at once; the popover window itself can take longer than 3 s
+                // to close on a slow Mac (CI, 2026-12-12), so it gets 10 s.
+                @MainActor func cardEmpty() -> Bool { !DebugFrames.frames.keys.contains { $0.hasPrefix("darumaTitle:") } }
+                try await waitFor { cardEmpty() }
+                let emptied = cardEmpty()
+                for _ in 0..<100 where frame("darumaCard") != nil { try await Task.sleep(for: .milliseconds(100)) }
+                report("a withdrawn Daruma leaves no open card", emptied && frame("darumaCard") == nil)
 
                 // Only 2024 remains, even though today is in 2027.
                 try clew.voidCheckIn(id: secondRoundTick.id, reason: "undo")
