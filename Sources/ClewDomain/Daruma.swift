@@ -14,6 +14,8 @@ public struct Daruma: Hashable, Sendable, Identifiable {
         case daysAllDone(Int)
         /// The nth goal round reached, every goal's.
         case goalRounds(Int)
+        /// Distinct active days across all of Clew, not a streak.
+        case activeDays(Int)
 
         /// The order on the shelf for the same day: the SPEC table's.
         var rank: Int {
@@ -23,6 +25,7 @@ public struct Daruma: Hashable, Sendable, Identifiable {
             case .habitDays: 2
             case .daysAllDone: 3
             case .goalRounds: 4
+            case .activeDays: 5
             }
         }
 
@@ -34,6 +37,7 @@ public struct Daruma: Hashable, Sendable, Identifiable {
             case let .habitDays(habit, n): "habit.days.\(habit.uuidString).\(n)"
             case let .daysAllDone(n): "days.allDone.\(n)"
             case let .goalRounds(n): "goal.rounds.\(n)"
+            case let .activeDays(n): "active.days.\(n)"
             }
         }
     }
@@ -64,6 +68,7 @@ public enum DarumaRules {
     public static let habitDays = [7, 30, 100, 365]
     public static let daysAllDone = [10, 100, 365]
     public static let goalRounds = [10, 50, 100]
+    public static let activeDays = [1000]
 
     public struct Goal: Sendable {
         public let item: Item
@@ -95,10 +100,11 @@ public enum DarumaRules {
     ///   Daruma are not shown while deleted).
     /// - habits: habits not deleted.
     /// - allDoneDays: the days whose ring in History is the filled ✓, today's as it is now.
+    /// - activeDays: Progress's active days over the full history, possibly including future days.
     /// - today: no Daruma is dated after it (a round's day can be its first day, later than
     ///   the tick that reached it; the clock set back).
     public static func shelf(doneByDay: [LocalDay: Int], goals: [Goal], habits: [Habit],
-                             allDoneDays: Set<LocalDay>, today: LocalDay) -> [Daruma] {
+                             allDoneDays: Set<LocalDay>, activeDays: Set<LocalDay> = [], today: LocalDay) -> [Daruma] {
         var earned: [(daruma: Daruma, order: Order)] = []
         var running = 0
         var pending = done[...]
@@ -136,6 +142,10 @@ public enum DarumaRules {
         let rounds = allRounds.sorted { ($0.day, $0.at) < ($1.day, $1.at) }
         for n in goalRounds where rounds.count >= n {
             earned.append((Daruma(kind: .goalRounds(n), day: rounds[n - 1].day), Order(n: n)))
+        }
+        let active = activeDays.filter { $0 <= today }.sorted()
+        for n in Self.activeDays where active.count >= n {
+            earned.append((Daruma(kind: .activeDays(n), day: active[n - 1]), Order(n: n)))
         }
         return earned.sorted { a, b in
             if a.daruma.day != b.daruma.day { return a.daruma.day > b.daruma.day }

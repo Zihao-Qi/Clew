@@ -22,7 +22,8 @@ extension Snapshot {
             }
             do {
                 let clock = DarumaClock()
-                let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
+                let store = try SQLiteStore.inMemory()
+                let clew = Clew(store: store, clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 let model = AppModel(clew: clew, notify: false)
                 model.refresh()
@@ -160,6 +161,71 @@ extension Snapshot {
                 report("returning to a single past year removes both headings",
                        frame("daruma:\(roundTwo)") == nil && singleYear())
 
+                // The purple Daruma from real data: 999 distinct active days in the past (on
+                // top of those already there), then a tick today, 2027-01-01, the 1,000th.
+                let purpleId = Daruma.Kind.activeDays(1000).key
+                let practice = try clew.addItem(NewItem(title: "Practice", shape: .today)).id
+                let beginning = LocalDay(year: 1, month: 1, day: 1)!
+                var active = try store.read { try $0.activeDays(from: beginning) }
+                try store.write { w in
+                    var day = clock.day.adding(days: -1)
+                    while active.count < 999 {
+                        if !active.contains(day) {
+                            let at = day.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
+                            try w.insert(CheckIn(id: UUID(), itemId: practice, localDay: day, at: at,
+                                                 timeZoneId: TimeZone.current.identifier, source: .user))
+                            active.insert(day)
+                        }
+                        day = day.adding(days: -1)
+                    }
+                }
+                model.refresh()
+                reads.count += 1
+                try await waitFor { frame("daruma:done.500") != nil }
+                report("999 active days earn no purple Daruma yet",
+                       frame("daruma:done.500") != nil && frame("daruma:\(purpleId)") == nil)
+
+                // A once task with ticks is done, so today's tick is a new task's.
+                _ = try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Write", shape: .today)).id)
+                model.refresh()
+                reads.count += 1
+                try await waitFor { frame("daruma:\(purpleId)") != nil }
+                report("the 1,000th active day puts the purple Daruma on the shelf under today's year",
+                       under(2027, [purpleId], before: 2026) && frame("darumaImage:\(purpleId)") != nil)
+
+                // Its card, opened by a click on the shelf.
+                window.makeKeyAndOrderFront(nil)
+                try await waitFor { window.isKeyWindow }
+                if let cell = frame("daruma:\(purpleId)") {
+                    let point = NSPoint(x: cell.midX, y: window.frame.height - cell.midY)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                                           windowNumber: window.windowNumber, context: nil,
+                                                           eventNumber: type == .leftMouseDown ? 3 : 4, clickCount: 1,
+                                                           pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                        if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
+                    }
+                }
+                let purpleName = "\(1000.formatted()) active days"
+                let todayDate = clock.now().formatted(fullDate)
+                let purpleScan = DarumaArt.yong.source.absoluteString
+                try await waitFor { frame("darumaTitle:\(purpleName)") != nil }
+                report("clicking it opens its card: 1,000 active days, today, 永 · Enduring, Zhao Yong's scan",
+                       frame("darumaTitle:\(purpleName)") != nil && frame("darumaDate:\(todayDate)") != nil
+                           && frame("darumaMeaning:永:Enduring") != nil && frame("darumaSource:\(purpleScan)") != nil
+                           && (frame("darumaPortrait:Daruma/active-days-1000")?.width ?? 0) > 64)
+
+                // Today: earned today, so it waits to be celebrated, and the line shows it.
+                try await waitFor { model.darumaNews.toCelebrate.contains { $0.id == purpleId } }
+                let news = model.darumaNews.toCelebrate.first { $0.id == purpleId }
+                report("earned today, it waits for Today's line", news?.day == clock.day)
+                if let news {
+                    window.contentView = NSHostingView(rootView: DarumaMomentLine(daruma: news).frame(width: 340))
+                    try await waitFor { frame("darumaMoment:\(purpleId)") != nil }
+                }
+                report("Today's line shows the purple Daruma by name", frame("darumaMoment:\(purpleId)") != nil)
+
                 let milestones: [(Daruma.Kind, String, String)] = [
                     (.done(500), "Daruma/done-500", "登 · 俞和《篆隸千文》"),
                     (.done(5000), "Daruma/done-5000", "遠 · 康熙《御書千字文》"),
@@ -169,11 +235,19 @@ extension Snapshot {
                     (.daysAllDone(365), "Daruma/days-all-done-365", "歲 · 王寵《千字文》"),
                     (.goalRounds(50), "Daruma/goal-rounds-50", "達 · 邊武《千文》"),
                     (.goalRounds(100), "Daruma/goal-rounds-100", "功 · 張照《千字文》"),
+                    (.activeDays(1000), "Daruma/active-days-1000", "永 · 趙雍《草書千文》"),
                 ]
                 report("each new milestone selects its own image and calligraphy", milestones.allSatisfy { kind, asset, credit in
                     guard let art = DarumaArt.of(kind) else { return false }
                     return art.asset == asset && art.credit == credit
                 })
+
+                let purple = Daruma(kind: .activeDays(1000), day: clock.day)
+                let art = DarumaArt.of(purple.kind)
+                let scan = "https://commons.wikimedia.org/wiki/File:NPM-故書000161_元趙雍草書千文_冊.pdf?page=7"
+                report("the purple doll names active days and cites Zhao Yong's page",
+                       purple.name == "\(1000.formatted()) active days" && art?.excerpt == "「永綏吉劭」"
+                           && art?.meaning == "Enduring" && art?.source.absoluteString.removingPercentEncoding == scan)
 
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)

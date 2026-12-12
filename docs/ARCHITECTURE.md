@@ -1052,7 +1052,7 @@ per table.
   (`celebratedAwards`, merged as a set); the menu's celebration reads the derived
   awards against it. The kinds: `done(n)`, `goal.round(itemId, roundId?)` (nil for round 1, else its `GoalRound.id`; the
   ordinal is only a label),
-  `habit.days(itemId, n)`, `days.allDone(n)`, `goal.rounds(n)` (`goal.started` and
+  `habit.days(itemId, n)`, `days.allDone(n)`, `goal.rounds(n)`, `active.days(n)` (`goal.started` and
   `goal.halfway` are not awards: the first eye is the round itself).
 - **Awards are culture-neutral milestones; themes only change how they look.** The
   kinds are neutral (the list above). A **RewardTheme** maps each kind to visuals and one

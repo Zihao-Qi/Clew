@@ -46,7 +46,8 @@ public protocol StoreReader {
     func goalRounds(itemId: UUID) throws -> [GoalRound]
     /// The highest sort key of any item, or live plan's Today key.
     func maxSortKey() throws -> Double?
-    /// Days that have at least one non-voided check-in, from `from` onward.
+    /// Progress and Daruma: days with a live check-in (except addedLater) or a standing
+    /// step tick, from `from` onward. The caller excludes days after today.
     func activeDays(from: LocalDay) throws -> Set<LocalDay>
     /// Every row, including soft-deleted items and voided facts, for export.
     func allRecords() throws -> ExportRecords

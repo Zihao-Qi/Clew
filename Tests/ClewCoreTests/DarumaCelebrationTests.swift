@@ -112,6 +112,54 @@ private func at(_ d: Int, _ h: Int) -> Date {
         #expect(try clew.darumaNews().toCelebrate.isEmpty)
     }
 
+    /// 999 distinct active days with gaps, plus a duplicate and a day made up later.
+    /// A count of items done, or of every day with a tick, would already be over 1,000.
+    private func activityHistory() throws {
+        let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+        let read = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily))).id
+        let first = clew.currentDay()
+        try store.write { w in
+            for n in 0..<999 {
+                let date = first.adding(days: 2 * n)
+                try w.insert(CheckIn(id: UUID(), itemId: walk, localDay: date, at: at(1 + 2 * n, 9),
+                                     timeZoneId: "America/New_York", source: .user))
+            }
+        }
+        _ = try clew.checkIn(itemId: read)
+        clock.set(at(1999, 9))
+        _ = try clew.makeUp(itemId: walk, day: first.adding(days: 1997))
+    }
+
+    @Test func aStepAloneCanEarnTheThousandthActiveDayOnce() throws {
+        try activityHistory()
+        let key = "active.days.1000"
+        let before = try clew.darumaNews()
+        #expect(!before.earned.contains(key))
+        let write = try task("Write")
+        let outline = try clew.addStep(taskId: write, title: "Outline").id
+        _ = try clew.addStep(taskId: write, title: "Draft")
+        try clew.tickStep(id: outline)
+        let today = clew.currentDay()
+        #expect(try clew.darumaNews().toCelebrate == [Daruma(kind: .activeDays(1000), day: today)])
+        try clew.markDarumaCelebrated(key)
+        try clew.untickStep(id: outline)
+        #expect(try !clew.darumaNews().earned.contains(key))
+        try clew.tickStep(id: outline)
+        let again = try clew.darumaNews()
+        #expect(again.earned.contains(key) && again.toCelebrate.isEmpty)
+    }
+
+    @Test func anExistingThousandthActiveDayIsAddedQuietly() throws {
+        try activityHistory()
+        try clew.markDarumaCelebrated("done.1") // An upgrade, not first launch.
+        _ = try clew.checkIn(itemId: try task("Write"))
+        clock.set(at(2000, 9))
+        let news = try clew.darumaNews()
+        #expect(news.earned.contains("active.days.1000") && news.toCelebrate.isEmpty)
+        clock.set(at(1999, 10))
+        #expect(try clew.darumaNews().toCelebrate.isEmpty)
+    }
+
     /// Several earned at once come in the table's order.
     @Test func severalComeInTheTablesOrder() throws {
         _ = try clew.darumaNews()
