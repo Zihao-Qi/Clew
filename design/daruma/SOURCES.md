@@ -35,3 +35,5 @@ Each work below: [The National Palace Museum, Taipei](https://www.npm.gov.tw/), 
 |---|---|---|---|---|---|---|
 | deng | 登 | 俞和 | [NPM-故書000175 元俞和篆隸千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000175_元俞和篆隸千文_冊.pdf?page=12) | 12 | 1250,1860,275,265 | 「學優登仕」 |
 | yuan | 遠 | 康熙 | [NPM-故書001125 清康熙御書千字文 卷.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書001125_清康熙御書千字文_卷.pdf?page=13) | 13 | 1425,2055,325,320 | 「曠遠綿邈」 |
+| qi | 起 | 祝允明 | [NPM-故書000177 明祝允明書千字文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000177_明祝允明書千字文_冊.pdf?page=17) | 17 | 1910,690,335,280 | 「起翦頗牧」 |
+| chang | 常 | 文彭 | [NPM-故書000183 明文彭書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000183_明文彭書千文_冊.pdf?page=3) | 3 | 555,1855,110,120 | 「四大五常」 |

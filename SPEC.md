@@ -690,7 +690,9 @@ stopped daily use, not adding features.
     | 5,000 done | 遠 | 康熙《御書千字文》 |
     | 10,000 done | 萬 | 趙孟頫《前後赤壁賦》 |
     | each goal round reached | 成 | 文徵明《四體千字文》, regular script |
+    | a habit done on 7 days | 起 | 祝允明《千字文》 |
     | a habit done on 30 days | 恆 | 柳公權《金剛經》 (written 恒) |
+    | a habit done on 100 days | 常 | 文彭《千文》 |
     | a habit done on 365 days | 年 | 蘇軾《黃州寒食詩帖》 |
     | 10 days all done | 福 | 米芾《行書三札卷》 |
     | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
@@ -717,8 +719,8 @@ stopped daily use, not adding features.
       that is later). A total lowered in Edit dates it by the tick that reached the new
       total. Rounds are the goal's live ones: round 1 from the goal's making, then each
       live Next round; an undone Next round is no round.
-    - **a habit's 30 or 365 days:** its distinct days with a live tick, made-up days
-      included: the nth.
+    - **a habit's 7, 30, 100 or 365 days:** its distinct days with a live tick,
+      made-up days included: the nth. Each habit separately, no streak required.
     - **10 days all done:** the days whose ring in History is the filled ✓ (today's as
       it is now): the 10th.
     - **10 goal rounds in all:** every goal's reached rounds, deleted goals' included,

@@ -53,10 +53,18 @@ struct DarumaArt {
                                    collection: "National Palace Museum, Taipei",
                                    meaning: "Achievement", excerpt: "「閏餘成歲」",
                                    source: commons("NPM-故書000103 明文徵明書四體千文 卷.pdf", page: 4))
+    static let qi = DarumaArt(asset: "Daruma/habit-7", word: "起", master: "祝允明", work: "《千字文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Begin", excerpt: "「起翦頗牧」",
+                              source: commons("NPM-故書000177 明祝允明書千字文 冊.pdf", page: 17))
     static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆", master: "柳公權", work: "《金剛經》",
                                    collection: "Bibliothèque nationale de France",
                                    meaning: "Constancy (written 恒)", excerpt: "「如恒河」",
                                    source: commons("唐 柳公权 金刚经拓本.pdf", page: 17))
+    static let chang = DarumaArt(asset: "Daruma/habit-100", word: "常", master: "文彭", work: "《千文》",
+                                 collection: "National Palace Museum, Taipei",
+                                 meaning: "Steadiness", excerpt: "「四大五常」",
+                                 source: commons("NPM-故書000183 明文彭書千文 冊.pdf", page: 3))
     static let nian = DarumaArt(asset: "Daruma/habit-365", word: "年", master: "蘇軾", work: "《黃州寒食詩帖》",
                                 collection: "National Palace Museum, Taipei",
                                 meaning: "Year", excerpt: "「何殊病少年」",
@@ -71,13 +79,13 @@ struct DarumaArt {
                                    source: commons("NPM-故書000062 唐懷素自敘帖 卷.pdf", page: 21))
 
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, hengxin, nian, fu, mantang]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, mantang]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
         case let .done(n): [1: chuxin, 10: shi, 100: bai, 500: deng, 1000: qian, 5000: yuan, 10000: wan][n]
         case .goalRound: dacheng
-        case let .habitDays(_, n): [30: hengxin, 365: nian][n]
+        case let .habitDays(_, n): [7: qi, 30: hengxin, 100: chang, 365: nian][n]
         case let .daysAllDone(n): n == 10 ? fu : nil
         case let .goalRounds(n): n == 10 ? mantang : nil
         }

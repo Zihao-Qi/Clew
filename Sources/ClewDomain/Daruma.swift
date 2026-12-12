@@ -61,7 +61,7 @@ public enum DarumaRules {
     /// Milestones are only ever added, never raised or removed (SPEC "Daruma"), so a new
     /// version never takes a Daruma away.
     public static let done = [1, 10, 100, 500, 1000, 5000, 10000]
-    public static let habitDays = [30, 365]
+    public static let habitDays = [7, 30, 100, 365]
     public static let daysAllDone = [10]
     public static let goalRounds = [10]
 

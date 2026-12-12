@@ -868,6 +868,7 @@ M = [
  ('PA16 an archive keeps its later block', C+'Clew.swift', 'item.state = .archived\n            item.updatedAt = now\n            try w.update(item)\n            try removeBlocksAhead(of: itemId, after: LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour),\n                                  now: now, w)\n', 'item.state = .archived\n            item.updatedAt = now\n            try w.update(item)\n', 'PlanAheadTests'),
  ('PA17 same day again makes a new block', C+'PlanAhead.swift', 'if let old, old.localDay == day, try waitingDays(w, today: today)[itemId] == day {', 'if let old, old.localDay == day, false {', 'PlanAheadTests'),
  # Daruma (SPEC 2026-12-10)
+ ("DA21 missing habitDays thresholds", D+"Daruma.swift", "let habitDays = [7, 30, 100, 365]", "let habitDays = [30, 365]", "DarumaRulesTests"),
  ("DA20 missing done thresholds", D+"Daruma.swift", "let done = [1, 10, 100, 500, 1000, 5000, 10000]", "let done = [1, 10, 100, 1000, 10000]", "DarumaRulesTests"),
  ('DA1 done dated a tick late', D+"Daruma.swift", 'while let n = pending.first, running >= n {', 'while let n = pending.first, running > n {', 'DarumaRulesTests|DarumaShelfTests'),
  ("DA2 a deleted goal's own Daruma shown", D+"Daruma.swift", '            guard goal.item.deletedAt == nil else { continue }\n', '', 'DarumaRulesTests|DarumaShelfTests'),
