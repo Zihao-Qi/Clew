@@ -227,12 +227,12 @@ struct GoalDaruma: View {
     }
 }
 
-/// Settings › History › Daruma: every Daruma earned, the newest first (SPEC "Daruma").
+/// Settings › History › Daruma: newest earned year first (SPEC "Daruma").
 struct DarumaShelfSection: View {
     let model: AppModel
     /// Bumped by Settings when it reads the pane again.
     let reads: Int
-    @State private var shelf: [Daruma] = []
+    @State private var years: [Int: [Daruma]] = [:]
     @State private var failure: String?
     @State private var selected: Daruma?
     @State private var anchor = CGRect.zero
@@ -255,18 +255,29 @@ struct DarumaShelfSection: View {
 
     private var content: some View {
         VStack {
-            if shelf.isEmpty && failure == nil {
+            if years.isEmpty && failure == nil {
                 Text("Daruma come from what you get done.")
                     .foregroundStyle(.secondary)
                     .debugFrame("darumaEmpty")
             }
-            if !shelf.isEmpty {
+            if !years.isEmpty {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 120), spacing: 10, alignment: .top)],
                           alignment: .leading, spacing: 14) {
-                    ForEach(shelf) { daruma in
-                        DarumaCell(daruma: daruma, thisYear: model.today?.day.year) { frame in
-                            anchor = frame
-                            selected = daruma
+                    ForEach(years.keys.sorted(by: >), id: \.self) { year in
+                        Section {
+                            ForEach(years[year] ?? []) { daruma in
+                                DarumaCell(daruma: daruma, thisYear: model.today?.day.year,
+                                           selected: $selected, anchor: $anchor)
+                            }
+                        } header: {
+                            if years.count > 1 {
+                                let title = year.formatted(.number.grouping(.never))
+                                Text(verbatim: title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .debugFrame("darumaYear:\(title)")
+                            }
                         }
                     }
                 }
@@ -279,13 +290,11 @@ struct DarumaShelfSection: View {
     }
 
     private func read() {
-        if let read = model.darumaShelf() {
-            shelf = read.filter { DarumaArt.of($0.kind) != nil }
-            failure = nil
-        } else {
-            shelf = []
-            failure = String(localized: "Couldn't read your Daruma. Try again.")
-        }
+        let read = model.darumaShelf()
+        let shelf = (read ?? []).filter { DarumaArt.of($0.kind) != nil }
+        // Group after filtering, preserving the domain's order within each earned year.
+        years = Dictionary(grouping: shelf, by: \.day.year)
+        failure = read == nil ? String(localized: "Couldn't read your Daruma. Try again.") : nil
         if let selected {
             self.selected = shelf.first { $0.id == selected.id }
         }
@@ -295,18 +304,24 @@ struct DarumaShelfSection: View {
 private struct DarumaCell: View {
     let daruma: Daruma
     let thisYear: Int?
-    let open: (CGRect) -> Void
+    @Binding var selected: Daruma?
+    @Binding var anchor: CGRect
     @State private var frame = CGRect.zero
 
     var body: some View {
         if let art = DarumaArt.of(daruma.kind) {
             Button {
-                open(frame)
+                anchor = frame
+                selected = daruma
             } label: {
                 label(art).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("darumaShelf")) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("darumaShelf")) } action: { newFrame in
+                frame = newFrame
+                // A correction can move the open card's doll into another year.
+                if selected?.id == daruma.id { anchor = newFrame }
+            }
             .help(art.credit)
             .accessibilityLabel(Text(Self.spoken(daruma, art: art)))
             .accessibilityHint(Text("Shows Daruma details"))
@@ -335,25 +350,24 @@ private struct DarumaCell: View {
 
     /// "Dec 7", with the year when not this year.
     static func date(_ day: LocalDay, thisYear: Int?) -> String {
-        guard let date = noon(day) else { return day.description }
-        return day.year == thisYear
-            ? date.formatted(.dateTime.month(.abbreviated).day())
-            : date.formatted(.dateTime.month(.abbreviated).day().year())
+        let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return formatted(day, day.year == thisYear ? short : short.year())
     }
 
     /// "Daruma, 100 done, earned Monday, December 7, the word 百 by 王羲之".
     static func spoken(_ d: Daruma, art: DarumaArt) -> String {
-        let when = noon(d.day).map { $0.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? d.day.description
+        let when = formatted(d.day, .dateTime.weekday(.wide).month(.wide).day())
         return String(localized: "Daruma, \(d.name), earned \(when), the word \(art.word) by \(art.master)")
     }
 
-    /// A LocalDay is a Gregorian date, whatever the system's calendar (GPT Astra review).
-    private static func noon(_ day: LocalDay) -> Date? {
+    /// Use the same Gregorian year as the heading, with the user's date order and language.
+    private static func formatted(_ day: LocalDay, _ format: Date.FormatStyle) -> String {
         var c = DateComponents()
         (c.year, c.month, c.day, c.hour) = (day.year, day.month, day.day, 12)
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = .current
-        return gregorian.date(from: c)
+        var style = format
+        style.calendar = Calendar(identifier: .gregorian)
+        style.calendar.timeZone = style.timeZone
+        return style.calendar.date(from: c)?.formatted(style) ?? day.description
     }
 }
 
