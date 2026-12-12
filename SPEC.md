@@ -698,6 +698,8 @@ stopped daily use, not adding features.
     | 100 days all done | 和 | 董其昌《楷書千文》 |
     | 365 days all done | 歲 | 王寵《千字文》 |
     | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
+    | 50 goal rounds reached in all | 達 | 邊武《千文》 |
+    | 100 goal rounds reached in all | 功 | 張照《千字文》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
     when Clew happened to run). The shelf is a function of the data each time it is
@@ -725,8 +727,8 @@ stopped daily use, not adding features.
       made-up days included: the nth. Each habit separately, no streak required.
     - **10, 100 or 365 days all done:** the days whose ring in History is the filled ✓
       (today's as it is now): the nth, not necessarily consecutive.
-    - **10 goal rounds in all:** every goal's reached rounds, deleted goals' included,
-      by their days: the 10th.
+    - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
+      included, by their days: the nth.
   - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
     deleted (`deletedAt`, in Trash or not), and are back with Restore; its ticks and
     rounds still count for the others (done, days all done, goal rounds in all).
@@ -781,8 +783,9 @@ stopped daily use, not adding features.
     refreshes and goes away if the Daruma is no longer earned. No card for a blank
     space, a goal under way or an About credit.
   - **Credits:** Settings › About lists each word, its master and work, and the
-    collection its scan comes from; the sources and the tracing are kept in the
-    repository (design/daruma/).
+    collection its scan comes from. The footer credits the National Palace Museum,
+    Taipei, with a link to its CC BY 4.0 licence and notes the tracing and recolouring.
+    The sources and the tracing are kept in the repository (design/daruma/).
   - **VoiceOver:** each Daruma on the shelf is one element: "Daruma, 100 done, earned
     Monday, December 7, the word 百 by 王羲之"; the goal's details: "Daruma, left eye
     painted" or "both eyes painted"; the moment is announced ("Daruma earned: 100 done").

@@ -206,4 +206,6 @@ render("days-all-done-10", base: goldDoll, glyph: "fu", word: deepRed, paintedEy
 render("days-all-done-100", base: goldDoll, glyph: "he", word: deepRed, paintedEyes: 2)
 render("days-all-done-365", base: goldDoll, glyph: "sui", word: deepRed, paintedEyes: 2)
 render("goal-rounds-10", base: black, glyph: "mantang-1", word: gold, paintedEyes: 2)
+render("goal-rounds-50", base: black, glyph: "da", word: gold, paintedEyes: 2)
+render("goal-rounds-100", base: black, glyph: "gong", word: gold, paintedEyes: 2)
 print("Wrote \(out)")

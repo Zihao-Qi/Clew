@@ -148,6 +148,18 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(fewer.map(\.day) == [d(202), d(22)])
     }
 
+    @Test func lifetimeRoundsCombineGoalsWithoutReplacingTheirOwnDolls() {
+        let goals = (1...100).map { n in
+            let goal = item(.goal, "Goal \(n)", target: 1, deleted: n.isMultiple(of: 2))
+            return DarumaRules.Goal(item: goal, rounds: [], checkIns: [tick(goal, n)])
+        }
+        let shelf = DarumaRules.shelf(doneByDay: [:], goals: goals.reversed(), habits: [], allDoneDays: [], today: d(100))
+        let totals = shelf.filter { if case .goalRounds = $0.kind { true } else { false } }
+        #expect(totals.map(\.kind) == [.goalRounds(100), .goalRounds(50), .goalRounds(10)])
+        #expect(totals.map(\.day) == [d(100), d(50), d(10)])
+        #expect(shelf.count == 53) // 50 individual rounds still visible, plus three lifetime totals.
+    }
+
     @Test func keysAreStable() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         #expect(Daruma.Kind.done(10).key == "done.10")

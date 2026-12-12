@@ -63,7 +63,7 @@ public enum DarumaRules {
     public static let done = [1, 10, 100, 500, 1000, 5000, 10000]
     public static let habitDays = [7, 30, 100, 365]
     public static let daysAllDone = [10, 100, 365]
-    public static let goalRounds = [10]
+    public static let goalRounds = [10, 50, 100]
 
     public struct Goal: Sendable {
         public let item: Item

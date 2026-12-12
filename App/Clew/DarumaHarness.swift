@@ -130,6 +130,8 @@ extension Snapshot {
                     (.habitDays(habit: read, days: 100), "Daruma/habit-100", "常 · 文彭《千文》"),
                     (.daysAllDone(100), "Daruma/days-all-done-100", "和 · 董其昌《楷書千文》"),
                     (.daysAllDone(365), "Daruma/days-all-done-365", "歲 · 王寵《千字文》"),
+                    (.goalRounds(50), "Daruma/goal-rounds-50", "達 · 邊武《千文》"),
+                    (.goalRounds(100), "Daruma/goal-rounds-100", "功 · 張照《千字文》"),
                 ]
                 report("each new milestone selects its own image and calligraphy", milestones.allSatisfy { kind, asset, credit in
                     guard let art = DarumaArt.of(kind) else { return false }

@@ -85,9 +85,17 @@ struct DarumaArt {
                                    collection: "National Palace Museum, Taipei",
                                    meaning: "Fullness", excerpt: "「滿座失聲看不及」",
                                    source: commons("NPM-故書000062 唐懷素自敘帖 卷.pdf", page: 21))
+    static let da = DarumaArt(asset: "Daruma/goal-rounds-50", word: "達", master: "邊武", work: "《千文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Reach", excerpt: "「左達承明」",
+                              source: commons("NPM-故書000169 元邊武書千文 冊.pdf", page: 14))
+    static let gong = DarumaArt(asset: "Daruma/goal-rounds-100", word: "功", master: "張照", work: "《千字文》",
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Accomplishment", excerpt: "「策功茂實」",
+                                source: commons("NPM-故書000695 清張照書千字文 冊.pdf", page: 6))
 
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
@@ -95,7 +103,7 @@ struct DarumaArt {
         case .goalRound: dacheng
         case let .habitDays(_, n): [7: qi, 30: hengxin, 100: chang, 365: nian][n]
         case let .daysAllDone(n): [10: fu, 100: he, 365: sui][n]
-        case let .goalRounds(n): n == 10 ? mantang : nil
+        case let .goalRounds(n): [10: mantang, 50: da, 100: gong][n]
         }
     }
 
@@ -421,7 +429,7 @@ struct DarumaCredits: View {
         } header: {
             Text("Daruma calligraphy")
         } footer: {
-            Text("Each Daruma's word is traced from a public-domain scan of the master's own work.")
+            Text("Each character is traced and recolored from a public-domain or openly licensed scan. National Palace Museum, Taipei: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
