@@ -138,6 +138,16 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(shelf.map(\.day) == [d(200), d(60), d(14)])
     }
 
+    @Test func fullRingsCountAcrossGapsAndStopBelowTheThreshold() {
+        let days = Set((1...365).map { d(2 * $0) })
+        let shelf = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: days, today: d(730))
+        #expect(shelf.map(\.kind) == [.daysAllDone(365), .daysAllDone(100), .daysAllDone(10)])
+        #expect(shelf.map(\.day) == [d(730), d(200), d(20)])
+        let fewer = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: days.subtracting([d(2)]), today: d(730))
+        #expect(fewer.map(\.kind) == [.daysAllDone(100), .daysAllDone(10)])
+        #expect(fewer.map(\.day) == [d(202), d(22)])
+    }
+
     @Test func keysAreStable() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         #expect(Daruma.Kind.done(10).key == "done.10")

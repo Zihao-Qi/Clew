@@ -73,20 +73,28 @@ struct DarumaArt {
                               collection: "Palace Museum, Beijing",
                               meaning: "Good fortune", excerpt: "「台候起居萬福」",
                               source: commons("米芾行书三札卷.png"))
+    static let he = DarumaArt(asset: "Daruma/days-all-done-100", word: "和", master: "董其昌", work: "《楷書千文》",
+                              collection: "National Palace Museum, Taipei",
+                              meaning: "Harmony", excerpt: "「上和下睦」",
+                              source: commons("NPM-故書000204 明董其昌楷書千文 冊.pdf", page: 2))
+    static let sui = DarumaArt(asset: "Daruma/days-all-done-365", word: "歲", master: "王寵", work: "《千字文》",
+                               collection: "National Palace Museum, Taipei",
+                               meaning: "A year", excerpt: "「閏餘成歲」",
+                               source: commons("NPM-中書000003 明王寵千字文 卷.pdf", page: 2))
     static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿", master: "懷素", work: "《自敘帖》",
                                    collection: "National Palace Museum, Taipei",
                                    meaning: "Fullness", excerpt: "「滿座失聲看不及」",
                                    source: commons("NPM-故書000062 唐懷素自敘帖 卷.pdf", page: 21))
 
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, mantang]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
         case let .done(n): [1: chuxin, 10: shi, 100: bai, 500: deng, 1000: qian, 5000: yuan, 10000: wan][n]
         case .goalRound: dacheng
         case let .habitDays(_, n): [7: qi, 30: hengxin, 100: chang, 365: nian][n]
-        case let .daysAllDone(n): n == 10 ? fu : nil
+        case let .daysAllDone(n): [10: fu, 100: he, 365: sui][n]
         case let .goalRounds(n): n == 10 ? mantang : nil
         }
     }

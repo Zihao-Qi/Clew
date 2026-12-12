@@ -695,6 +695,8 @@ stopped daily use, not adding features.
     | a habit done on 100 days | 常 | 文彭《千文》 |
     | a habit done on 365 days | 年 | 蘇軾《黃州寒食詩帖》 |
     | 10 days all done | 福 | 米芾《行書三札卷》 |
+    | 100 days all done | 和 | 董其昌《楷書千文》 |
+    | 365 days all done | 歲 | 王寵《千字文》 |
     | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
@@ -721,8 +723,8 @@ stopped daily use, not adding features.
       live Next round; an undone Next round is no round.
     - **a habit's 7, 30, 100 or 365 days:** its distinct days with a live tick,
       made-up days included: the nth. Each habit separately, no streak required.
-    - **10 days all done:** the days whose ring in History is the filled ✓ (today's as
-      it is now): the 10th.
+    - **10, 100 or 365 days all done:** the days whose ring in History is the filled ✓
+      (today's as it is now): the nth, not necessarily consecutive.
     - **10 goal rounds in all:** every goal's reached rounds, deleted goals' included,
       by their days: the 10th.
   - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
