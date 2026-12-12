@@ -41,3 +41,8 @@ Each work below: [The National Palace Museum, Taipei](https://www.npm.gov.tw/), 
 | sui | 歲 | 王寵 | [NPM-中書000003 明王寵千字文 卷.pdf](https://commons.wikimedia.org/wiki/File:NPM-中書000003_明王寵千字文_卷.pdf?page=2) | 2 | 2235,905,255,305 | 「閏餘成歲」 |
 | da | 達 | 邊武 | [NPM-故書000169 元邊武書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000169_元邊武書千文_冊.pdf?page=14) | 14 | 1020,730,320,400 | 「左達承明」 |
 | gong | 功 | 張照 | [NPM-故書000695 清張照書千字文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000695_清張照書千字文_冊.pdf?page=6) | 6 | 1195,1860,215,140 | 「策功茂實」 |
+| yong | 永 | 趙雍 | [NPM-故書000161 元趙雍草書千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000161_元趙雍草書千文_冊.pdf?page=7) | 7 | 870,957,105,145 | 「永綏吉劭」 |
+
+永 (1342, cursive): the scan is from the National Palace Museum, Taipei, CC BY 4.0.
+The crop was scaled to 560 px high in grayscale, blurred at 1.4 px, thresholded at 145
+and median-filtered (3 × 3). Vision contours simplified at 0.0018 preserve the loop.

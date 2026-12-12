@@ -675,8 +675,8 @@ stopped daily use, not adding features.
     painted body is recoloured, its shading kept (the nose marks with it). **Red** (the
     icon's own) for done; **blue** for goal rounds; **green** for a habit's days; **gold**
     for days all done, its word in deep red and its side stripes darker so they show;
-    **black** for goal rounds in all, the word in gold. **Purple** is kept for a kind to
-    come.
+    **black** for goal rounds in all, the word in gold. **Deep purple** for lifetime
+    active days, with a gold cursive 永 (*user*, B1, 2026-12-12).
   - **The words** are cut from public-domain museum scans of the masters' own works and
     traced (never a font, never images from sites that do not allow it; *user*): one
     master per Daruma, a different master for each.
@@ -701,6 +701,7 @@ stopped daily use, not adding features.
     | 10 goal rounds reached in all | 滿 | 懷素《自敘帖》 |
     | 50 goal rounds reached in all | 達 | 邊武《千文》 |
     | 100 goal rounds reached in all | 功 | 張照《千字文》 |
+    | 1,000 active days | 永 | 趙雍《草書千文》, cursive |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
     when Clew happened to run). The shelf is a function of the data each time it is
@@ -730,9 +731,14 @@ stopped daily use, not adding features.
       (today's as it is now): the nth, not necessarily consecutive.
     - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
       included, by their days: the nth.
+    - **1,000 active days:** the 1,000th distinct day counted by Progress › Active days,
+      over all history through today, not just the last 7 or 14 days. A live check-in
+      (including YouTube, X and Articles) or a standing step tick counts; a check-in
+      added later does not. Many ticks in a day still count once. Gaps of any length
+      are fine. One lifetime Daruma, 永 (enduring), not one per item or per year.
   - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
     deleted (`deletedAt`, in Trash or not), and are back with Restore; its ticks and
-    rounds still count for the others (done, days all done, goal rounds in all).
+    rounds still count for the others (done, days all done, goal rounds in all, active days).
   - **The eye rite** for goals: a goal's details show its current round's Daruma beside
     its counts (the one Daruma an item's details show; *Out of scope* keeps the rest
     for later): the left eye painted (the round has begun), the right eye blank until
@@ -742,7 +748,7 @@ stopped daily use, not adding features.
     eyes painted.
   - **Celebrated once:** Clew keeps the Daruma already celebrated, by key (done n; a
     goal round: the goal and its round; a habit's n days: the habit and n; days all
-    done n; goal rounds n), in its settings (exported and backed up; two Macs would
+    done n; goal rounds n; active days n), in its settings (exported and backed up; two Macs would
     merge them as a set, never losing one). A Daruma earned and not in that set is
     **celebrated** when its day is today, and added **quietly** otherwise (an earlier
     day: a late tick, a made-up day); on the first launch
@@ -774,7 +780,8 @@ stopped daily use, not adding features.
     when they were made, then by their identity; a goal's rounds in order).
     Under each, its name and date: "100 done",
     "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
-    rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds"; "Dec 7" (the year when not
+    rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds",
+    "1,000 active days"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
     None yet: "Daruma come from what you get done." Nothing is shown for what is not
     earned yet. Read when the rest of History is (each section reads the data once on

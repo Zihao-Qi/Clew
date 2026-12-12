@@ -868,6 +868,13 @@ M = [
  ('PA16 an archive keeps its later block', C+'Clew.swift', 'item.state = .archived\n            item.updatedAt = now\n            try w.update(item)\n            try removeBlocksAhead(of: itemId, after: LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour),\n                                  now: now, w)\n', 'item.state = .archived\n            item.updatedAt = now\n            try w.update(item)\n', 'PlanAheadTests'),
  ('PA17 same day again makes a new block', C+'PlanAhead.swift', 'if let old, old.localDay == day, try waitingDays(w, today: today)[itemId] == day {', 'if let old, old.localDay == day, false {', 'PlanAheadTests'),
  # Daruma (SPEC 2026-12-10)
+ ("DA24 active day threshold raised", D+"Daruma.swift", "let activeDays = [1000]", "let activeDays = [1001]", "DarumaRulesTests|DarumaCelebrationTests"),
+ ("DA25 future active days count", D+"Daruma.swift", "activeDays.filter { $0 <= today }.sorted()", "activeDays.sorted()", "DarumaRulesTests"),
+ ("DA26 active days dated by the last", D+"Daruma.swift", "day: active[n - 1]", "day: active[active.count - 1]", "DarumaRulesTests"),
+ ("DA27 only recent activity", C+"DarumaShelf.swift", "try r.activeDays(from: beginning)", "try r.activeDays(from: today.adding(days: -13))", "DarumaCelebrationTests"),
+ ("DA28 done days instead of active days", C+"DarumaShelf.swift", "try r.activeDays(from: beginning)", "Set(try r.doneByDay(through: today).keys)", "DarumaCelebrationTests"),
+ ("DA29 active days key changed", D+"Daruma.swift", '"active.days.\\(n)"', '"active.\\(n)"', "DarumaRulesTests|DarumaCelebrationTests"),
+ ("DA30 purple before black", D+"Daruma.swift", "case .activeDays: 5", "case .activeDays: 3", "DarumaRulesTests"),
  ("DA23 missing goalRounds thresholds", D+"Daruma.swift", "let goalRounds = [10, 50, 100]", "let goalRounds = [10]", "DarumaRulesTests"),
  ("DA22 missing daysAllDone thresholds", D+"Daruma.swift", "let daysAllDone = [10, 100, 365]", "let daysAllDone = [10]", "DarumaRulesTests"),
  ("DA21 missing habitDays thresholds", D+"Daruma.swift", "let habitDays = [7, 30, 100, 365]", "let habitDays = [30, 365]", "DarumaRulesTests"),

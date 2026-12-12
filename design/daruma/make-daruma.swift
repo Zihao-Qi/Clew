@@ -234,6 +234,7 @@ let blue = doll(body: SIMD4(0.20, 0.36, 0.62, 1), darkerStripes: false)
 let green = doll(body: SIMD4(0.22, 0.50, 0.36, 1), darkerStripes: false)
 let goldDoll = doll(body: SIMD4(0.88, 0.70, 0.30, 1), darkerStripes: true)
 let black = doll(body: SIMD4(0.22, 0.21, 0.22, 1), darkerStripes: false)
+let purple = doll(body: SIMD4(0.33, 0.21, 0.46, 1), darkerStripes: false)
 
 // One character each (user, 2026-12-10).
 render("done-1", base: redDoll, glyph: "chuxin-1", word: gold, paintedEyes: 2)
@@ -255,4 +256,5 @@ render("days-all-done-365", base: goldDoll, glyph: "sui", word: deepRed, painted
 render("goal-rounds-10", base: black, glyph: "mantang-1", word: gold, paintedEyes: 2)
 render("goal-rounds-50", base: black, glyph: "da", word: gold, paintedEyes: 2)
 render("goal-rounds-100", base: black, glyph: "gong", word: gold, paintedEyes: 2)
+render("active-days-1000", base: purple, glyph: "yong", word: gold, paintedEyes: 2)
 print("Wrote \(out)")

@@ -9,7 +9,7 @@ calligrapher's own hand, a colour per kind:
 - green: a habit's 7, 30, 100 and 365 days
 - gold, the word in deep red: 10, 100 and 365 days all done
 - black: 10, 50 and 100 goal rounds in all
-- purple: kept for a kind to come
+- deep purple: 1,000 distinct active days across Clew, with 趙雍’s cursive 永
 
 `words/` holds each character as a traced path (a unit square, y up, `M x y L x y … Z`),
 cut from a public-domain museum scan and traced with Vision contours; `SOURCES.md` says

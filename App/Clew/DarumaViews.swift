@@ -94,8 +94,13 @@ struct DarumaArt {
                                 meaning: "Accomplishment", excerpt: "「策功茂實」",
                                 source: commons("NPM-故書000695 清張照書千字文 冊.pdf", page: 6))
 
+    static let yong = DarumaArt(asset: "Daruma/active-days-1000", word: "永", master: "趙雍", work: "《草書千文》",
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Enduring", excerpt: "「永綏吉劭」",
+                                source: commons("NPM-故書000161 元趙雍草書千文 冊.pdf", page: 7))
+
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong, yong]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
@@ -104,6 +109,8 @@ struct DarumaArt {
         case let .habitDays(_, n): [7: qi, 30: hengxin, 100: chang, 365: nian][n]
         case let .daysAllDone(n): [10: fu, 100: he, 365: sui][n]
         case let .goalRounds(n): [10: mantang, 50: da, 100: gong][n]
+        case .activeDays(1000): yong
+        case .activeDays: nil
         }
     }
 
@@ -121,6 +128,7 @@ extension Daruma {
         case let .habitDays(_, n): return String(localized: "\(title) · \(n) days")
         case let .daysAllDone(n): return String(localized: "\(n) days all done")
         case let .goalRounds(n): return String(localized: "\(n) goal rounds")
+        case let .activeDays(n): return String(localized: "\(n.formatted()) active days")
         }
     }
 }
@@ -139,10 +147,12 @@ struct DarumaMomentLine: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 30, height: 30)
                     .help(art.credit)
+                    .debugFrame("darumaMomentImage:\(art.asset)")
             }
             Text(verbatim: daruma.name)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
+                .debugFrame("darumaMomentName:\(daruma.name)")
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .accessibilityElement(children: .ignore)

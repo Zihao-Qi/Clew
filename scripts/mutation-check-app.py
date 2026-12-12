@@ -308,6 +308,12 @@ M = [
     ("Every write refreshes", A + "AppModel.swift",
      "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { @MainActor in self?.refresh() }\n", ARTICLES),
     # Daruma (SPEC 2026-12-10): Settings › History's shelf and About's credits.
+    ("Daruma: active days art swapped", A + "DarumaViews.swift", "case .activeDays(1000): yong", "case .activeDays(1000): qian", DARUMA),
+    ("Daruma: purple left off the shelf", A + "DarumaViews.swift", "case .activeDays(1000): yong", "case .activeDays(1000): nil", DARUMA),
+    ("Daruma: the line without its doll", A + "DarumaViews.swift", "            if let art = DarumaArt.of(daruma.kind) {\n                Image(art.asset)\n                    .resizable()\n                    .interpolation(.high)\n                    .aspectRatio(contentMode: .fit)\n                    .frame(width: 30", "            if let art = DarumaArt.of(.done(2)) {\n                Image(art.asset)\n                    .resizable()\n                    .interpolation(.high)\n                    .aspectRatio(contentMode: .fit)\n                    .frame(width: 30", DARUMA),
+    ("Daruma: the line without its name", A + "DarumaViews.swift", "            Text(verbatim: daruma.name)\n                .font(.callout.weight(.semibold))", "            Text(verbatim: \"\")\n                .font(.callout.weight(.semibold))", DARUMA),
+    ("Daruma: active days caption wrong", A + "DarumaViews.swift", '"\\(n.formatted()) active days"', '"\\(n.formatted()) days all done"', DARUMA),
+    ("Daruma: active days wrong scan", A + "DarumaViews.swift", '元趙雍草書千文 冊.pdf", page: 7', '元趙雍草書千文 冊.pdf", page: 8', DARUMA),
     ("Daruma: goalRounds art swapped", A + "DarumaViews.swift", "50: da", "50: gong", DARUMA),
     ("Daruma: daysAllDone art swapped", A + "DarumaViews.swift", "100: he", "100: sui", DARUMA),
     ("Daruma: habitDays art swapped", A + "DarumaViews.swift", "7: qi", "7: chang", DARUMA),

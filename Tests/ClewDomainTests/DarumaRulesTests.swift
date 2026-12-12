@@ -160,6 +160,25 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(shelf.count == 53) // 50 individual rounds still visible, plus three lifetime totals.
     }
 
+    @Test func lifetimeActivityIsDatedByTheThousandthDistinctDay() {
+        let days = Set((1...1001).map { d(2 * $0) })
+        func shelf(_ today: Int, _ active: Set<LocalDay>) -> [Daruma] {
+            DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: [], activeDays: active, today: d(today))
+        }
+        #expect(shelf(1999, days).isEmpty) // Neither of the two future dates counts.
+        #expect(shelf(2000, days) == [Daruma(kind: .activeDays(1000), day: d(2000))])
+        #expect(shelf(2002, days) == [Daruma(kind: .activeDays(1000), day: d(2000))])
+        #expect(shelf(2002, days.subtracting([d(2)])) == [Daruma(kind: .activeDays(1000), day: d(2002))])
+
+        // A simultaneous purple milestone comes after the other colours.
+        let goals = (1...10).map { n in
+            let goal = item(.goal, "Goal \(n)", target: 1, deleted: true)
+            return DarumaRules.Goal(item: goal, rounds: [], checkIns: [tick(goal, 2000)])
+        }
+        let tied = DarumaRules.shelf(doneByDay: [:], goals: goals, habits: [], allDoneDays: [], activeDays: days, today: d(2000))
+        #expect(tied.map(\.kind) == [.goalRounds(10), .activeDays(1000)])
+    }
+
     @Test func keysAreStable() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         #expect(Daruma.Kind.done(10).key == "done.10")
@@ -169,6 +188,7 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(Daruma.Kind.habitDays(habit: id, days: 30).key == "habit.days.00000000-0000-0000-0000-000000000001.30")
         #expect(Daruma.Kind.daysAllDone(10).key == "days.allDone.10")
         #expect(Daruma.Kind.goalRounds(10).key == "goal.rounds.10")
+        #expect(Daruma.Kind.activeDays(1000).key == "active.days.1000")
     }
 
     @Test func theBigMilestonesAndAYearOfAHabit() {
