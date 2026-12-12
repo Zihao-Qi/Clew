@@ -764,6 +764,15 @@ stopped daily use, not adding features.
     None yet: "Daruma come from what you get done." Nothing is shown for what is not
     earned yet. Read when the rest of History is (each section reads the data once on
     its own, as Goals reached does; GPT Astra review: not one shared read).
+  - **An earned Daruma's card:** each doll on the shelf is a button (click, or Space
+    with keyboard focus). It opens a read-only popover: the full achievement name and
+    date including year, the doll enlarged, then the character and its meaning here,
+    its master and work, a short quotation showing the actual character in that work
+    (恒 for 恆), and the collection. “View original” opens the source scan in the browser
+    only on request. No title, date or other personal information goes in the link.
+    Escape or a click outside closes the card. It follows the shelf when History
+    refreshes and goes away if the Daruma is no longer earned. No card for a blank
+    space, a goal under way or an About credit.
   - **Credits:** Settings › About lists each word, its master and work, and the
     collection its scan comes from; the sources and the tracing are kept in the
     repository (design/daruma/).

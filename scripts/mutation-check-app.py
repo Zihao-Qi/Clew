@@ -308,6 +308,11 @@ M = [
     ("Every write refreshes", A + "AppModel.swift",
      "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { @MainActor in self?.refresh() }\n", ARTICLES),
     # Daruma (SPEC 2026-12-10): Settings › History's shelf and About's credits.
+    ("Daruma card: button does nothing", A + "DarumaViews.swift", "                            selected = daruma", "                            selected = nil", DARUMA),
+    ("Daruma card: no year", A + "DarumaViews.swift", "DarumaCell.date(daruma.day, thisYear: nil)", "DarumaCell.date(daruma.day, thisYear: daruma.day.year)", DARUMA),
+    ("Daruma card: wrong meaning", A + "DarumaViews.swift", 'meaning: "Ten",', 'meaning: "Year",', DARUMA),
+    ("Daruma card: frozen on the old day", A + "DarumaViews.swift", "self.selected = shelf.first { $0.id == selected.id }", "if !shelf.contains(where: { $0.id == selected.id }) { self.selected = nil }", DARUMA),
+    ("Daruma card: keeps a withdrawn doll", A + "DarumaViews.swift", "self.selected = shelf.first { $0.id == selected.id }", "self.selected = shelf.first { $0.id == selected.id } ?? selected", DARUMA),
     ("Daruma: nothing earned says nothing", A + "DarumaViews.swift", "            if shelf.isEmpty && failure == nil {", "            if false {", DARUMA),
     ("Daruma: the oldest first", A + "DarumaViews.swift", "                    ForEach(shelf) { daruma in", "                    ForEach(shelf.reversed()) { daruma in", DARUMA),
     ("Daruma: never read again", A + "DarumaViews.swift", "        .onChange(of: reads) { _, _ in read() }\n        // Earned or taken back while History stays open, as the month.\n        .onChange(of: model.today) { _, _ in read() }\n", "", DARUMA),

@@ -10,27 +10,57 @@ struct DarumaArt {
     let master: String
     let work: String
     let collection: LocalizedStringResource
+    let meaning: LocalizedStringResource
+    let excerpt: String
+    let source: URL
+
+    // The scan and page the tracing came from (design/daruma/SOURCES.md).
+    private static func commons(_ file: String, page: Int? = nil) -> URL {
+        let name = file.replacingOccurrences(of: " ", with: "_")
+        let query = page.map { "?page=\($0)" } ?? ""
+        return URL(string: "https://commons.wikimedia.org/wiki/File:\(name)\(query)")!
+    }
 
     static let chuxin = DarumaArt(asset: "Daruma/done-1", word: "初", master: "智永", work: "《真草千字文》",
-                                  collection: "National Diet Library, Japan")
+                                  collection: "National Diet Library, Japan",
+                                  meaning: "Beginning", excerpt: "「篤初誠美」",
+                                  source: commons("NDL853671 真草千字文.pdf", page: 19))
     static let shi = DarumaArt(asset: "Daruma/done-10", word: "十", master: "黃庭堅", work: "《廉頗藺相如列傳》",
-                               collection: "The Metropolitan Museum of Art, New York")
+                               collection: "The Metropolitan Museum of Art, New York",
+                               meaning: "Ten", excerpt: "「趙惠文王十六年」",
+                               source: URL(string: "https://images.metmuseum.org/CRDImages/as/original/DP-18548-003.jpg")!)
     static let bai = DarumaArt(asset: "Daruma/done-100", word: "百", master: "王羲之", work: "《集王聖教序》",
-                               collection: "National Palace Museum, Taipei")
+                               collection: "National Palace Museum, Taipei",
+                               meaning: "One hundred", excerpt: "「凡六百五十七部」",
+                               source: commons("NPM-贈拓000445 唐懷仁集王聖教序.pdf", page: 10))
     static let qian = DarumaArt(asset: "Daruma/done-1000", word: "千", master: "顏真卿", work: "《多寶塔碑》",
-                                collection: "Tokyo National Museum")
+                                collection: "Tokyo National Museum",
+                                meaning: "One thousand", excerpt: "「流注千福」",
+                                source: commons("多宝塔碑.唐.颜真卿.书.清中晚期拓片.东京国立博物馆藏.jpg"))
     static let wan = DarumaArt(asset: "Daruma/done-10000", word: "萬", master: "趙孟頫", work: "《前後赤壁賦》",
-                               collection: "National Palace Museum, Taipei")
+                               collection: "National Palace Museum, Taipei",
+                               meaning: "Ten thousand", excerpt: "「凌萬頃之茫然」",
+                               source: commons("NPM-故書000081 元趙孟頫書前後赤壁賦 卷.pdf", page: 2))
     static let dacheng = DarumaArt(asset: "Daruma/goal-round", word: "成", master: "文徵明", work: "《四體千字文》",
-                                   collection: "National Palace Museum, Taipei")
+                                   collection: "National Palace Museum, Taipei",
+                                   meaning: "Achievement", excerpt: "「閏餘成歲」",
+                                   source: commons("NPM-故書000103 明文徵明書四體千文 卷.pdf", page: 4))
     static let hengxin = DarumaArt(asset: "Daruma/habit-30", word: "恆", master: "柳公權", work: "《金剛經》",
-                                   collection: "Bibliothèque nationale de France")
+                                   collection: "Bibliothèque nationale de France",
+                                   meaning: "Constancy (written 恒)", excerpt: "「如恒河」",
+                                   source: commons("唐 柳公权 金刚经拓本.pdf", page: 17))
     static let nian = DarumaArt(asset: "Daruma/habit-365", word: "年", master: "蘇軾", work: "《黃州寒食詩帖》",
-                                collection: "National Palace Museum, Taipei")
+                                collection: "National Palace Museum, Taipei",
+                                meaning: "Year", excerpt: "「何殊病少年」",
+                                source: commons("NPM-購書001001 北宋蘇東坡書黃州寒食詩 卷.pdf", page: 4))
     static let fu = DarumaArt(asset: "Daruma/days-all-done-10", word: "福", master: "米芾", work: "《行書三札卷》",
-                              collection: "Palace Museum, Beijing")
+                              collection: "Palace Museum, Beijing",
+                              meaning: "Good fortune", excerpt: "「台候起居萬福」",
+                              source: commons("米芾行书三札卷.png"))
     static let mantang = DarumaArt(asset: "Daruma/goal-rounds-10", word: "滿", master: "懷素", work: "《自敘帖》",
-                                   collection: "National Palace Museum, Taipei")
+                                   collection: "National Palace Museum, Taipei",
+                                   meaning: "Fullness", excerpt: "「滿座失聲看不及」",
+                                   source: commons("NPM-故書000062 唐懷素自敘帖 卷.pdf", page: 21))
 
     /// In the SPEC table's order, for the credits.
     static let all = [chuxin, shi, bai, qian, wan, dacheng, hengxin, nian, fu, mantang]
@@ -172,9 +202,27 @@ struct DarumaShelfSection: View {
     let reads: Int
     @State private var shelf: [Daruma] = []
     @State private var failure: String?
+    @State private var selected: Daruma?
+    @State private var anchor = CGRect.zero
 
     var body: some View {
         Section {
+            content
+                .coordinateSpace(name: "darumaShelf")
+                .popover(item: $selected, attachmentAnchor: .rect(.rect(anchor))) { _ in
+                    DarumaCard(selected: $selected)
+                }
+        } header: {
+            Text("Daruma")
+        }
+        .onAppear(perform: read)
+        .onChange(of: reads) { _, _ in read() }
+        // Earned or taken back while History stays open, as the month.
+        .onChange(of: model.today) { _, _ in read() }
+    }
+
+    private var content: some View {
+        VStack {
             if shelf.isEmpty && failure == nil {
                 Text("Daruma come from what you get done.")
                     .foregroundStyle(.secondary)
@@ -184,7 +232,10 @@ struct DarumaShelfSection: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 120), spacing: 10, alignment: .top)],
                           alignment: .leading, spacing: 14) {
                     ForEach(shelf) { daruma in
-                        DarumaCell(daruma: daruma, thisYear: model.today?.day.year)
+                        DarumaCell(daruma: daruma, thisYear: model.today?.day.year) { frame in
+                            anchor = frame
+                            selected = daruma
+                        }
                     }
                 }
                 .padding(.vertical, 6)
@@ -192,13 +243,7 @@ struct DarumaShelfSection: View {
             if let failure {
                 Text(verbatim: failure).font(.caption).foregroundStyle(.red)
             }
-        } header: {
-            Text("Daruma")
         }
-        .onAppear(perform: read)
-        .onChange(of: reads) { _, _ in read() }
-        // Earned or taken back while History stays open, as the month.
-        .onChange(of: model.today) { _, _ in read() }
     }
 
     private func read() {
@@ -209,24 +254,42 @@ struct DarumaShelfSection: View {
             shelf = []
             failure = String(localized: "Couldn't read your Daruma. Try again.")
         }
+        if let selected {
+            self.selected = shelf.first { $0.id == selected.id }
+        }
     }
 }
 
 private struct DarumaCell: View {
     let daruma: Daruma
     let thisYear: Int?
+    let open: (CGRect) -> Void
+    @State private var frame = CGRect.zero
 
     var body: some View {
-        let art = DarumaArt.of(daruma.kind)
-        VStack(spacing: 3) {
-            if let art {
-                Image(art.asset)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 64, height: 64)
-                    .debugFrame("darumaImage:\(daruma.id)")
+        if let art = DarumaArt.of(daruma.kind) {
+            Button {
+                open(frame)
+            } label: {
+                label(art).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("darumaShelf")) } action: { frame = $0 }
+            .help(art.credit)
+            .accessibilityLabel(Text(Self.spoken(daruma, art: art)))
+            .accessibilityHint(Text("Shows Daruma details"))
+            .debugFrame("daruma:\(daruma.id)")
+        }
+    }
+
+    private func label(_ art: DarumaArt) -> some View {
+        VStack(spacing: 3) {
+            Image(art.asset)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 64, height: 64)
+                .debugFrame("darumaImage:\(daruma.id)")
             Text(verbatim: daruma.name)
                 .font(.caption)
                 .lineLimit(2)
@@ -236,10 +299,6 @@ private struct DarumaCell: View {
                 .foregroundStyle(.secondary)
         }
         .frame(width: 104)
-        .help(art?.credit ?? "")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(Self.spoken(daruma, art: art)))
-        .debugFrame("daruma:\(daruma.id)")
     }
 
     /// "Dec 7", with the year when not this year.
@@ -251,9 +310,8 @@ private struct DarumaCell: View {
     }
 
     /// "Daruma, 100 done, earned Monday, December 7, the word 百 by 王羲之".
-    static func spoken(_ d: Daruma, art: DarumaArt?) -> String {
+    static func spoken(_ d: Daruma, art: DarumaArt) -> String {
         let when = noon(d.day).map { $0.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? d.day.description
-        guard let art else { return String(localized: "Daruma, \(d.name), earned \(when)") }
         return String(localized: "Daruma, \(d.name), earned \(when), the word \(art.word) by \(art.master)")
     }
 
@@ -264,6 +322,63 @@ private struct DarumaCell: View {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = .current
         return gregorian.date(from: c)
+    }
+}
+
+/// The shelf owns the popover: a lazy grid cell may disappear before it can
+/// dismiss it. Read the current selection, not the snapshot from when it opened.
+private struct DarumaCard: View {
+    @Binding var selected: Daruma?
+
+    var body: some View {
+        VStack {
+            if let selected, let art = DarumaArt.of(selected.kind) {
+                card(selected, art: art)
+            }
+        }
+        .debugFrame("darumaCard")
+    }
+
+    private func card(_ daruma: Daruma, art: DarumaArt) -> some View {
+        let date = DarumaCell.date(daruma.day, thisYear: nil)
+        let meaning = String(localized: art.meaning)
+        return VStack(spacing: 8) {
+            ViewThatFits(in: .vertical) {
+                Text(verbatim: daruma.name).fixedSize(horizontal: false, vertical: true)
+                ScrollView { Text(verbatim: daruma.name).frame(maxWidth: .infinity) }
+            }
+            .font(.title3.weight(.semibold))
+            .frame(maxHeight: 72)
+            .accessibilityAddTraits(.isHeader)
+            .debugFrame("darumaTitle:\(daruma.name)")
+            Text(verbatim: date)
+                .foregroundStyle(.secondary)
+                .debugFrame("darumaDate:\(date)")
+            Image(art.asset)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 144, height: 144)
+                .accessibilityHidden(true)
+                .debugFrame("darumaPortrait:\(art.asset)")
+            Divider().padding(.vertical, 4)
+            Text("\(art.word) · \(meaning)")
+                .font(.headline)
+                .debugFrame("darumaMeaning:\(art.word):\(meaning)")
+            Text(verbatim: art.excerpt)
+                .font(.title3)
+            Text(verbatim: art.master + art.work)
+            Text(art.collection)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Link("View original", destination: art.source)
+                .accessibilityLabel(Text("View original calligraphy in browser"))
+                .debugFrame("darumaSource:\(art.source.absoluteString)")
+        }
+        .multilineTextAlignment(.center)
+        .frame(width: 272)
+        .padding(20)
+        .fixedSize()
     }
 }
 

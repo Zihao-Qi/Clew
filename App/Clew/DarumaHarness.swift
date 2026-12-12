@@ -76,11 +76,52 @@ extension Snapshot {
                     try await renderDaruma(model)
                     exit(0)
                 }
-                // A tick undone: the tenth done goes when the pane reads again.
+                // Open the actual shelf button, not a separately constructed card.
+                NSApp.activate(ignoringOtherApps: true)
+                window.makeKeyAndOrderFront(nil)
+                try await waitFor { window.isKeyWindow && NSApp.isActive }
+                if let cell = frame("daruma:\(ten)") {
+                    let point = NSPoint(x: cell.midX, y: window.frame.height - cell.midY)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                                           windowNumber: window.windowNumber, context: nil,
+                                                           eventNumber: type == .leftMouseDown ? 1 : 2, clickCount: 1,
+                                                           pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                        if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
+                    }
+                }
+                let source = "https://images.metmuseum.org/CRDImages/as/original/DP-18548-003.jpg"
+                let noon = ticks.last!.localDay.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
+                let date = noon.formatted(.dateTime.month(.abbreviated).day().year())
+                try await waitFor { frame("darumaTitle:10 done") != nil }
+                report("clicking the tenth opens its card with the full date and enlarged doll",
+                       frame("darumaCard") != nil && frame("darumaTitle:10 done") != nil && frame("darumaDate:\(date)") != nil
+                           && (frame("darumaPortrait:Daruma/done-10")?.width ?? 0) > 64)
+                report("the card explains the character and links to its actual scan",
+                       frame("darumaMeaning:十:Ten") != nil && frame("darumaSource:\(source)") != nil)
+
+                // An eleventh tick tomorrow, then undo an earlier one: the same
+                // milestone now falls on a different day while its card is open.
+                clock.by = 86_400
+                let next = try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Task 9", shape: .today)).id)
                 try clew.voidCheckIn(id: ticks[0].id, reason: "undo")
+                model.refresh()
+                reads.count += 1
+                let moved = next.localDay.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
+                let newDate = moved.formatted(.dateTime.month(.abbreviated).day().year())
+                try await waitFor { frame("darumaDate:\(newDate)") != nil }
+                report("an open card follows its corrected day", frame("darumaDate:\(newDate)") != nil
+                       && frame("darumaDate:\(date)") == nil && frame("darumaTitle:10 done") != nil)
+
+                // A tick undone: the tenth done goes when the pane reads again.
+                try clew.voidCheckIn(id: next.id, reason: "undo")
                 model.refresh()
                 try await waitFor { frame("daruma:\(ten)") == nil }
                 report("an undone tick takes its Daruma away", frame("daruma:\(ten)") == nil && frame("daruma:\(one)") != nil)
+
+                try await waitFor { frame("darumaCard") == nil }
+                report("a withdrawn Daruma leaves no open card", frame("darumaCard") == nil)
 
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)
