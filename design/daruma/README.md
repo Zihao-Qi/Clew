@@ -20,8 +20,12 @@ these by:
 swift -O design/daruma/make-daruma.swift
 ```
 
-It cuts the doll from the icon art, paints out the three middle belly stripes, recolours
-the body for each kind (keeping the paint's shading), writes the one character in gold
+It cuts the doll from the icon art and paints out the three middle belly stripes.
+For badges only (option C), the face is scaled to 92.6% width and 83.6% height, with
+round eyes. Its lower edge moves from row 595 to 533 in the source, giving the word
+263 px of height instead of 201 without moving its bottom edge. The icon is unchanged.
+
+It recolours the body for each kind (keeping the paint's shading), writes the one character in gold
 (the stripes' gold) as large as fits below the face and between the stripes left on the
 belly, never touching the face (user; it stops if one would), and
 blanks the eyes that are not painted (the doll's left eye, the viewer's right, is
