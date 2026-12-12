@@ -4,7 +4,7 @@ The Daruma on Settings › History's shelf (SPEC "Daruma", 2026-12-10). Each is 
 icon's doll (`design/app-icon/daruma-source.png`) with one word on its belly in a master
 calligrapher's own hand, a colour per kind:
 
-- red (the icon's own): done 1, 10, 100, 1,000, 10,000
+- red (the icon's own): done 1, 10, 100, 500, 1,000, 5,000, 10,000
 - blue: a goal round (and the half-painted `goal-round-begun` for a round under way)
 - green: a habit's 30 and 365 days
 - gold, the word in deep red: 10 days all done

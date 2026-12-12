@@ -119,6 +119,13 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
                                       .habitDays(habit: zed.id, days: 30)])
     }
 
+    @Test func lifetimeTotalsKeepTheDayAndOrderOfEachCrossing() {
+        let shelf = DarumaRules.shelf(doneByDay: [d(1): 499, d(2): 500, d(3): 4_000, d(4): 5_001],
+                                      goals: [], habits: [], allDoneDays: [], today: d(5))
+        #expect(shelf.map(\.kind) == [.done(5000), .done(10000), .done(1000), .done(500), .done(1), .done(10), .done(100)])
+        #expect(shelf.map(\.day) == [d(4), d(4), d(3), d(2), d(1), d(1), d(1)])
+    }
+
     @Test func keysAreStable() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         #expect(Daruma.Kind.done(10).key == "done.10")

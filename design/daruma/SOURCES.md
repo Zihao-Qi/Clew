@@ -26,3 +26,12 @@ Each Daruma shows one character (user, 2026-12-10): 初 (chuxin-1), 十 (shi), �
 | fu | 福 | 米芾《行書三札卷》 | 米芾行书三札卷.png (Palace Museum, Beijing) | original, 17794×2160 | 11445,1100,235,220; up 3x | 「台候起居萬福」 |
 | mantang-1 | 滿 | 懷素《自敘帖》 | NPM-故書000062 唐懷素自敘帖 卷.pdf | p21, 3840 | 1300,2005,275,232 | 「滿座失聲看不及」 |
 | mantang-2 | 堂 | 〃 | 〃 | p15, 3840 | 715,1290,330,290; neighbours painted out | 「驟雨旋風聲滿堂」 |
+
+## Additional milestones · Thousand Character Classic
+
+Each work below: [The National Palace Museum, Taipei](https://www.npm.gov.tw/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The scans are on Wikimedia Commons. Each character was cropped, traced with Vision and recoloured. Crops are x,y,width,height from the top left of the PDF page rendered at 3,600 px wide.
+
+| Trace | Word | Hand | Commons file | Page | Crop | From the text |
+|---|---|---|---|---|---|---|
+| deng | 登 | 俞和 | [NPM-故書000175 元俞和篆隸千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000175_元俞和篆隸千文_冊.pdf?page=12) | 12 | 1250,1860,275,265 | 「學優登仕」 |
+| yuan | 遠 | 康熙 | [NPM-故書001125 清康熙御書千字文 卷.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書001125_清康熙御書千字文_卷.pdf?page=13) | 13 | 1425,2055,325,320 | 「曠遠綿邈」 |

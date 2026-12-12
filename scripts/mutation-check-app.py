@@ -308,6 +308,7 @@ M = [
     ("Every write refreshes", A + "AppModel.swift",
      "            Task { @MainActor in self?.refreshSoon() }\n", "            Task { @MainActor in self?.refresh() }\n", ARTICLES),
     # Daruma (SPEC 2026-12-10): Settings › History's shelf and About's credits.
+    ("Daruma: done art swapped", A + "DarumaViews.swift", "500: deng", "500: yuan", DARUMA),
     ("Daruma card: button does nothing", A + "DarumaViews.swift", "                            selected = daruma", "                            selected = nil", DARUMA),
     ("Daruma card: no year", A + "DarumaViews.swift", "DarumaCell.date(daruma.day, thisYear: nil)", "DarumaCell.date(daruma.day, thisYear: daruma.day.year)", DARUMA),
     ("Daruma card: wrong meaning", A + "DarumaViews.swift", 'meaning: "Ten",', 'meaning: "Year",', DARUMA),
