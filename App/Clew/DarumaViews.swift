@@ -270,12 +270,14 @@ struct DarumaShelfSection: View {
                                            selected: $selected, anchor: $anchor)
                             }
                         } header: {
-                            let title = year.formatted(.number.grouping(.never))
-                            Text(verbatim: title)
-                                .font(.subheadline.weight(.semibold))
-                                .accessibilityAddTraits(.isHeader)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .debugFrame("darumaYear:\(title)")
+                            if years.count > 1 {
+                                let title = year.formatted(.number.grouping(.never))
+                                Text(verbatim: title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .accessibilityAddTraits(.isHeader)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .debugFrame("darumaYear:\(title)")
+                            }
                         }
                     }
                 }

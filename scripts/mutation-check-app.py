@@ -319,6 +319,7 @@ M = [
     ("Daruma card: keeps a withdrawn doll", A + "DarumaViews.swift", "self.selected = shelf.first { $0.id == selected.id }", "self.selected = shelf.first { $0.id == selected.id } ?? selected", DARUMA),
     ("Daruma: nothing earned says nothing", A + "DarumaViews.swift", "            if years.isEmpty && failure == nil {", "            if false {", DARUMA),
     ("Daruma: the oldest first", A + "DarumaViews.swift", "ForEach(years[year] ?? [])", "ForEach((years[year] ?? []).reversed())", DARUMA),
+    ("Daruma years: heading for a single year", A + "DarumaViews.swift", "if years.count > 1 {", "if !years.isEmpty {", DARUMA),
     ("Daruma years: oldest year first", A + "DarumaViews.swift", "years.keys.sorted(by: >)", "years.keys.sorted()", DARUMA),
     ("Daruma years: all under one year", A + "DarumaViews.swift", "Dictionary(grouping: shelf, by: \\.day.year)", "Dictionary(grouping: shelf, by: { _ in shelf.first!.day.year })", DARUMA),
     ("Daruma years: calendar differs from heading", A + "DarumaViews.swift", "style.calendar = Calendar(identifier: .gregorian)", "style.calendar = Calendar(identifier: .buddhist)", DARUMA),

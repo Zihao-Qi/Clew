@@ -766,9 +766,10 @@ stopped daily use, not adding features.
     paint, a celebration: never a mark of something not done (Design rules: no red).
   - **The shelf:** Settings › History, a section "Daruma" under Goals reached: the
     earned Daruma in a wrapping grid, about 64 pt. Group them by the year of the day
-    earned, newest year first, with a VoiceOver heading for each year (even a single
-    year). Each year starts a fresh row. No empty years. Corrections move a doll to
-    its new year and empty headings disappear (*user*, 2026-12-12). Within each year,
+    earned, newest year first. Show a heading for each year (also for VoiceOver) only
+    when the shelf spans more than one year. Each year starts a fresh row. No empty
+    years. Corrections move a doll to its new year and the headings follow the years
+    still represented (*user*, 2026-12-12). Within each year,
     newest first (same day: in the table's order; habits and goals by title, then by
     when they were made, then by their identity; a goal's rounds in order).
     Under each, its name and date: "100 done",

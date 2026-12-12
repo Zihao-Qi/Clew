@@ -57,13 +57,18 @@ extension Snapshot {
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()
                 reads.count += 1
-                try await waitFor { frame("daruma:done.1") != nil }
-                report("even the first year's dolls have a heading", under(2024, ["done.1"]))
+                let ten = "done.10", one = "done.1", roundOne = "goal.round.\(read.uuidString).first"
+                @MainActor func singleYear() -> Bool {
+                    frame("daruma:\(one)") != nil && frame("daruma:\(roundOne)") != nil
+                        && !DebugFrames.frames.keys.contains { $0.hasPrefix("darumaYear:") }
+                }
+                try await waitFor { frame("daruma:\(roundOne)") != nil }
+                report("a single year shows the dolls without a year heading", singleYear())
 
                 // Round 2 and the tenth done, on different days in 2026.
                 clock.day = LocalDay(string: "2026-12-30")!
                 try clew.startNextRound(itemId: read)
-                _ = try clew.checkIn(itemId: read)
+                let secondRoundTick = try clew.checkIn(itemId: read)
                 clock.day = LocalDay(string: "2026-12-31")!
                 var ticks: [CheckIn] = []
                 for n in 1...8 {
@@ -71,7 +76,6 @@ extension Snapshot {
                 }
                 model.refresh()
                 reads.count += 1
-                let ten = "done.10", one = "done.1", roundOne = "goal.round.\(read.uuidString).first"
                 let roundTwo = try clew.darumaShelf().first { if case .goalRound(_, .some) = $0.kind { true } else { false } }?.id ?? "?"
                 try await waitFor { frame("daruma:\(ten)") != nil }
                 @MainActor func order(_ keys: [String]) -> Bool {
@@ -147,6 +151,14 @@ extension Snapshot {
                        frame(year(2027)) == nil && under(2026, [roundTwo], before: 2024) && under(2024, [one, roundOne]))
                 try await waitFor { frame("darumaCard") == nil }
                 report("a withdrawn Daruma leaves no open card", frame("darumaCard") == nil)
+
+                // Only 2024 remains, even though today is in 2027.
+                try clew.voidCheckIn(id: secondRoundTick.id, reason: "undo")
+                model.refresh()
+                reads.count += 1
+                try await waitFor { frame("daruma:\(roundTwo)") == nil && singleYear() }
+                report("returning to a single past year removes both headings",
+                       frame("daruma:\(roundTwo)") == nil && singleYear())
 
                 let milestones: [(Daruma.Kind, String, String)] = [
                     (.done(500), "Daruma/done-500", "登 · 俞和《篆隸千文》"),
