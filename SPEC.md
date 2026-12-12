@@ -662,11 +662,12 @@ stopped daily use, not adding features.
 - **Daruma (user, 2026-12-10).** Badges for what got done, each a Daruma doll with one
   character on its belly in a master calligrapher's real hand (Design rules: celebrate what
   got done; lifetime totals only, never streaks, nothing "missing").
-  - **The Daruma:** the app icon's own doll (body, brows, eyes, moustache, the face its
-    own size), its three middle belly stripes left out for the word: **one character**,
-    written in gold (the stripes' gold) as large as the belly allows between the face and
-    the stripes, never touching the face, not down at the foot (*user*, after seeing
-    two-character words and a smaller face). The whole doll shows,
+  - **The Daruma:** the app icon's own doll (body, brows, round eyes, moustache). On
+    these badges the face is about 16% shorter and 7% narrower, lifted mostly at its
+    lower edge to give the word 31% more vertical room (*user*, option C, 2026-12-12).
+    The three middle belly stripes are left out for **one character**, written in gold
+    (the stripes' gold) as large as the belly allows between the face and the stripes,
+    never touching the face, not down at the foot. The whole doll shows,
     nothing cut (*user*). The same in light and dark. A **blank eye** is the cream face colour
     inside its gold ring, no pupil; the doll's left eye (the viewer's right) is painted
     first, as by custom.

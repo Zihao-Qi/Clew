@@ -61,6 +61,51 @@ for y in stripeRows {
     }
 }
 
+// --- The badge face (option C). Source pixels, y down. Pull the lower edge up 62 px,
+// the crown only about 9. The eye rings and the blank-eye mask share the same centres.
+let lift = 62.0, faceWidth = 0.926, faceHeight = 0.836
+func raised(_ y: Double) -> Double { 595 - lift + (y - 595) * faceHeight }
+let eyeOffset = 115 * faceWidth
+let eyes = [CGPoint(x: 512 + eyeOffset, y: raised(406)), CGPoint(x: 512 - eyeOffset, y: raised(405))]
+
+func liftFace() {
+    let original = px
+    func sample(_ x: Double, _ y: Double) -> SIMD4<Double> {
+        let i = Int(y) * W + Int(x), a = x - floor(x), b = y - floor(y)
+        let p = original[i] * (1 - a) + original[i + 1] * a
+        let q = original[i + W] * (1 - a) + original[i + W + 1] * a
+        return p * (1 - b) + q * b
+    }
+    func fade(_ value: Double) -> Double {
+        let t = min(1, max(0, value))
+        return t * t * (3 - 2 * t)
+    }
+    for row in 225..<619 { for col in 215..<809 {
+        let x = Double(col), y = Double(row), dx = abs(x - 512), i = row * W + col
+        // Feather into the painted hood before the outline, and stop above the side stripes.
+        let mask = fade((297 - dx) / 23) * fade((y - 225) / 16) * fade((285 - dx - max(0, 380 - y) * 0.65) / 17)
+        let end = 602 + 17 * fade((237 - dx) / 24)
+        guard mask > 0, y < end, original[i].w == 1 else { continue }
+
+        // Sample backwards. Inside each gold ring use the width scale on both axes.
+        let u = 512 + (x - 512) / faceWidth, v = 595 + (y - raised(595)) / faceHeight
+        let eye = eyes[x < 512 ? 1 : 0]
+        let radius = hypot(dx - eyeOffset, y - eye.y) / faceWidth
+        let roundness = fade((88 - radius) / 27)
+        let eyeRow = (x < 512 ? 405.0 : 406.0) + (y - eye.y) / faceWidth
+        let dy = (min(v, 601) - y) * (1 - roundness) + (eyeRow - y) * roundness
+        let face = sample(x + (u - x) * mask, y + dy * mask)
+
+        // Fill the space left behind with the original paint just below the face.
+        let under = 600 + (y - 600 + lift) * (end - 600) / (end - 600 + lift)
+        let belly = sample(x, y + (under - y) * mask)
+        let blend = fade((y - raised(596)) / 7)
+        let color = face * (1 - blend) + belly * blend
+        if color.w > 0.999999 { px[i] = SIMD4(color.x, color.y, color.z, 1) }
+    } }
+}
+liftFace()
+
 // --- Where the character may go: below the face (every pixel reached from its middle
 // without crossing the red paint), between the gold stripes left on the belly, and not
 // down at the doll's foot (user, 2026-12-10: as big as it can be, never touching the face,
@@ -152,8 +197,10 @@ func render(_ name: String, base: CGImage, glyph: String, word: CGColor, painted
     g.draw(base, in: CGRect(x: 0, y: 0, width: W, height: H))
     // Eyes: the doll's left eye (the viewer's right) is painted first; a blank eye is the
     // face's cream inside its gold ring.
-    for (i, c) in [CGPoint(x: 627, y: 1024 - 406), CGPoint(x: 397, y: 1024 - 405)].enumerated() where i >= paintedEyes {
-        g.setFillColor(faceCream); g.fillEllipse(in: CGRect(x: c.x - 47.5, y: c.y - 47.5, width: 95, height: 95))
+    for eye in eyes.dropFirst(paintedEyes) {
+        let r = 47.5 * faceWidth
+        g.setFillColor(faceCream)
+        g.fillEllipse(in: CGRect(x: eye.x - r, y: CGFloat(H) - eye.y - r, width: 2 * r, height: 2 * r))
     }
     let glyphPath = fitted(path(glyph), in: wordBox)
     precondition(glyphPath.boundingBoxOfPath.maxY < CGFloat(H - faceBottom), "\(name): the character touches the face")
