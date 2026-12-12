@@ -95,8 +95,12 @@ extension Snapshot {
                 let noon = ticks.last!.localDay.instant(at: TimeOfDay(hour: 12, minute: 0)!, in: .current, rolloverHour: 0)
                 let date = noon.formatted(.dateTime.month(.abbreviated).day().year())
                 try await waitFor { frame("darumaTitle:10 done") != nil }
+                /// A popover window on screen, as a person would see it (not SwiftUI's own frames).
+                @MainActor func popoverShown() -> Bool {
+                    NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+                }
                 report("clicking the tenth opens its card with the full date and enlarged doll",
-                       frame("darumaCard") != nil && frame("darumaTitle:10 done") != nil && frame("darumaDate:\(date)") != nil
+                       popoverShown() && frame("darumaCard") != nil && frame("darumaTitle:10 done") != nil && frame("darumaDate:\(date)") != nil
                            && (frame("darumaPortrait:Daruma/done-10")?.width ?? 0) > 64)
                 report("the card explains the character and links to its actual scan",
                        frame("darumaMeaning:十:Ten") != nil && frame("darumaSource:\(source)") != nil)
@@ -120,13 +124,15 @@ extension Snapshot {
                 try await waitFor { frame("daruma:\(ten)") == nil }
                 report("an undone tick takes its Daruma away", frame("daruma:\(ten)") == nil && frame("daruma:\(one)") != nil)
 
-                // Its contents go at once; the popover window itself can take longer than 3 s
-                // to close on a slow Mac (CI, 2026-12-12), so it gets 10 s.
+                // Its contents go at once; the popover window gets 10 s to close, since CI's slow
+                // Macs took longer than 3 s (2026-12-12). The line says which part failed.
                 @MainActor func cardEmpty() -> Bool { !DebugFrames.frames.keys.contains { $0.hasPrefix("darumaTitle:") } }
                 try await waitFor { cardEmpty() }
                 let emptied = cardEmpty()
-                for _ in 0..<100 where frame("darumaCard") != nil { try await Task.sleep(for: .milliseconds(100)) }
-                report("a withdrawn Daruma leaves no open card", emptied && frame("darumaCard") == nil)
+                for _ in 0..<100 where popoverShown() { try await Task.sleep(for: .milliseconds(100)) }
+                let closed = !popoverShown()
+                report("a withdrawn Daruma leaves no open card (contents gone \(emptied), popover closed \(closed))",
+                       emptied && closed)
 
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)
