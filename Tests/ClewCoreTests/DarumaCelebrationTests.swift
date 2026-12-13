@@ -130,6 +130,31 @@ private func at(_ d: Int, _ h: Int) -> Date {
         _ = try clew.makeUp(itemId: walk, day: first.adding(days: 1997))
     }
 
+    /// SPEC "How did today feel?" › A Daruma: the 30th day with a face picked earns 省 that
+    /// day; a day answered and cleared (a row with no level) is no day looked back.
+    @Test func theThirtiethFacePickedEarnsTheFirstShengOnce() throws {
+        let first = clew.currentDay()
+        try store.write { w in
+            for n in 0..<29 {
+                try w.save(DayReflection(day: first.adding(days: 2 * n), level: 1 + n % 5, bestItemId: nil, updatedAt: at(1 + 2 * n, 21)))
+            }
+            try w.save(DayReflection(day: first.adding(days: 59), level: nil, bestItemId: nil, updatedAt: at(60, 21)))
+        }
+        clock.set(at(60, 21))
+        _ = try clew.darumaNews()                      // the first launch
+        let key = "looked.back.30"
+        #expect(try !clew.darumaShelf().contains { $0.kind == .lookedBack(30) })
+        let today = clew.currentDay()
+        #expect(try clew.setFeeling(4, on: today))
+        #expect(try clew.darumaNews().toCelebrate == [Daruma(kind: .lookedBack(30), day: today)])
+        try clew.markDarumaCelebrated(key)
+        #expect(try clew.setFeeling(nil, on: today))
+        #expect(try !clew.darumaNews().earned.contains(key))
+        #expect(try clew.setFeeling(2, on: today))
+        let again = try clew.darumaNews()
+        #expect(again.earned.contains(key) && again.toCelebrate.isEmpty)
+    }
+
     @Test func aStepAloneCanEarnTheThousandthActiveDayOnce() throws {
         try activityHistory()
         let key = "active.days.1000"

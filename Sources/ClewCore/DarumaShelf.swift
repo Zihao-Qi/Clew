@@ -38,7 +38,10 @@ extension Clew {
             if live.total > 0, live.done >= live.total { allDone.insert(today) }
             return DarumaRules.shelf(doneByDay: try r.doneByDay(through: today), goals: goalFacts,
                                      habits: habitFacts, allDoneDays: allDone,
-                                     activeDays: try r.activeDays(from: beginning), today: today)
+                                     activeDays: try r.activeDays(from: beginning),
+                                     lookedBackDays: Set(try r.dayReflections(from: beginning, through: today)
+                                         .filter { $0.level != nil }.map(\.day)),
+                                     today: today)
         }
     }
 }

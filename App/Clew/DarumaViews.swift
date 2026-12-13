@@ -99,8 +99,19 @@ struct DarumaArt {
                                 meaning: "Enduring", excerpt: "「永綏吉劭」",
                                 source: commons("NPM-故書000161 元趙雍草書千文 冊.pdf", page: 7))
 
+    // 省 (user, 2026-12-13): white, the word in ink; 歐陽詢 for 30 days, 宋高宗 for 100.
+    static let xing30 = DarumaArt(asset: "Daruma/looked-back-30", word: "省", master: "歐陽詢", work: "《行書千字文》",
+                                  collection: "Liaoning Provincial Museum",
+                                  meaning: "Reflection", excerpt: "「省躬譏誡」",
+                                  source: commons("欧阳询行书《千字文》.jpg"))
+    static let xing100 = DarumaArt(asset: "Daruma/looked-back-100", word: "省", master: "宋高宗", work: "《千文》",
+                                   collection: "National Palace Museum, Taipei",
+                                   meaning: "Reflection", excerpt: "「省躬譏誡」",
+                                   source: commons("NPM-故書000149 宋高宗千文 冊.pdf", page: 8))
+
     /// In the SPEC table's order, for the credits.
-    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong, yong]
+    static let all = [chuxin, shi, bai, deng, qian, yuan, wan, dacheng, qi, hengxin, chang, nian, fu, he, sui, mantang, da, gong, yong,
+                      xing30, xing100]
 
     static func of(_ kind: Daruma.Kind) -> DarumaArt? {
         switch kind {
@@ -111,6 +122,7 @@ struct DarumaArt {
         case let .goalRounds(n): [10: mantang, 50: da, 100: gong][n]
         case .activeDays(1000): yong
         case .activeDays: nil
+        case let .lookedBack(n): [30: xing30, 100: xing100][n]
         }
     }
 
@@ -129,6 +141,7 @@ extension Daruma {
         case let .daysAllDone(n): return String(localized: "\(n) days all done")
         case let .goalRounds(n): return String(localized: "\(n) goal rounds")
         case let .activeDays(n): return String(localized: "\(n.formatted()) active days")
+        case let .lookedBack(n): return String(localized: "\(n) days looked back")
         }
     }
 }
@@ -442,7 +455,7 @@ private struct DarumaCard: View {
 struct DarumaCredits: View {
     var body: some View {
         Section {
-            ForEach(DarumaArt.all, id: \.word) { art in
+            ForEach(DarumaArt.all, id: \.asset) { art in   // 省 twice: two hands
                 LabeledContent {
                     Text(art.collection).foregroundStyle(.secondary)
                 } label: {
