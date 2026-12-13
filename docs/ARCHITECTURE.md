@@ -122,7 +122,8 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
                   (2026-12-07) ← a snapshot, not a fact: what `done/total` counted on that day
                   (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
-DayReflection   localDay (PK), valence (-1…1), bestItemId?, at, updatedAt  (v1.2)
+DayReflection   localDay (PK), level (1–5)?, bestItemId?, updatedAt
+                  (2026-12-13) ← SPEC "How full was today?": written only while its day is today
 Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 ```
 
