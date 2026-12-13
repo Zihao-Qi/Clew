@@ -7,8 +7,8 @@ import SwiftUI
 
 extension Snapshot {
     /// `CLEW_FEELING_TEST=1`: "How did today feel?" (SPEC, *user* 2026-12-13) in the real
-    /// list, with real clicks and keys in an off-screen window: the Reflect button left of the
-    /// gear never moves; it opens and closes the panel, one panel at a time with What next?;
+    /// list, with real clicks and keys in an off-screen window: the Reflect button sits right
+    /// after Next (after Note without it); it opens and closes the panel, one panel at a time with What next?;
     /// the keys are off while it shows; a face sets the level and again clears it; Today's
     /// best? stars, moves and unstars; Esc, the menu closing and the rollover close it; a
     /// click after the day ended writes nothing; the evening dot waits for a first answer,
@@ -119,10 +119,15 @@ extension Snapshot {
                     clock.shift = target.timeIntervalSince(clock.now())
                 }
 
-                // The button: left of the gear, the empty circle; Next coming and going moves it not.
+                // The button: right after Next (user), a bar gap (16 pt) away.
+                /// `b` starts just right of `a`: one bar gap, give or take.
+                func justAfter(_ a: NSRect?, _ b: NSRect?) -> Bool {
+                    guard let a, let b else { return false }
+                    return b.minX > a.maxX && b.minX - a.maxX < 24
+                }
                 let button = frame("feelingButton")
-                report("the Reflect button shows with Next to its left (button \(button.map { "\($0)" } ?? "none"))",
-                       button != nil && frame("whatNextButton").map { $0.maxX < button!.minX } == true)
+                report("the Reflect button sits right after Next (button \(button.map { "\($0)" } ?? "none"))",
+                       justAfter(frame("whatNextButton"), button))
                 report("no evening dot before the first answer, even at 9 PM",
                        { setClock(days: 0, 21); model.refresh(); return !dot() && model.feeling?.level == nil }())
                 setClock(days: 0, 12)
@@ -186,12 +191,12 @@ extension Snapshot {
                        frame("feelingScroll") != nil && (frame("feelingPanel")?.height ?? 999) < 330)
                 try await key("\u{1b}", 53)
 
-                // Next leaving does not move the button.
+                // Without Next, it sits right after Note.
                 _ = try clew.checkIn(itemId: milk)
                 _ = try clew.checkIn(itemId: tidy)
                 try await settle()
-                report("Next leaving moves it not (\(frame("feelingButton").map { "\($0.minX)" } ?? "none"))",
-                       frame("whatNextButton") == nil && frame("feelingButton")?.minX == button?.minX)
+                report("without Next it sits right after Note (\(frame("feelingButton").map { "\($0.minX)" } ?? "none"))",
+                       frame("whatNextButton") == nil && justAfter(frame("noteButton"), frame("feelingButton")))
 
                 // The evening dot, the next day: something done, no answer.
                 setClock(days: 1, 12)
