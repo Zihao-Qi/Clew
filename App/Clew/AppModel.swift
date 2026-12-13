@@ -150,7 +150,7 @@ final class AppModel {
     var feelingShowsAll = false
     /// The face just picked, for its small bounce.
     private(set) var feelingBounce: Int?
-    /// The evening dot on the face button.
+    /// The evening dot on the Reflect button.
     private(set) var lookBackInvite = false
     /// Settings › General › Invite me to look back: 18…23, or nil (Off).
     private(set) var lookBackInviteHour: Int? = Clew.defaultLookBackInviteHour
@@ -1802,7 +1802,7 @@ final class AppModel {
         return now >= start
     }
 
-    /// The face button: opens the panel (closing What next?'s), or closes it.
+    /// The Reflect button: opens the panel (closing What next?'s), or closes it.
     func toggleFeeling() {
         if feelingOpen { return closeFeeling() }
         guard let clew, let feeling else { return }

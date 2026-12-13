@@ -7,7 +7,7 @@ import SwiftUI
 
 extension Snapshot {
     /// `CLEW_FEELING_TEST=1`: "How did today feel?" (SPEC, *user* 2026-12-13) in the real
-    /// list, with real clicks and keys in an off-screen window: the face button left of the
+    /// list, with real clicks and keys in an off-screen window: the Reflect button left of the
     /// gear never moves; it opens and closes the panel, one panel at a time with What next?;
     /// the keys are off while it shows; a face sets the level and again clears it; Today's
     /// best? stars, moves and unstars; Esc, the menu closing and the rollover close it; a
@@ -121,7 +121,7 @@ extension Snapshot {
 
                 // The button: left of the gear, the empty circle; Next coming and going moves it not.
                 let button = frame("feelingButton")
-                report("the face button shows with Next to its left (button \(button.map { "\($0)" } ?? "none"))",
+                report("the Reflect button shows with Next to its left (button \(button.map { "\($0)" } ?? "none"))",
                        button != nil && frame("whatNextButton").map { $0.maxX < button!.minX } == true)
                 report("no evening dot before the first answer, even at 9 PM",
                        { setClock(days: 0, 21); model.refresh(); return !dot() && model.feeling?.level == nil }())
