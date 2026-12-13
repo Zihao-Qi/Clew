@@ -77,20 +77,25 @@ struct FeelingFace: View {
 }
 
 /// The bottom bar's button, just left of the gear (SPEC: never moves when Next comes
-/// and goes): today's face, the empty circle before an answer, the evening dot.
+/// and goes): "Reflect" with a sunset, drawn as Add, Note and Next (user, 2026-12-13: not
+/// a circle), and the evening dot.
 struct FeelingButton: View {
     let model: AppModel
 
     var body: some View {
         let level = model.feeling?.level
         Button { model.toggleFeeling() } label: {
-            FeelingFace(level: level, size: 16)
-                .overlay(alignment: .topTrailing) {
-                    if model.lookBackInvite {
-                        Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: 3, y: -2)
-                            .debugFrame("feelingDot")
+            // As BarLabel, the dot on the icon (as the gear's update dot).
+            HStack(spacing: 3) {
+                Image(systemName: "sunset")
+                    .overlay(alignment: .topTrailing) {
+                        if model.lookBackInvite {
+                            Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: 3, y: -2)
+                                .debugFrame("feelingDot")
+                        }
                     }
-                }
+                Text("Reflect")
+            }
         }
         .help(Text("How did today feel?"))
         .accessibilityLabel(Text("How did today feel?"))

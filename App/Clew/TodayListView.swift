@@ -995,8 +995,9 @@ struct TodayListView: View {
 
             Divider()
 
-            // Each icon close to its word, the two buttons further apart (user, 2026-11-23).
-            HStack(spacing: 22) {
+            // Each icon close to its word, the buttons further apart (user, 2026-11-23); 16 pt
+            // since Reflect joined, so the five fit in the 340 pt menu (user, 2026-12-13).
+            HStack(spacing: 16) {
                 Button { screen = .add } label: { BarLabel(title: Text("Add"), icon: "plus") }
                     .keyboardShortcut("n")
                     .accessibilityLabel(Text("Add an item"))

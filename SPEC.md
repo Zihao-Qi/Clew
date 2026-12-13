@@ -819,15 +819,16 @@ stopped daily use, not adding features.
     Heavy a gentle eyes-closed sigh (never a frown or tears), Mixed a wavy mouth, Okay a
     straight one, Happy a smile, Delighted smiling eyes and an open smile. The eyes change
     as well as the mouth, so they stay apart when small. **Not yet** is the empty circle.
-  - **The button:** the face in the menu's bottom bar, in the right group just left of the
-    gear (to the right of Next, *user*; there it never moves when Next comes and goes),
-    about 18 pt, icon only: today's face, or the empty circle while today has none. Hover:
-    "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
+  - **The button:** "Reflect" with a sunset icon, as Add, Note and Next are drawn (*user*
+    2026-12-13: not a circle; name proposed by GPT 6.3, chosen by the user), in the menu's
+    bottom bar's right group just left of the gear (to the right of Next, *user*; there it
+    never moves when Next comes and goes). Today's face shows in the panel and History,
+    not on the button. Hover: "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
     it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
     the list, on the same faint card (the menu grows to fit it; no row moves). One panel
     at a time: opening it closes What next?'s (a closing the person did not choose there:
-    nothing recorded) and pressing Next closes it. Esc, the face button, the menu closing,
+    nothing recorded) and pressing Next closes it. Esc, the Reflect button, the menu closing,
     leaving the list (Add, details, Settings) and the rollover close it. While it shows,
     the menu's keyboard is off as while What next? is open ("Keyboard in the menu").
     - **Five faces** in a row, Heavy to Delighted. Under the row a quiet line: "How did
@@ -853,7 +854,7 @@ stopped daily use, not adding features.
       it; clicking another moves the star. Nothing done today: the heading and line are
       left out.
   - **The evening dot** (GPT 6.3 review; default chosen by the *user*): from an hour of
-    the evening until the rollover (past midnight too), the face button gets a small
+    the evening until the rollover (past midnight too), the Reflect button gets a small
     accent dot, as the gear's update dot, on a day something got done (an item in
     "Today's best?") and today has no level. It comes at the hour even while the menu
     shows. Opening the panel clears it for that evening, answered or not (an invitation,
@@ -892,7 +893,7 @@ stopped daily use, not adding features.
     the Analects) by a different master, the two told apart by their masters' hands
     and captions ("30 days looked back"), one colour of their own; masters and colour
     chosen with the person from renders, as for 永.
-  - **VoiceOver and text:** every string in the String Catalog. The face button: "How
+  - **VoiceOver and text:** every string in the String Catalog. The Reflect button: "How
     did today feel?", its value the level ("Happy"), none before one is picked; with the
     evening dot, the hint "Evening: a moment to look back". Each of the five faces is a
     button with its name (selected when picked; hint when picked: "Click again to
