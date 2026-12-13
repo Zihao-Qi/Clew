@@ -1,0 +1,296 @@
+#if DEBUG
+import AppKit
+import ClewCore
+import ClewDomain
+import ClewStore
+import SwiftUI
+
+extension Snapshot {
+    /// `CLEW_FEELING_TEST=1`: "How did today feel?" (SPEC, *user* 2026-12-13) in the real
+    /// list, with real clicks and keys in an off-screen window: the face button left of the
+    /// gear never moves; it opens and closes the panel, one panel at a time with What next?;
+    /// the keys are off while it shows; a face sets the level and again clears it; Today's
+    /// best? stars, moves and unstars; Esc, the menu closing and the rollover close it; a
+    /// click after the day ended writes nothing; the evening dot waits for a first answer,
+    /// comes at its hour with the menu open, and opening the panel clears it; History draws
+    /// the faces. In-memory data; the clock starts at 12:05 and is moved.
+    static func startFeelingTest() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            var failures = 0
+            var lostFront = false
+            @MainActor func report(_ name: String, _ ok: Bool) {
+                if !ok { failures += 1 }
+                if !NSApp.isActive { lostFront = true }
+                print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : "")
+                fflush(stdout)
+            }
+            do {
+                let clock = MiddayClock()
+                let store = try SQLiteStore.inMemory()
+                let clew = Clew(store: store, clock: clock, zones: SystemTimeZone())
+                try clew.closeCalendarPrompt()
+                try clew.setTimelineShown(false)
+                let talk = try clew.addItem(NewItem(title: "Talk", shape: .today, priority: true)).id
+                let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+                let read = try clew.addItem(NewItem(title: "Read", shape: .today)).id
+                let milk = try clew.addItem(NewItem(title: "Buy milk", shape: .today)).id
+                let tidy = try clew.addItem(NewItem(title: "Tidy", shape: .today)).id
+                // A long title, to see it truncate.
+                let letter = try clew.addItem(NewItem(title: "Write the quarterly letter to everyone about the plan for next year",
+                                                      shape: .today)).id
+                for id in [letter, talk, walk, read] { _ = try clew.checkIn(itemId: id) }
+                let first = clew.currentDay()
+                AppModel.foldDefaults = UserDefaults(suiteName: "clew-feeling-test")!
+                TodayListView.screenHeightForChecks = 1000
+                let model = AppModel(clew: clew, notify: false)
+                model.refresh()
+                let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 340, height: 600),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+                window.contentView = NSHostingView(rootView: FeelingListHarness(model: model)
+                    .frame(width: 340, height: 600, alignment: .top))
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                try await Task.sleep(for: .milliseconds(800))
+
+                var number = 0
+                @MainActor func focus() async throws {
+                    for _ in 0..<10 {
+                        if window.isKeyWindow && NSApp.isActive { return }
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    if !NSApp.isActive { lostFront = true }
+                }
+                /// A probed view's frame in the window (bottom-left origin).
+                @MainActor func frame(_ key: String) -> NSRect? {
+                    guard let r = DebugFrames.frames[key] else { return nil }
+                    return NSRect(x: r.minX, y: window.frame.height - r.maxY, width: r.width, height: r.height)
+                }
+                @MainActor func click(_ key: String) async throws {
+                    try await focus()
+                    guard let f = frame(key) else { return report("found \(key)", false) }
+                    let p = NSPoint(x: f.midX, y: f.midY)
+                    let start = ProcessInfo.processInfo.systemUptime
+                    for (i, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                        number += 1
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                           timestamp: start + Double(i) * 0.03,
+                                                           windowNumber: window.windowNumber, context: nil,
+                                                           eventNumber: number, clickCount: 1,
+                                                           pressure: type == .leftMouseUp ? 0 : 1)!,
+                                        atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(450))
+                }
+                @MainActor func key(_ chars: String, _ code: UInt16) async throws {
+                    try await focus()
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                                         windowNumber: window.windowNumber, context: nil, characters: chars,
+                                                         charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!,
+                                        atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                @MainActor func settle() async throws {
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+                func stored(_ day: LocalDay) throws -> DayReflection? {
+                    try store.read { try $0.dayReflections(from: day, through: day).first }
+                }
+                let panelOpen = { frame("feelingPanel") != nil }
+                let dot = { frame("feelingDot") != nil }
+                /// Exactly `hour`:`minute`:`second` on the calendar day `days` after the first, by
+                /// Clew's clock (which then runs on as time does).
+                @MainActor func setClock(days: Int, _ hour: Int, _ minute: Int = 5, second: Int = 0) {
+                    var calendar = Calendar(identifier: .gregorian)
+                    calendar.timeZone = .current
+                    let start = calendar.date(from: DateComponents(year: first.year, month: first.month, day: first.day))!
+                    let day = calendar.date(byAdding: .day, value: days, to: start)!
+                    let target = calendar.date(bySettingHour: hour, minute: minute, second: second, of: day)!
+                    clock.shift = 0
+                    clock.shift = target.timeIntervalSince(clock.now())
+                }
+
+                // The button: left of the gear, the empty circle; Next coming and going moves it not.
+                let button = frame("feelingButton")
+                report("the face button shows with Next to its left (button \(button.map { "\($0)" } ?? "none"))",
+                       button != nil && frame("whatNextButton").map { $0.maxX < button!.minX } == true)
+                report("no evening dot before the first answer, even at 9 PM",
+                       { setClock(days: 0, 21); model.refresh(); return !dot() && model.feeling?.level == nil }())
+                setClock(days: 0, 12)
+                try await settle()
+
+                try await click("feelingButton")
+                report("the button opens the panel", panelOpen() && model.feelingOpen)
+                try await key(String(UnicodeScalar(0xF701)!), 125)
+                report("the keys are off while it shows", !DebugFrames.frames.keys.contains { $0.hasPrefix("keyRow:") })
+                try await click("whatNextButton")
+                report("What next? opening closes it (one panel at a time)", !panelOpen() && model.whatNext.isOpen)
+                try await click("feelingButton")
+                report("… and it opening closes What next?'s", panelOpen() && !model.whatNext.isOpen)
+                try await click("feelingButton")
+                report("the button again closes it", !panelOpen())
+
+                try await click("feelingButton")
+                report("Today's best? waits for a level", frame("feelingBest:\(walk)") == nil)
+                try await click("feelingFace:4")
+                report("a face sets today's level", try stored(first)?.level == 4 && model.feeling?.level == 4)
+                report("… and Today's best? shows what was done today, the priority first",
+                       { () -> Bool in
+                           guard let t = frame("feelingBest:\(talk)"), let w = frame("feelingBest:\(walk)"),
+                                 frame("feelingBest:\(read)") != nil else { return false }
+                           return frame("feelingBest:\(milk)") == nil && (t.minY > w.minY || t.minX < w.minX)
+                       }())
+                try await click("feelingBest:\(walk)")
+                report("an item clicked is today's best", try stored(first)?.bestItemId == walk)
+                try await click("feelingBest:\(read)")
+                report("another moves the star", try stored(first)?.bestItemId == read)
+                try await click("feelingBest:\(read)")
+                report("the starred one clicked unstars it", try stored(first)?.bestItemId == nil)
+                try await click("feelingBest:\(walk)")
+                try await click("feelingFace:4")
+                report("the marked face clicked again clears the level and keeps the best, hidden",
+                       try stored(first).map { $0.level == nil && $0.bestItemId == walk } == true
+                       && frame("feelingBest:\(walk)") == nil && panelOpen())
+                try await click("feelingFace:2")
+                report("another face: the level, and the best is back", model.feeling?.level == 2 && model.feeling?.best == walk)
+                try await capture(window, "panel")
+                try await key("\u{1b}", 53)
+                report("Esc closes it", !panelOpen())
+                try await click("feelingButton")
+                model.menuClosed()
+                try await Task.sleep(for: .milliseconds(300))
+                report("the menu closing closes it", !panelOpen())
+
+                // Next leaving does not move the button.
+                _ = try clew.checkIn(itemId: milk)
+                _ = try clew.checkIn(itemId: tidy)
+                try await settle()
+                report("Next leaving moves it not (\(frame("feelingButton").map { "\($0.minX)" } ?? "none"))",
+                       frame("whatNextButton") == nil && frame("feelingButton")?.minX == button?.minX)
+
+                // The evening dot, the next day: something done, no answer. (A task left
+                // undone, for History's part-done ring.)
+                setClock(days: 1, 12)
+                _ = try clew.checkIn(itemId: walk)
+                _ = try clew.addItem(NewItem(title: "Call", shape: .today))
+                try await settle()
+                report("no dot before its hour", !dot())
+                setClock(days: 1, 20, 59, second: 58)
+                try await settle()
+                try await Task.sleep(for: .seconds(3))
+                report("the dot comes at 9 PM with the menu open", dot())
+                try await capture(window, "dot")
+                try await click("feelingButton")
+                report("opening the panel clears it", !dot() && panelOpen())
+                try await click("feelingButton")
+                try await settle()
+                report("… for the evening", !dot())
+                try clew.setFeeling(3, on: first.adding(days: 1))
+
+                // Open when the hour comes: no dot, then or after.
+                setClock(days: 2, 12)
+                _ = try clew.checkIn(itemId: walk)
+                try await settle()
+                setClock(days: 2, 20, 59, second: 58)
+                try await settle()
+                try await click("feelingButton")
+                try await Task.sleep(for: .seconds(3))
+                report("with the panel open when the hour comes, no dot", panelOpen() && !dot())
+                try await click("feelingButton")
+                try await settle()
+                report("… nor after it closes", !dot())
+
+                // The rollover closes it; a click in a panel opened before it writes nothing.
+                setClock(days: 3, 3, 59)
+                try await settle()
+                try await click("feelingButton")
+                setClock(days: 3, 4, 1)
+                try await settle()
+                report("the rollover closes it", !panelOpen() && !model.feelingOpen)
+                setClock(days: 4, 3, 59)
+                try await settle()
+                try await click("feelingButton")
+                setClock(days: 4, 4, 1)
+                try await click("feelingFace:5")
+                report("a face clicked after the day ended changes nothing and closes the panel",
+                       try stored(first.adding(days: 3)) == nil && stored(first.adding(days: 4)) == nil && !panelOpen())
+
+                // History: the closed ring with a face (the first day, all done), a ring with
+                // one (the next, part done), a face with no ring (the day before, written
+                // here). Read on the next day, so its month is the one shown; checked when the
+                // three days share a month.
+                let before = first.adding(days: -1)
+                let next = first.adding(days: 1)
+                let sameMonth = before.month == first.month && next.month == first.month
+                try store.write { try $0.save(DayReflection(day: before, level: 4, bestItemId: nil, updatedAt: clock.now())) }
+                setClock(days: 1, 23)
+                try await settle()
+                let hostWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 520, height: 700),
+                                          styleMask: [.titled], backing: .buffered, defer: false)
+                hostWindow.contentView = NSHostingView(rootView: Form {
+                    Section { DaysSection(model: model, reads: 0) }
+                }.formStyle(.grouped).frame(width: 520, height: 700))
+                hostWindow.orderFront(nil)
+                for _ in 0..<30 where DebugFrames.frames["daysFace:\(next)"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let f = DebugFrames.frames
+                let note = sameMonth ? "" : " (not checked: the days span two months)"
+                report("History draws an all-done day with a face as the closed ring with the face inside" + note,
+                       !sameMonth || f["daysClosedRing:\(first)"] != nil)
+                report("… a part-done day's face inside its ring" + note,
+                       !sameMonth || (f["daysFace:\(next)"] != nil && f["daysClosedRing:\(next)"] == nil && f["daysFaceOnly:\(next)"] == nil))
+                report("… and a day with a face but no ring as the face" + note,
+                       !sameMonth || f["daysFaceOnly:\(before)"] != nil)
+                try await capture(hostWindow, "history")
+                hostWindow.orderOut(nil)
+
+                if failures > 0 && lostFront {
+                    print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
+                }
+                exit(failures == 0 ? 0 : 1)
+            } catch {
+                print("feeling test failed:", error)
+                exit(1)
+            }
+        }
+    }
+
+    /// `CLEW_FEELING_RENDER=1`: the window as shown, light then dark, printed as PNG for a
+    /// visual review.
+    @MainActor private static func capture(_ w: NSWindow, _ name: String) async throws {
+        guard ProcessInfo.processInfo.environment["CLEW_FEELING_RENDER"] != nil, let v = w.contentView else { return }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            w.appearance = NSAppearance(named: look)
+            v.wantsLayer = true
+            v.effectiveAppearance.performAsCurrentDrawingAppearance {
+                v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            guard let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: bitmap)
+            if let png = bitmap.representation(using: .png, properties: [:]) {
+                print("PNG \(name)-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
+                fflush(stdout)
+            }
+        }
+        w.appearance = nil
+    }
+
+    /// The real list; any other screen comes straight back.
+    private struct FeelingListHarness: View {
+        let model: AppModel
+        @State private var screen: Screen = .list
+        var body: some View {
+            TodayListView(model: model, screen: $screen)
+                .onChange(of: screen) { _, now in if now != .list { screen = .list } }
+        }
+    }
+}
+#endif

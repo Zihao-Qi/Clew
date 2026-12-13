@@ -78,6 +78,7 @@ struct DaysSection: View {
     @ViewBuilder
     private func cell(_ day: LocalDay, in data: DaysMonth) -> some View {
         let counts = data.days[day]
+        let level = data.feelings[day]
         let isToday = day == data.today
         let content = VStack(spacing: 3) {
             Text(verbatim: "\(day.day)")
@@ -85,13 +86,31 @@ struct DaysSection: View {
                 .foregroundStyle(isToday ? AnyShapeStyle(Color.accentColor)
                                  : day > data.today ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
             Group {
-                if let ring = counts?.ring {
+                if let counts, let level, counts.allDone {
+                    // All done with a face (SPEC "How did today feel?", option 3): a closed
+                    // ring in the text colour, the face inside; no ✓, no fill.
+                    Circle().strokeBorder(.primary, lineWidth: 2.4)
+                        .frame(width: 17, height: 17)
+                        .overlay { FeelingFace(level: level, size: 20 * 0.78, circle: false) }
+                        .debugFrame("daysFace:\(day)")
+                        .debugFrame("daysClosedRing:\(day)")
+                } else if let ring = counts?.ring {
                     let image = MenuBarRingImage.image(ring, size: 20, dark: scheme == .dark)
-                    if image.isTemplate {
-                        Image(nsImage: image).renderingMode(.template).foregroundStyle(.primary)
-                    } else {
-                        Image(nsImage: image)
+                    Group {
+                        if image.isTemplate {
+                            Image(nsImage: image).renderingMode(.template).foregroundStyle(.primary)
+                        } else {
+                            Image(nsImage: image)
+                        }
                     }
+                    .overlay {
+                        if let level {
+                            FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame("daysFace:\(day)")
+                        }
+                    }
+                } else if let level {
+                    // A face and no ring: the face with its circle, at ring size.
+                    FeelingFace(level: level, size: 20).debugFrame("daysFace:\(day)").debugFrame("daysFaceOnly:\(day)")
                 } else {
                     Color.clear
                 }
@@ -106,12 +125,14 @@ struct DaysSection: View {
         if let counts {
             Button { select(day) } label: { content }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: Self.spoken(day, counts: counts, today: data.today)))
+                .accessibilityLabel(Text(verbatim: Self.spoken(day, counts: counts, today: data.today)
+                                         + (level.map { ", " + Feeling.name($0) } ?? "")))
                 .accessibilityAddTraits(selected == day ? .isSelected : [])
         } else {
             content
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: (isToday ? String(localized: "Today, ") : "") + Self.wideDate(day, today: data.today)))
+                .accessibilityLabel(Text(verbatim: (isToday ? String(localized: "Today, ") : "") + Self.wideDate(day, today: data.today)
+                                         + (level.map { ", " + Feeling.name($0) } ?? "")))
         }
     }
 
@@ -225,6 +246,9 @@ private struct DayDetailView: View {
         if detail.focusMinutes > 0 {
             parts.append(String(localized: "\(FocusSection.duration(detail.focusMinutes)) focus"))
         }
+        // "· Happy · Best: Walk" (SPEC "How did today feel?").
+        if let level = detail.level { parts.append(Feeling.name(level)) }
+        if let best = detail.best { parts.append(String(localized: "Best: \(best)")) }
         return parts.joined(separator: " · ")
     }
 
@@ -235,6 +259,8 @@ private struct DayDetailView: View {
                 .formatted(.units(allowed: [.hours, .minutes], width: .wide))
             s += ", " + String(localized: "\(wide) of focus")
         }
+        if let level = detail.level { s += ", " + Feeling.name(level) }
+        if let best = detail.best { s += ", " + String(localized: "best: \(best)") }
         return s
     }
 

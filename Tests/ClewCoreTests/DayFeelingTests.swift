@@ -38,6 +38,16 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         try clew.setFeeling(5, on: day(14))
         #expect(try feeling().best == walk)                                    // … and back with one
         #expect(throws: ClewError.notAllowed) { try clew.setFeeling(6, on: day(14)) }
+        // The same face again writes nothing new.
+        clock.set(at(14, 10))
+        try clew.setFeeling(5, on: day(14))
+        #expect(stored(day(14))?.updatedAt == at(14, 9))
+        // A cleared level takes no best.
+        let read = try add("read")
+        try clew.checkIn(itemId: read)
+        try clew.setFeeling(nil, on: day(14))
+        #expect(try !clew.setBest(read, on: day(14)))
+        #expect(stored(day(14))?.bestItemId == walk)
     }
 
     @Test func onlyTodayIsAnswered() throws {
@@ -52,6 +62,12 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         clock.set(at(15, 2))
         #expect(try clew.setFeeling(1, on: day(14)))
         #expect(stored(day(14))?.level == 1)
+        // Nor a best after the day ended.
+        let walk = try add("walk")
+        try clew.checkIn(itemId: walk)
+        clock.set(at(15, 5))
+        #expect(try !clew.setBest(walk, on: day(14)))
+        #expect(stored(day(14))?.bestItemId == nil)
     }
 
     @Test func aDaySeenAfterwardIsFrozenWhenTheClockGoesBack() throws {
@@ -110,6 +126,16 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         try clew.checkIn(itemId: z)
         try clew.checkIn(itemId: y)
         #expect(try Array(feeling().candidates.map(\.id).dropFirst().prefix(2)) == [y, z])
+        // A goal ticked twice counts by its latest tick.
+        let pages = try add("pages", .goal(target: 3))
+        let after = try add("after")
+        clock.set(at(14, 14))
+        try clew.checkIn(itemId: pages)
+        clock.set(at(14, 15))
+        try clew.checkIn(itemId: after)
+        clock.set(at(14, 16))
+        try clew.checkIn(itemId: pages)
+        #expect(try Array(feeling().candidates.map(\.id).dropFirst().prefix(2)) == [pages, after])
     }
 
     @Test func sixShowBeforeMoreAndTheBestIsAlwaysAmongThem() throws {
