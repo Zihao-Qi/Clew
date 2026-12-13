@@ -558,13 +558,15 @@ stopped daily use, not adding features.
   - **The month:** a regular month grid, weeks starting on Monday, the short weekday
     names over it ("Mon"), as many rows as the month needs; the month's name
     ("December 2026") with ‹ › to change month, kept between today's month and the first
-    month with a ring (before any ring, today's month only). At either end its arrow is
+    month with a ring or a level of "How did today feel?" (before any, today's month
+    only). At either end its arrow is
     dimmed and does nothing. Opening the History pane shows today's month; when the
     section is read again otherwise (Settings comes forward, Today changes) it stays on
     the month shown, moved inside those ends if needed.
   - **Each day:** its date, and under it the **ring**, as in the menu bar (one part per
     task, the smooth ring above 8, done priorities gold and first, all done the filled
-    ✓, drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
+    ✓, or the closed ring with the day's face when it has a level ("How did today
+    feel?"), drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
     (*user*: the Daruma's faces look alike that small, and it has no gold). A day Clew
     saw with tasks and nothing done shows the empty ring, as the menu bar did. A day
     with no ring shows just its date (and its face if it has a level, "How did today
@@ -572,7 +574,7 @@ stopped daily use, not adding features.
     running (or never woke), a day with nothing on Today; days after today too, their
     dates fainter. Never red, never "missed".
   - **Today** shows the live ring, the menu bar's own (just its date when Today is
-    empty); its date is in the accent colour.
+    empty, and its face if answered); its date is in the accent colour.
   - **What a day's ring counts** is what the menu bar's `done/total` counted when Clew
     last saw that day (the items on Today, plus Goals & Later items ticked that day;
     gold for the priorities on Today), kept for each day from this feature on. A day's
@@ -586,7 +588,8 @@ stopped daily use, not adding features.
     part. (So the rings can count less than Done so far's "+N that day", which counts
     every tick: the rings show the day's plan, the line what got done.)
   - **Over the grid**, one quiet line for the month, today included: "12 days all done
-    · 9 priorities" (days whose ring is the filled ✓; priorities done on any day, all
+    · 9 priorities" (days all done: every part done, above 0, drawn as the filled ✓ or
+    the closed ring with a face; priorities done on any day, all
     done days too; "1 day all done", "1 priority"; a part that is 0 is left out; no
     line when both are).
   - **Clicking a day** with a ring selects it: a soft accent tint behind it (only
@@ -728,8 +731,9 @@ stopped daily use, not adding features.
       live Next round; an undone Next round is no round.
     - **a habit's 7, 30, 100 or 365 days:** its distinct days with a live tick,
       made-up days included: the nth. Each habit separately, no streak required.
-    - **10, 100 or 365 days all done:** the days whose ring in History is the filled ✓
-      (today's as it is now): the nth, not necessarily consecutive.
+    - **10, 100 or 365 days all done:** the days whose ring in History is all done
+      (every part done, above 0: the filled ✓, or the closed ring with a face; today's
+      as it is now): the nth, not necessarily consecutive.
     - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
       included, by their days: the nth.
     - **1,000 active days:** the 1,000th distinct day counted by Progress › Active days,
