@@ -558,21 +558,23 @@ stopped daily use, not adding features.
   - **The month:** a regular month grid, weeks starting on Monday, the short weekday
     names over it ("Mon"), as many rows as the month needs; the month's name
     ("December 2026") with ‹ › to change month, kept between today's month and the first
-    month with a ring (before any ring, today's month only). At either end its arrow is
+    month with a ring or a level of "How did today feel?" (before any, today's month
+    only). At either end its arrow is
     dimmed and does nothing. Opening the History pane shows today's month; when the
     section is read again otherwise (Settings comes forward, Today changes) it stays on
     the month shown, moved inside those ends if needed.
   - **Each day:** its date, and under it the **ring**, as in the menu bar (one part per
     task, the smooth ring above 8, done priorities gold and first, all done the filled
-    ✓, drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
+    ✓, or the closed ring with the day's face when it has a level ("How did today
+    feel?"), drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
     (*user*: the Daruma's faces look alike that small, and it has no gold). A day Clew
     saw with tasks and nothing done shows the empty ring, as the menu bar did. A day
-    with no ring shows just its date (and its cup if it has a level, "How full was
-    today?"): a day before recording began, a day Clew was not
+    with no ring shows just its date (and its face if it has a level, "How did today
+    feel?"): a day before recording began, a day Clew was not
     running (or never woke), a day with nothing on Today; days after today too, their
     dates fainter. Never red, never "missed".
   - **Today** shows the live ring, the menu bar's own (just its date when Today is
-    empty); its date is in the accent colour.
+    empty, and its face if answered); its date is in the accent colour.
   - **What a day's ring counts** is what the menu bar's `done/total` counted when Clew
     last saw that day (the items on Today, plus Goals & Later items ticked that day;
     gold for the priorities on Today), kept for each day from this feature on. A day's
@@ -586,7 +588,8 @@ stopped daily use, not adding features.
     part. (So the rings can count less than Done so far's "+N that day", which counts
     every tick: the rings show the day's plan, the line what got done.)
   - **Over the grid**, one quiet line for the month, today included: "12 days all done
-    · 9 priorities" (days whose ring is the filled ✓; priorities done on any day, all
+    · 9 priorities" (days all done: every part done, above 0, drawn as the filled ✓ or
+    the closed ring with a face; priorities done on any day, all
     done days too; "1 day all done", "1 priority"; a part that is 0 is left out; no
     line when both are).
   - **Clicking a day** with a ring selects it: a soft accent tint behind it (only
@@ -613,7 +616,7 @@ stopped daily use, not adding features.
     of 5 done, priorities done: 1"; all done reads "all 5 done" in place of "5 of 5
     done"; the priorities part whenever above 0; today starts with "Today, " (with or
     without a ring); the selected day has the selected trait. A day without a ring reads
-    its date (and its level, "How full was today?"). The line under the grid reads as that day's button does (the year too when
+    its date (and its level, "How did today feel?"). The line under the grid reads as that day's button does (the year too when
     shown), then the focus: "Today, Monday, December 7: all 5 done, priorities done: 1, 1
     hour 20 minutes of focus"; each row "Send the tax form, priority, done" ("not done";
     "priority" only for one).
@@ -635,7 +638,7 @@ stopped daily use, not adding features.
     pointer do not count), when the menu closes, and when its row leaves the list (an
     Undo bringing the row back does not bring the highlight).
   - **Off** while a name or a step is typed (Add Step…'s line, renaming a step, a new
-    task on the timeline), while the repeating-event question, What next? or How full was today? is open
+    task on the timeline), while the repeating-event question, What next? or How did today feel? is open
     (their own Return and Esc), and while a mouse button is down (a drag): the keys are
     theirs, as for Delete.
   - VoiceOver keeps its own row navigation; the keys are not announced as buttons.
@@ -728,8 +731,9 @@ stopped daily use, not adding features.
       live Next round; an undone Next round is no round.
     - **a habit's 7, 30, 100 or 365 days:** its distinct days with a live tick,
       made-up days included: the nth. Each habit separately, no streak required.
-    - **10, 100 or 365 days all done:** the days whose ring in History is the filled ✓
-      (today's as it is now): the nth, not necessarily consecutive.
+    - **10, 100 or 365 days all done:** the days whose ring in History is all done
+      (every part done, above 0: the filled ✓, or the closed ring with a face; today's
+      as it is now): the nth, not necessarily consecutive.
     - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
       included, by their days: the nth.
     - **1,000 active days:** the 1,000th distinct day counted by Progress › Active days,
@@ -804,54 +808,61 @@ stopped daily use, not adding features.
     Monday, December 7, the word 百 by 王羲之"; the goal's details: "Daruma, left eye
     painted" or "both eyes painted"; the moment is announced ("Daruma earned: 100 done").
 
-- **How full was today? (user, 2026-12-13; Gemini Neon review).** A one-click look back at
-  the day: how full it felt, and, if the person wants, the one thing done today they
-  liked best. Choosing only, no typing (docs/AGENT.md §1.3); always skippable, never a
-  streak, never "missed" (Design rules).
-  - **The button:** a cup in the menu's bottom bar, in the left group after Add and Note
-    and before Next (Next stays last, so its coming and going moves nothing). Icon only,
-    no word: the cup is drawn at today's level, an empty outline while today has none
-    (the lowest level still shows a thin line of liquid, so "not yet" and a chosen level
-    never look alike). Hover: "How full was today?". It shows whenever the list shows,
-    Today empty or not. Pressing it while its panel shows closes the panel.
+- **How did today feel? (user, 2026-12-13; Gemini Neon and GPT 6.3 reviews; faces by GPT
+  6.3, chosen by the *user* from mocks).** A one-click look back at the day: how good it
+  felt, and, if the person wants, the one thing done today they liked best. Choosing
+  only, no typing (docs/AGENT.md §1.3); always skippable, never a streak, never "missed"
+  (Design rules). (*changed* the same day, *user*: first a cup that filled, "How full was
+  today?"; rejected after a mock, as the answer is how good the day felt, not an amount.)
+  - **The faces:** a circle with eyes and a mouth, drawn in the text colour (no colour of
+    their own), one per level, left to right **Heavy, Mixed, Okay, Happy, Delighted**:
+    Heavy a gentle eyes-closed sigh (never a frown or tears), Mixed a wavy mouth, Okay a
+    straight one, Happy a smile, Delighted smiling eyes and an open smile. The eyes change
+    as well as the mouth, so they stay apart when small. **Not yet** is the empty circle.
+  - **The button:** the face in the menu's bottom bar, in the right group just left of the
+    gear (to the right of Next, *user*; there it never moves when Next comes and goes),
+    about 18 pt, icon only: today's face, or the empty circle while today has none. Hover:
+    "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
+    it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
     the list, on the same faint card (the menu grows to fit it; no row moves). One panel
     at a time: opening it closes What next?'s (a closing the person did not choose there:
-    nothing recorded) and pressing Next closes it. Esc, the cup, the menu closing,
+    nothing recorded) and pressing Next closes it. Esc, the face button, the menu closing,
     leaving the list (Add, details, Settings) and the rollover close it. While it shows,
     the menu's keyboard is off as while What next? is open ("Keyboard in the menu").
-    - **Five cups** in a row, left to right **A drop, A little, Half full, Mostly full,
-      Brimming**, each drawn at its own level. Hovering one lifts it slightly and shows
-      its name under the row; clicking it picks it: its liquid rises to its level
-      (about half a second; with Reduce Motion it simply appears) and it stays marked.
-      Clicking another changes the level; clicking the marked one again clears today's
-      level, so a slip of the mouse is undone in one click (the best is kept, hidden,
-      and shows again with a level). Any time until the rollover.
+    - **Five faces** in a row, Heavy to Delighted. Under the row a quiet line: "How did
+      today feel?", or the name of the face hovered or picked. Hovering one lifts it
+      slightly; clicking it picks it: it gives a small bounce (about a third of a second;
+      with Reduce Motion none) and stays marked. Clicking another changes the level;
+      clicking the marked one again clears today's level, so a slip of the mouse is undone
+      in one click (the best is kept, hidden, and shows again with a level). Any time
+      until the rollover.
     - **Only today:** the panel is for the day it opened on (Clew's day, 4 a.m.
       rollover); a click in it after that day has ended changes nothing and closes it.
       An earlier day cannot be given a level, here or in History. The best shows only
       with a level.
-    - **Today's best?** (a heading) under the cups while today has a level: the items
+    - **Today's best?** (a heading) under the faces while today has a level: the items
       done today, each a small button with its title (truncated): the items on Today
       or Goals & Later with a live tick dated today, whatever their kind (a goal given
       Next round since still counts; not steps, YouTube, X or Articles items; an item
       deleted today is gone from it, and back if restored), Today's priorities first,
       then the rest, each group by its latest live tick today, newest first (same time:
       by title, then identity). At most 6, the best always among them (in the 6th place
-      if it would fall below); with more, **More…** shows the rest in the same panel. Clicking one makes it today's
-      best (a small gold star); clicking it again unpicks it; clicking another moves
-      the star. Nothing done today: the heading and line are left out.
-  - **The evening dot** (GPT 6.3 review; default chosen by the *user*): from
-    an hour of the evening until the rollover (past midnight too), the cup gets a small
+      if it would fall below); with more, **More…** shows the rest in the same panel.
+      Clicking one makes it today's best (a small gold star); clicking it again unpicks
+      it; clicking another moves the star. Nothing done today: the heading and line are
+      left out.
+  - **The evening dot** (GPT 6.3 review; default chosen by the *user*): from an hour of
+    the evening until the rollover (past midnight too), the face button gets a small
     accent dot, as the gear's update dot, on a day something got done (an item in
     "Today's best?") and today has no level. It comes at the hour even while the menu
     shows. Opening the panel clears it for that evening, answered or not (an invitation,
     not a task left undone). Never a notification, never a sound. Settings › General ›
     **"Invite me to look back"**: Off, or an hour from 6 PM to 11 PM (written as the
     system writes hours); **9 PM** by default, and it starts only once a level has been
-    picked on any day: someone who never uses the cup never sees the dot (using it once
-    is the opt-in). Its footer: "A small dot on the cup in the evening, once you have
-    used it. Never a notification."
+    picked on any day: someone who never answers never sees the dot (answering once is
+    the opt-in). Its footer: "A small dot in the evening, once you have answered. Never a
+    notification."
   - **Kept:** ARCHITECTURE's `DayReflection` (one row per day: its level 1–5 or none,
     its best item or none; last writer wins by `updatedAt`, so two Macs answering the
     same day keep the later answer, level and best together; the same `updatedAt`: the
@@ -861,32 +872,36 @@ stopped daily use, not adding features.
     best kept). A best item is shown as the day's best only while it has any live tick
     dated that day (a goal's several ticks: any one; a tick undone hides the star and a
     tick back shows it again); a deleted item keeps its title in History. Changing the
-    level keeps the best. In backups and the JSON export (every row, cleared ones too); never sent anywhere; the AI and
-    Memory do not read it (not in this step). Rows dated after today (the clock set
-    back) are left out until their day, as History's rings are.
-  - **In History:** under each day's ring in the month, a small cup at that day's level
-    on days with a level; a day with a level and no ring (nothing on Today) shows the cup
-    under its date, and is not selectable (selection stays as for rings). The month range
-    reaches back to the first month with a ring or a level. The selected day's line adds its level and best: "Wed, Nov 18 · 4 of 5 done ·
-    1 h 20 min focus · Mostly full · Best: Walk" (each part left out when it has none).
-    Read-only.
-  - **A Daruma** (a step of its own, after the cup is used; the table and its counting
+    level keeps the best. In backups and the JSON export (every row, cleared ones too);
+    never sent anywhere; the AI and Memory do not read it (not in this step). Rows dated
+    after today (the clock set back) are left out until their day, as History's rings
+    are.
+  - **In History** (no extra room: the face lives in the day's ring): a day with a level
+    draws that day's face, smaller, **inside its ring**; the ring's parts, gold
+    priorities and gaps are unchanged. **All done with a face** (*user*, option 3 of six
+    mocks): the ring closes, one unbroken ring in the text colour, the face inside, no ✓
+    and no fill (the filled ✓ disc stays for all-done days without a level). A day with
+    a level and no ring (nothing on Today) shows the face on its own, with its circle, at
+    the ring's size, and is not selectable (selection stays as for rings). The month
+    range reaches back to the first month with a ring or a level. The selected day's line
+    adds its level and best: "Wed, Nov 18 · 4 of 5 done · 1 h 20 min focus · Happy ·
+    Best: Walk" (each part left out when it has none). Read-only.
+  - **A Daruma** (a step of its own, after the faces are used; the table and its counting
     are added to "Daruma" then): **days looked back**, the distinct days with a level,
     in all (never in a row): 30 and 100, each the word 省 ("to reflect": 吾日三省吾身,
     the Analects) by a different master, the two told apart by their masters' hands
     and captions ("30 days looked back"), one colour of their own; masters and colour
     chosen with the person from renders, as for 永.
-  - **VoiceOver and text:** every string in the String Catalog. The cup button: "How
-    full was today?", its value the level ("Mostly full"), none before one is picked; with the evening
-    dot, the hint "Evening: a moment to look back". Each of the five cups is a button
-    with its name (selected when picked; hint when picked: "Click again to clear"); the
-    name shown under the row on hover is hidden from VoiceOver. The
-    heading "Today's best?"; each item a button with its title, "today's best" added
-    when it is. The Settings picker "Invite me to look back" reads its value ("Off",
-    "9 PM"). In History, a day's button adds ", Mostly full, best: Walk" (the parts it
-    has); a cup-only day reads its date and level ("Today, " first when it is today);
-    the selected day's line reads as before (the focus included), then its level and
-    best.
+  - **VoiceOver and text:** every string in the String Catalog. The face button: "How
+    did today feel?", its value the level ("Happy"), none before one is picked; with the
+    evening dot, the hint "Evening: a moment to look back". Each of the five faces is a
+    button with its name (selected when picked; hint when picked: "Click again to
+    clear"); the line under the row is hidden from VoiceOver. The heading "Today's
+    best?"; each item a button with its title, "today's best" added when it is. The
+    Settings picker "Invite me to look back" reads its value ("Off", "9 PM"). In
+    History, a day's button adds ", Happy, best: Walk" (the parts it has); a face-only
+    day reads its date and level ("Today, " first when it is today); the selected day's
+    line reads as before (the focus included), then its level and best.
 
 - **Trash (user, 2026-12-08).** A way to get back something deleted after its few
   seconds of Undo have passed.
@@ -1981,8 +1996,7 @@ stopped daily use, not adding features.
     as for Notes: a task or habit not done today; a goal not yet reached (a +1 today
     leaves it open). Tasks placed on the timeline count too.
   - **The button:** **Next** (*changed* 2026-11-25, *user*: it was ✨ beside the gear),
-    in the bottom bar's left group after Add, Note and the cup (*changed* 2026-12-13, "How
-    full was today?"), in their style: an icon
+    in the bottom bar's left group after Add and Note, in their style: an icon
     (`signpost.right`) and the word; hover and VoiceOver: "What next?". It shows for
     everyone, with or without AI (*user* 2026-11-30: the rules are there so it works
     without AI; nothing says how it chooses, the person just uses it), while no focus
@@ -1998,7 +2012,7 @@ stopped daily use, not adding features.
     below, and shows the answer: no request, no waiting, no failure. Nothing is kept
     between presses: each press chooses afresh. Next, Not now, Esc, the menu closing,
     leaving the list (Add, details, Settings), the rollover, a focus timer starting and
-    the cup's panel opening close the panel; signing in or out and Use AI change nothing.
+    the panel of "How did today feel?" opening close the panel; signing in or out and Use AI change nothing.
   - **The rules** (*user* 2026-11-26: flat rules first; conditional ones only if the
     person's choices show the need). A task's **blocks** here are those of the task and
     of its open steps (a done step's block does not count), today, and only while the
