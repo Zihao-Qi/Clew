@@ -811,8 +811,8 @@ stopped daily use, not adding features.
     and before Next (Next stays last, so its coming and going moves nothing). Icon only,
     no word: the cup is drawn at today's level, an empty outline while today has none
     (the lowest level still shows a thin line of liquid, so "not yet" and a chosen level
-    never look alike). It shows whenever the list shows, Today empty or not. Pressing it
-    while its panel shows closes the panel.
+    never look alike). Hover: "How full was today?". It shows whenever the list shows,
+    Today empty or not. Pressing it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
     the list, on the same faint card (the menu grows to fit it; no row moves). One panel
     at a time: opening it closes What next?'s (a closing the person did not choose there:
@@ -826,27 +826,31 @@ stopped daily use, not adding features.
       Clicking another changes the level; clicking the marked one again clears today's
       level (and its best), so a slip of the mouse is undone in one click. Any time
       until the rollover.
-    - **Only today:** a pick is for Clew's today when it is clicked (the 4 a.m.
-      rollover; a click after the rollover but before the menu updates is for the new
-      day, as a tick is). An earlier day cannot be given a level, here or in History.
+    - **Only today:** the panel is for the day it opened on (Clew's day, 4 a.m.
+      rollover); a click in it after that day has ended changes nothing and closes it.
+      An earlier day cannot be given a level, here or in History. A best needs a level:
+      clearing the level clears the best.
     - **Today's best?** (a heading) under the cups while today has a level: the items
       done today, each a small button with its title (truncated): the items on Today
-      or Goals & Later with a live tick dated today (tasks, habits, goals; not steps,
-      YouTube, X or Articles; an item deleted today is gone from it), Today's
-      priorities first, then by their latest live tick today, newest first (same time:
-      by title, then identity), at most 6; the best, when it is among them, always
+      or Goals & Later with a live tick dated today, whatever their kind (a goal given
+      Next round since still counts; not steps, YouTube, X or Articles items; an item
+      deleted today is gone from it), Today's priorities first, then the rest, each
+      group by its latest live tick today, newest first (same time: by title, then
+      identity), at most 6; the best, when it is among them, always
       shows (in the 6th place if it would fall below). Clicking one makes it today's
       best (a small gold star); clicking it again unpicks it; clicking another moves
       the star. Nothing done today: the heading and line are left out.
   - **The evening dot:** from an hour of the evening until the rollover (past midnight
     too), the cup gets a small accent dot, as the gear's update dot, while today has no
-    level. Gone once a level is picked, back if it is cleared. Never a notification,
-    never a sound. Settings › General › **"Invite me to look back"**: Off, or an hour
-    from 6 PM to 11 PM (written as the system writes hours); **9 PM** by default.
+    level. It comes at the hour even while the menu shows. Gone once a level is
+    picked, back if it is cleared. Never a notification, never a sound. Settings › General › **"Invite me to look back"**: Off, or an hour
+    from 6 PM to 11 PM (written as the system writes hours); **9 PM** by default. Its
+    footer: "A small dot on the cup in the evening. Never a notification."
   - **Kept:** ARCHITECTURE's `DayReflection` (one row per day: its level 1–5 or none,
     its best item or none; last writer wins by `updatedAt`, so two Macs answering the
     same day keep the later answer, level and best together). Written only while its
-    day is today. A best item is shown as the day's best only while it has a live tick
+    day is today, and never once Clew has seen a later day (the clock set back), as
+    History's day records. A best item is shown as the day's best only while it has a live tick
     dated that day (its row keeps it: a tick undone hides the star and its tick back
     shows it again); a deleted item keeps its title in History. Changing the level keeps
     the best. In backups and exports like the rest; never sent anywhere; the AI and
@@ -867,11 +871,14 @@ stopped daily use, not adding features.
   - **VoiceOver and text:** every string in the String Catalog. The cup button: "How
     full was today?", its value the level ("Mostly full") or "Not yet"; with the evening
     dot, the hint "Evening: a moment to look back". Each of the five cups is a button
-    with its name (selected when picked; hint when picked: "Click again to clear"). The
+    with its name (selected when picked; hint when picked: "Click again to clear"); the
+    name shown under the row on hover is hidden from VoiceOver. The
     heading "Today's best?"; each item a button with its title, "today's best" added
     when it is. The Settings picker "Invite me to look back" reads its value ("Off",
     "9 PM"). In History, a day's button adds ", Mostly full, best: Walk" (the parts it
-    has); a cup-only day reads its date and level; the selected day's line as its button.
+    has); a cup-only day reads its date and level ("Today, " first when it is today);
+    the selected day's line reads as before (the focus included), then its level and
+    best.
 
 - **Trash (user, 2026-12-08).** A way to get back something deleted after its few
   seconds of Undo have passed.
