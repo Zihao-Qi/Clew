@@ -81,8 +81,8 @@ The core split: **what you intend** is mutable; **what happened** is append-only
   `CheckIn`, `Plan`, `GoalRound`, `LaterReview` (`Award` is derived, not stored: §9),
   `StepTick` (2026-11-21). (`WatchProgress` is
   latest-state; see §4.2. `DayRecord`, 2026-12-07, is a snapshot of a day's list: see
-  "Days" in §6. `DayReflection`, 2026-12-13, is the day's own answer to "How full was
-  today?": one mutable row per day, last writer wins, see §8 and SPEC.)
+  "Days" in §6. `DayReflection`, 2026-12-13, is the day's own answer to "How did today
+  feel?": one mutable row per day, last writer wins, see §8 and SPEC.)
 
 Everything the UI shows (today's list, the `4/6`, progress bars, levels, recaps)
 is **derived** from definitions + facts by pure Domain functions. This is not
@@ -124,7 +124,7 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
                   (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
 DayReflection   localDay (PK), level (1–5)?, bestItemId?, updatedAt
-                  (2026-12-13) ← SPEC "How full was today?": written only while its day is today
+                  (2026-12-13) ← SPEC "How did today feel?": written only while its day is today
 Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 ```
 
