@@ -841,15 +841,17 @@ stopped daily use, not adding features.
       if it would fall below); with more, **More…** shows the rest in the same panel. Clicking one makes it today's
       best (a small gold star); clicking it again unpicks it; clicking another moves
       the star. Nothing done today: the heading and line are left out.
-  - **The evening dot** (GPT 6.3 review; its default is the person's to decide): from
+  - **The evening dot** (GPT 6.3 review; default chosen by the *user*): from
     an hour of the evening until the rollover (past midnight too), the cup gets a small
     accent dot, as the gear's update dot, on a day something got done (an item in
     "Today's best?") and today has no level. It comes at the hour even while the menu
     shows. Opening the panel clears it for that evening, answered or not (an invitation,
     not a task left undone). Never a notification, never a sound. Settings › General ›
     **"Invite me to look back"**: Off, or an hour from 6 PM to 11 PM (written as the
-    system writes hours). Its footer: "A small dot on the cup in the evening. Never a
-    notification."
+    system writes hours); **9 PM** by default, and it starts only once a level has been
+    picked on any day: someone who never uses the cup never sees the dot (using it once
+    is the opt-in). Its footer: "A small dot on the cup in the evening, once you have
+    used it. Never a notification."
   - **Kept:** ARCHITECTURE's `DayReflection` (one row per day: its level 1–5 or none,
     its best item or none; last writer wins by `updatedAt`, so two Macs answering the
     same day keep the later answer, level and best together; the same `updatedAt`: the
