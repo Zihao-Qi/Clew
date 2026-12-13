@@ -213,13 +213,11 @@ extension Snapshot {
                     }
                     try w.save(DayReflection(day: clock.day.adding(days: -30), level: nil, bestItemId: nil, updatedAt: clock.now()))
                 }
-                model.refresh()
-                reads.count += 1
-                try await waitFor { frame("daruma:\(purpleId)") != nil }
-                report("29 days looked back earn no white Daruma yet", frame("daruma:\(whiteId)") == nil)
+                report("29 days looked back earn no white Daruma yet",
+                       try !clew.darumaShelf().contains { $0.kind == .lookedBack(30) })
+                // Picked while History shows: the shelf follows the face, with no other read.
                 _ = try clew.setFeeling(3, on: clock.day)
                 model.refresh()
-                reads.count += 1
                 try await waitFor { frame("daruma:\(whiteId)") != nil }
                 report("the 30th day looked back puts the white 省 on the shelf, after the purple doll",
                        under(2027, [purpleId, whiteId], before: 2026) && order([purpleId, whiteId])

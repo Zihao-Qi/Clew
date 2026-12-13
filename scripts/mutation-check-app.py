@@ -402,6 +402,7 @@ M = [
     ("Daruma: never read again", A + "DarumaViews.swift", "        .onChange(of: reads) { _, _ in read() }\n        // Earned or taken back while History stays open, as the month.\n        .onChange(of: model.today) { _, _ in read() }\n", "", DARUMA),
     ("Daruma: an image missing", A + "DarumaViews.swift", 'asset: "Daruma/done-1", word: "初"', 'asset: "Daruma/done-one", word: "初"', DARUMA),
     ("Daruma: a credit missing", A + "DarumaViews.swift", "ForEach(DarumaArt.all, id: \\.asset) { art in", "ForEach(DarumaArt.all.dropLast(), id: \\.asset) { art in", DARUMA),
+    ("Daruma: the shelf misses a face", A + "DarumaViews.swift", "        .onChange(of: model.feeling) { _, _ in read() }\n", "", DARUMA),
     ("Daruma: the white dolls swapped", A + "DarumaViews.swift", "case let .lookedBack(n): [30: xing30, 100: xing100][n]", "case let .lookedBack(n): [30: xing100, 100: xing30][n]", DARUMA),
     ("Daruma: the white dolls left off", A + "DarumaViews.swift", "case let .lookedBack(n): [30: xing30, 100: xing100][n]", "case .lookedBack: nil", DARUMA),
     ("Daruma: looked back misnamed", A + "DarumaViews.swift", 'case let .lookedBack(n): return String(localized: "\\(n) days looked back")', 'case let .lookedBack(n): return String(localized: "\\(n) active days")', DARUMA),

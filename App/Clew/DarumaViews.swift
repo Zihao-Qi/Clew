@@ -274,6 +274,8 @@ struct DarumaShelfSection: View {
         .onChange(of: reads) { _, _ in read() }
         // Earned or taken back while History stays open, as the month.
         .onChange(of: model.today) { _, _ in read() }
+        // A face picked or cleared counts toward days looked back (GPT 6.3 review).
+        .onChange(of: model.feeling) { _, _ in read() }
     }
 
     private var content: some View {

@@ -212,6 +212,7 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(Daruma.Kind.goalRounds(10).key == "goal.rounds.10")
         #expect(Daruma.Kind.activeDays(1000).key == "active.days.1000")
         #expect(Daruma.Kind.lookedBack(30).key == "looked.back.30")
+        #expect(Daruma.Kind.lookedBack(100).key == "looked.back.100")
     }
 
     @Test func theBigMilestonesAndAYearOfAHabit() {
