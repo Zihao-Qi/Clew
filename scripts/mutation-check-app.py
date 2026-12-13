@@ -103,7 +103,7 @@ M = [
      "            lookedBackOn = feeling.day\n            lookBackInvite = false\n",
      "            lookBackInvite = false\n", FEELING),
     ("Feeling: opening hides the dot until a refresh", A + "AppModel.swift",
-     "        if feelingOpen, let day = feelingDay, invitedNow(clew, day) { lookedBackOn = day }\n",
+     "        if feelingOpen, let day = feelingDay, invitedNow(clew, day, at: now) { lookedBackOn = day }\n",
      "", FEELING),
     ("Feeling: the dot waits for a refresh", A + "AppModel.swift",
      "if let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > now {",

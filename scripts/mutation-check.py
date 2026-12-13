@@ -1384,7 +1384,7 @@ M = [
  ("W35 progress without a token", W+"Gateway.swift", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n        if let denied = authorize(request, .import) { return denied }\n", "    private func articleProgress(_ request: HTTPRequest) -> HTTPResponse {\n", "GatewayTests"),
  ("AR66 progress dated now", C+"Articles.swift", "let at = max(now, kept?.observedAt ?? now)", "let at = now", "ArticleTests"),
  ("AR67 parsed as given", C+"Articles.swift", "URLComponents(string: encodedAsChrome(raw))", "URLComponents(string: raw)", "ArticleTests"),
- ("AR68 valid escapes encoded again", C+"Articles.swift", "tail[i + 1].isHexDigit && tail[i + 2].isHexDigit", "false", "ArticleTests"), ("DF1 best kept without a level", C+"DayFeeling.swift", "let best = level == nil ? nil : reflection?.bestItemId", "let best = reflection?.bestItemId", "DayFeelingTests"),
+ ("AR68 valid escapes encoded again", C+"Articles.swift", "tail[i + 1].isHexDigit && tail[i + 2].isHexDigit", "false", "ArticleTests"),
  ("DF1 best kept without a level", C+"DayFeeling.swift", "let best = level == nil ? nil : reflection?.bestItemId", "let best = reflection?.bestItemId", "DayFeelingTests"),
  ("DF2 best shown though not done", C+"DayFeeling.swift", "reflection?.bestItemId.flatMap { id in candidates.contains { $0.id == id } ? id : nil }", "reflection?.bestItemId", "DayFeelingTests"),
  ("DF3 priorities not first", C+"DayFeeling.swift", "            if a.0.priority != b.0.priority { return a.0.priority }\n", "", "DayFeelingTests"),

@@ -41,6 +41,8 @@ extension Snapshot {
                                                       shape: .today)).id
                 for id in [letter, talk, walk, read] { _ = try clew.checkIn(itemId: id) }
                 let first = clew.currentDay()
+                // A fresh start each run: the evening the panel was opened in is kept there.
+                UserDefaults().removePersistentDomain(forName: "clew-feeling-test")
                 AppModel.foldDefaults = UserDefaults(suiteName: "clew-feeling-test")!
                 // The window's own height: the list makes room for the panel within it.
                 TodayListView.screenHeightForChecks = 600
@@ -240,6 +242,7 @@ extension Snapshot {
                 // done with a face (the closed ring), the 15th part done with one, the 16th
                 // (today) not answered until the menu answers it while History shows.
                 let hClock = HistoryClock()
+                hClock.set(day: 14)        // before the model, which records the day it starts on
                 let hStore = try SQLiteStore.inMemory()
                 let hClew = Clew(store: hStore, clock: hClock, zones: SystemTimeZone())
                 try hClew.closeCalendarPrompt()
