@@ -16,7 +16,13 @@ struct SettingsView: View {
     @State private var activeDays: ActiveDays?
     @State private var ratingDots = false
     @State private var barStyle = Clew.defaultBarStyle
+    /// Today at `hour` o'clock, for the picker's labels (only the hour is shown).
+    static func hourDate(_ hour: Int) -> Date {
+        Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
+    }
     @State private var menuBarStyle = Clew.defaultMenuBarStyle
+    /// How did today feel?'s evening dot (SPEC 2026-12-13): 18…23, or nil (Off).
+    @State private var lookBackInviteHour: Int? = Clew.defaultLookBackInviteHour
     /// Settings' own window, to tell its coming to the front from the menu's.
     @State private var ownWindow = WindowRef()
     @State private var listsOff: Set<Source> = []
@@ -190,6 +196,22 @@ struct SettingsView: View {
                     }))
                 } footer: {
                     Text("Five dots for how it felt: rough, meh, okay, good, great. They show after a tick and when you hover there, so you can rate or change it later.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Picker("Invite me to look back", selection: Binding(get: { lookBackInviteHour }, set: { hour in
+                        lookBackInviteHour = hour
+                        model.setLookBackInviteHour(hour)
+                    })) {
+                        Text("Off").tag(Int?.none)
+                        ForEach(Array(Clew.lookBackInviteHours), id: \.self) { hour in
+                            Text(Self.hourDate(hour), format: .dateTime.hour()).tag(Int?.some(hour))
+                        }
+                    }
+                } footer: {
+                    Text("A small dot in the evening, once you have answered. Never a notification.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -486,6 +508,7 @@ struct SettingsView: View {
         ratingDots = model.ratingsOn
         barStyle = model.barStyle
         menuBarStyle = model.menuBarStyle
+        lookBackInviteHour = model.lookBackInviteHour
         listsOff = model.collectionsOff()
         offersBreak = model.focusOffersBreak
         timelineShown = model.timelineShown

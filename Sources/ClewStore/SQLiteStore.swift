@@ -53,7 +53,7 @@ public final class SQLiteStore: ClewStore {
                                                      Table("reminder"), Table("settings"), Table("laterReview"),
                                                      Table("watchProgress"), Table("focusSession"),
                                                      Table("timeBlock"), Table("step"), Table("stepTick"),
-                                                     Table("quickNote"))
+                                                     Table("quickNote"), Table("dayReflection"))
         let cancellable = observation.start(in: writer, onError: { _ in }, onChange: { _ in onChange() })
         return Observation(cancellable)
     }
@@ -236,7 +236,8 @@ private struct Access: StoreWriter {
             steps: try Row.fetchAll(db, sql: "SELECT * FROM step ORDER BY createdAt, id").map(Self.step),
             stepTicks: try Row.fetchAll(db, sql: "SELECT * FROM stepTick ORDER BY at, id").map(Self.stepTick),
             quickNotes: try Row.fetchAll(db, sql: "SELECT * FROM quickNote ORDER BY createdAt, id").map(Self.quickNote),
-            dayRecords: try Row.fetchAll(db, sql: "SELECT * FROM dayRecord ORDER BY localDay").map(Self.dayRecord)
+            dayRecords: try Row.fetchAll(db, sql: "SELECT * FROM dayRecord ORDER BY localDay").map(Self.dayRecord),
+            dayReflections: try Row.fetchAll(db, sql: "SELECT * FROM dayReflection ORDER BY localDay").map(Self.dayReflection)
         )
     }
 
@@ -369,6 +370,52 @@ private struct Access: StoreWriter {
                 """,
             arguments: [r.day.description, Self.idList(r.itemIds), Self.idList(r.priorityIds), r.updatedAt]
         )
+    }
+
+    func dayReflections(from: LocalDay, through: LocalDay) throws -> [DayReflection] {
+        try Row.fetchAll(db, sql: "SELECT * FROM dayReflection WHERE localDay >= ? AND localDay <= ? ORDER BY localDay",
+                         arguments: [from.description, through.description]).map(Self.dayReflection)
+    }
+
+    func firstReflectedDay(through: LocalDay) throws -> LocalDay? {
+        let text = try String.fetchOne(
+            db, sql: "SELECT localDay FROM dayReflection WHERE localDay <= ? AND level IS NOT NULL ORDER BY localDay LIMIT 1",
+            arguments: [through.description])
+        return try text.map { text in
+            guard let day = LocalDay(string: text) else { throw StoreError.corruptRow(table: "dayReflection", column: "localDay") }
+            return day
+        }
+    }
+
+    func firstAnsweredDay(through: LocalDay) throws -> LocalDay? {
+        let text = try String.fetchOne(
+            db, sql: "SELECT localDay FROM dayReflection WHERE localDay <= ? ORDER BY localDay LIMIT 1",
+            arguments: [through.description])
+        return try text.map { text in
+            guard let day = LocalDay(string: text) else { throw StoreError.corruptRow(table: "dayReflection", column: "localDay") }
+            return day
+        }
+    }
+
+    func save(_ r: DayReflection) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO dayReflection (localDay, level, bestItemId, updatedAt) VALUES (?, ?, ?, ?)
+                ON CONFLICT(localDay) DO UPDATE SET level = excluded.level, bestItemId = excluded.bestItemId,
+                    updatedAt = excluded.updatedAt
+                """,
+            arguments: [r.day.description, r.level, r.bestItemId?.uuidString, r.updatedAt]
+        )
+    }
+
+    private static func dayReflection(_ row: Row) throws -> DayReflection {
+        let t = "dayReflection"
+        let dayText: String = try required(row, "localDay", table: t)
+        guard let day = LocalDay(string: dayText) else { throw StoreError.corruptRow(table: t, column: "localDay") }
+        let level: Int? = row["level"]
+        if let level, !DayReflection.levels.contains(level) { throw StoreError.corruptRow(table: t, column: "level") }
+        return DayReflection(day: day, level: level, bestItemId: try optionalUUID(row, "bestItemId", table: t),
+                             updatedAt: try required(row, "updatedAt", table: t))
     }
 
     /// A JSON array of UUID strings, as `dayRecord` keeps its ids.

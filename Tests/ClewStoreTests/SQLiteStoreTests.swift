@@ -452,6 +452,43 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         token.cancel()
     }
 
+    @Test func dayReflectionsRoundTripAreReplacedByDayAndNeverDeleted() throws {
+        // SPEC "How did today feel?" (2026-12-13): one row a day, the latest answer; a
+        // cleared level is a row with no level, its best kept; levels are 1…5.
+        let store = try SQLiteStore.inMemory()
+        let best = UUID()
+        let cleared = DayReflection(day: day("2026-12-12"), level: nil, bestItemId: best, updatedAt: t0)
+        let first = DayReflection(day: day("2026-12-13"), level: 2, bestItemId: nil, updatedAt: t0)
+        try store.write { w in try w.save(cleared); try w.save(first) }
+        let replaced = DayReflection(day: day("2026-12-13"), level: 5, bestItemId: best, updatedAt: t0 + 60)
+        try store.write { try $0.save(replaced) }
+        #expect(try store.read { try $0.dayReflections(from: day("2026-12-01"), through: day("2026-12-31")) } == [cleared, replaced])
+        #expect(try store.read { try $0.dayReflections(from: day("2026-12-13"), through: day("2026-12-13")) } == [replaced])
+        #expect(try store.read { try $0.firstReflectedDay(through: day("2026-12-31")) } == day("2026-12-13"))
+        #expect(try store.read { try $0.firstReflectedDay(through: day("2026-12-12")) } == nil)
+        // A cleared level is still an answer (the evening dot's opt-in).
+        #expect(try store.read { try $0.firstAnsweredDay(through: day("2026-12-31")) } == day("2026-12-12"))
+        #expect(try store.read { try $0.firstAnsweredDay(through: day("2026-12-11")) } == nil)
+        // Only whole levels: SQLite would keep 2.5 in an INTEGER column.
+        #expect(throws: DatabaseError.self) {
+            try store.writer.write {
+                try $0.execute(sql: "INSERT INTO dayReflection (localDay, level, updatedAt) VALUES ('2026-12-20', 2.5, ?)",
+                               arguments: [t0])
+            }
+        }
+        #expect(try store.read { try $0.allRecords() }.dayReflections == [cleared, replaced])
+        #expect(throws: DatabaseError.self) { try store.writer.write { try $0.execute(sql: "DELETE FROM dayReflection") } }
+        #expect(throws: DatabaseError.self) {
+            try store.write { try $0.save(DayReflection(day: day("2026-12-14"), level: 6, bestItemId: nil, updatedAt: t0)) }
+        }
+        // Observed: the menu and Settings read an answer given in either.
+        let counter = Counter()
+        let token = store.observeChanges { counter.increment() }
+        try store.write { try $0.save(DayReflection(day: day("2026-12-14"), level: 3, bestItemId: nil, updatedAt: t0)) }
+        #expect(counter.value == 1)
+        token.cancel()
+    }
+
     @Test func focusSessionsAreFacts() throws {
         // SPEC 2026-11-10: sessions round-trip, are never deleted or changed in substance,
         // are voided once, and voided ones are not read back.

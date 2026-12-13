@@ -95,7 +95,7 @@ struct TodayListView: View {
         #endif
         let card = model.showsWeekCard ? weekCardHeight : 0
         // What next?'s panel takes room above the bar while it shows (review).
-        let panel = whatNext.shown(model).isEmpty ? 0 : nextPanelHeight
+        let panel = whatNext.shown(model).isEmpty ? (model.feelingOpen ? feelingPanelHeight : 0) : nextPanelHeight
         return max(160, screen - card - panel - (showsTimeline ? TimelineMetrics.height : 0) - 170)
     }
 
@@ -104,6 +104,8 @@ struct TodayListView: View {
     /// What next? (SPEC "What next?"): its panel above the bottom bar.
     private var whatNext: WhatNextPanelState { model.whatNext }
     @State private var nextPanelHeight: CGFloat = 0
+    /// How did today feel?'s panel, where What next?'s shows (one at a time).
+    @State private var feelingPanelHeight: CGFloat = 0
     @AccessibilityFocusState private var voiceOverRow: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -702,7 +704,7 @@ struct TodayListView: View {
     private var keysOff: Bool {
         dragging != nil || lifted != nil || newTask != nil || addingStep != nil || model.renamingStep != nil
             // Their own Return and Esc (Gemini review).
-            || model.pendingEventChange != nil || !whatNext.shown(model).isEmpty
+            || model.pendingEventChange != nil || !whatNext.shown(model).isEmpty || model.feelingOpen
     }
 
     /// A key does nothing while a mouse button is down: a step, a sweep, an event or a
@@ -984,6 +986,12 @@ struct TodayListView: View {
                     .padding(.bottom, 6)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextPanelHeight = $0 }
             }
+            // How did today feel?'s panel (SPEC 2026-12-13), in the same place.
+            if model.feelingOpen {
+                FeelingPanel(model: model)
+                    .padding(.bottom, 6)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { feelingPanelHeight = $0 }
+            }
 
             Divider()
 
@@ -1009,6 +1017,9 @@ struct TodayListView: View {
                         .debugFrame("whatNextButton")
                 }
                 Spacer()
+                // How did today feel? (SPEC 2026-12-13): just left of the gear, so it never
+                // moves when Next comes and goes.
+                FeelingButton(model: model)
                 // No "Later (N)" button or ⌘L: Later items are in Goals & Later (SPEC
                 // 2026-11-15).
                 // One click straight to Settings; Quit lives there. The menu closes first,
@@ -1785,8 +1796,8 @@ private struct WhatNextHooks: View {
     var body: some View {
         Color.clear
             .onChange(of: WhatNextWatch(model)) { ask.update(model) }
-            .onChange(of: screen) { if screen != .list { ask.close() } }
-            .onDisappear { ask.close() }
+            .onChange(of: screen) { if screen != .list { ask.close(); model.closeFeeling() } }
+            .onDisappear { ask.close(); model.closeFeeling() }
             .onChange(of: model.revealRequests) { reveal() }
             .accessibilityHidden(true)
     }

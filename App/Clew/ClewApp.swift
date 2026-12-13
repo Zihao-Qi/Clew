@@ -114,6 +114,11 @@ struct ClewApp: App {
             Snapshot.startDarumaTest()
             return
         }
+        if ProcessInfo.processInfo.environment["CLEW_FEELING_TEST"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startFeelingTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_TRASH_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startTrashTest()

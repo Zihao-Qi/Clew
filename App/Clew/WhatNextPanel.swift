@@ -31,6 +31,8 @@ final class WhatNextPanelState {
         let now = given ?? model.now()
         if isOpen { return closeByPerson(model) }
         guard model.canShowNext else { return }
+        // One panel at a time (SPEC "How did today feel?").
+        model.closeFeeling()
         let chosen = WhatNext.choose(model.whatNextCandidates(), now: now, calendar: .current)
         picks = Array(chosen.prefix(3))
         first = picks.first?.itemId

@@ -35,18 +35,28 @@ public struct DaysMonth: Hashable, Sendable {
     public let today: LocalDay
     /// Days of this month on or before today that have a ring.
     public let days: [LocalDay: DayCounts]
-    /// The first month that has a ring (today's month when none does): ‹ stops there.
+    /// The first month that has a ring or a level (today's month when none does): ‹
+    /// stops there.
     public let firstMonth: LocalDay
+    /// "How did today feel?" (SPEC 2026-12-13): each day of this month on or before today
+    /// given a level, ring or not.
+    public let feelings: [LocalDay: Int]
+    /// Those days' best, by title, while it has a live tick that day (VoiceOver reads it).
+    public let bests: [LocalDay: String]
 
-    public init(year: Int, month: Int, today: LocalDay, days: [LocalDay: DayCounts], firstMonth: LocalDay) {
+    public init(year: Int, month: Int, today: LocalDay, days: [LocalDay: DayCounts], firstMonth: LocalDay,
+                feelings: [LocalDay: Int] = [:], bests: [LocalDay: String] = [:]) {
         self.year = year
         self.month = month
         self.today = today
         self.days = days
         self.firstMonth = firstMonth
+        self.feelings = feelings
+        self.bests = bests
     }
 
-    /// Days whose ring is the filled ✓.
+    /// Days all done: every part done, however the ring is drawn (the filled ✓, or the
+    /// closed ring with a face).
     public var daysAllDone: Int { days.values.filter(\.allDone).count }
     /// Priorities done on any day of the month, all done days included.
     public var prioritiesDone: Int { days.values.reduce(0) { $0 + $1.gold } }
@@ -67,6 +77,10 @@ public struct DayDetail: Hashable, Sendable {
     public let rows: [Row]
     /// Live focus sessions dated that day, any item.
     public let focusMinutes: Int
+    /// That day's level (SPEC "How did today feel?"), and its best's title while the best
+    /// has a live tick dated that day (a deleted item keeps its title).
+    public var level: Int? = nil
+    public var best: String? = nil
 }
 
 extension Clew {
@@ -133,9 +147,25 @@ extension Clew {
             let todayCounts = DayCounts(done: live.done, total: live.total, gold: live.prioritiesDone)
             if today >= first, today <= last, todayCounts.total > 0 { days[today] = todayCounts }
             let recorded = try r.firstRecordedDay(through: today.adding(days: -1))
-            let firstDay = recorded ?? today
+            let reflected = try r.firstReflectedDay(through: today)
+            let firstDay = [recorded, reflected, today].compactMap { $0 }.min()!
+            var feelings: [LocalDay: Int] = [:]
+            var bests: [LocalDay: String] = [:]
+            if first <= today {
+                let reflections = try r.dayReflections(from: first, through: min(last, today))
+                let ticks = reflections.contains { $0.bestItemId != nil }
+                    ? Set(try r.checkIns(from: first, through: min(last, today)).map { "\($0.localDay) \($0.itemId)" }) : []
+                for reflection in reflections {
+                    guard let level = reflection.level else { continue }
+                    feelings[reflection.day] = level
+                    if let best = reflection.bestItemId, ticks.contains("\(reflection.day) \(best)") {
+                        bests[reflection.day] = try r.item(id: best)?.title
+                    }
+                }
+            }
             return DaysMonth(year: year, month: month, today: today, days: days,
-                             firstMonth: LocalDay(year: firstDay.year, month: firstDay.month, day: 1)!)
+                             firstMonth: LocalDay(year: firstDay.year, month: firstDay.month, day: 1)!,
+                             feelings: feelings, bests: bests)
         }
     }
 
@@ -161,8 +191,16 @@ extension Clew {
             let counts = DayCounts(done: rows.filter(\.done).count, total: rows.count,
                                    gold: rows.filter { $0.priority && $0.done }.count)
             let minutes = try r.focusSessions(from: day, through: day).reduce(0) { $0 + $1.minutes }
-            return DayDetail(day: day, counts: counts, rows: rows.filter(\.priority) + rows.filter { !$0.priority },
-                             focusMinutes: minutes)
+            var detail = DayDetail(day: day, counts: counts, rows: rows.filter(\.priority) + rows.filter { !$0.priority },
+                                   focusMinutes: minutes)
+            if let reflection = try r.dayReflections(from: day, through: day).first, let level = reflection.level {
+                detail.level = level
+                if let best = reflection.bestItemId,
+                   try r.checkIns(from: day, through: day).contains(where: { $0.itemId == best }) {
+                    detail.best = try r.item(id: best)?.title
+                }
+            }
+            return detail
         }
     }
 }

@@ -138,6 +138,31 @@ final class AppModel {
 
     /// What next?'s panel.
     let whatNext = WhatNextPanelState()
+
+    // MARK: How did today feel? (SPEC 2026-12-13)
+
+    /// Today's answer and what can be its best.
+    private(set) var feeling: FeelingToday?
+    /// The panel shows, for `feelingDay`, the day it opened on (SPEC: only that day).
+    private(set) var feelingOpen = false
+    @ObservationIgnored private(set) var feelingDay: LocalDay?
+    /// More… pressed: every candidate shows until the panel closes.
+    var feelingShowsAll = false
+    /// The face just picked, for its small bounce.
+    private(set) var feelingBounce: Int?
+    /// The evening dot on the face button.
+    private(set) var lookBackInvite = false
+    /// Settings › General › Invite me to look back: 18…23, or nil (Off).
+    private(set) var lookBackInviteHour: Int? = Clew.defaultLookBackInviteHour
+    /// The day whose evening the panel was opened in: its dot stays away until the rollover,
+    /// a relaunch too (GPT 6.3 review). Per Mac, with the fold state's defaults.
+    @ObservationIgnored private var lookedBackOn: LocalDay? {
+        get { Self.foldDefaults.string(forKey: "lookedBackOn").flatMap(LocalDay.init(string:)) }
+        set { Self.foldDefaults.set(newValue?.description, forKey: "lookedBackOn") }
+    }
+    @ObservationIgnored private var inviteTimer: Timer?
+    /// The day a late rollover refresh was last made for (once a day, scheduleRollover).
+    @ObservationIgnored private var lateRefreshFor: LocalDay?
     /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
     /// row its one block on the timeline, highlighted for about a second; `revealRequests`
     /// asks the list (or the block) to scroll and to take VoiceOver.
@@ -326,6 +351,8 @@ final class AppModel {
             timings.mark("focus")
             readDarumaNews(clew)
             timings.mark("daruma")
+            readFeeling(clew, list: list)
+            timings.mark("feeling")
         } catch {
             notice = String(localized: "Couldn't load today's list.")
             timings.mark("failed")   // the step that threw, not the next one (review)
@@ -552,6 +579,7 @@ final class AppModel {
             readCalendar(clew)
         }
         whatNext.close()
+        closeFeeling()
         renamingStep = nil
         closeWeekCard()
         // A refusal line never greets the next opening or the next day (SPEC 2026-11-17).
@@ -1743,13 +1771,101 @@ final class AppModel {
 
     // MARK: - Time
 
+    /// Today's answer, the evening dot, and the timer that brings the dot at its hour.
+    private func readFeeling(_ clew: Clew, list: TodayList) {
+        feeling = try? clew.feelingToday(list: list)
+        // Off is nil: `try?` would turn it into the default (GPT 6.3 review).
+        do { lookBackInviteHour = try clew.lookBackInviteHour() } catch { }
+        // One instant for all of the dot: read apart, 9 PM could fall between two reads
+        // (GPT 6.3 review).
+        let now = self.now()
+        // The panel is for the day it opened on: the rollover closes it.
+        if feelingOpen, feelingDay != feeling?.day { closeFeeling() }
+        if feelingOpen, let day = feelingDay, invitedNow(clew, day, at: now) { lookedBackOn = day }
+        lookBackInvite = feeling.map { (try? clew.lookBackInviteShows($0, opened: lookedBackOn == $0.day, at: now)) ?? false } ?? false
+        inviteTimer?.invalidate()
+        inviteTimer = nil
+        if let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > now {
+            let timer = Timer(fire: Date().addingTimeInterval(max(0, start.timeIntervalSince(self.now())) + 0.5), interval: 0,
+                              repeats: false) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            inviteTimer = timer
+        }
+    }
+
+    /// The evening of `day` has begun (the dot's hour passed).
+    private func invitedNow(_ clew: Clew, _ day: LocalDay, at now: Date) -> Bool {
+        guard let start = try? clew.lookBackInviteStart(of: day) else { return false }
+        return now >= start
+    }
+
+    /// The face button: opens the panel (closing What next?'s), or closes it.
+    func toggleFeeling() {
+        if feelingOpen { return closeFeeling() }
+        guard let clew, let feeling else { return }
+        // A closing the person did not choose there: nothing recorded (SPEC).
+        whatNext.close()
+        feelingDay = feeling.day
+        feelingShowsAll = false
+        feelingOpen = true
+        // Opening it in the evening clears that evening's dot.
+        if invitedNow(clew, feeling.day, at: now()) {
+            lookedBackOn = feeling.day
+            lookBackInvite = false
+        }
+    }
+
+    /// Esc, the button, the menu closing, leaving the list, the rollover, What next?.
+    func closeFeeling() {
+        feelingOpen = false
+        feelingDay = nil
+        feelingShowsAll = false
+        feelingBounce = nil
+    }
+
+    /// A face: picks that level, or clears it when it is the one marked. After the day
+    /// ended it changes nothing, and the refresh after it closes the panel (readFeeling).
+    func pickFeeling(_ level: Int) {
+        guard let day = feelingDay else { return }
+        let clearing = feeling?.level == level
+        var written = false
+        _ = run { clew in written = try clew.setFeeling(clearing ? nil : level, on: day) }
+        guard written else { return }
+        feelingBounce = clearing ? nil : level
+        if !clearing {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                if self?.feelingBounce == level { self?.feelingBounce = nil }
+            }
+        }
+    }
+
+    /// An item under Today's best?: stars it, moves the star to it, or unstars it.
+    func pickBest(_ itemId: UUID) {
+        guard let day = feelingDay else { return }
+        _ = run { clew in try clew.setBest(self.feeling?.best == itemId ? nil : itemId, on: day) }
+    }
+
+    func setLookBackInviteHour(_ hour: Int?) { run { try $0.setLookBackInviteHour(hour) } }
+
     /// Today's list changes at the rollover hour. Timers can be late after sleep or App
     /// Nap, so wake, clock and time-zone changes, and opening the list also refresh.
     private func scheduleRollover() {
         guard let clew else { return }
         rolloverTimer?.invalidate()
-        // In so many seconds by Clew's clock, as the other timers.
-        let fireAt = Date().addingTimeInterval(clew.nextRolloverInstant().timeIntervalSince(now()) + 1)
+        // In so many seconds by Clew's clock, as the other timers. A refresh that read the
+        // list just before the rollover and got here just after it refreshes again now
+        // (GPT 6.3 review: the panel stayed open a day): the next rollover is read before
+        // the day, so a rollover between the two reads shows as late. Once a day: a list
+        // that keeps failing to load must not refresh in a loop.
+        let next = clew.nextRolloverInstant().timeIntervalSince(now())
+        let current = clew.currentDay()
+        let late = today.map { $0.day != current } ?? false
+        let soon = late && lateRefreshFor != current
+        if soon { lateRefreshFor = current }
+        let fireAt = Date().addingTimeInterval(soon ? 0.2 : max(1, next + 1))
         let timer = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

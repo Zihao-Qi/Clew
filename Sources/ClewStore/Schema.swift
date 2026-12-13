@@ -24,7 +24,25 @@ enum Schema {
         migrator.registerMigration("v15-step-blocks", migrate: v15)
         migrator.registerMigration("v16-quick-notes", migrate: v16)
         migrator.registerMigration("v17-day-records", migrate: v17)
+        migrator.registerMigration("v18-day-reflections", migrate: v18)
         return migrator
+    }
+
+    /// How did today feel? (SPEC 2026-12-13): one row per day, the latest answer. Never
+    /// deleted; a cleared level is a row with no level (its best kept). Which day may be
+    /// written is Core's rule, as for day records.
+    private static func v18(_ db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE dayReflection (
+                localDay    TEXT PRIMARY KEY NOT NULL,
+                level       INTEGER CHECK (level IS NULL OR (typeof(level) = 'integer' AND level BETWEEN 1 AND 5)),
+                bestItemId  TEXT,
+                updatedAt   DATETIME NOT NULL
+            );
+
+            CREATE TRIGGER dayReflection_no_delete BEFORE DELETE ON dayReflection
+            BEGIN SELECT RAISE(ABORT, 'a day reflection is never deleted'); END;
+            """)
     }
 
     /// Days (SPEC 2026-12-07): what each day's `done/total` counted, a snapshot Core keeps
