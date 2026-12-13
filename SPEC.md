@@ -567,7 +567,8 @@ stopped daily use, not adding features.
     ✓, drawn at 20 pt in the text colour). **Ring only**, whatever the menu bar shows
     (*user*: the Daruma's faces look alike that small, and it has no gold). A day Clew
     saw with tasks and nothing done shows the empty ring, as the menu bar did. A day
-    with no ring shows just its date: a day before recording began, a day Clew was not
+    with no ring shows just its date (and its cup if it has a level, "How full was
+    today?"): a day before recording began, a day Clew was not
     running (or never woke), a day with nothing on Today; days after today too, their
     dates fainter. Never red, never "missed".
   - **Today** shows the live ring, the menu bar's own (just its date when Today is
@@ -612,7 +613,7 @@ stopped daily use, not adding features.
     of 5 done, priorities done: 1"; all done reads "all 5 done" in place of "5 of 5
     done"; the priorities part whenever above 0; today starts with "Today, " (with or
     without a ring); the selected day has the selected trait. A day without a ring reads
-    its date. The line under the grid reads as that day's button does (the year too when
+    its date (and its level, "How full was today?"). The line under the grid reads as that day's button does (the year too when
     shown), then the focus: "Today, Monday, December 7: all 5 done, priorities done: 1, 1
     hour 20 minutes of focus"; each row "Send the tax form, priority, done" ("not done";
     "priority" only for one).
@@ -824,42 +825,47 @@ stopped daily use, not adding features.
       its name under the row; clicking it picks it: its liquid rises to its level
       (about half a second; with Reduce Motion it simply appears) and it stays marked.
       Clicking another changes the level; clicking the marked one again clears today's
-      level (and its best), so a slip of the mouse is undone in one click. Any time
-      until the rollover.
+      level, so a slip of the mouse is undone in one click (the best is kept, hidden,
+      and shows again with a level). Any time until the rollover.
     - **Only today:** the panel is for the day it opened on (Clew's day, 4 a.m.
       rollover); a click in it after that day has ended changes nothing and closes it.
-      An earlier day cannot be given a level, here or in History. A best needs a level:
-      clearing the level clears the best.
+      An earlier day cannot be given a level, here or in History. The best shows only
+      with a level.
     - **Today's best?** (a heading) under the cups while today has a level: the items
       done today, each a small button with its title (truncated): the items on Today
       or Goals & Later with a live tick dated today, whatever their kind (a goal given
       Next round since still counts; not steps, YouTube, X or Articles items; an item
-      deleted today is gone from it), Today's priorities first, then the rest, each
-      group by its latest live tick today, newest first (same time: by title, then
-      identity), at most 6; the best, when it is among them, always
-      shows (in the 6th place if it would fall below). Clicking one makes it today's
+      deleted today is gone from it, and back if restored), Today's priorities first,
+      then the rest, each group by its latest live tick today, newest first (same time:
+      by title, then identity). At most 6, the best always among them (in the 6th place
+      if it would fall below); with more, **More…** shows the rest in the same panel. Clicking one makes it today's
       best (a small gold star); clicking it again unpicks it; clicking another moves
       the star. Nothing done today: the heading and line are left out.
-  - **The evening dot:** from an hour of the evening until the rollover (past midnight
-    too), the cup gets a small accent dot, as the gear's update dot, while today has no
-    level. It comes at the hour even while the menu shows. Gone once a level is
-    picked, back if it is cleared. Never a notification, never a sound. Settings › General › **"Invite me to look back"**: Off, or an hour
-    from 6 PM to 11 PM (written as the system writes hours); **9 PM** by default. Its
-    footer: "A small dot on the cup in the evening. Never a notification."
+  - **The evening dot** (GPT 6.3 review; its default is the person's to decide): from
+    an hour of the evening until the rollover (past midnight too), the cup gets a small
+    accent dot, as the gear's update dot, on a day something got done (an item in
+    "Today's best?") and today has no level. It comes at the hour even while the menu
+    shows. Opening the panel clears it for that evening, answered or not (an invitation,
+    not a task left undone). Never a notification, never a sound. Settings › General ›
+    **"Invite me to look back"**: Off, or an hour from 6 PM to 11 PM (written as the
+    system writes hours). Its footer: "A small dot on the cup in the evening. Never a
+    notification."
   - **Kept:** ARCHITECTURE's `DayReflection` (one row per day: its level 1–5 or none,
     its best item or none; last writer wins by `updatedAt`, so two Macs answering the
-    same day keep the later answer, level and best together). Written only while its
-    day is today, and never once Clew has seen a later day (the clock set back), as
-    History's day records. A best item is shown as the day's best only while it has a live tick
-    dated that day (its row keeps it: a tick undone hides the star and its tick back
-    shows it again); a deleted item keeps its title in History. Changing the level keeps
-    the best. In backups and exports like the rest; never sent anywhere; the AI and
+    same day keep the later answer, level and best together; the same `updatedAt`: the
+    higher level, then the best's identity). Written only while its day is today, and
+    not when any of the next 7 days has a day record (the clock set back across the
+    rollover), as History's day records. A cleared level stays a row (no level, its
+    best kept). A best item is shown as the day's best only while it has any live tick
+    dated that day (a goal's several ticks: any one; a tick undone hides the star and a
+    tick back shows it again); a deleted item keeps its title in History. Changing the
+    level keeps the best. In backups and the JSON export (every row, cleared ones too); never sent anywhere; the AI and
     Memory do not read it (not in this step). Rows dated after today (the clock set
     back) are left out until their day, as History's rings are.
   - **In History:** under each day's ring in the month, a small cup at that day's level
     on days with a level; a day with a level and no ring (nothing on Today) shows the cup
-    under its date, and is not selectable (selection and the month range stay as for
-    rings). The selected day's line adds its level and best: "Wed, Nov 18 · 4 of 5 done ·
+    under its date, and is not selectable (selection stays as for rings). The month range
+    reaches back to the first month with a ring or a level. The selected day's line adds its level and best: "Wed, Nov 18 · 4 of 5 done ·
     1 h 20 min focus · Mostly full · Best: Walk" (each part left out when it has none).
     Read-only.
   - **A Daruma** (a step of its own, after the cup is used; the table and its counting
@@ -869,7 +875,7 @@ stopped daily use, not adding features.
     and captions ("30 days looked back"), one colour of their own; masters and colour
     chosen with the person from renders, as for 永.
   - **VoiceOver and text:** every string in the String Catalog. The cup button: "How
-    full was today?", its value the level ("Mostly full") or "Not yet"; with the evening
+    full was today?", its value the level ("Mostly full"), none before one is picked; with the evening
     dot, the hint "Evening: a moment to look back". Each of the five cups is a button
     with its name (selected when picked; hint when picked: "Click again to clear"); the
     name shown under the row on hover is hidden from VoiceOver. The
