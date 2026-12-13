@@ -377,8 +377,12 @@ extension Snapshot {
 
                 // A double-click on its block opens the task's details; back on the list, the
                 // same day shows.
-                if let b = try await need("block:\(walked.id)") { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
-                report("a double-click on another day's block opens its details, and back it shows that day (opened \(opened.ids.last == walk), day \(shown().map { "\($0)" } ?? "none"))",
+                // Waits up to 3 s for the details: a slow CI runner once missed them in the
+                // click's fixed pause, twice in one run (2026-12-12).
+                let walkedAt = try await need("block:\(walked.id)")
+                if let b = walkedAt { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
+                for _ in 0..<30 where opened.ids.last != walk { try await Task.sleep(for: .milliseconds(100)) }
+                report("a double-click on another day's block opens its details, and back it shows that day (opened \(opened.ids.last == walk), day \(shown().map { "\($0)" } ?? "none"), block at \(walkedAt.map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), now \(frame("block:\(walked.id)").map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), key \(window.isKeyWindow))",
                        opened.ids.last == walk && shown() == yesterday.day)
                 // What next?'s reveal shows today.
                 model.requestReveal(write)
