@@ -97,6 +97,9 @@ public protocol StoreReader {
     func dayReflections(from: LocalDay, through: LocalDay) throws -> [DayReflection]
     /// The earliest day on or before `through` given a level.
     func firstReflectedDay(through: LocalDay) throws -> LocalDay?
+    /// The earliest day on or before `through` with any answer row (a level picked, maybe
+    /// cleared since).
+    func firstAnsweredDay(through: LocalDay) throws -> LocalDay?
 }
 
 /// Everything Clew stores, as it is stored.

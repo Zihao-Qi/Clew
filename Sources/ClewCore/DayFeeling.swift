@@ -68,7 +68,9 @@ extension Clew {
         for tick in ticks { latest[tick.itemId] = max(latest[tick.itemId] ?? .distantPast, tick.at) }
         var found: [(FeelingToday.Candidate, Date)] = []
         for (id, at) in latest {
-            guard let item = try r.item(id: id), item.deletedAt == nil, !isCollectionItem(item) else { continue }
+            // On Today or Goals & Later: not deleted, paused or archived.
+            guard let item = try r.item(id: id), item.deletedAt == nil, item.state == .active || item.state == .later,
+                  !isCollectionItem(item) else { continue }
             found.append((FeelingToday.Candidate(id: id, title: item.title, priority: priorities.contains(id)), at))
         }
         return found.sorted { a, b in
@@ -91,12 +93,15 @@ extension Clew {
     @discardableResult
     public func setFeeling(_ level: Int?, on day: LocalDay) throws -> Bool {
         if let level, !DayReflection.levels.contains(level) { throw ClewError.notAllowed }
-        let now = clockForQueries.now()
-        guard LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour) == day else { return false }
+        // The day is checked inside the write: one waiting behind another writer past the
+        // rollover must not write yesterday's (GPT 6.3 review).
         return try storeForQueries.write { w in
-            guard try Self.reflectionWritable(w, day: day) else { return false }
+            let now = clockForQueries.now()
+            guard LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour) == day,
+                  try Self.reflectionWritable(w, day: day) else { return false }
             let existing = try w.dayReflections(from: day, through: day).first
-            if let existing, existing.level == level { return true }
+            // Clearing what was never given writes nothing: a row means a level was picked.
+            if existing?.level == level { return true }
             try w.save(DayReflection(day: day, level: level, bestItemId: existing?.bestItemId, updatedAt: now))
             return true
         }
@@ -106,10 +111,10 @@ extension Clew {
     /// item done that day. False, and nothing written, as for `setFeeling`.
     @discardableResult
     public func setBest(_ itemId: UUID?, on day: LocalDay) throws -> Bool {
-        let now = clockForQueries.now()
-        guard LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour) == day else { return false }
-        return try storeForQueries.write { w in
-            guard try Self.reflectionWritable(w, day: day),
+        try storeForQueries.write { w in
+            let now = clockForQueries.now()
+            guard LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour) == day,
+                  try Self.reflectionWritable(w, day: day),
                   let existing = try w.dayReflections(from: day, through: day).first, existing.level != nil else { return false }
             if let itemId {
                 guard try Self.bestCandidates(w, day: day, priorities: []).contains(where: { $0.id == itemId }) else {
@@ -155,12 +160,13 @@ extension Clew {
     }
 
     /// The evening dot (SPEC): from the hour until the rollover, on a day something got
-    /// done and not answered yet, once the person has answered on some day (the opt-in),
-    /// unless the panel was opened this evening (`opened`).
-    public func lookBackInviteShows(_ feeling: FeelingToday, opened: Bool) throws -> Bool {
+    /// done and not answered yet, once the person has picked a level on some day (the
+    /// opt-in; a level cleared since still counts), unless the panel was opened this
+    /// evening (`opened`). `now` is the caller's, so it and its timer agree on one instant.
+    public func lookBackInviteShows(_ feeling: FeelingToday, opened: Bool, at now: Date) throws -> Bool {
         guard !opened, feeling.level == nil, !feeling.candidates.isEmpty, feeling.canAnswer,
-              feeling.day == currentDay(),
-              let start = try lookBackInviteStart(of: feeling.day), clockForQueries.now() >= start else { return false }
-        return try storeForQueries.read { try $0.firstReflectedDay(through: feeling.day) } != nil
+              feeling.day == LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour),
+              let start = try lookBackInviteStart(of: feeling.day), now >= start else { return false }
+        return try storeForQueries.read { try $0.firstAnsweredDay(through: feeling.day) } != nil
     }
 }

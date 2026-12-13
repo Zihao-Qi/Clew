@@ -41,15 +41,18 @@ public struct DaysMonth: Hashable, Sendable {
     /// "How did today feel?" (SPEC 2026-12-13): each day of this month on or before today
     /// given a level, ring or not.
     public let feelings: [LocalDay: Int]
+    /// Those days' best, by title, while it has a live tick that day (VoiceOver reads it).
+    public let bests: [LocalDay: String]
 
     public init(year: Int, month: Int, today: LocalDay, days: [LocalDay: DayCounts], firstMonth: LocalDay,
-                feelings: [LocalDay: Int] = [:]) {
+                feelings: [LocalDay: Int] = [:], bests: [LocalDay: String] = [:]) {
         self.year = year
         self.month = month
         self.today = today
         self.days = days
         self.firstMonth = firstMonth
         self.feelings = feelings
+        self.bests = bests
     }
 
     /// Days all done: every part done, however the ring is drawn (the filled ✓, or the
@@ -147,14 +150,22 @@ extension Clew {
             let reflected = try r.firstReflectedDay(through: today)
             let firstDay = [recorded, reflected, today].compactMap { $0 }.min()!
             var feelings: [LocalDay: Int] = [:]
+            var bests: [LocalDay: String] = [:]
             if first <= today {
-                for reflection in try r.dayReflections(from: first, through: min(last, today)) {
-                    if let level = reflection.level { feelings[reflection.day] = level }
+                let reflections = try r.dayReflections(from: first, through: min(last, today))
+                let ticks = reflections.contains { $0.bestItemId != nil }
+                    ? Set(try r.checkIns(from: first, through: min(last, today)).map { "\($0.localDay) \($0.itemId)" }) : []
+                for reflection in reflections {
+                    guard let level = reflection.level else { continue }
+                    feelings[reflection.day] = level
+                    if let best = reflection.bestItemId, ticks.contains("\(reflection.day) \(best)") {
+                        bests[reflection.day] = try r.item(id: best)?.title
+                    }
                 }
             }
             return DaysMonth(year: year, month: month, today: today, days: days,
                              firstMonth: LocalDay(year: firstDay.year, month: firstDay.month, day: 1)!,
-                             feelings: feelings)
+                             feelings: feelings, bests: bests)
         }
     }
 

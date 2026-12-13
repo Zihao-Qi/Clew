@@ -466,6 +466,16 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(try store.read { try $0.dayReflections(from: day("2026-12-13"), through: day("2026-12-13")) } == [replaced])
         #expect(try store.read { try $0.firstReflectedDay(through: day("2026-12-31")) } == day("2026-12-13"))
         #expect(try store.read { try $0.firstReflectedDay(through: day("2026-12-12")) } == nil)
+        // A cleared level is still an answer (the evening dot's opt-in).
+        #expect(try store.read { try $0.firstAnsweredDay(through: day("2026-12-31")) } == day("2026-12-12"))
+        #expect(try store.read { try $0.firstAnsweredDay(through: day("2026-12-11")) } == nil)
+        // Only whole levels: SQLite would keep 2.5 in an INTEGER column.
+        #expect(throws: DatabaseError.self) {
+            try store.writer.write {
+                try $0.execute(sql: "INSERT INTO dayReflection (localDay, level, updatedAt) VALUES ('2026-12-20', 2.5, ?)",
+                               arguments: [t0])
+            }
+        }
         #expect(try store.read { try $0.allRecords() }.dayReflections == [cleared, replaced])
         #expect(throws: DatabaseError.self) { try store.writer.write { try $0.execute(sql: "DELETE FROM dayReflection") } }
         #expect(throws: DatabaseError.self) {

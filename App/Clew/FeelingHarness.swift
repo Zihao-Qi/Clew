@@ -42,7 +42,8 @@ extension Snapshot {
                 for id in [letter, talk, walk, read] { _ = try clew.checkIn(itemId: id) }
                 let first = clew.currentDay()
                 AppModel.foldDefaults = UserDefaults(suiteName: "clew-feeling-test")!
-                TodayListView.screenHeightForChecks = 1000
+                // The window's own height: the list makes room for the panel within it.
+                TodayListView.screenHeightForChecks = 600
                 let model = AppModel(clew: clew, notify: false)
                 model.refresh()
                 let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 340, height: 600),
@@ -167,6 +168,22 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 report("the menu closing closes it", !panelOpen())
 
+                // Settings: Off reads back as Off, not 9 PM.
+                model.setLookBackInviteHour(nil)
+                report("Invite me to look back: Off stays Off", model.lookBackInviteHour == nil)
+                model.setLookBackInviteHour(21)
+
+                // Many done: More… shows them all, scrolling past a few rows.
+                for n in 1...30 { _ = try clew.checkIn(itemId: try clew.addItem(NewItem(title: "Done \(n)", shape: .today)).id) }
+                try await settle()
+                try await click("feelingButton")
+                report("more than 6: More… shows", frame("feelingMore") != nil)
+                try await click("feelingMore")
+                try await capture(window, "more")
+                report("… and all of them scroll, the panel short enough to fit (\(frame("feelingPanel").map { "\($0.height)" } ?? "none"))",
+                       frame("feelingScroll") != nil && (frame("feelingPanel")?.height ?? 999) < 330)
+                try await key("\u{1b}", 53)
+
                 // Next leaving does not move the button.
                 _ = try clew.checkIn(itemId: milk)
                 _ = try clew.checkIn(itemId: tidy)
@@ -174,11 +191,9 @@ extension Snapshot {
                 report("Next leaving moves it not (\(frame("feelingButton").map { "\($0.minX)" } ?? "none"))",
                        frame("whatNextButton") == nil && frame("feelingButton")?.minX == button?.minX)
 
-                // The evening dot, the next day: something done, no answer. (A task left
-                // undone, for History's part-done ring.)
+                // The evening dot, the next day: something done, no answer.
                 setClock(days: 1, 12)
                 _ = try clew.checkIn(itemId: walk)
-                _ = try clew.addItem(NewItem(title: "Call", shape: .today))
                 try await settle()
                 report("no dot before its hour", !dot())
                 setClock(days: 1, 20, 59, second: 58)
@@ -191,7 +206,6 @@ extension Snapshot {
                 try await click("feelingButton")
                 try await settle()
                 report("… for the evening", !dot())
-                try clew.setFeeling(3, on: first.adding(days: 1))
 
                 // Open when the hour comes: no dot, then or after.
                 setClock(days: 2, 12)
@@ -221,34 +235,54 @@ extension Snapshot {
                 report("a face clicked after the day ended changes nothing and closes the panel",
                        try stored(first.adding(days: 3)) == nil && stored(first.adding(days: 4)) == nil && !panelOpen())
 
-                // History: the closed ring with a face (the first day, all done), a ring with
-                // one (the next, part done), a face with no ring (the day before, written
-                // here). Read on the next day, so its month is the one shown; checked when the
-                // three days share a month.
-                let before = first.adding(days: -1)
-                let next = first.adding(days: 1)
-                let sameMonth = before.month == first.month && next.month == first.month
-                try store.write { try $0.save(DayReflection(day: before, level: 4, bestItemId: nil, updatedAt: clock.now())) }
-                setClock(days: 1, 23)
-                try await settle()
+                // History, on its own data with a fixed clock in mid-December, so the days
+                // shown never span two months: the 13th a face and no ring, the 14th all
+                // done with a face (the closed ring), the 15th part done with one, the 16th
+                // (today) not answered until the menu answers it while History shows.
+                let hClock = HistoryClock()
+                let hStore = try SQLiteStore.inMemory()
+                let hClew = Clew(store: hStore, clock: hClock, zones: SystemTimeZone())
+                try hClew.closeCalendarPrompt()
+                try hClew.setTimelineShown(false)
+                func dec(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)! }
+                let hModel = AppModel(clew: hClew, notify: false)
+                hClock.set(day: 14)
+                _ = try hClew.checkIn(itemId: try hClew.addItem(NewItem(title: "A", shape: .today)).id)
+                hModel.refresh()
+                try hClew.setFeeling(5, on: dec(14))
+                hClock.set(day: 15)
+                _ = try hClew.checkIn(itemId: try hClew.addItem(NewItem(title: "B", shape: .today)).id)
+                _ = try hClew.addItem(NewItem(title: "C", shape: .today))
+                hModel.refresh()
+                try hClew.setFeeling(3, on: dec(15))
+                hClock.set(day: 16)
+                _ = try hClew.checkIn(itemId: try hClew.addItem(NewItem(title: "D", shape: .today)).id)
+                try hStore.write { try $0.save(DayReflection(day: dec(13), level: 2, bestItemId: nil, updatedAt: hClock.now())) }
+                hModel.refresh()
                 let hostWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 520, height: 700),
                                           styleMask: [.titled], backing: .buffered, defer: false)
                 hostWindow.contentView = NSHostingView(rootView: Form {
-                    Section { DaysSection(model: model, reads: 0) }
+                    Section { DaysSection(model: hModel, reads: 0) }
                 }.formStyle(.grouped).frame(width: 520, height: 700))
                 hostWindow.orderFront(nil)
-                for _ in 0..<30 where DebugFrames.frames["daysFace:\(next)"] == nil {
+                for _ in 0..<30 where DebugFrames.frames["daysFace:\(dec(15))"] == nil {
                     try await Task.sleep(for: .milliseconds(100))
                 }
-                let f = DebugFrames.frames
-                let note = sameMonth ? "" : " (not checked: the days span two months)"
-                report("History draws an all-done day with a face as the closed ring with the face inside" + note,
-                       !sameMonth || f["daysClosedRing:\(first)"] != nil)
-                report("… a part-done day's face inside its ring" + note,
-                       !sameMonth || (f["daysFace:\(next)"] != nil && f["daysClosedRing:\(next)"] == nil && f["daysFaceOnly:\(next)"] == nil))
-                report("… and a day with a face but no ring as the face" + note,
-                       !sameMonth || f["daysFaceOnly:\(before)"] != nil)
+                var f = DebugFrames.frames
+                report("History draws an all-done day with a face as the closed ring with the face inside",
+                       f["daysClosedRing:\(dec(14))"] != nil)
+                report("… a part-done day's face inside its ring",
+                       f["daysFace:\(dec(15))"] != nil && f["daysClosedRing:\(dec(15))"] == nil && f["daysFaceOnly:\(dec(15))"] == nil)
+                report("… a day with a face but no ring as the face", f["daysFaceOnly:\(dec(13))"] != nil)
+                report("… and today, not answered, without one", f["daysFace:\(dec(16))"] == nil)
                 try await capture(hostWindow, "history")
+                hModel.toggleFeeling()
+                hModel.pickFeeling(4)
+                for _ in 0..<20 where DebugFrames.frames["daysFace:\(dec(16))"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                f = DebugFrames.frames
+                report("a face given in the menu shows in History at once", f["daysFace:\(dec(16))"] != nil)
                 hostWindow.orderOut(nil)
 
                 if failures > 0 && lostFront {
@@ -292,5 +326,16 @@ extension Snapshot {
                 .onChange(of: screen) { _, now in if now != .list { screen = .list } }
         }
     }
+}
+/// The History part's clock: 09:00 on a chosen day of December 2026, standing still.
+private final class HistoryClock: Clock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var date = Date()
+    func set(day: Int) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        lock.withLock { date = calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 9))! }
+    }
+    func now() -> Date { lock.withLock { date } }
 }
 #endif

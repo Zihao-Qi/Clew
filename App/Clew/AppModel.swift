@@ -154,8 +154,12 @@ final class AppModel {
     private(set) var lookBackInvite = false
     /// Settings › General › Invite me to look back: 18…23, or nil (Off).
     private(set) var lookBackInviteHour: Int? = Clew.defaultLookBackInviteHour
-    /// The day whose evening the panel was opened in: its dot stays away until the rollover.
-    @ObservationIgnored private var lookedBackOn: LocalDay?
+    /// The day whose evening the panel was opened in: its dot stays away until the rollover,
+    /// a relaunch too (GPT 6.3 review). Per Mac, with the fold state's defaults.
+    @ObservationIgnored private var lookedBackOn: LocalDay? {
+        get { Self.foldDefaults.string(forKey: "lookedBackOn").flatMap(LocalDay.init(string:)) }
+        set { Self.foldDefaults.set(newValue?.description, forKey: "lookedBackOn") }
+    }
     @ObservationIgnored private var inviteTimer: Timer?
     /// What next?'s pick being shown (SPEC "What next?"): its row in the list, or with no
     /// row its one block on the timeline, highlighted for about a second; `revealRequests`
@@ -1768,15 +1772,19 @@ final class AppModel {
     /// Today's answer, the evening dot, and the timer that brings the dot at its hour.
     private func readFeeling(_ clew: Clew, list: TodayList) {
         feeling = try? clew.feelingToday(list: list)
-        lookBackInviteHour = (try? clew.lookBackInviteHour()) ?? Clew.defaultLookBackInviteHour
+        // Off is nil: `try?` would turn it into the default (GPT 6.3 review).
+        do { lookBackInviteHour = try clew.lookBackInviteHour() } catch { }
         // The panel is for the day it opened on: the rollover closes it.
         if feelingOpen, feelingDay != feeling?.day { closeFeeling() }
         if feelingOpen, let day = feelingDay, invitedNow(clew, day) { lookedBackOn = day }
-        lookBackInvite = feeling.map { (try? clew.lookBackInviteShows($0, opened: lookedBackOn == $0.day)) ?? false } ?? false
+        // One instant for the dot and its timer: read apart, 9 PM could fall between them
+        // and leave neither (GPT 6.3 review).
+        let now = self.now()
+        lookBackInvite = feeling.map { (try? clew.lookBackInviteShows($0, opened: lookedBackOn == $0.day, at: now)) ?? false } ?? false
         inviteTimer?.invalidate()
         inviteTimer = nil
-        if let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > self.now() {
-            let timer = Timer(fire: Date().addingTimeInterval(start.timeIntervalSince(self.now()) + 0.5), interval: 0,
+        if let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > now {
+            let timer = Timer(fire: Date().addingTimeInterval(max(0, start.timeIntervalSince(self.now())) + 0.5), interval: 0,
                               repeats: false) { [weak self] _ in
                 Task { @MainActor in self?.refresh() }
             }
@@ -1796,7 +1804,8 @@ final class AppModel {
     func toggleFeeling() {
         if feelingOpen { return closeFeeling() }
         guard let clew, let feeling else { return }
-        whatNext.closeByPerson(self)
+        // A closing the person did not choose there: nothing recorded (SPEC).
+        whatNext.close()
         feelingDay = feeling.day
         feelingShowsAll = false
         feelingOpen = true
@@ -1844,8 +1853,12 @@ final class AppModel {
     private func scheduleRollover() {
         guard let clew else { return }
         rolloverTimer?.invalidate()
-        // In so many seconds by Clew's clock, as the other timers.
-        let fireAt = Date().addingTimeInterval(clew.nextRolloverInstant().timeIntervalSince(now()) + 1)
+        // In so many seconds by Clew's clock, as the other timers. A refresh that read the
+        // list just before the rollover and got here just after it refreshes again now
+        // (GPT 6.3 review: the panel stayed open a day).
+        let late = today.map { $0.day != clew.currentDay() } ?? false
+        let fireAt = late ? Date().addingTimeInterval(0.2)
+                          : Date().addingTimeInterval(clew.nextRolloverInstant().timeIntervalSince(now()) + 1)
         let timer = Timer(fire: fireAt, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

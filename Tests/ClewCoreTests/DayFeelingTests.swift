@@ -21,7 +21,9 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
     }
     func feeling() throws -> FeelingToday { try clew.feelingToday(list: try clew.today()) }
     func stored(_ d: LocalDay) -> DayReflection? { store.state.dayReflections[d] }
-    func invite(opened: Bool = false) throws -> Bool { try clew.lookBackInviteShows(try feeling(), opened: opened) }
+    func invite(opened: Bool = false) throws -> Bool {
+        try clew.lookBackInviteShows(try feeling(), opened: opened, at: clock.now())
+    }
 
     @Test func aLevelIsTodaysAndCanBeChangedAndClearedKeepingTheBest() throws {
         let walk = try add("walk")
@@ -71,12 +73,22 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
     }
 
     @Test func aDaySeenAfterwardIsFrozenWhenTheClockGoesBack() throws {
+        // A best too: a level given, then a later day seen.
+        let walk = try add("walk")
+        try clew.checkIn(itemId: walk)
+        try clew.setFeeling(3, on: day(14))
+        clock.set(at(16, 9))
+        try clew.recordDay(try clew.today())
+        clock.set(at(14, 10))
+        #expect(try !clew.setBest(walk, on: day(14)))
+        #expect(stored(day(14))?.bestItemId == nil)
+        try store.write { try $0.save(DayReflection(day: day(14), level: nil, bestItemId: nil, updatedAt: at(14, 9))) }
         clock.set(at(16, 9))
         try clew.recordDay(try clew.today())
         clock.set(at(14, 9))
         #expect(try !feeling().canAnswer)
         #expect(try !clew.setFeeling(3, on: day(14)))
-        #expect(stored(day(14)) == nil)
+        #expect(stored(day(14))?.level == nil)
     }
 
     @Test func theBestNeedsALevelAndAnItemDoneThatDay() throws {
@@ -92,6 +104,11 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         #expect(try feeling().best == nil && stored(day(14))?.bestItemId == walk)
         try clew.checkIn(itemId: walk)
         #expect(try feeling().best == walk)
+        // Archived, it is no longer on the list, nor among them.
+        let old = try add("old")
+        try clew.checkIn(itemId: old)
+        try clew.archive(itemId: old)
+        #expect(try !feeling().candidates.contains { $0.id == old })
         // Deleted, it leaves the list; restored, it is back.
         try clew.deleteItem(itemId: walk)
         #expect(try feeling().candidates.isEmpty && feeling().best == nil)
@@ -119,10 +136,14 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         let shown = try feeling().candidates
         #expect(shown.map(\.id) == [p, goal, b, a])
         #expect(shown.map(\.priority) == [true, false, false, false])
-        // Same time: by title.
+        // Same time: by title, whatever the identities (each made here gets a smaller one
+        // than the last, so "y", made first, has the larger).
         clock.set(at(14, 13))
-        let z = try add("z")
-        let y = try add("y")
+        let ids = Descending()
+        let made = Clew(store: store, clock: clock, zones: FixedZone("America/New_York"), makeID: { ids.next() })
+        let y = try made.addItem(NewItem(title: "y", shape: .today)).id
+        let z = try made.addItem(NewItem(title: "z", shape: .today)).id
+        #expect(y.uuidString > z.uuidString)
         try clew.checkIn(itemId: z)
         try clew.checkIn(itemId: y)
         #expect(try Array(feeling().candidates.map(\.id).dropFirst().prefix(2)) == [y, z])
@@ -161,7 +182,11 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         clock.set(at(14, 21, 30))
         try clew.checkIn(itemId: walk)
         #expect(try !invite())
+        // Clearing what was never given writes nothing, and is no opt-in.
+        try clew.setFeeling(nil, on: day(14))
+        #expect(stored(day(14)) == nil)
         try clew.setFeeling(3, on: day(14))
+        try clew.setFeeling(nil, on: day(14))          // a level picked, then cleared: still opted in
         // The next day: before 9 PM none; from 9 PM, with something done and no answer.
         clock.set(at(15, 20, 59))
         try clew.checkIn(itemId: walk)
@@ -171,6 +196,8 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         #expect(try !invite(opened: true))                                     // opened this evening
         clock.set(at(16, 3, 59))
         #expect(try invite())                                                  // past midnight, until the rollover
+        let late = try feeling()
+        #expect(try !clew.lookBackInviteShows(late, opened: false, at: at(16, 4, 1)))   // read before it, judged after
         try clew.setFeeling(4, on: day(15))
         #expect(try !invite())                                                 // answered
         try clew.setFeeling(nil, on: day(15))
@@ -211,6 +238,7 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         var month = try clew.daysMonth(year: 2026, month: 12)
         #expect(month.feelings == [day(14): 4])
         #expect(try clew.dayDetail(day(14))?.level == 4 && clew.dayDetail(day(14))?.best == "walk")
+        #expect(month.bests == [day(14): "walk"])
         // A day with a face and no ring: it shows, and ‹ reaches its month.
         clock.set(at(15, 9))
         try clew.recordDay(try clew.today())
@@ -224,6 +252,7 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
             }
         }
         #expect(try clew.dayDetail(day(14))?.level == 4 && clew.dayDetail(day(14))?.best == nil)
+        #expect(try clew.daysMonth(year: 2026, month: 12).bests.isEmpty)
         // Deleted, it keeps its title.
         try store.write { try $0.save(DayReflection(day: day(14), level: 4, bestItemId: read, updatedAt: at(15, 9))) }
         try clew.deleteItem(itemId: read)
@@ -244,5 +273,17 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         try clew.setFeeling(5, on: day(14))
         clock.set(at(15, 9))
         #expect(try clew.daysMonth(year: 2026, month: 12).daysAllDone == 1)
+    }
+}
+
+/// UUIDs counting down from FFFF…: each smaller than the last.
+private final class Descending: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0xFFFF_FFFF
+    func next() -> UUID {
+        lock.withLock {
+            n -= 1
+            return UUID(uuidString: String(format: "%08X-0000-4000-8000-000000000000", n))!
+        }
     }
 }

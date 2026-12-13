@@ -246,6 +246,9 @@ final class FakeStore: ClewStore, @unchecked Sendable {
         func firstReflectedDay(through: LocalDay) throws -> LocalDay? {
             state.dayReflections.values.filter { $0.day <= through && $0.level != nil }.map(\.day).min()
         }
+        func firstAnsweredDay(through: LocalDay) throws -> LocalDay? {
+            state.dayReflections.values.filter { $0.day <= through }.map(\.day).min()
+        }
         func save(_ reflection: DayReflection) throws {
             if let level = reflection.level, !DayReflection.levels.contains(level) { throw FactViolation.outOfRange }
             state.dayReflections[reflection.day] = reflection

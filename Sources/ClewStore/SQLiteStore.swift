@@ -387,6 +387,16 @@ private struct Access: StoreWriter {
         }
     }
 
+    func firstAnsweredDay(through: LocalDay) throws -> LocalDay? {
+        let text = try String.fetchOne(
+            db, sql: "SELECT localDay FROM dayReflection WHERE localDay <= ? ORDER BY localDay LIMIT 1",
+            arguments: [through.description])
+        return try text.map { text in
+            guard let day = LocalDay(string: text) else { throw StoreError.corruptRow(table: "dayReflection", column: "localDay") }
+            return day
+        }
+    }
+
     func save(_ r: DayReflection) throws {
         try db.execute(
             sql: """

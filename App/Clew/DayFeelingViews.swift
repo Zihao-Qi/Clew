@@ -105,6 +105,8 @@ struct FeelingPanel: View {
     let model: AppModel
     @State private var hovered: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The chips' own height, measured: past `allHeight` they scroll.
+    @State private var chipsHeight: CGFloat = 0
 
     var body: some View {
         let feeling = model.feeling
@@ -172,38 +174,54 @@ struct FeelingPanel: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
-            FlowLayout(spacing: 6) {
-                ForEach(feeling.shownCandidates(all: model.feelingShowsAll)) { c in
-                    let isBest = feeling.best == c.id
-                    Button { model.pickBest(c.id) } label: {
-                        HStack(spacing: 4) {
-                            if isBest {
-                                Image(systemName: "star.fill").font(.caption2).foregroundStyle(PriorityGold.color)
-                                    .accessibilityHidden(true)
-                            }
-                            Text(verbatim: c.title).lineLimit(1).truncationMode(.tail)
-                        }
-                        .font(.callout)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background {
-                            let shape = Capsule(style: .circular)
-                            shape.fill(isBest ? PriorityGold.color.opacity(0.16) : Color.clear)
-                            shape.strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
-                        }
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isBest ? Text("\(c.title), today's best") : Text(verbatim: c.title))
-                    .debugFrame("feelingBest:\(c.id)")
-                }
-                if feeling.hasMore && !model.feelingShowsAll {
-                    Button("More…") { model.feelingShowsAll = true }
-                        .font(.callout)
-                        .debugFrame("feelingMore")
-                }
+            // With More… pressed they scroll past a few rows, so the panel always fits in
+            // the menu (GPT 6.3 review).
+            if model.feelingShowsAll && chipsHeight > Self.allHeight {
+                ScrollView { chips(feeling) }
+                    .frame(height: Self.allHeight)
+                    .debugFrame("feelingScroll")
+            } else {
+                chips(feeling)
             }
         }
+    }
+
+    /// The most the chips take with More… pressed: about five rows.
+    static let allHeight: CGFloat = 130
+
+    private func chips(_ feeling: FeelingToday) -> some View {
+        FlowLayout(spacing: 6) {
+            ForEach(feeling.shownCandidates(all: model.feelingShowsAll)) { c in
+                let isBest = feeling.best == c.id
+                Button { model.pickBest(c.id) } label: {
+                    HStack(spacing: 4) {
+                        if isBest {
+                            Image(systemName: "star.fill").font(.caption2).foregroundStyle(PriorityGold.color)
+                                .accessibilityHidden(true)
+                        }
+                        Text(verbatim: c.title).lineLimit(1).truncationMode(.tail)
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background {
+                        let shape = Capsule(style: .circular)
+                        shape.fill(isBest ? PriorityGold.color.opacity(0.16) : Color.clear)
+                        shape.strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5)
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isBest ? Text("\(c.title), today's best") : Text(verbatim: c.title))
+                .debugFrame("feelingBest:\(c.id)")
+            }
+            if feeling.hasMore && !model.feelingShowsAll {
+                Button("More…") { model.feelingShowsAll = true }
+                    .font(.callout)
+                    .debugFrame("feelingMore")
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chipsHeight = $0 }
     }
 }
 

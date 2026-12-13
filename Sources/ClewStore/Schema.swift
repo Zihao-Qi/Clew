@@ -35,7 +35,7 @@ enum Schema {
         try db.execute(sql: """
             CREATE TABLE dayReflection (
                 localDay    TEXT PRIMARY KEY NOT NULL,
-                level       INTEGER CHECK (level BETWEEN 1 AND 5),
+                level       INTEGER CHECK (level IS NULL OR (typeof(level) = 'integer' AND level BETWEEN 1 AND 5)),
                 bestItemId  TEXT,
                 updatedAt   DATETIME NOT NULL
             );

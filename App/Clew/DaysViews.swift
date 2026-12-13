@@ -50,6 +50,8 @@ struct DaysSection: View {
         .onChange(of: reads) { _, _ in read(keeping: true) }
         // Today changed (a tick in the menu): today's cell follows the menu bar.
         .onChange(of: model.today) { _, _ in read(keeping: true) }
+        // Today's face given or changed in the menu (GPT 6.3 review).
+        .onChange(of: model.feeling) { _, _ in read(keeping: true) }
     }
 
     private func header(_ data: DaysMonth) -> some View {
@@ -126,7 +128,8 @@ struct DaysSection: View {
             Button { select(day) } label: { content }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: Self.spoken(day, counts: counts, today: data.today)
-                                         + (level.map { ", " + Feeling.name($0) } ?? "")))
+                                         + (level.map { ", " + Feeling.name($0) } ?? "")
+                                         + (data.bests[day].map { ", " + String(localized: "best: \($0)") } ?? "")))
                 .accessibilityAddTraits(selected == day ? .isSelected : [])
         } else {
             content
