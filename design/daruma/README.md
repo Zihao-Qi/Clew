@@ -10,6 +10,8 @@ calligrapher's own hand, a colour per kind:
 - gold, the word in deep red: 10, 100 and 365 days all done
 - black: 10, 50 and 100 goal rounds in all
 - deep purple: 1,000 distinct active days across Clew, with 趙雍’s cursive 永
+- white, the word in ink, the side stripes darker: 30 and 100 days looked back (a face picked),
+  省 by 歐陽詢 and by 宋高宗 (user, 2026-12-13)
 
 `words/` holds each character as a traced path (a unit square, y up, `M x y L x y … Z`),
 cut from a public-domain museum scan and traced with Vision contours; `SOURCES.md` says

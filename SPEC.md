@@ -680,7 +680,9 @@ stopped daily use, not adding features.
     icon's own) for done; **blue** for goal rounds; **green** for a habit's days; **gold**
     for days all done, its word in deep red and its side stripes darker so they show;
     **black** for goal rounds in all, the word in gold. **Deep purple** for lifetime
-    active days, with a gold cursive 永 (*user*, B1, 2026-12-12).
+    active days, with a gold cursive 永 (*user*, B1, 2026-12-12). **White** for days
+    looked back, the word in ink and the side stripes darker (*user*, from renders,
+    2026-12-13).
   - **The words** are cut from public-domain museum scans of the masters' own works and
     traced (never a font, never images from sites that do not allow it; *user*): one
     master per Daruma, a different master for each.
@@ -706,6 +708,8 @@ stopped daily use, not adding features.
     | 50 goal rounds reached in all | 達 | 邊武《千文》 |
     | 100 goal rounds reached in all | 功 | 張照《千字文》 |
     | 1,000 active days | 永 | 趙雍《草書千文》, cursive |
+    | 30 days looked back | 省 | 歐陽詢《行書千字文》 |
+    | 100 days looked back | 省 | 宋高宗《千文》 |
 
   - **Worked out, never stored** (GPT Astra review: a stored award's date depended on
     when Clew happened to run). The shelf is a function of the data each time it is
@@ -741,6 +745,9 @@ stopped daily use, not adding features.
       (including YouTube, X and Articles) or a standing step tick counts; a check-in
       added later does not. Many ticks in a day still count once. Gaps of any length
       are fine. One lifetime Daruma, 永 (enduring), not one per item or per year.
+    - **30 or 100 days looked back:** the distinct days with a level ("How did today
+      feel?"), through today: the nth, in all, never in a row. A day answered and then
+      cleared is no day looked back. Same day as the others: after them.
   - **Deleted items:** a deleted habit's or goal's own Daruma are not shown while it is
     deleted (`deletedAt`, in Trash or not), and are back with Restore; its ticks and
     rounds still count for the others (done, days all done, goal rounds in all, active days).
@@ -753,7 +760,7 @@ stopped daily use, not adding features.
     eyes painted.
   - **Celebrated once:** Clew keeps the Daruma already celebrated, by key (done n; a
     goal round: the goal and its round; a habit's n days: the habit and n; days all
-    done n; goal rounds n; active days n), in its settings (exported and backed up; two Macs would
+    done n; goal rounds n; active days n; days looked back n), in its settings (exported and backed up; two Macs would
     merge them as a set, never losing one). A Daruma earned and not in that set is
     **celebrated** when its day is today, and added **quietly** otherwise (an earlier
     day: a late tick, a made-up day); on the first launch
@@ -786,7 +793,7 @@ stopped daily use, not adding features.
     Under each, its name and date: "100 done",
     "Walk · 30 days", "Read 2 books" (with "· round 2", its place among the goal's live
     rounds, when the goal has more than one reached round), "10 days all done", "10 goal rounds",
-    "1,000 active days"; "Dec 7" (the year when not
+    "1,000 active days", "30 days looked back"; "Dec 7" (the year when not
     this year). Hovering one shows its word, master and work ("百 · 王羲之《集王聖教序》").
     None yet: "Daruma come from what you get done." Nothing is shown for what is not
     earned yet. Read when the rest of History is (each section reads the data once on
@@ -888,12 +895,12 @@ stopped daily use, not adding features.
     range reaches back to the first month with a ring or a level. The selected day's line
     adds its level and best: "Wed, Nov 18 · 4 of 5 done · 1 h 20 min focus · Happy ·
     Best: Walk" (each part left out when it has none). Read-only.
-  - **A Daruma** (a step of its own, after the faces are used; the table and its counting
-    are added to "Daruma" then): **days looked back**, the distinct days with a level,
-    in all (never in a row): 30 and 100, each the word 省 ("to reflect": 吾日三省吾身,
-    the Analects) by a different master, the two told apart by their masters' hands
-    and captions ("30 days looked back"), one colour of their own; masters and colour
-    chosen with the person from renders, as for 永.
+  - **A Daruma** (a step of its own, after the faces were used; its row and counting are
+    in "Daruma"): **days looked back**, the distinct days with a level, in all (never in
+    a row): 30 and 100, each the word 省 ("to reflect": 吾日三省吾身, the Analects) by a
+    different master, told apart by their hands and captions ("30 days looked back"):
+    歐陽詢 for 30, 宋高宗 for 100, on a white doll with the word in ink (*user*, from
+    renders, 2026-12-13).
   - **VoiceOver and text:** every string in the String Catalog. The Reflect button: "How
     did today feel?", its value the level ("Happy"), none before one is picked; with the
     evening dot, the hint "Evening: a moment to look back". Each of the five faces is a

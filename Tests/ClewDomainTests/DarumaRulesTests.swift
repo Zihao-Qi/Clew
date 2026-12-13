@@ -179,6 +179,28 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(tied.map(\.kind) == [.goalRounds(10), .activeDays(1000)])
     }
 
+    /// SPEC "How did today feel?" › A Daruma: days looked back, the distinct days with a
+    /// level, in all: 30 and 100, each dated by its nth day; days after today wait.
+    @Test func daysLookedBackAreDatedByTheNthDistinctDay() {
+        let days = Set((1...101).map { d(3 * $0) })
+        func shelf(_ today: Int, _ looked: Set<LocalDay>) -> [Daruma] {
+            DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: [], lookedBackDays: looked, today: d(today))
+        }
+        #expect(shelf(89, days).isEmpty)                               // 29 days so far
+        #expect(shelf(90, days) == [Daruma(kind: .lookedBack(30), day: d(90))])
+        #expect(shelf(299, days) == [Daruma(kind: .lookedBack(30), day: d(90))])
+        #expect(shelf(300, days).map(\.kind) == [.lookedBack(100), .lookedBack(30)])
+        #expect(shelf(303, days).first == Daruma(kind: .lookedBack(100), day: d(300)))
+        // A gap moves the day: the nth day counts, not a streak.
+        #expect(shelf(303, days.subtracting([d(3)])).map(\.day) == [d(303), d(93)])
+
+        // Earned the same day as the thousandth active day, it comes after it.
+        let tied = DarumaRules.shelf(doneByDay: [:], goals: [], habits: [], allDoneDays: [],
+                                     activeDays: Set((1...1000).map { d($0) }), lookedBackDays: Set((971...1000).map { d($0) }),
+                                     today: d(1000))
+        #expect(tied.map(\.kind) == [.activeDays(1000), .lookedBack(30)])
+    }
+
     @Test func keysAreStable() {
         let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         #expect(Daruma.Kind.done(10).key == "done.10")
@@ -189,6 +211,8 @@ private func round(_ i: Item, _ day: Int, target: Int) -> GoalRound {
         #expect(Daruma.Kind.daysAllDone(10).key == "days.allDone.10")
         #expect(Daruma.Kind.goalRounds(10).key == "goal.rounds.10")
         #expect(Daruma.Kind.activeDays(1000).key == "active.days.1000")
+        #expect(Daruma.Kind.lookedBack(30).key == "looked.back.30")
+        #expect(Daruma.Kind.lookedBack(100).key == "looked.back.100")
     }
 
     @Test func theBigMilestonesAndAYearOfAHabit() {

@@ -235,6 +235,8 @@ let green = doll(body: SIMD4(0.22, 0.50, 0.36, 1), darkerStripes: false)
 let goldDoll = doll(body: SIMD4(0.88, 0.70, 0.30, 1), darkerStripes: true)
 let black = doll(body: SIMD4(0.22, 0.21, 0.22, 1), darkerStripes: false)
 let purple = doll(body: SIMD4(0.33, 0.21, 0.46, 1), darkerStripes: false)
+let white = doll(body: SIMD4(0.95, 0.93, 0.89, 1), darkerStripes: true)
+let ink = CGColor(red: 0.13, green: 0.12, blue: 0.12, alpha: 1)
 
 // One character each (user, 2026-12-10).
 render("done-1", base: redDoll, glyph: "chuxin-1", word: gold, paintedEyes: 2)
@@ -257,4 +259,7 @@ render("goal-rounds-10", base: black, glyph: "mantang-1", word: gold, paintedEye
 render("goal-rounds-50", base: black, glyph: "da", word: gold, paintedEyes: 2)
 render("goal-rounds-100", base: black, glyph: "gong", word: gold, paintedEyes: 2)
 render("active-days-1000", base: purple, glyph: "yong", word: gold, paintedEyes: 2)
+// 省, white with the word in ink (user, 2026-12-13): 歐陽詢 for 30, 宋高宗 for 100.
+render("looked-back-30", base: white, glyph: "xing-ouyang", word: ink, paintedEyes: 2)
+render("looked-back-100", base: white, glyph: "xing-gaozong", word: ink, paintedEyes: 2)
 print("Wrote \(out)")

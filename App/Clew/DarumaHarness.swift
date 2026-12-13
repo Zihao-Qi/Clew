@@ -204,6 +204,25 @@ extension Snapshot {
                 report("the 1,000th active day puts the purple Daruma on the shelf under today's year",
                        under(2027, [purpleId], before: 2026) && frame("darumaImage:\(purpleId)") != nil)
 
+                // The white 省 from real data: 29 past days with a face (and one answered and
+                // cleared, which is no day looked back), then today's face, the 30th.
+                let whiteId = Daruma.Kind.lookedBack(30).key
+                try store.write { w in
+                    for n in 1...29 {
+                        try w.save(DayReflection(day: clock.day.adding(days: -n), level: 1 + n % 5, bestItemId: nil, updatedAt: clock.now()))
+                    }
+                    try w.save(DayReflection(day: clock.day.adding(days: -30), level: nil, bestItemId: nil, updatedAt: clock.now()))
+                }
+                report("29 days looked back earn no white Daruma yet",
+                       try !clew.darumaShelf().contains { $0.kind == .lookedBack(30) })
+                // Picked while History shows: the shelf follows the face, with no other read.
+                _ = try clew.setFeeling(3, on: clock.day)
+                model.refresh()
+                try await waitFor { frame("daruma:\(whiteId)") != nil }
+                report("the 30th day looked back puts the white 省 on the shelf, after the purple doll",
+                       under(2027, [purpleId, whiteId], before: 2026) && order([purpleId, whiteId])
+                           && frame("darumaImage:\(whiteId)") != nil)
+
                 // Its card, opened by a click on the shelf.
                 window.makeKeyAndOrderFront(nil)
                 try await waitFor { window.isKeyWindow }
@@ -256,6 +275,8 @@ extension Snapshot {
                     (.goalRounds(50), "Daruma/goal-rounds-50", "達 · 邊武《千文》"),
                     (.goalRounds(100), "Daruma/goal-rounds-100", "功 · 張照《千字文》"),
                     (.activeDays(1000), "Daruma/active-days-1000", "永 · 趙雍《草書千文》"),
+                    (.lookedBack(30), "Daruma/looked-back-30", "省 · 歐陽詢《行書千字文》"),
+                    (.lookedBack(100), "Daruma/looked-back-100", "省 · 宋高宗《千文》"),
                 ]
                 report("each new milestone selects its own image and calligraphy", milestones.allSatisfy { kind, asset, credit in
                     guard let art = DarumaArt.of(kind) else { return false }
@@ -268,6 +289,16 @@ extension Snapshot {
                 report("the purple doll names active days and cites Zhao Yong's page",
                        purple.name == "\(1000.formatted()) active days" && art?.excerpt == "「永綏吉劭」"
                            && art?.meaning == "Enduring" && art?.source.absoluteString.removingPercentEncoding == scan)
+
+                // Written out here, so a wrong scan in the app shows.
+                let xing = [(30, "https://commons.wikimedia.org/wiki/File:欧阳询行书《千字文》.jpg"),
+                            (100, "https://commons.wikimedia.org/wiki/File:NPM-故書000149_宋高宗千文_冊.pdf?page=8")]
+                report("the white dolls name days looked back and cite each master's scan", xing.allSatisfy { n, scan in
+                    let art = DarumaArt.of(.lookedBack(n))
+                    return Daruma(kind: .lookedBack(n), day: clock.day).name == "\(n) days looked back"
+                        && art?.excerpt == "「省躬譏誡」" && art?.meaning == "Reflection"
+                        && art?.source.absoluteString.removingPercentEncoding == scan
+                })
 
                 // About credits every word.
                 window.contentView = NSHostingView(rootView: Form { DarumaCredits() }.formStyle(.grouped)

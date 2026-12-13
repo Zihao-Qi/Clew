@@ -46,3 +46,19 @@ Each work below: [The National Palace Museum, Taipei](https://www.npm.gov.tw/), 
 永 (1342, cursive): the scan is from the National Palace Museum, Taipei, CC BY 4.0.
 The crop was scaled to 560 px high in grayscale, blurred at 1.4 px, thresholded at 145
 and median-filtered (3 × 3). Vision contours simplified at 0.0018 preserve the loop.
+
+## Days looked back · 省 (user, 2026-12-13)
+
+Two hands of 省 from the Thousand Character Classic's 「省躬譏誡」, one per Daruma: 30 days
+歐陽詢, 100 days 宋高宗 (user's choice from renders, with the white doll and the word in
+ink). Crops are x,y,width,height from the top left.
+
+| Trace | Word | Hand, work | Commons file | Page, render | Crop | From the text |
+|---|---|---|---|---|---|---|
+| xing-ouyang | 省 | 歐陽詢《行書千字文》 (Liaoning Provincial Museum) | [欧阳询行书《千字文》.jpg](https://commons.wikimedia.org/wiki/File:欧阳询行书《千字文》.jpg) (public domain) | original, 30000 × 1830 | 13830,732,200,188 | 「省躬譏誡」 |
+| xing-gaozong | 省 | 宋高宗 趙構《千文》 (National Palace Museum, Taipei, CC BY 4.0) | [NPM-故書000149 宋高宗千文 冊.pdf](https://commons.wikimedia.org/wiki/File:NPM-故書000149_宋高宗千文_冊.pdf?page=8) | p8, 3840 | 2395,2235,180,190; up 2x | 「省躬譏誡」 (the leaf ends at 省; 躬 begins the next) |
+
+歐陽詢: thresholded at 0.5 after a 1 px blur. 宋高宗: the ink is faint on grey silk, so the
+crop was enlarged to 360 × 380 and thresholded at 0.975 after a 0.6 px blur, keeping holes
+down to 0.03% so the strokes inside 目 stay apart. Specks outside each character's outline
+were dropped.
