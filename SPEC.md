@@ -2003,8 +2003,9 @@ stopped daily use, not adding features.
     everyone, with or without AI (*user* 2026-11-30: the rules are there so it works
     without AI; nothing says how it chooses, the person just uses it), while no focus
     timer exists (none running, paused, at Time's up, or on a break) and Today has at
-    least 2 open tasks; being last in its group, its coming and going moves neither Add
-    nor Note. Pressing it while its panel shows closes the panel.
+    least 2 open tasks; coming after Add and Note, its coming and going moves neither
+    (Reflect, right after it, moves with it: "How did today feel?"). Pressing it while its
+    panel shows closes the panel.
   - **The panel** sits just above the bottom bar, as wide as the list, on a faint
     card: the menu grows to fit it, so it covers nothing and no row moves (a panel
     over the list let the rows show through its text). Clicks elsewhere in the menu
