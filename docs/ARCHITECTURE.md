@@ -78,10 +78,11 @@ The core split: **what you intend** is mutable; **what happened** is append-only
 - **Definitions** (edited freely, soft-deleted): `Item`, `Reminder`, `Settings`,
   `TimeBlock` (v1.2), `Step` (2026-11-21), `QuickNote` (2026-11-22, SPEC "Notes").
 - **Facts** (inserted, never updated in substance; corrected by voiding):
-  `CheckIn`, `Plan`, `GoalRound`, `LaterReview`, `DayReflection` (v1.2) (`Award` is derived, not stored: §9),
+  `CheckIn`, `Plan`, `GoalRound`, `LaterReview` (`Award` is derived, not stored: §9),
   `StepTick` (2026-11-21). (`WatchProgress` is
   latest-state; see §4.2. `DayRecord`, 2026-12-07, is a snapshot of a day's list: see
-  "Days" in §6.)
+  "Days" in §6. `DayReflection`, 2026-12-13, is the day's own answer to "How full was
+  today?": one mutable row per day, last writer wins, see §8 and SPEC.)
 
 Everything the UI shows (today's list, the `4/6`, progress bars, levels, recaps)
 is **derived** from definitions + facts by pure Domain functions. This is not
@@ -122,7 +123,8 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
                   (2026-12-07) ← a snapshot, not a fact: what `done/total` counted on that day
                   (SPEC "Days"); written only while its day is today, frozen after
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
-DayReflection   localDay (PK), valence (-1…1), bestItemId?, at, updatedAt  (v1.2)
+DayReflection   localDay (PK), level (1–5)?, bestItemId?, updatedAt
+                  (2026-12-13) ← SPEC "How full was today?": written only while its day is today
 Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 ```
 
@@ -163,7 +165,8 @@ Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 - Undo is `voidedAt` on the fact, never `DELETE`.
 - **Fields mutated after insert are named, with their merge policy** (see §8):
   `rating` (last writer wins by `ratedAt`), and `voidedAt`/`voidReason`
-  (monotonic: once voided, stays voided).
+  (monotonic: once voided, stays voided). `DayReflection`'s `level` and `bestItemId`
+  are not a fact's: its row is the day's latest answer (§8).
 - **Steps in a task (SPEC 2026-11-21).** Steps live in their own tables, not as child
   items, so nothing that lists, counts or notifies about items ever sees one; step ticks
   are not `CheckIn`s, so done/total, the ring, summaries, last week's card and Done so far
@@ -1018,7 +1021,7 @@ was false, because some fact fields change after insert.)
 | Plan | union by `id`; void is monotonic |
 | GoalRound | union by `id`; void is monotonic; the current round is the latest non-voided `startedAt` |
 | LaterReview | union by `id`; void is monotonic |
-| DayReflection | one row per `localDay`; last writer wins by `updatedAt` |
+| DayReflection | one row per `localDay`; last writer wins by `updatedAt` (equal: higher `level`, then `bestItemId`) |
 | Step | row-level last writer wins by `updatedAt`; its task never changes; tombstones |
 | QuickNote | row-level last writer wins by `updatedAt`; `createdAt` and `during*` never change; tombstones (2026-11-22) |
 | StepTick | union by `id`; void is monotonic |
