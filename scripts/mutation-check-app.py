@@ -71,6 +71,10 @@ M = [
     ("Steps block never opens", A + "DayTimelineView.swift",
      "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture, including: readOnly || (planned && !block.canChange) ? .none : .all)",
      "            .gesture(moveGesture, including: readOnly || (planned && !block.canChange) ? .none : .all)", STEPS),
+    # The other-days check waits for the details; a block that never opens still fails it.
+    ("Other days: a block never opens", A + "DayTimelineView.swift",
+     "            .onTapGesture(count: 2, perform: onOpen)\n            .gesture(moveGesture, including: readOnly || (planned && !block.canChange) ? .none : .all)",
+     "            .gesture(moveGesture, including: readOnly || (planned && !block.canChange) ? .none : .all)", OTHERDAYS),
     ("Event opens on one click", A + "DayTimelineView.swift",
      "                .onTapGesture(count: 2, perform: onOpen)\n                .gesture(moveGesture)",
      "                .onTapGesture(perform: onOpen)\n                .gesture(moveGesture)", EVENT),
