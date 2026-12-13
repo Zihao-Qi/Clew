@@ -76,9 +76,9 @@ struct FeelingFace: View {
     }
 }
 
-/// The bottom bar's button, just left of the gear (SPEC: never moves when Next comes
-/// and goes): "Reflect" with a sunset, drawn as Add, Note and Next (user, 2026-12-13: not
-/// a circle), and the evening dot.
+/// The bottom bar's button, right after Next (after Note without it; user, 2026-12-13):
+/// "Reflect" with a sunset, drawn as Add, Note and Next (user: not a circle), and the
+/// evening dot.
 struct FeelingButton: View {
     let model: AppModel
 

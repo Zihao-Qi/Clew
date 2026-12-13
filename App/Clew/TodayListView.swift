@@ -1009,7 +1009,7 @@ struct TodayListView: View {
                     .help(Text("Write a note"))
                     .accessibilityLabel(Text("Write a note"))
                     .debugFrame("noteButton")
-                // What next? (SPEC "What next?"): last in the group, so it moves nothing.
+                // What next? (SPEC "What next?"): after Add and Note, so it moves neither.
                 // While its panel shows it stays to close it.
                 if model.canShowNext || whatNext.isOpen {
                     Button { whatNext.toggle(model) } label: { BarLabel(title: Text("Next"), icon: "signpost.right") }
@@ -1017,10 +1017,10 @@ struct TodayListView: View {
                         .accessibilityLabel(Text("What next?"))
                         .debugFrame("whatNextButton")
                 }
-                Spacer()
-                // How did today feel? (SPEC 2026-12-13): just left of the gear, so it never
-                // moves when Next comes and goes.
+                // How did today feel? (SPEC 2026-12-13): right after Next (user), after Note
+                // while Next is not shown.
                 FeelingButton(model: model)
+                Spacer()
                 // No "Later (N)" button or ⌘L: Later items are in Goals & Later (SPEC
                 // 2026-11-15).
                 // One click straight to Settings; Quit lives there. The menu closes first,

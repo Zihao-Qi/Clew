@@ -821,8 +821,9 @@ stopped daily use, not adding features.
     as well as the mouth, so they stay apart when small. **Not yet** is the empty circle.
   - **The button:** "Reflect" with a sunset icon, as Add, Note and Next are drawn (*user*
     2026-12-13: not a circle; name proposed by GPT 6.3, chosen by the user), in the menu's
-    bottom bar's right group just left of the gear (to the right of Next, *user*; there it
-    never moves when Next comes and goes). Today's face shows in the panel and History,
+    bottom bar's left group right after Next (*user* 2026-12-13: next to Next, not the
+    gear), so after Note while Next is not shown; the bar's gaps are 16 pt so all fit in
+    the menu (*user*). Today's face shows in the panel and History,
     not on the button. Hover: "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
     it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
@@ -2002,8 +2003,9 @@ stopped daily use, not adding features.
     everyone, with or without AI (*user* 2026-11-30: the rules are there so it works
     without AI; nothing says how it chooses, the person just uses it), while no focus
     timer exists (none running, paused, at Time's up, or on a break) and Today has at
-    least 2 open tasks; being last in its group, its coming and going moves neither Add
-    nor Note. Pressing it while its panel shows closes the panel.
+    least 2 open tasks; coming after Add and Note, its coming and going moves neither
+    (Reflect, right after it, moves with it: "How did today feel?"). Pressing it while its
+    panel shows closes the panel.
   - **The panel** sits just above the bottom bar, as wide as the list, on a faint
     card: the menu grows to fit it, so it covers nothing and no row moves (a panel
     over the list let the rows show through its text). Clicks elsewhere in the menu
