@@ -117,7 +117,12 @@ extension Snapshot {
                 @MainActor func need(_ key: String) async throws -> NSRect? {
                     try await focus()
                     let f = frame(key)
-                    if f == nil { report("found \(key)", false) }
+                    // A step row missing: say why, so a failure seen only on one Mac can be
+                    // read (2026-12-13: Talk's steps were missing locally, CI green).
+                    let why = key.hasPrefix("step:") ? " (Talk unfolded \(model.isUnfolded(talk)), "
+                        + "open steps \(model.steps(of: talk)?.open.count ?? -1), row \(frame("circle:\(talk)").map { "\($0)" } ?? "none"), "
+                        + "rows \(model.listRows.count), key window \(NSApp.keyWindow?.title ?? "none"))" : ""
+                    if f == nil { report("found \(key)\(why)", false) }
                     return f
                 }
                 @MainActor func press(_ key: String) async throws {
