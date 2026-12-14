@@ -1,7 +1,7 @@
 # Where each character comes from
 
-All scans are public domain, on Wikimedia Commons or (十) the Met's Open Access; the National Palace Museum (Taipei)
-publishes its own under CC BY 4.0, so it is credited in Settings › About. Crop boxes are
+Each scan is public domain (on Wikimedia Commons, or (十) the Met's Open Access) or, for the National Palace
+Museum (Taipei), published under CC BY 4.0, which is credited in Settings › About. Crop boxes are
 in pixels of the page rendered at the width given (Wikimedia's thumbnailer), top-left
 origin; "up 3x" means the crop was enlarged before tracing.
 
