@@ -683,9 +683,13 @@ stopped daily use, not adding features.
     active days, with a gold cursive 永 (*user*, B1, 2026-12-12). **White** for days
     looked back, the word in ink and the side stripes darker (*user*, from renders,
     2026-12-13).
-  - **The words** are cut from public-domain museum scans of the masters' own works and
-    traced (never a font, never images from sites that do not allow it; *user*): one
-    master per Daruma, a different master for each.
+  - **The words** are cut from museum scans of the masters' own works and traced (never a
+    font, never images from sites that do not allow it; *user*): one master per Daruma, a
+    different master for each. Each scan is public domain, or published under
+    [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (the National Palace
+    Museum, Taipei): free to adapt, with credit, a link to the licence and a note that it
+    was changed. About gives all three in its Daruma calligraphy section (*user*,
+    2026-12-14).
 
     | Earned by | Word | Master, work |
     |---|---|---|

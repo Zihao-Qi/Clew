@@ -14,8 +14,9 @@ calligrapher's own hand, a colour per kind:
   省 by 歐陽詢 and by 宋高宗 (user, 2026-12-13)
 
 `words/` holds each character as a traced path (a unit square, y up, `M x y L x y … Z`),
-cut from a public-domain museum scan and traced with Vision contours; `SOURCES.md` says
-where each one comes from. The images in `App/Clew/Assets.xcassets/Daruma` are made from
+cut from a museum scan (public domain, or CC BY 4.0 for the National Palace Museum,
+Taipei, credited in About) and traced with Vision contours; `SOURCES.md` says where each
+one comes from and under which terms. The images in `App/Clew/Assets.xcassets/Daruma` are made from
 these by:
 
 ```sh
