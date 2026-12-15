@@ -19,6 +19,7 @@ extension Snapshot {
             // Clicks and drags need Clew in front; macOS may keep another app there while
             // the person uses it. Such failures say so, rather than look like bugs (2026-11-22).
             var lostFront = false
+            var gaveUp = false   // focus(): another app kept the front
             @MainActor func report(_ name: String, _ ok: Bool) {
                 if !ok { failures += 1 }
                 if !NSApp.isActive { lostFront = true }
@@ -69,7 +70,9 @@ extension Snapshot {
                 /// The Mac may be in use while this runs: the test window takes the keyboard
                 /// back before each action, or its events go nowhere.
                 @MainActor func focus(_ w: NSWindow) async throws {
-                    for attempt in 0..<10 {
+                    // Once another app has kept the front (the Mac in use), one quick try a click:
+                    // waiting 2 s before each pushed a check past its limit (2026-12-15).
+                    for attempt in 0..<(gaveUp ? 1 : 10) {
                         if w.isKeyWindow && NSApp.isActive { return }
                         if attempt == 0, !NSApp.isActive, number > 0 { lostFront = true }   // taken after the first click
                         NSApp.activate(ignoringOtherApps: true)
@@ -77,7 +80,7 @@ extension Snapshot {
                         try await Task.sleep(for: .milliseconds(200))
                     }
                     // Only another app in front counts; a window that won't take key is a real failure.
-                    if !NSApp.isActive { lostFront = true }
+                    if !NSApp.isActive { lostFront = true; gaveUp = true }
                 }
                 @MainActor func mouse(_ p: NSPoint, clicks: Int = 1, settle: Int = 120) async throws {
                     try await focus(window)
