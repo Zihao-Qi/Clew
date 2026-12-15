@@ -561,7 +561,7 @@ extension Snapshot {
                                         styleMask: [.titled], backing: .buffered, defer: false)
                     page.contentView = NSHostingView(rootView: EventEditView(model: model, event: dentist, onDone: {})
                         .frame(width: 340, height: 300))
-                    for _ in 0..<10 where !(page.isKeyWindow && NSApp.isActive) {
+                    for _ in 0..<(gaveUp ? 1 : 10) where !(page.isKeyWindow && NSApp.isActive) {
                         NSApp.activate(ignoringOtherApps: true)
                         page.makeKeyAndOrderFront(nil)
                         try await Task.sleep(for: .milliseconds(200))

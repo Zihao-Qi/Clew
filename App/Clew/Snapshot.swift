@@ -264,6 +264,7 @@ enum Snapshot {
                         guard rekeyed, let top else { return }
                         probe.scroll?(top)
                         try await Task.sleep(for: .milliseconds(300))
+                        if gaveUp { return }   // no second pass while another app keeps the front (Gemini)
                     }
                 }
                 /// Points from the window content's top-left.
