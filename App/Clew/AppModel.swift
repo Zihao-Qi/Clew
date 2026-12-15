@@ -154,6 +154,7 @@ final class AppModel {
     /// 2026-12-15); nil when the box shows what is stored.
     private(set) var diaryDraft: String?
     @ObservationIgnored private var diarySave: Task<Void, Never>?
+    @ObservationIgnored private var quitObserver: (any NSObjectProtocol)?
     /// What the diary box shows.
     var diaryText: String { diaryDraft ?? feeling?.diary ?? "" }
     /// The evening dot on the Reflect button.
@@ -259,6 +260,11 @@ final class AppModel {
         }
         refresh()
         observeSystemTime()
+        // Quitting within half a second of typing keeps the diary (Gemini review).
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveDiary(refresh: false) }
+        }
     }
 
     static func databaseURL() throws -> URL {
@@ -1879,7 +1885,11 @@ final class AppModel {
         diarySave?.cancel()
         diarySave = nil
         guard let clew, let day = feelingDay, let text = diaryDraft else { return }
-        do { _ = try clew.setDiary(text, on: day) } catch {
+        do {
+            // Read back at once: a panel reopened before the next refresh shows it
+            // (Gemini review: it showed the older text, and typing then overwrote it).
+            if try clew.setDiary(text, on: day), feeling?.day == day { feeling?.diary = text }
+        } catch {
             notice = String(localized: "That didn't save. Try again.")
         }
         if refresh { self.refresh() }

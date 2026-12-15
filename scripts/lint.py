@@ -23,7 +23,9 @@ Checks:
   appmap   every file in App/Clew is in scripts/app_checks_map.py, so
            `run-app-checks.sh --changed` knows which checks cover it (user, 2026-12-01).
   diary    the AI's code never reads the diary (user, 2026-12-15: "AI never read"):
-           no "diary" in Sources/ClewAI, Sources/ClewAgent or App/Clew/AI*.swift.
+           no "diary" in Sources/ClewAI, Sources/ClewAgent, App/Clew/AI*.swift or any
+           app file that imports ClewAI or ClewAgent (they build jobs' input), except
+           AppModel.swift, which holds the diary for the panel.
            (`DayDiary` lives in ClewCore, which those two targets cannot import.)
 """
 import pathlib
@@ -269,15 +271,21 @@ def repo_files(root: pathlib.Path) -> dict[str, str]:
 DIARY = re.compile(r"diary|diaries", re.IGNORECASE)
 
 
-def ai_file(path: str) -> bool:
-    return (path.startswith("Sources/ClewAI/") or path.startswith("Sources/ClewAgent/")
-            or (path.startswith("App/Clew/AI") and path.endswith(".swift")))
+IMPORTS_AI = re.compile(r"^import Clew(AI|Agent)\b", re.MULTILINE)
+
+
+def ai_file(path: str, text: str = "") -> bool:
+    if path.startswith("Sources/ClewAI/") or path.startswith("Sources/ClewAgent/"):
+        return True
+    if not (path.startswith("App/Clew/") and path.endswith(".swift")) or path == "App/Clew/AppModel.swift":
+        return False
+    return pathlib.Path(path).name.startswith("AI") or bool(IMPORTS_AI.search(text))
 
 
 def check_diary(files: dict[str, str]) -> list[str]:
     found = []
     for path, text in files.items():
-        if not ai_file(path):
+        if not ai_file(path, text):
             continue
         for line_no, line in enumerate(text.splitlines(), 1):
             if DIARY.search(code(line)):
@@ -429,6 +437,10 @@ def self_test() -> int:
         ("diary in ClewAI", check_diary({"Sources/ClewAI/Provider.swift": "send(DayDiary.self)"}), 1),
         ("diary in a comment", check_diary({"App/Clew/AIModel.swift": "// never the diary"}), 0),
         ("diary elsewhere", check_diary({"App/Clew/DayFeelingViews.swift": "model.diaryText"}), 0),
+        ("diary where a job's input is built", check_diary({"App/Clew/NoteTasks.swift":
+            "import ClewAgent\nlet input = model.feeling?.diary"}), 1),
+        ("diary in the model that holds it", check_diary({"App/Clew/AppModel.swift":
+            "import ClewAgent\nvar diaryText: String"}), 0),
     ]
     failed = 0
     for name, found, expected in cases:

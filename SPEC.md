@@ -822,7 +822,8 @@ stopped daily use, not adding features.
 - **How did today feel? (user, 2026-12-13; Gemini Neon and GPT 6.3 reviews; faces by GPT
   6.3, chosen by the *user* from mocks).** A one-click look back at the day: how good it
   felt, and, if the person wants, the one thing done today they liked best. Choosing
-  only, no typing (docs/AGENT.md §1.3); always skippable, never a streak, never "missed"
+  only, no typing to Clew (docs/AGENT.md §1.3); the few words below are the person's
+  own record, never read by the AI (*changed* 2026-12-15, *user*); always skippable, never a streak, never "missed"
   (Design rules). (*changed* the same day, *user*: first a cup that filled, "How full was
   today?"; rejected after a mock, as the answer is how good the day felt, not an amount.)
   - **The faces:** a circle with eyes and a mouth, drawn in the text colour (no colour of

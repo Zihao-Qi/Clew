@@ -194,6 +194,12 @@ extension Snapshot {
                        try !panelOpen() && diary() == "Rain\nSun!")
                 try await click("feelingButton")
                 report("opened again, the box shows it", model.diaryText == "Rain\nSun!")
+                // Closed and opened again before any refresh: the words just saved, not older.
+                model.editDiary("Rain\nSun!?")
+                model.toggleFeeling()
+                model.toggleFeeling()
+                report("closed and opened at once, it shows what was just typed (\(String(reflecting: model.diaryText)))",
+                       try panelOpen() && model.diaryText == "Rain\nSun!?" && diary() == "Rain\nSun!?")
                 model.editDiary(String(repeating: "a", count: 950))
                 for _ in 0..<20 where frame("feelingDiaryCount") == nil { try await Task.sleep(for: .milliseconds(100)) }
                 report("near 1,000 characters a count shows", frame("feelingDiaryCount") != nil)

@@ -120,6 +120,7 @@ M = [
     ("Diary: Return submits", A + "NoteBox.swift", "if parent.returnMakesNewLine || (textView as? NoteTextView)?.shiftHeld == true {", "if (textView as? NoteTextView)?.shiftHeld == true {", FEELING),
     ("Diary: never saved by itself", A + "AppModel.swift", "            self?.saveDiary(refresh: true)\n", "", FEELING),
     ("Diary: closing drops what was typed", A + "AppModel.swift", "        saveDiary(refresh: false)\n        diaryDraft = nil\n", "        diaryDraft = nil\n", FEELING),
+    ("Diary: not read back on close", A + "AppModel.swift", "if try clew.setDiary(text, on: day), feeling?.day == day { feeling?.diary = text }", "_ = try clew.setDiary(text, on: day)", FEELING),
     ("Diary: no count near the end", A + "DayFeelingViews.swift", ">= DayDiary.maxLength - 100", ">= DayDiary.maxLength + 1", FEELING),
     ("Diary: more than 1,000 taken", A + "AppModel.swift", "guard feelingDay != nil, DayDiary.fits(text), text != diaryText", "guard feelingDay != nil, text != diaryText", FEELING),
     ("Diary: not in History", A + "DaysViews.swift", "if let diary = detail.diary {", "if let diary = detail.diary, false {", FEELING),
