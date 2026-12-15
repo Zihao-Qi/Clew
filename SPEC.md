@@ -844,7 +844,9 @@ stopped daily use, not adding features.
     leaving the list (Add, details, Settings) and the rollover close it. While it shows,
     the menu's keyboard is off as while What next? is open ("Keyboard in the menu").
     - **Five faces** in a row, Heavy to Delighted. Under the row a quiet line: "How did
-      today feel?", or the name of the face hovered or picked. Hovering one lifts it
+      today feel?", always: it never names a face, hovered or picked (*changed*
+      2026-12-15, *user*: a name that followed the mouse flickered back to the question
+      in the gaps between faces; the marked face shows the pick). Hovering one lifts it
       slightly; clicking it picks it: it gives a small bounce (about a third of a second;
       with Reduce Motion none) and stays marked. Clicking another changes the level;
       clicking the marked one again clears today's level, so a slip of the mouse is undone
