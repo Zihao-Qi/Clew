@@ -241,26 +241,30 @@ enum Snapshot {
                 var number = 0
                 /// The window takes the keyboard back before each action: the Mac may be in use
                 /// while this runs (as in the Steps check). Another app in front is said so.
-                var failures = 0, lostFront = false
+                var failures = 0, lostFront = false, gaveUp = false
                 @MainActor func focus() async throws {
                     let top = probe.topQuarter
                     // Twice at most: the window can lose the keyboard again while the hours
                     // are put back (GPT Astra review).
                     for _ in 0..<2 {
                         var rekeyed = false
-                        for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                        // Once another app has kept the front (the Mac in use), one quick try a click:
+                        // waiting 2 s before each pushed a check past its limit (2026-12-15).
+                        for _ in 0..<(gaveUp ? 1 : 10) where !(window.isKeyWindow && NSApp.isActive) {
                             if !NSApp.isActive { lostFront = true }
                             rekeyed = true
                             NSApp.activate(ignoringOtherApps: true)
                             window.makeKeyAndOrderFront(nil)
                             try await Task.sleep(for: .milliseconds(200))
                         }
+                        if !NSApp.isActive { gaveUp = true }
                         // Taking the keyboard back re-centres the hours on now: they go back
                         // where they were, so a spot worked out before still hits (CI flake,
                         // 2026-12-11).
                         guard rekeyed, let top else { return }
                         probe.scroll?(top)
                         try await Task.sleep(for: .milliseconds(300))
+                        if gaveUp { return }   // no second pass while another app keeps the front (Gemini)
                     }
                 }
                 /// Points from the window content's top-left.
@@ -592,14 +596,17 @@ enum Snapshot {
                 var number = 0
                 /// The window takes the keyboard back before each action: the Mac may be in use
                 /// while this runs (as in the Steps check). Another app in front is said so.
-                var failures = 0, lostFront = false
+                var failures = 0, lostFront = false, gaveUp = false
                 @MainActor func focus() async throws {
-                    for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                    // Once another app has kept the front (the Mac in use), one quick try a click:
+                    // waiting 2 s before each pushed a check past its limit (2026-12-15).
+                    for _ in 0..<(gaveUp ? 1 : 10) where !(window.isKeyWindow && NSApp.isActive) {
                         if !NSApp.isActive { lostFront = true }
                         NSApp.activate(ignoringOtherApps: true)
                         window.makeKeyAndOrderFront(nil)
                         try await Task.sleep(for: .milliseconds(200))
                     }
+                    if !NSApp.isActive { gaveUp = true }
                 }
                 let height = window.contentView!.frame.height
                 func post(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1, at time: TimeInterval? = nil) {

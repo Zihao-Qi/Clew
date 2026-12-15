@@ -19,6 +19,7 @@ extension Snapshot {
             try? await Task.sleep(for: .seconds(1))
             var failures = 0
             var lostFront = false
+            var gaveUp = false   // focus(): another app kept the front
             @MainActor func report(_ name: String, _ ok: Bool) {
                 if !ok { failures += 1 }
                 if !NSApp.isActive { lostFront = true }
@@ -58,13 +59,15 @@ extension Snapshot {
 
                 var number = 0
                 @MainActor func focus() async throws {
-                    for _ in 0..<10 {
+                    // Once another app has kept the front (the Mac in use), one quick try a click:
+                    // waiting 2 s before each pushed a check past its limit (2026-12-15).
+                    for _ in 0..<(gaveUp ? 1 : 10) {
                         if window.isKeyWindow && NSApp.isActive { return }
                         NSApp.activate(ignoringOtherApps: true)
                         window.makeKeyAndOrderFront(nil)
                         try await Task.sleep(for: .milliseconds(200))
                     }
-                    if !NSApp.isActive { lostFront = true }
+                    if !NSApp.isActive { lostFront = true; gaveUp = true }
                 }
                 /// A probed view's frame in the window (bottom-left origin).
                 @MainActor func frame(_ key: String) -> NSRect? {
