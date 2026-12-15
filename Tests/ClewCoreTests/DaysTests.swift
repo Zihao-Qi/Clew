@@ -44,6 +44,19 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(try stored(day(9))?.itemIds == [b, a])         // Today's order: priorities first
     }
 
+    @Test func theSelectedDayShowsItsDiaryWhenItHasWords() throws {
+        // SPEC "A few words" (*user* 2026-12-15): History shows the day's diary.
+        _ = try add("a", .today)
+        try record()
+        try clew.setDiary("Quiet day.\n\nGood tea.", on: day(9))
+        clock.set(at(10, 9))
+        try record()
+        try clew.setDiary(" \n ", on: day(10))
+        clock.set(at(11, 9))
+        #expect(try clew.dayDetail(day(9))?.diary == "Quiet day.\n\nGood tea.")
+        #expect(try #require(try clew.dayDetail(day(10))).diary == nil)        // only blanks: none
+    }
+
     @Test func anUndonePriorityIsNoGold() throws {
         let a = try add("a", .today, priority: true)
         _ = try add("b", .today)

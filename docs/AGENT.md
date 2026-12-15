@@ -331,6 +331,10 @@ in the Keychain. The full text is in SPEC "Suggest steps", "Memory" and "Notes t
   (Sort with ✨). Using a note is never recorded as activity,
   and a request that carries a note sends no activity (it waits) and never changes
   Memory (its note change is ignored), like one with an untrusted field (§4, §7).
+- **The diary is never read** (*user* 2026-12-15, SPEC "A few words"): no job, no
+  Memory, no activity, whatever Settings › AI says. `DayDiary` lives in ClewCore, which
+  ClewAI and ClewAgent cannot import, and lint (`diary`) keeps "diary" out of their code
+  and the app's AI files.
 - Each job sends only the input it declares (§6) plus the notes and activity (§7).
   Settings › AI says in general what AI does, not each field (*user* 2026-11-22);
   SPEC and this file list them exactly.

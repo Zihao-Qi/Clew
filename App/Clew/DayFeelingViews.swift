@@ -135,6 +135,8 @@ struct FeelingPanel: View {
                 Divider()
                 best(feeling)
             }
+            Divider()
+            diary
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
@@ -192,6 +194,31 @@ struct FeelingPanel: View {
             }
         }
     }
+
+    /// A few words about today (SPEC, *user* 2026-12-15): level or not, saved as typed.
+    private var diary: some View {
+        let text = model.diaryText
+        return VStack(alignment: .trailing, spacing: 2) {
+            NoteEditorField(text: Binding(get: { model.diaryText }, set: { model.editDiary($0) }),
+                            placeholder: String(localized: "A few words about today…"),
+                            maxLines: 6, maxLength: DayDiary.maxLength, font: Self.diaryFont,
+                            returnMakesNewLine: true, takesFocus: false, minLines: 3,
+                            onSubmit: {}, onCancel: { model.closeFeeling() })
+                .padding(6)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityLabel(Text("A few words about today"))
+                .debugFrame("feelingDiary")
+            // Near the end only: how much is left is no business before.
+            if text.utf16.count >= DayDiary.maxLength - 100 {
+                Text(verbatim: "\(text.utf16.count)/\(DayDiary.maxLength)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .debugFrame("feelingDiaryCount")
+            }
+        }
+    }
+
+    static let diaryFont = NSFont.systemFont(ofSize: NSFont.systemFontSize)
 
     /// The most the chips take with More… pressed: about five rows.
     static let allHeight: CGFloat = 130

@@ -22,6 +22,9 @@ Checks:
            value instead, or say why the wait is enough: `// waited: <why>`.
   appmap   every file in App/Clew is in scripts/app_checks_map.py, so
            `run-app-checks.sh --changed` knows which checks cover it (user, 2026-12-01).
+  diary    the AI's code never reads the diary (user, 2026-12-15: "AI never read"):
+           no "diary" in Sources/ClewAI, Sources/ClewAgent or App/Clew/AI*.swift.
+           (`DayDiary` lives in ClewCore, which those two targets cannot import.)
 """
 import pathlib
 import re
@@ -261,6 +264,27 @@ def repo_files(root: pathlib.Path) -> dict[str, str]:
     return files
 
 
+# --- diary ------------------------------------------------------------------------
+
+DIARY = re.compile(r"diary|diaries", re.IGNORECASE)
+
+
+def ai_file(path: str) -> bool:
+    return (path.startswith("Sources/ClewAI/") or path.startswith("Sources/ClewAgent/")
+            or (path.startswith("App/Clew/AI") and path.endswith(".swift")))
+
+
+def check_diary(files: dict[str, str]) -> list[str]:
+    found = []
+    for path, text in files.items():
+        if not ai_file(path):
+            continue
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if DIARY.search(code(line)):
+                found.append(f"{path}:{line_no}: the AI's code reads the diary (user: AI never reads it)")
+    return found
+
+
 # --- appmap -----------------------------------------------------------------------
 
 def check_appmap(paths: list[str], covering) -> list[str]:
@@ -295,7 +319,7 @@ def lint(root: pathlib.Path) -> list[str]:
     sys.path.insert(0, str(root / "scripts"))
     from app_checks_map import covering
     return (check_docrefs(files, docs) + check_harness(files) + check_a11y(files) + check_switches(files)
-            + check_waits(files) + check_appmap(app_paths(root), covering))
+            + check_waits(files) + check_appmap(app_paths(root), covering) + check_diary(files))
 
 
 def self_test() -> int:
@@ -400,6 +424,11 @@ def self_test() -> int:
             "try await Task.sleep(for: .seconds(1))\nlet f = DebugFrames.frames[\"a\"]\n"}), 0),
         ("waits commented sleep", check_waits({"App/Clew/XHarness.swift":
             "// try await Task.sleep(for: .seconds(1))\nlet f = DebugFrames.frames[\"a\"]\n"}), 0),
+        ("diary in an AI job", check_diary({"Sources/ClewAgent/Jobs.swift": "let words = feeling.diary"}), 1),
+        ("diary in the app's AI", check_diary({"App/Clew/AIModel.swift": "try r.dayDiaries(from: d, through: d)"}), 1),
+        ("diary in ClewAI", check_diary({"Sources/ClewAI/Provider.swift": "send(DayDiary.self)"}), 1),
+        ("diary in a comment", check_diary({"App/Clew/AIModel.swift": "// never the diary"}), 0),
+        ("diary elsewhere", check_diary({"App/Clew/DayFeelingViews.swift": "model.diaryText"}), 0),
     ]
     failed = 0
     for name, found, expected in cases:

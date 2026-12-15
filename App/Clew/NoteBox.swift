@@ -640,6 +640,16 @@ struct NoteEditorField: NSViewRepresentable {
     let placeholder: String
     var focusRequest = 0
     var maxLines = 4
+    /// Longest text it takes, in UTF-16 units.
+    var maxLength = QuickNote.maxLength
+    var font = NoteBox.textFont
+    /// Return makes a new line (Shift-Return too) and nothing is submitted: the diary.
+    var returnMakesNewLine = false
+    /// Takes the keyboard when shown (and at each new `focusRequest`).
+    var takesFocus = true
+    /// Never shorter than this many lines, all of it the text view (a click anywhere in
+    /// it starts typing there).
+    var minLines = 1
     let onSubmit: () -> Void
     let onCancel: () -> Void
     var onHeight: () -> Void = {}
@@ -647,6 +657,11 @@ struct NoteEditorField: NSViewRepresentable {
     var onGrow: (CGFloat) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// The least height: 22, or `minLines` lines of the font.
+    private var floorHeight: CGFloat {
+        max(22, (NSLayoutManager().defaultLineHeight(for: font) * CGFloat(minLines)).rounded(.up))
+    }
 
     /// With all the text showing, nothing stays scrolled, and the text view is never
     /// shorter than its field (review: emptied, it was 21 pt in a 22 pt field, scrolled
@@ -674,7 +689,7 @@ struct NoteEditorField: NSViewRepresentable {
         scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
         let view = NoteTextView(frame: start)
-        view.minSize = NSSize(width: 0, height: 22)
+        view.minSize = NSSize(width: 0, height: floorHeight)
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
@@ -683,7 +698,7 @@ struct NoteEditorField: NSViewRepresentable {
         view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         scroll.documentView = view
         view.delegate = context.coordinator
-        view.font = NoteBox.textFont
+        view.font = font
         view.drawsBackground = false
         view.isRichText = false
         view.allowsUndo = true
@@ -699,7 +714,7 @@ struct NoteEditorField: NSViewRepresentable {
         guard let view = scroll.documentView as? NSTextView else { return }
         if view.string != text { view.string = text; view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0)) }
         context.coordinator.updatePlaceholder(view)
-        if context.coordinator.focused != focusRequest {
+        if takesFocus, context.coordinator.focused != focusRequest {
             context.coordinator.focused = focusRequest
             context.coordinator.height = -1   // measure again: the box opens at its text's height
             DispatchQueue.main.async {
@@ -720,7 +735,7 @@ struct NoteEditorField: NSViewRepresentable {
             context.coordinator.measure(view)
         }
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 412
-        return CGSize(width: width, height: max(context.coordinator.height, 22))
+        return CGSize(width: width, height: max(context.coordinator.height, floorHeight))
     }
 
     @MainActor
@@ -776,13 +791,13 @@ struct NoteEditorField: NSViewRepresentable {
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
             guard let text else { return true }
             let length = (textView.string as NSString).length - range.length + (text as NSString).length
-            return length <= QuickNote.maxLength
+            return length <= parent.maxLength
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
-                if (textView as? NoteTextView)?.shiftHeld == true {
+                if parent.returnMakesNewLine || (textView as? NoteTextView)?.shiftHeld == true {
                     textView.insertNewlineIgnoringFieldEditor(nil)
                 } else {
                     parent.onSubmit()

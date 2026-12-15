@@ -489,6 +489,29 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         token.cancel()
     }
 
+    @Test func dayDiariesRoundTripAreReplacedByDayAndNeverDeleted() throws {
+        // SPEC "A few words" (*user* 2026-12-15): one row a day, its latest text; emptied
+        // it stays a row.
+        let store = try SQLiteStore.inMemory()
+        let empty = DayDiary(day: day("2026-12-12"), text: "", updatedAt: t0)
+        let first = DayDiary(day: day("2026-12-13"), text: "Snow.", updatedAt: t0)
+        try store.write { w in try w.save(empty); try w.save(first) }
+        let replaced = DayDiary(day: day("2026-12-13"), text: "Snow, then\nsun 🙂", updatedAt: t0 + 60)
+        try store.write { try $0.save(replaced) }
+        #expect(try store.read { try $0.dayDiaries(from: day("2026-12-01"), through: day("2026-12-31")) } == [empty, replaced])
+        #expect(try store.read { try $0.dayDiaries(from: day("2026-12-13"), through: day("2026-12-13")) } == [replaced])
+        #expect(try store.read { try $0.allRecords() }.dayDiaries == [empty, replaced])
+        #expect(throws: DatabaseError.self) { try store.writer.write { try $0.execute(sql: "DELETE FROM dayDiary") } }
+        // Not an answer: no reflection row comes with it.
+        #expect(try store.read { try $0.firstAnsweredDay(through: day("2026-12-31")) } == nil)
+        // Observed: the menu reads what was written.
+        let counter = Counter()
+        let token = store.observeChanges { counter.increment() }
+        try store.write { try $0.save(DayDiary(day: day("2026-12-14"), text: "x", updatedAt: t0)) }
+        #expect(counter.value == 1)
+        token.cancel()
+    }
+
     @Test func focusSessionsAreFacts() throws {
         // SPEC 2026-11-10: sessions round-trip, are never deleted or changed in substance,
         // are voided once, and voided ones are not read back.

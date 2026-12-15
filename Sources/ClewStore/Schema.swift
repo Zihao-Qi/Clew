@@ -25,7 +25,24 @@ enum Schema {
         migrator.registerMigration("v16-quick-notes", migrate: v16)
         migrator.registerMigration("v17-day-records", migrate: v17)
         migrator.registerMigration("v18-day-reflections", migrate: v18)
+        migrator.registerMigration("v19-day-diaries", migrate: v19)
         return migrator
+    }
+
+    /// The diary under Reflect's faces (SPEC "How did today feel?", 2026-12-15): one row
+    /// per day, its latest text. Never deleted (emptied: a row with no text). Its length
+    /// and which day may be written are Core's rules, as for day reflections.
+    private static func v19(_ db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE dayDiary (
+                localDay    TEXT PRIMARY KEY NOT NULL,
+                text        TEXT NOT NULL,
+                updatedAt   DATETIME NOT NULL
+            );
+
+            CREATE TRIGGER dayDiary_no_delete BEFORE DELETE ON dayDiary
+            BEGIN SELECT RAISE(ABORT, 'a day diary is never deleted'); END;
+            """)
     }
 
     /// How did today feel? (SPEC 2026-12-13): one row per day, the latest answer. Never

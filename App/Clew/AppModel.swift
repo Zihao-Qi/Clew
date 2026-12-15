@@ -150,6 +150,12 @@ final class AppModel {
     var feelingShowsAll = false
     /// The face just picked, for its small bounce.
     private(set) var feelingBounce: Int?
+    /// The diary as typed and not yet read back saved (SPEC "A few words", *user*
+    /// 2026-12-15); nil when the box shows what is stored.
+    private(set) var diaryDraft: String?
+    @ObservationIgnored private var diarySave: Task<Void, Never>?
+    /// What the diary box shows.
+    var diaryText: String { diaryDraft ?? feeling?.diary ?? "" }
     /// The evening dot on the Reflect button.
     private(set) var lookBackInvite = false
     /// Settings › General › Invite me to look back: 18…23, or nil (Off).
@@ -1774,6 +1780,8 @@ final class AppModel {
     /// Today's answer, the evening dot, and the timer that brings the dot at its hour.
     private func readFeeling(_ clew: Clew, list: TodayList) {
         feeling = try? clew.feelingToday(list: list)
+        // Saved and read back: the box shows the stored text again (typed since: kept).
+        if diaryDraft == feeling?.diary { diaryDraft = nil }
         // Off is nil: `try?` would turn it into the default (GPT 6.3 review).
         do { lookBackInviteHour = try clew.lookBackInviteHour() } catch { }
         // One instant for all of the dot: read apart, 9 PM could fall between two reads
@@ -1820,6 +1828,10 @@ final class AppModel {
 
     /// Esc, the button, the menu closing, leaving the list, the rollover, What next?.
     func closeFeeling() {
+        // What was typed is kept (no Save button); after the day ended it writes nothing.
+        // No refresh from here: this can run inside one (the rollover).
+        saveDiary(refresh: false)
+        diaryDraft = nil
         feelingOpen = false
         feelingDay = nil
         feelingShowsAll = false
@@ -1846,6 +1858,31 @@ final class AppModel {
     func pickBest(_ itemId: UUID) {
         guard let day = feelingDay else { return }
         _ = run { clew in try clew.setBest(self.feeling?.best == itemId ? nil : itemId, on: day) }
+    }
+
+    /// Typing in the diary: saved half a second after the last change, and when the
+    /// panel closes. Never more than the box takes (1,000, as it counts).
+    func editDiary(_ text: String) {
+        guard feelingDay != nil, DayDiary.fits(text), text != diaryText else { return }
+        diaryDraft = text
+        diarySave?.cancel()
+        diarySave = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.saveDiary(refresh: true)
+        }
+    }
+
+    /// Writes what was typed. After the day ended nothing is written, and the refresh
+    /// closes the panel (readFeeling), as a face clicked then.
+    func saveDiary(refresh: Bool) {
+        diarySave?.cancel()
+        diarySave = nil
+        guard let clew, let day = feelingDay, let text = diaryDraft else { return }
+        do { _ = try clew.setDiary(text, on: day) } catch {
+            notice = String(localized: "That didn't save. Try again.")
+        }
+        if refresh { self.refresh() }
     }
 
     func setLookBackInviteHour(_ hour: Int?) { run { try $0.setLookBackInviteHour(hour) } }

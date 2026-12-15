@@ -100,6 +100,8 @@ public protocol StoreReader {
     /// The earliest day on or before `through` with any answer row (a level picked, maybe
     /// cleared since).
     func firstAnsweredDay(through: LocalDay) throws -> LocalDay?
+    /// Diary rows with `from <= day <= through`, by day (never read by the AI).
+    func dayDiaries(from: LocalDay, through: LocalDay) throws -> [DayDiary]
 }
 
 /// Everything Clew stores, as it is stored.
@@ -119,13 +121,14 @@ public struct ExportRecords: Hashable, Sendable, Codable {
     public var quickNotes: [QuickNote]
     public var dayRecords: [DayRecord]
     public var dayReflections: [DayReflection]
+    public var dayDiaries: [DayDiary]
 
     public init(items: [Item], checkIns: [CheckIn], plans: [Plan], goalRounds: [GoalRound],
                 reminders: [Reminder] = [], settings: [SettingRecord] = [], laterReviews: [LaterReview] = [],
                 watchProgress: [WatchProgress] = [], focusSessions: [FocusSession] = [],
                 timeBlocks: [TimeBlock] = [], steps: [Step] = [], stepTicks: [StepTick] = [],
                 quickNotes: [QuickNote] = [], dayRecords: [DayRecord] = [],
-                dayReflections: [DayReflection] = []) {
+                dayReflections: [DayReflection] = [], dayDiaries: [DayDiary] = []) {
         self.items = items
         self.checkIns = checkIns
         self.plans = plans
@@ -141,11 +144,12 @@ public struct ExportRecords: Hashable, Sendable, Codable {
         self.quickNotes = quickNotes
         self.dayRecords = dayRecords
         self.dayReflections = dayReflections
+        self.dayDiaries = dayDiaries
     }
 
     private enum CodingKeys: String, CodingKey {
         case items, checkIns, plans, goalRounds, reminders, settings, laterReviews, watchProgress, focusSessions, timeBlocks, steps, stepTicks
-        case quickNotes, dayRecords, dayReflections
+        case quickNotes, dayRecords, dayReflections, dayDiaries
     }
 
     /// `reminders` and `settings` arrived after the first exports; older files read as empty.
@@ -166,7 +170,8 @@ public struct ExportRecords: Hashable, Sendable, Codable {
             stepTicks: try c.decodeIfPresent([StepTick].self, forKey: .stepTicks) ?? [],
             quickNotes: try c.decodeIfPresent([QuickNote].self, forKey: .quickNotes) ?? [],
             dayRecords: try c.decodeIfPresent([DayRecord].self, forKey: .dayRecords) ?? [],
-            dayReflections: try c.decodeIfPresent([DayReflection].self, forKey: .dayReflections) ?? []
+            dayReflections: try c.decodeIfPresent([DayReflection].self, forKey: .dayReflections) ?? [],
+            dayDiaries: try c.decodeIfPresent([DayDiary].self, forKey: .dayDiaries) ?? []
         )
     }
 }
@@ -208,6 +213,8 @@ public protocol StoreWriter: StoreReader {
     func save(_ record: DayRecord) throws
     /// Inserts, or replaces the row of the same day (SPEC "How did today feel?").
     func save(_ reflection: DayReflection) throws
+    /// Inserts, or replaces the row of the same day (the diary).
+    func save(_ diary: DayDiary) throws
 }
 
 /// A row of the `settings` table: a definition with last-writer-wins by `updatedAt`.

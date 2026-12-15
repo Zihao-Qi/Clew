@@ -867,6 +867,32 @@ stopped daily use, not adding features.
       Clicking one makes it today's best (a small gold star); clicking it again unpicks
       it; clicking another moves the star. Nothing done today: the heading and line are
       left out.
+    - **A few words** (the diary, *user* 2026-12-15): last in the panel, under a line, a
+      text box with the prompt "A few words about today…", always there: with a level
+      or none, something done or not. It is 3 lines high and grows as it is typed to 6,
+      then scrolls; a click anywhere in it types there. It does not take the keyboard
+      when the panel opens (the faces come first). Return makes a new line (nothing to
+      submit); Esc closes the panel. At most **1,000 characters** (*user*; counted as
+      Notes count them, an emoji 2): typing or pasting past them takes nothing more;
+      from 900 a quiet count shows under the box ("937/1000").
+      - **Saved as typed**, no Save button: half a second after the last change, and
+        whenever the panel closes (Esc, the button, the menu closing, leaving the
+        list, What next?). Only today, as the faces: after the rollover a panel opened
+        before it writes nothing and closes. Emptied, the box saves the emptiness.
+      - **Not an answer:** it gives no level, counts for no Daruma (days looked back
+        count levels), and neither starts nor clears the evening dot.
+      - **In History**, the selected day shows its words under its line, as written
+        (line breaks kept, selectable to copy); a day with only blanks shows none.
+        Read-only, and only on days History can select (with a ring), as the rest of
+        the day's details.
+      - **Kept:** ARCHITECTURE's `DayDiary`, a row of its own per day (its text, last
+        writer wins by `updatedAt`; never deleted, an emptied one stays with no text),
+        written by the same rule as the level (today, not once a later day is
+        recorded). In backups and the JSON export; never sent anywhere. **The AI never
+        reads it** (*user*): no job, no Memory, whatever Settings › AI allows; enforced
+        by where it lives in the code and a lint rule (docs/AGENT.md §10).
+      - **VoiceOver:** the box is "A few words about today"; the count reads as shown;
+        in History the words read after the day's line.
   - **The evening dot** (GPT 6.3 review; default chosen by the *user*): from an hour of
     the evening until the rollover (past midnight too), the Reflect button gets a small
     accent dot, as the gear's update dot, on a day something got done (an item in

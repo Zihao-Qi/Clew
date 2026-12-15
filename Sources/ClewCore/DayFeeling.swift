@@ -21,6 +21,8 @@ public struct FeelingToday: Hashable, Sendable {
     public let candidates: [Candidate]
     /// False once a later day was seen (the clock set back): nothing can be written.
     public let canAnswer: Bool
+    /// Today's diary as last saved ("" when none).
+    public var diary: String = ""
 
     /// How many show before More….
     public static let shownBeforeMore = 6
@@ -56,7 +58,8 @@ extension Clew {
             let level = reflection?.level
             let best = level == nil ? nil : reflection?.bestItemId.flatMap { id in candidates.contains { $0.id == id } ? id : nil }
             return FeelingToday(day: today, level: level, best: best, candidates: candidates,
-                                canAnswer: try Self.reflectionWritable(r, day: today))
+                                canAnswer: try Self.reflectionWritable(r, day: today),
+                                diary: try r.dayDiaries(from: today, through: today).first?.text ?? "")
         }
     }
 
@@ -123,6 +126,24 @@ extension Clew {
             }
             if existing.bestItemId == itemId { return true }
             try w.save(DayReflection(day: day, level: existing.level, bestItemId: itemId, updatedAt: now))
+            return true
+        }
+    }
+
+    /// Saves `text` as the diary of `day`, the day the panel opened on (SPEC: a few words,
+    /// *user* 2026-12-15). False, and nothing written, as for `setFeeling`: the diary
+    /// needs no level and is not an answer (no Daruma, no evening dot).
+    @discardableResult
+    public func setDiary(_ text: String, on day: LocalDay) throws -> Bool {
+        guard DayDiary.fits(text) else { throw ClewError.notAllowed }
+        return try storeForQueries.write { w in
+            let now = clockForQueries.now()
+            guard LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour) == day,
+                  try Self.reflectionWritable(w, day: day) else { return false }
+            let existing = try w.dayDiaries(from: day, through: day).first
+            // Emptying what was never written writes nothing.
+            if (existing?.text ?? "") == text { return true }
+            try w.save(DayDiary(day: day, text: text, updatedAt: now))
             return true
         }
     }
