@@ -53,7 +53,8 @@ public final class SQLiteStore: ClewStore {
                                                      Table("reminder"), Table("settings"), Table("laterReview"),
                                                      Table("watchProgress"), Table("focusSession"),
                                                      Table("timeBlock"), Table("step"), Table("stepTick"),
-                                                     Table("quickNote"), Table("dayReflection"))
+                                                     Table("quickNote"), Table("dayReflection"),
+                                                     Table("dayDiary"))
         let cancellable = observation.start(in: writer, onError: { _ in }, onChange: { _ in onChange() })
         return Observation(cancellable)
     }
@@ -237,7 +238,8 @@ private struct Access: StoreWriter {
             stepTicks: try Row.fetchAll(db, sql: "SELECT * FROM stepTick ORDER BY at, id").map(Self.stepTick),
             quickNotes: try Row.fetchAll(db, sql: "SELECT * FROM quickNote ORDER BY createdAt, id").map(Self.quickNote),
             dayRecords: try Row.fetchAll(db, sql: "SELECT * FROM dayRecord ORDER BY localDay").map(Self.dayRecord),
-            dayReflections: try Row.fetchAll(db, sql: "SELECT * FROM dayReflection ORDER BY localDay").map(Self.dayReflection)
+            dayReflections: try Row.fetchAll(db, sql: "SELECT * FROM dayReflection ORDER BY localDay").map(Self.dayReflection),
+            dayDiaries: try Row.fetchAll(db, sql: "SELECT * FROM dayDiary ORDER BY localDay").map(Self.dayDiary)
         )
     }
 
@@ -406,6 +408,28 @@ private struct Access: StoreWriter {
                 """,
             arguments: [r.day.description, r.level, r.bestItemId?.uuidString, r.updatedAt]
         )
+    }
+
+    func dayDiaries(from: LocalDay, through: LocalDay) throws -> [DayDiary] {
+        try Row.fetchAll(db, sql: "SELECT * FROM dayDiary WHERE localDay >= ? AND localDay <= ? ORDER BY localDay",
+                         arguments: [from.description, through.description]).map(Self.dayDiary)
+    }
+
+    func save(_ d: DayDiary) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO dayDiary (localDay, text, updatedAt) VALUES (?, ?, ?)
+                ON CONFLICT(localDay) DO UPDATE SET text = excluded.text, updatedAt = excluded.updatedAt
+                """,
+            arguments: [d.day.description, d.text, d.updatedAt]
+        )
+    }
+
+    private static func dayDiary(_ row: Row) throws -> DayDiary {
+        let t = "dayDiary"
+        let dayText: String = try required(row, "localDay", table: t)
+        guard let day = LocalDay(string: dayText) else { throw StoreError.corruptRow(table: t, column: "localDay") }
+        return DayDiary(day: day, text: try required(row, "text", table: t), updatedAt: try required(row, "updatedAt", table: t))
     }
 
     private static func dayReflection(_ row: Row) throws -> DayReflection {

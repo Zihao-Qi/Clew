@@ -36,6 +36,7 @@ final class FakeStore: ClewStore, @unchecked Sendable {
         var quickNotes: [UUID: QuickNote] = [:]
         var dayRecords: [LocalDay: DayRecord] = [:]
         var dayReflections: [LocalDay: DayReflection] = [:]
+        var dayDiaries: [LocalDay: DayDiary] = [:]
     }
 
     enum FactViolation: Error { case revoid, duplicate, missingItem, outOfRange }
@@ -157,7 +158,8 @@ final class FakeStore: ClewStore, @unchecked Sendable {
                 stepTicks: state.stepTicks.values.sorted { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) },
                 quickNotes: state.quickNotes.values.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
                 dayRecords: state.dayRecords.values.sorted { $0.day < $1.day },
-                dayReflections: state.dayReflections.values.sorted { $0.day < $1.day }
+                dayReflections: state.dayReflections.values.sorted { $0.day < $1.day },
+                dayDiaries: state.dayDiaries.values.sorted { $0.day < $1.day }
             )
         }
         func reminders() throws -> [Reminder] {
@@ -253,6 +255,10 @@ final class FakeStore: ClewStore, @unchecked Sendable {
             if let level = reflection.level, !DayReflection.levels.contains(level) { throw FactViolation.outOfRange }
             state.dayReflections[reflection.day] = reflection
         }
+        func dayDiaries(from: LocalDay, through: LocalDay) throws -> [DayDiary] {
+            state.dayDiaries.values.filter { $0.day >= from && $0.day <= through }.sorted { $0.day < $1.day }
+        }
+        func save(_ diary: DayDiary) throws { state.dayDiaries[diary.day] = diary }
         func save(_ note: QuickNote) throws {
             // As the trigger: a note keeps when and during what it was written.
             if let old = state.quickNotes[note.id], old.createdAt != note.createdAt

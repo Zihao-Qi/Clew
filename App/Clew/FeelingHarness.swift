@@ -174,10 +174,37 @@ extension Snapshot {
                        && frame("feelingBest:\(walk)") == nil && panelOpen())
                 try await click("feelingFace:2")
                 report("another face: the level, and the best is back", model.feeling?.level == 2 && model.feeling?.best == walk)
+
+                // A few words (SPEC, *user* 2026-12-15): typed keys, saved as typed with no
+                // Save button; Return a new line; closing keeps what was just typed.
+                func diary() throws -> String? { try store.read { try $0.dayDiaries(from: first, through: first).first?.text } }
+                report("the diary box shows under the faces, empty", frame("feelingDiary") != nil && model.diaryText.isEmpty)
+                try await click("feelingDiary")
+                for c in "Rain" { try await key(String(c), 0) }
+                try await key("\r", 36)
+                for c in "Sun" { try await key(String(c), 0) }
+                for _ in 0..<20 where try diary() != "Rain\nSun" { try await Task.sleep(for: .milliseconds(100)) }
+                report("typing saves it; Return makes a new line, the panel stays (\(String(reflecting: try diary())))",
+                       try diary() == "Rain\nSun" && panelOpen())
+                report("… and the level is untouched", try stored(first)?.level == 2)
                 try await capture(window, "panel")
+                try await key("!", 0)          // and Esc at once, before it would save by itself
                 try await key("\u{1b}", 53)
-                report("Esc closes it", !panelOpen())
+                report("Esc closes it, keeping what was just typed (\(String(reflecting: try diary())))",
+                       try !panelOpen() && diary() == "Rain\nSun!")
                 try await click("feelingButton")
+                report("opened again, the box shows it", model.diaryText == "Rain\nSun!")
+                // Closed and opened again before any refresh: the words just saved, not older.
+                model.editDiary("Rain\nSun!?")
+                model.toggleFeeling()
+                model.toggleFeeling()
+                report("closed and opened at once, it shows what was just typed (\(String(reflecting: model.diaryText)))",
+                       try panelOpen() && model.diaryText == "Rain\nSun!?" && diary() == "Rain\nSun!?")
+                model.editDiary(String(repeating: "a", count: 950))
+                for _ in 0..<20 where frame("feelingDiaryCount") == nil { try await Task.sleep(for: .milliseconds(100)) }
+                report("near 1,000 characters a count shows", frame("feelingDiaryCount") != nil)
+                model.editDiary(String(repeating: "a", count: 1001))
+                report("… and no more than 1,000 are taken", model.diaryText.count == 950)
                 model.menuClosed()
                 try await Task.sleep(for: .milliseconds(300))
                 report("the menu closing closes it", !panelOpen())
@@ -194,8 +221,9 @@ extension Snapshot {
                 report("more than 6: More… shows", frame("feelingMore") != nil)
                 try await click("feelingMore")
                 try await capture(window, "more")
+                // 330 before the diary; its box, full (6 lines, the 950 characters above), adds about 65.
                 report("… and all of them scroll, the panel short enough to fit (\(frame("feelingPanel").map { "\($0.height)" } ?? "none"))",
-                       frame("feelingScroll") != nil && (frame("feelingPanel")?.height ?? 999) < 330)
+                       frame("feelingScroll") != nil && (frame("feelingPanel")?.height ?? 999) < 410)
                 try await key("\u{1b}", 53)
 
                 // Without Next, it sits right after Note.
@@ -272,6 +300,7 @@ extension Snapshot {
                 try hClew.setFeeling(3, on: dec(15))
                 hClock.set(day: 16)
                 _ = try hClew.checkIn(itemId: try hClew.addItem(NewItem(title: "D", shape: .today)).id)
+                try hClew.setDiary("Snow all day.\nTea.", on: dec(16))
                 try hStore.write { try $0.save(DayReflection(day: dec(13), level: 2, bestItemId: nil, updatedAt: hClock.now())) }
                 hModel.refresh()
                 let hostWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 520, height: 700),
@@ -290,6 +319,7 @@ extension Snapshot {
                        f["daysFace:\(dec(15))"] != nil && f["daysClosedRing:\(dec(15))"] == nil && f["daysFaceOnly:\(dec(15))"] == nil)
                 report("… a day with a face but no ring as the face", f["daysFaceOnly:\(dec(13))"] != nil)
                 report("… and today, not answered, without one", f["daysFace:\(dec(16))"] == nil)
+                report("the selected day shows its few words", f["daysDiary:\(dec(16))"] != nil)
                 try await capture(hostWindow, "history")
                 hModel.toggleFeeling()
                 hModel.pickFeeling(4)

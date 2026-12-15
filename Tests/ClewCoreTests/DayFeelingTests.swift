@@ -91,6 +91,50 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         #expect(stored(day(14))?.level == nil)
     }
 
+    // The diary (SPEC "A few words", *user* 2026-12-15).
+    @Test func aDiaryIsTodaysNeedsNoLevelAndIsNoAnswer() throws {
+        let walk = try add("walk")
+        try clew.checkIn(itemId: walk)
+        #expect(try clew.setDiary("Rain, then sun.\nA long walk.", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)] == DayDiary(day: day(14), text: "Rain, then sun.\nA long walk.", updatedAt: at(14, 9)))
+        #expect(try feeling().diary == "Rain, then sun.\nA long walk.")
+        // Not an answer: no level row, and no evening dot opted into.
+        #expect(try stored(day(14)) == nil && feeling().level == nil)
+        clock.set(at(14, 21, 30))
+        #expect(try !invite())
+        // The same text again writes nothing new; a change replaces it.
+        #expect(try clew.setDiary("Rain, then sun.\nA long walk.", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)]?.updatedAt == at(14, 9))
+        #expect(try clew.setDiary("Sun.", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)] == DayDiary(day: day(14), text: "Sun.", updatedAt: at(14, 21, 30)))
+        // Emptied, it stays a row with no text.
+        #expect(try clew.setDiary("", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)]?.text == "")
+        // Emptying what was never written writes nothing.
+        clock.set(at(15, 9))
+        #expect(try clew.setDiary("", on: day(15)))
+        #expect(store.state.dayDiaries[day(15)] == nil)
+        // At most 1,000 characters, as the box counts them (UTF-16).
+        #expect(try clew.setDiary(String(repeating: "a", count: 1000), on: day(15)))
+        #expect(throws: ClewError.notAllowed) { try clew.setDiary(String(repeating: "a", count: 1001), on: day(15)) }
+        #expect(throws: ClewError.notAllowed) { try clew.setDiary(String(repeating: "🙂", count: 501), on: day(15)) }
+        #expect(store.state.dayDiaries[day(15)]?.text.count == 1000)
+    }
+
+    @Test func onlyTodaysDiaryIsWritten() throws {
+        #expect(try clew.setDiary("Monday.", on: day(14)))
+        // A panel opened before the rollover writes nothing after it.
+        clock.set(at(15, 4, 1))
+        #expect(try !clew.setDiary("Still Monday?", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)]?.text == "Monday." && store.state.dayDiaries[day(15)] == nil)
+        // A later day seen (the clock set back): frozen, as the level.
+        clock.set(at(16, 9))
+        try clew.recordDay(try clew.today())
+        clock.set(at(14, 10))
+        #expect(try !clew.setDiary("Changed.", on: day(14)))
+        #expect(store.state.dayDiaries[day(14)]?.text == "Monday.")
+    }
+
     @Test func theBestNeedsALevelAndAnItemDoneThatDay() throws {
         let walk = try add("walk")
         let read = try add("read")

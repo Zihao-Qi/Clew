@@ -225,6 +225,16 @@ private struct DayDetailView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: line).font(.callout).foregroundStyle(.secondary)
                 .accessibilityLabel(Text(verbatim: spokenLine))
+            // That day's few words, as written (SPEC "A few words", *user* 2026-12-15).
+            if let diary = detail.diary {
+                Text(verbatim: diary)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .padding(.vertical, 2)
+                    .debugFrame("daysDiary:\(detail.day)")
+            }
             ForEach(detail.rows) { row in
                 HStack(spacing: 8) {
                     Image(systemName: row.done ? "checkmark.circle.fill" : "circle")

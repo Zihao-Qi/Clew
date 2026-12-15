@@ -81,6 +81,8 @@ public struct DayDetail: Hashable, Sendable {
     /// has a live tick dated that day (a deleted item keeps its title).
     public var level: Int? = nil
     public var best: String? = nil
+    /// That day's diary, when it has any words (blank: nil).
+    public var diary: String? = nil
 }
 
 extension Clew {
@@ -199,6 +201,10 @@ extension Clew {
                    try r.checkIns(from: day, through: day).contains(where: { $0.itemId == best }) {
                     detail.best = try r.item(id: best)?.title
                 }
+            }
+            if let text = try r.dayDiaries(from: day, through: day).first?.text,
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                detail.diary = text
             }
             return detail
         }

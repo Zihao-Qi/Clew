@@ -82,7 +82,9 @@ The core split: **what you intend** is mutable; **what happened** is append-only
   `StepTick` (2026-11-21). (`WatchProgress` is
   latest-state; see §4.2. `DayRecord`, 2026-12-07, is a snapshot of a day's list: see
   "Days" in §6. `DayReflection`, 2026-12-13, is the day's own answer to "How did today
-  feel?": one mutable row per day, last writer wins, see §8 and SPEC.)
+  feel?": one mutable row per day, last writer wins, see §8 and SPEC. `DayDiary`,
+  2026-12-15, is that day's few words, the same way: its own row per day, in ClewCore
+  so the AI's targets cannot see it.)
 
 Everything the UI shows (today's list, the `4/6`, progress bars, levels, recaps)
 is **derived** from definitions + facts by pure Domain functions. This is not
@@ -125,6 +127,9 @@ DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON)
 ChangeLog       seq (monotonic), entity, entityId, op, at, source  (v1.1) ← for Gateway "changes since" and sync
 DayReflection   localDay (PK), level (1–5)?, bestItemId?, updatedAt
                   (2026-12-13) ← SPEC "How did today feel?": written only while its day is today
+DayDiary        localDay (PK), text (≤ 1,000 UTF-16 units, Core's rule), updatedAt
+                  (2026-12-15) ← SPEC "A few words": today only, as DayReflection; never
+                  deleted (emptied: text ""); never read by the AI (lint `diary`)
 Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 ```
 
@@ -166,7 +171,8 @@ Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
 - **Fields mutated after insert are named, with their merge policy** (see §8):
   `rating` (last writer wins by `ratedAt`), and `voidedAt`/`voidReason`
   (monotonic: once voided, stays voided). `DayReflection`'s `level` and `bestItemId`
-  are not a fact's: its row is the day's latest answer (§8).
+  are not a fact's: its row is the day's latest answer (§8); `DayDiary`'s `text` the
+  same, the day's latest words.
 - **Steps in a task (SPEC 2026-11-21).** Steps live in their own tables, not as child
   items, so nothing that lists, counts or notifies about items ever sees one; step ticks
   are not `CheckIn`s, so done/total, the ring, summaries, last week's card and Done so far
@@ -1022,6 +1028,7 @@ was false, because some fact fields change after insert.)
 | GoalRound | union by `id`; void is monotonic; the current round is the latest non-voided `startedAt` |
 | LaterReview | union by `id`; void is monotonic |
 | DayReflection | one row per `localDay`; last writer wins by `updatedAt` (equal: higher `level`, then `bestItemId`) |
+| DayDiary | one row per `localDay`; last writer wins by `updatedAt` (equal: the longer `text`, then the greater) |
 | Step | row-level last writer wins by `updatedAt`; its task never changes; tombstones |
 | QuickNote | row-level last writer wins by `updatedAt`; `createdAt` and `during*` never change; tombstones (2026-11-22) |
 | StepTick | union by `id`; void is monotonic |
