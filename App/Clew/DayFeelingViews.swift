@@ -123,12 +123,14 @@ struct FeelingPanel: View {
                 }
             }
             .padding(.horizontal, 6)
-            Text(verbatim: hovered.map(Feeling.name) ?? feeling?.level.map(Feeling.name)
-                 ?? String(localized: "How did today feel?"))
+            // Always the question, never a face's name (user, 2026-12-15): a name that
+            // followed the mouse flickered back to the question in the gaps between faces.
+            let caption = String(localized: "How did today feel?")
+            Text(verbatim: caption)
                 .font(.callout)
-                .foregroundStyle(hovered != nil || feeling?.level != nil ? .primary : .secondary)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-                .debugFrame("feelingCaption")
+                .debugFrame("feelingCaption:\(caption)")
             if let feeling, feeling.level != nil, !feeling.candidates.isEmpty {
                 Divider()
                 best(feeling)

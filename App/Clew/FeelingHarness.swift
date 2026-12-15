@@ -146,8 +146,12 @@ extension Snapshot {
 
                 try await click("feelingButton")
                 report("Today's best? waits for a level", frame("feelingBest:\(walk)") == nil)
+                let question = "feelingCaption:" + String(localized: "How did today feel?")
+                report("the caption asks the question", frame(question) != nil)
                 try await click("feelingFace:4")
                 report("a face sets today's level", try stored(first)?.level == 4 && model.feeling?.level == 4)
+                // Never a face's name (user, 2026-12-15): it flickered as the mouse crossed the gaps.
+                report("… and the caption still asks, naming no face", frame(question) != nil)
                 report("… and Today's best? shows what was done today, the priority first",
                        { () -> Bool in
                            guard let t = frame("feelingBest:\(talk)"), let w = frame("feelingBest:\(walk)"),
