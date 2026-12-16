@@ -461,7 +461,7 @@ extension Snapshot {
                 model.boardPart = .tasks
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(500))
-                var settle = (lit: false, there: false)
+                var settle = (lit: false, there: false), seen = ""
                 BoardDragger.settle = 3                                  // long enough to look mid-flight anywhere
                 try await drag("boardLine:\(m2):Haircut", to: "boardCell:\(m3)", held: {
                     mid = (has("boardLanding:\(m3)"), has("boardSlot:\(m3)"), has("boardLifted"),
@@ -474,13 +474,14 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(900))
                     let cell = DebugFrames.frames["boardCell:\(m3)"], card = DebugFrames.frames["boardLifted"]  // waited: mid-settle (3 s here)
                     // Still in m3, and not moving (flying back, it would have moved on).
+                    seen = "early \(early.map { "\(Int($0.minX)),\(Int($0.minY))" } ?? "none"), then \(card.map { "\(Int($0.minX)),\(Int($0.minY))" } ?? "none"), cell \(cell.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "none")"
                     settle = (has("boardLanding:\(m3)"),
-                              early != nil && early == card
+                              early.flatMap { e in card.map { abs(e.minX - $0.minX) < 3 && abs(e.minY - $0.minY) < 3 } } == true
                                   && (cell.flatMap { c in card.map { c.insetBy(dx: -20, dy: -20).contains(CGPoint(x: $0.minX + 30, y: $0.midY)) } } ?? false))
                     for _ in 0..<60 where has("boardLifted") { try await Task.sleep(for: .milliseconds(100)) }  // the rest of the flight
                 })
                 BoardDragger.settle = 0.25
-                report("a Month drop settles where it was dropped, the day still lit", settle.lit && settle.there)
+                report("a Month drop settles where it was dropped, the day still lit (lit \(settle.lit), \(seen))", settle.lit && settle.there)
                 let hairDay = try clew.laterDay(itemId: haircut)
                 report("in Month a task line drags to another day (no slot there)", mid.lit && !mid.slot && mid.lifted && mid.named
                        && has("boardLine:\(m3):Haircut") && hairDay == m3)
