@@ -299,6 +299,8 @@ final class AppModel {
     var boardMonth: LocalDay?
     var boardScope: BoardScope = .week
     var boardPart: BoardPart = .all
+    /// The day whose + Add task box is open: one in the window at a time (SPEC "Board").
+    var boardAdding: LocalDay?
 
     func refresh() {
         // It reads everything written so far, so a refresh still waiting is not needed.
@@ -684,6 +686,124 @@ final class AppModel {
     }
 
     func exportData() -> Data? { try? clew?.exportDocument().encoded() }
+
+    // MARK: - The Board's editing (SPEC "Board", step 4)
+
+    /// The Board's refusal line, at its foot: it goes by itself after 3 s.
+    private(set) var boardRefusal: String?
+    @ObservationIgnored private var boardRefusalClear: Task<Void, Never>?
+
+    func boardSay(_ text: String) {
+        boardRefusal = text
+        AccessibilityNotification.Announcement(text).post()
+        boardRefusalClear?.cancel()
+        boardRefusalClear = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.boardRefusal = nil
+        }
+    }
+
+    /// A Board command: refreshed when done; a refusal goes to the Board's line, in the
+    /// words the menu uses for it (`said` for the Board's own).
+    @discardableResult
+    private func boardRun(said: (ClewError) -> String? = { _ in nil }, _ command: (Clew) throws -> Void) -> Bool {
+        guard let clew else { return false }
+        do {
+            try command(clew)
+            refresh()
+            return true
+        } catch let error as ClewError {
+            boardSay(said(error) ?? Self.message(for: error))
+            return false
+        } catch {
+            boardSay(String(localized: "That didn't save. Try again."))
+            return false
+        }
+    }
+
+    /// Today's circle: what the menu's circle does (a goal +1, otherwise done ↔ undo),
+    /// asking no rating (the menu is closed). A reached goal's does nothing.
+    func boardTap(_ itemId: UUID) {
+        guard let row = row(itemId) else {
+            boardSay(String(localized: "That can't be done right now."))
+            return
+        }
+        if row.item.kind == .goal || !row.isDone {
+            guard !row.isGoalReached else { return }
+            var tick: CheckIn?
+            guard boardRun({ tick = try $0.checkIn(itemId: itemId) }), let tick else { return }
+            remember(.taskTicked, row.item, tick: tick.id)
+        } else {
+            let last = row.lastTickToday?.id
+            var undone: CheckIn?
+            if boardRun({ undone = try $0.undoToday(itemId: itemId) }), undone != nil { ai?.untick(last) }
+            if ratingPrompt?.itemId == itemId { ratingPrompt = nil }
+        }
+    }
+
+    /// A past day's habit: made up for that day, as Make up.
+    func boardMakeUp(_ itemId: UUID, day: LocalDay) {
+        if let refusal = makeUp(itemId, day: day, amount: 1) { boardSay(refusal) }
+    }
+
+    /// A past day's done habit: its ticks that day taken back (*user*, 2026-12-16), the
+    /// unsent memory of them dropped, as the menu's undo.
+    func boardTakeBack(_ itemId: UUID, day: LocalDay) {
+        var voided: [CheckIn] = []
+        guard boardRun({ voided = try $0.takeBack(itemId: itemId, day: day) }) else { return }
+        for tick in voided { ai?.untick(tick.id) }
+    }
+
+    /// + Add task: to Today, or waiting for a later day, as Add with just that text (a
+    /// link becomes a link). Nothing typed: nothing.
+    @discardableResult
+    func boardAdd(_ text: String, on day: LocalDay) -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let today = currentDay else { return false }
+        let parsed = QuickEntry.parse(text)
+        let new = day == today
+            ? NewItem(title: parsed.title, url: parsed.url, shape: .today)
+            : NewItem(title: parsed.title, url: parsed.url, shape: .later, laterDay: day)
+        return boardRun { _ = try $0.addItem(new) }
+    }
+
+    /// Today's face from the Board: picks it, or clears the one picked (as Reflect). The
+    /// column's day, never the clock's: after the rollover it is refused (review).
+    func boardFeeling(_ level: Int, on day: LocalDay) {
+        let clearing = feeling?.day == day && feeling?.level == level
+        var written = false
+        guard boardRun({ written = try $0.setFeeling(clearing ? nil : level, on: day) }) else { return }
+        if !written { boardSay(String(localized: "This day can no longer be changed.")) }
+    }
+
+    /// Today's few words from the Board (as Reflect: 1,000 characters, kept as typed),
+    /// for the column's day: after the rollover they are refused, never written onto the
+    /// next day (review). True when stored (or already so).
+    @discardableResult
+    func boardSaveDiary(_ text: String, on day: LocalDay) -> Bool {
+        guard let clew, DayDiary.fits(text) else { return false }
+        if feeling?.day == day, feeling?.diary == text { return true }
+        do {
+            if try clew.setDiary(text, on: day) {
+                if feeling?.day == day { feeling?.diary = text }
+                refresh()
+                return true
+            }
+            boardSay(String(localized: "This day can no longer be changed."))
+        } catch {
+            boardSay(String(localized: "That didn't save. Try again."))
+        }
+        return false
+    }
+
+    /// A note's → Task: a task on Today (*user*), as the Notes page's Make a task.
+    func boardMakeTask(fromNote id: UUID) {
+        let made = boardRun(said: { $0 == .notAllowed ? String(localized: "This note has changed.") : nil }) {
+            _ = try $0.makeTask(fromNote: id, in: .today)
+        }
+        // Changed elsewhere: the board reads again, so the note shows as it is (SPEC).
+        if !made { refresh() }
+    }
 
 
     /// Letting go is a win (SPEC §5), and the line says so.
@@ -1791,6 +1911,7 @@ final class AppModel {
         case .focusRunning: String(localized: "A focus timer is already running. Stop it first.")
         case .invalidMinutes(let max): String(localized: "Pick between 1 and \(max) minutes.")
         case .tooManyPriorities(let max): String(localized: "Up to \(max) priorities. Finish or unmark one first.")
+        case .tickedOnTimeline: String(localized: "Ticked on that day's timeline")
         }
     }
 

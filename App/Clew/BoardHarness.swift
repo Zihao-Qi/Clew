@@ -39,10 +39,18 @@ extension Snapshot {
                 // A week ago: a priority done, a task not, a face, words, a note, focus.
                 // Today: a habit done, words, a note. Two days on: a task waiting for it.
                 let clock = BoardClock()
-                clock.by = -7 * 86_400
+                // Two habits from two days before: one ticked the next day, one not (step 4).
+                clock.by = -9 * 86_400
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 let model = AppModel(clew: clew, notify: false)
+                let stretch = try clew.addItem(NewItem(title: "Stretch", shape: .habit(.daily))).id
+                let reading = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily))).id
+                // Stretch ticked alone the day before: taken back later, that day stays active.
+                clock.by = -8 * 86_400
+                _ = try clew.checkIn(itemId: stretch)
+                model.refresh()  // Dec 8's day record: the habits on its list
+                clock.by = -7 * 86_400
                 let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
                 _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
                 // Done after an undone one, so "done first" moves it up (review).
@@ -106,8 +114,8 @@ extension Snapshot {
                 @MainActor func shows(_ day: LocalDay) -> Bool { columns() == week(of: day) }
 
                 report("it opens on today's week, Monday to Sunday", shows(today) && has("boardHead:\(today)"))
-                report("today shows its habit done, its words and its note",
-                       has("boardTask:\(today):Walk") && has("boardDiary:\(today)") && has("boardNote:\(today):Check train times"))
+                report("today shows its habit done, its words box and its note",
+                       has("boardTask:\(today):Walk") && has("boardDiaryBox") && has("boardNote:\(today):Check train times"))
                 try await capture(window, "board-week")
                 // A later day this week or next: what waits for it, nothing else.
                 let nextWeek = !shows(ahead)
@@ -146,7 +154,9 @@ extension Snapshot {
                 report("› shows the week after", model.boardWeek == past.weekStart.adding(days: 7))
 
                 // ‹ stops at the week holding the first of the first month with anything.
-                let first = MonthGrid.month(of: past)
+                // The first day with a list: the day before `past`, Stretch's (review: on
+                // the 8th that is the month before; the day before it has an empty list).
+                let first = MonthGrid.month(of: past.adding(days: -1))
                 for _ in 0..<8 { try await press("boardPrev") }
                 report("‹ stops at the first month with anything", shows(first))
                 try await press("boardToday")
@@ -170,6 +180,157 @@ extension Snapshot {
                 for _ in 0..<20 where !has("boardTask:\(today):Buy milk") { try await Task.sleep(for: .milliseconds(100)) }
                 report("a task added in the menu shows on today's column", has("boardTask:\(today):Buy milk"))
                 _ = milk
+
+                // Working on it (SPEC "Board", step 4): today's circle, a goal's +1.
+                @MainActor func done(_ id: UUID) -> Bool { model.row(id)?.isDone == true }
+                @MainActor func pastRow(_ id: UUID, on day: LocalDay? = nil) -> DayDetail.Row? {
+                    let day = day ?? past
+                    return model.board(from: day, through: day)?.first?.rows.first { $0.item.id == id }
+                }
+                /// Keys typed into the window's focused field.
+                @MainActor func type(_ text: String, code: UInt16 = 0, flags: NSEvent.ModifierFlags = [],
+                                     settle: Bool = true) async throws {
+                    for c in text {
+                        for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                            NSApp.postEvent(NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: flags,
+                                                             timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: window.windowNumber, context: nil,
+                                                             characters: String(c), charactersIgnoringModifiers: String(c),
+                                                             isARepeat: false, keyCode: code)!, atStart: false)
+                        }
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                    if settle { try await Task.sleep(for: .milliseconds(400)) }
+                }
+                @MainActor func words() -> String? { model.board(from: today, through: today)?.first?.diary }
+                let pages = try clew.addItem(NewItem(title: "Pages", shape: .goal(target: 10))).id
+                _ = try clew.checkIn(itemId: pages)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                try await press("boardCircle:\(today):Buy milk")
+                let milkDone = done(milk)
+                try await press("boardCircle:\(today):Buy milk")
+                report("today's circle ticks and unticks, as the menu's", milkDone && !done(milk))
+                try await press("boardCircle:\(today):Pages")
+                report("a goal's circle adds one", model.row(pages)?.progressAmount == 2)
+
+                // Today's face: picked, then cleared by a second click.
+                try await press("boardPick:3")
+                let picked = model.feeling?.level == 3 && has("boardPick:3:on")
+                try await press("boardPick:3:on")
+                report("today's face is picked, and cleared again", picked && model.feeling?.level == nil)
+                // Today's words, typed in the box: saved once typing stops.
+                try await press("boardDiaryBox")
+                try await type(String(UnicodeScalar(0xF701)!), code: 125, flags: [.command, .numericPad, .function])
+                try await type("!")
+                try await Task.sleep(for: .milliseconds(900))
+                report("today's words typed on the Board are saved", words() == "Rain\nSun!")
+                // Then changed in Reflect: the box going away writes nothing over them (review).
+                _ = try clew.setDiary("Evening", on: today)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                try await show(.notes)
+                try await show(.all)
+                report("words saved elsewhere later are not written over", words() == "Evening")
+                // Typed, then All → Diary: the box is taller there, the words kept (review).
+                try await press("boardDiaryBox")
+                try await type(String(UnicodeScalar(0xF701)!), code: 125, flags: [.command, .numericPad, .function])
+                try await type(".", settle: false)
+                let shortBox = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
+                try await show(.diary)
+                report("switching to Diary keeps the words typed and makes the box taller",
+                       words() == "Evening." && (DebugFrames.frames["boardDiaryBox"]?.height ?? 0) > shortBox)
+                try await show(.all)
+                try await Task.sleep(for: .milliseconds(600))
+
+                // + Add task, typed: Return adds and keeps the box, Escape closes it.
+                @MainActor func titled(_ title: String) -> Bool { model.today?.rows.contains { $0.item.title == title } == true }
+                try await press("boardAdd:\(today)")
+                try await type("Water the plants")
+                try await type("\r", code: 36)
+                report("Return adds today's task to Today and keeps the box open",
+                       titled("Water the plants") && has("boardTask:\(today):Water the plants") && has("boardAddField:\(today)"))
+                try await type("\u{1b}", code: 53)
+                report("Escape closes the box", model.boardAdding == nil && !has("boardAddField:\(today)"))
+                // One box at a time (next week's Monday, then Tuesday: any weekday, review);
+                // a later day's task waits for it.
+                let nextMonday = today.weekStart.adding(days: 7), nextTuesday = nextMonday.adding(days: 1)
+                try await press("boardNext")
+                try await press("boardAdd:\(nextMonday)")
+                let mondayBox = has("boardAddField:\(nextMonday)")
+                try await press("boardAdd:\(nextTuesday)")
+                report("+ Add task opens one box at a time",
+                       mondayBox && model.boardAdding == nextTuesday && has("boardAddField:\(nextTuesday)")
+                           && !has("boardAddField:\(nextMonday)"))
+                try await type("Ring Sam")
+                try await type("\r", code: 36)
+                report("added on a later day it waits for that day, not on Today",
+                       has("boardTask:\(nextTuesday):Ring Sam") && !titled("Ring Sam"))
+                try await type("\u{1b}", code: 53)
+                try await press("boardPrev")
+
+                // A refusal: a short line at the foot that goes by itself.
+                model.boardAdd(String(repeating: "a", count: 300), on: today)
+                try await Task.sleep(for: .milliseconds(300))
+                let said = has("boardRefusal") && model.boardRefusal != nil
+                try await Task.sleep(for: .milliseconds(3_300))
+                report("a refusal shows at the foot, then goes", said && model.boardRefusal == nil && !has("boardRefusal"))
+
+                // The rollover while typing: the words stay their day's, never the next day's;
+                // an open + Add task box closes (SPEC "Board", step 4).
+                let tomorrow = today.adding(days: 1)
+                try await press("boardDiaryBox")
+                try await type("?", settle: false)
+                clock.by = 86_400  // at once: well before the 0.5 s save (review)
+                try await Task.sleep(for: .milliseconds(900))
+                report("words typed before the rollover never go onto the next day",
+                       model.board(from: tomorrow, through: tomorrow)?.first?.diary == nil && model.boardRefusal != nil)
+                // Back to today, read again (a save above may have read the next day).
+                clock.by = 0
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                try await press("boardAdd:\(today)")
+                clock.by = 86_400
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                report("the rollover closes an open + Add task box", model.boardAdding == nil)
+                clock.by = 0
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(3_300))
+
+                // A note's → Task: a task on Today; the note then reads → Today.
+                try await press("boardMakeTask:Check train times")
+                report("a note's → Task makes a task on Today",
+                       model.today?.rows.contains { $0.item.title == "Check train times" } == true
+                           && has("boardNoteState:Check train times") && !has("boardMakeTask:Check train times"))
+                // A note changed first elsewhere: refused, and the board reads again (SPEC).
+                let gone = try clew.addNote("Book the table")
+                try clew.setNoteDone(id: gone.id, true)
+                try await Task.sleep(for: .milliseconds(400))
+                let readsBefore = model.refreshes
+                model.boardMakeTask(fromNote: gone.id)
+                report("a note changed elsewhere: \"This note has changed.\", and the board reads again",
+                       model.boardRefusal == String(localized: "This note has changed.") && model.refreshes == readsBefore + 1)
+                try await Task.sleep(for: .milliseconds(3_300))
+
+                // A past day's habit: made up, taken back; ticked on the day: taken back too.
+                try await press("boardPrev")
+                let fixed = !has("boardCircle:\(past):Plan the trip") && !has("boardCircle:\(past):Call the bank")
+                try await press("boardCircle:\(past):Read")
+                let madeUp = pastRow(reading)?.done == true
+                try await press("boardCircle:\(past):Read")
+                report("a past habit is made up, and taken back", madeUp && pastRow(reading)?.done == false)
+                report("a past day's other rows have no circle to click", fixed)
+                try await capture(window, "board-edit-past")
+                // Stretch, ticked alone on its day: taken back, and that day stays active.
+                let lone = past.adding(days: -1)
+                if !shows(lone) { try await press("boardPrev") }
+                let activeBefore = try clew.activeDays().last14
+                try await press("boardCircle:\(lone):Stretch")
+                report("a past habit ticked on the day is taken back; the day stays active",
+                       try pastRow(stretch, on: lone)?.done == false && clew.activeDays().last14 == activeBefore)
+                try await press("boardToday")
+                try await capture(window, "board-edit-today")
 
                 // The menu's calendar button, right before the gear.
                 let menu = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 340, height: 900),

@@ -58,6 +58,61 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(try clew.activeDays().last7 == 0)                       // not a day Clew was used
     }
 
+    /// The Board's take back (SPEC "Board", step 4, *user* 2026-12-16): every live tick
+    /// of a habit that day, made on the day or added later, voided; the day stays active
+    /// for the one made on it; the habit can then be made up again.
+    @Test func aPastHabitsTicksAreTakenBackAndItsDayStaysActive() throws {
+        let walk = try add("walk", .habit(.daily))
+        let read = try add("read", .habit(.daily))
+        clock.set(at(10, 9))
+        let own = try clew.checkIn(itemId: walk)                         // on Tuesday itself
+        _ = try clew.checkIn(itemId: read)
+        clock.set(at(13, 9))
+        let late = try clew.makeUp(itemId: walk, day: day(11))
+        #expect(try perDay(walk) == [day(10): 1, day(11): 1])
+        #expect(try clew.takeBack(itemId: walk, day: day(10)).map(\.id) == [own.id])
+        #expect(try clew.takeBack(itemId: walk, day: day(11)).map(\.id) == [late.id])
+        #expect(try perDay(walk).isEmpty)
+        #expect(try perDay(read) == [day(10): 1])                         // only that habit
+        #expect(store.state.checkIns[own.id]?.isVoided == true && store.state.checkIns[own.id] != nil)
+        #expect(try clew.activeDays().last7 == 1)                         // Tuesday: Clew was used
+        // Nothing left that day: nothing to take back; made up again, it counts there.
+        #expect(throws: ClewError.checkInNotFound) { try clew.takeBack(itemId: walk, day: day(10)) }
+        _ = try clew.makeUp(itemId: walk, day: day(10))
+        #expect(try perDay(walk) == [day(10): 1])
+    }
+
+    @Test func takeBackKeepsToAHabitsMakeUpDays() throws {
+        let walk = try add("walk", .habit(.daily))
+        let task = try add("call", .today)
+        let goal = try add("pages", .goal(target: 50))
+        clock.set(at(10, 9))
+        _ = try clew.checkIn(itemId: task)
+        _ = try clew.checkIn(itemId: goal)
+        _ = try clew.checkIn(itemId: walk)
+        clock.set(at(13, 9))
+        #expect(throws: ClewError.notAllowed) { try clew.takeBack(itemId: task, day: day(10)) }       // not a habit
+        #expect(throws: ClewError.notAllowed) { try clew.takeBack(itemId: goal, day: day(10)) }       // a goal neither
+        #expect(throws: ClewError.notAllowed) { try clew.takeBack(itemId: walk, day: day(8)) }        // before it was made
+        #expect(throws: ClewError.notAllowed) { try clew.takeBack(itemId: walk, day: day(13)) }       // today: the menu's undo
+        try clew.archive(itemId: walk)
+        #expect(throws: ClewError.notAllowed) { try clew.takeBack(itemId: walk, day: day(10)) }       // archived
+        #expect(try perDay(walk) == [day(10): 1] && (try perDay(task)) == [day(10): 1])
+    }
+
+    /// A tick recorded by a block on that day's timeline is not taken back: nothing changes.
+    @Test func aTickMadeByThatDaysTimelineIsNotTakenBack() throws {
+        let walk = try add("walk", .habit(.daily))
+        clock.set(at(10, 9))
+        let own = try clew.checkIn(itemId: walk)
+        let byBlock = CheckIn(id: UUID(), itemId: walk, localDay: day(10), at: at(10, 10), timeZoneId: "America/New_York",
+                              source: .timeline)
+        try store.write { try $0.insert(byBlock) }
+        clock.set(at(13, 9))
+        #expect(throws: ClewError.tickedOnTimeline) { try clew.takeBack(itemId: walk, day: day(10)) }
+        #expect(store.state.checkIns[own.id]?.isVoided == false && store.state.checkIns[byBlock.id]?.isVoided == false)
+    }
+
     @Test func aHabitTickedOnTheDayCannotBeMadeUp() throws {
         let walk = try add("walk", .habit(.daily))
         clock.set(at(10, 20))

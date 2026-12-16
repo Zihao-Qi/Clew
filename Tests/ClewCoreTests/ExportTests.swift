@@ -18,7 +18,8 @@ private func local(_ y: Int, _ m: Int, _ d: Int, _ h: Int) -> Date {
         let goal = try clew.addItem(NewItem(title: "g", shape: .goal(target: 99)))
         // The 14 days ending Nov 16 start Nov 3; the 7 days start Nov 10.
         // Nov 2 (outside), Nov 3 (first of 14), Nov 9 (outside 7), Nov 10 (first of 7),
-        // Nov 16 twice (one day), Nov 15 voided only (not active), Nov 17 (a future day,
+        // Nov 16 twice (one day), Nov 15 voided only (still active: Clew was used that day,
+        // SPEC "Board" step 4, user 2026-12-16), Nov 17 (a future day,
         // e.g. after flying west; not counted).
         for (d, h) in [(2, 10), (3, 10), (9, 10), (10, 10), (16, 9), (17, 10)] {
             clock.set(local(2026, 11, d, h))
@@ -30,7 +31,7 @@ private func local(_ y: Int, _ m: Int, _ d: Int, _ h: Int) -> Date {
         let voided = try clew.checkIn(itemId: habit.id)
         try clew.voidCheckIn(id: voided.id, reason: "undo")
         clock.set(local(2026, 11, 16, 20))
-        #expect(try clew.activeDays() == ActiveDays(last7: 2, last14: 4))
+        #expect(try clew.activeDays() == ActiveDays(last7: 3, last14: 5))
     }
 }
 

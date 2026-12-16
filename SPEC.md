@@ -746,8 +746,9 @@ stopped daily use, not adding features.
       included, by their days: the nth.
     - **1,000 active days:** the 1,000th distinct day counted by Progress › Active days,
       over all history through today, not just the last 7 or 14 days. A live check-in
-      (including YouTube, X and Articles) or a standing step tick counts; a check-in
-      added later does not. Many ticks in a day still count once. Gaps of any length
+      (including YouTube, X and Articles) or a standing step tick counts, and a
+      check-in made on its day still counts when undone or taken back later (*user*,
+      2026-12-16: Clew was used that day); a check-in added later does not. Many ticks in a day still count once. Gaps of any length
       are fine. One lifetime Daruma, 永 (enduring), not one per item or per year.
     - **30 or 100 days looked back:** the distinct days with a level ("How did today
       feel?"), through today: the nth, in all, never in a row. A day answered and then
@@ -1022,14 +1023,67 @@ stopped daily use, not adding features.
     shown, else the month's first week. VoiceOver reads each cell as its Week head
     ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
     that shows its week.
-  - **Working on it (step 4, Week; written in full before it is built):** today's
-    column takes what the menu and Reflect take: ticking its rows, the five faces and
-    the few words (as Reflect: only today), **+ Add task** (to Today; on a later day,
-    a task waiting for that day, as Add with "On a day"). A past day's habit can be
-    ticked to make it up for that day (as Make up; only a habit, within its make-up
-    days); nothing else on a past day changes. A note's **→ Task** makes it a task on
-    Today (as the Notes page's Make a task). Every refusal says why, in a short line
-    that goes by itself.
+  - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
+    design review):** Month stays read only (a click shows the week). In Week, the
+    Board calls the same Clew actions as the menu, Reflect, Make up and Notes, and shows
+    their own refusal texts; what it adds is said here.
+    - **Today's tasks** (Tasks and All): a card's circle does what the row's circle
+      does in the menu. A task, link, video or habit: done, and a done one undone (the
+      latest of today's ticks voided, as the menu's undo). A goal: +1 each click, its
+      card showing its count after the title ("3/30"); a reached goal's circle shows ✓
+      and does nothing (its choices are in the menu); the Board has no "−" (the menu's
+      undoes). No rating is asked on the Board (the menu is closed; the row's rating
+      stays there, on hover, as usual). The rest of the card does nothing (step 5 drags).
+    - **Today's face and words** (Diary and All, only today, as Reflect): the five faces
+      in a row under the head (a click picks one, a click on the picked one clears it);
+      the words in a text box ("A few words about today", 1,000 characters, the count
+      from 900 as Reflect, kept as typed), saved 0.5 s after typing stops and at once
+      when the box goes (the window closes, or the view, part or week changes). The
+      best (★) is shown, picked only in Reflect (*user*). If Clew refuses (the clock set
+      back, the day already over): "This day can no longer be changed."
+    - **+ Add task** (Tasks and All) under today's tasks and under every later day's
+      Planned (shown on an empty later day too, the heading with only the button): a
+      one-line box; one box open in the window at a time. Return with text adds it as
+      the menu's Add does with just that text (a link becomes a link, as Add) and leaves
+      the box open for the next; Return with nothing does nothing; Escape or clicking
+      away closes it and drops what was typed. Today's adds to Today; a later day's adds
+      a task waiting for that day (as Add with "On a day"). The box closes at the
+      rollover. Add's refusals as Add's (too long, and so on). Past days have none.
+    - **A past day's habit** (Tasks and All): its circle can be clicked only for a habit
+      that can be made up (not paused, archived, deleted or a collection's) and only on
+      its make-up days (from its creation day to yesterday); other past rows (once
+      tasks, links, goals, those habits) and a later day's rows cannot be clicked.
+      - **Not done:** made up for that day, as Make up (its refusals as Make up's).
+      - **Done:** **taken back** (*user*, 2026-12-16: the circle toggles both ways):
+        every live tick of it that day is voided, never deleted, those added later and
+        those made on the day itself; a block recorded with an added-later one goes, as
+        Remove. A tick recorded by a block on that day's timeline is not taken back
+        (past timelines stay read only): "Ticked on that day's timeline", and nothing
+        changes. Unsent memory of those ticks is dropped, as the menu's undo; what the AI
+        was already sent stays.
+      - **What follows:** everything counted from ticks follows (History's ring and
+        counts, the heatmap, days done, Done so far, the Daruma shelf, Progress). A badge
+        lost and earned again shows no moment again (moments are once ever). Last week's
+        card, once shown, is not shown again. A habit taken back on a day of this week
+        may be due on Today again (as if not ticked that day). Days' records stay as
+        they were (the rows a day had do not change). **Active days do not drop:** a
+        tick made on its day counts there even when undone or taken back later (see
+        Progress, *user*, 2026-12-16).
+    - **A note's → Task** (Notes and All, any day): on an open note, always shown; it
+      makes the note a task on Today (*user*; as the Notes page's Make a task). A note
+      made a task reads "→ Today" or "→ Later" there instead, faint, as on the Notes
+      page; a note done without a task reads "Done", faint. If the note changed
+      elsewhere first: "This note has changed." and the board reads again.
+    - **Refusals** say why in a short line at the window's foot that goes by itself after
+      3 s, never red, and VoiceOver announces it.
+    - **Settings › History** reads again after every refresh too (as the Board), so a
+      day taken back on the Board shows there at once when both are open.
+    - **VoiceOver:** today's circle: "Mark Walk done" / "Mark Walk not done"; a goal's
+      "Add one to Read, 3 of 30", reached "Read, reached"; a past habit's "Make up Walk
+      for Tue, Dec 8" / "Take back Walk on Tue, Dec 8"; a circle that cannot be clicked
+      is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
+      Dec 17", its box the same. A note's button: "Make a task on Today". The faces as
+      Reflect's. Each card stays one element with its circle a separate button.
   - **Moving (step 5; written in full before it is built):** a task that can have a
     day (a once task or link, not ticked) drags between today and later days, in Week
     and in Month: to a later day it waits for that day (as "On a day"), to today it

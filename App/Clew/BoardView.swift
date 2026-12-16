@@ -56,6 +56,21 @@ struct BoardView: View {
             case .month: month
             }
         }
+        // Refusals (SPEC "Board", step 4): a short line at the foot that goes by itself.
+        .overlay(alignment: .bottom) {
+            if let refusal = model.boardRefusal {
+                Text(verbatim: refusal)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 14)
+                    .transition(.opacity)
+                    .debugFrame("boardRefusal")
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.boardRefusal)
         .frame(minWidth: 900, minHeight: 560)
         // Not restored at launch, as Settings: a menu bar app shows no window then.
         .background(NonRestorableWindow(ref: ownWindow))
@@ -64,6 +79,8 @@ struct BoardView: View {
         // menu, another Mac) and the rollover refresh the model; a window brought forward is
         // already current, so it needs no read of its own.
         .onChange(of: model.refreshGeneration) { _, _ in read() }
+        // The + Add task box closes at the rollover (SPEC "Board", step 4).
+        .onChange(of: model.today?.day) { _, _ in model.boardAdding = nil }
     }
 
     // MARK: - The top bar
@@ -117,7 +134,7 @@ struct BoardView: View {
         HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element.day) { i, day in
                 if i > 0 { Divider() }
-                BoardColumn(day: day, part: model.boardPart, today: today ?? day.day)
+                BoardColumn(model: model, day: day, part: model.boardPart, today: today ?? day.day)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -216,15 +233,23 @@ struct BoardView: View {
 
 /// One day of the week (SPEC "Board": Week).
 private struct BoardColumn: View {
+    let model: AppModel
     let day: BoardDay
     let part: BoardPart
     let today: LocalDay
+
+    /// Today's words as typed, until saved and read back.
+    @State private var diaryDraft: String?
+    @State private var diarySave: Task<Void, Never>?
+    @State private var newTask = ""
+    @FocusState private var addFocused: Bool
 
     private var isToday: Bool { day.when == .today }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
+            if isToday, part.showsDiary { faces }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     content
@@ -274,7 +299,9 @@ private struct BoardColumn: View {
     @ViewBuilder
     private var content: some View {
         if part.showsDiary {
-            if let words = day.diary {
+            if isToday {
+                diaryBox
+            } else if let words = day.diary {
                 Text(verbatim: words)
                     .font(.system(size: 12.5))
                     .fixedSize(horizontal: false, vertical: true)
@@ -287,13 +314,16 @@ private struct BoardColumn: View {
                 quiet(Text("No words this day."))
             }
         }
-        if part.showsTasks, !day.rows.isEmpty {
+        // Today and later days always: + Add task is there (SPEC "Board", step 4).
+        if part.showsTasks, !day.rows.isEmpty || day.when != .past {
             VStack(alignment: .leading, spacing: 4) {
                 sectionTitle(day.when == .later ? Text("Planned") : Text("Tasks"))
                 ForEach(day.cards) { row in
-                    BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best)
+                    BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best,
+                                  goal: goalCount(row), circle: circle(for: row))
                         .debugFrame("boardTask:\(day.day):\(row.item.title)")
                 }
+                if day.when != .past { adding }
             }
         }
         if part.showsNotes {
@@ -301,7 +331,8 @@ private struct BoardColumn: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if part == .all { sectionTitle(Text("Notes")) }
                     ForEach(day.notes) { note in
-                        BoardNoteCard(note: note).debugFrame("boardNote:\(day.day):\(note.text)")
+                        BoardNoteCard(note: note) { model.boardMakeTask(fromNote: note.id) }
+                            .debugFrame("boardNote:\(day.day):\(note.text)")
                     }
                 }
             } else if part == .notes, day.when == .past {
@@ -316,6 +347,167 @@ private struct BoardColumn: View {
         }
         if part == .all, day.when == .past, day.isEmpty {
             quiet(Text("Nothing recorded."))
+        }
+    }
+
+    // MARK: Working on it (SPEC "Board", step 4)
+
+    /// Today's five faces, as Reflect's: a click picks one, on the picked one clears it.
+    private var faces: some View {
+        HStack(spacing: 2) {
+            ForEach(1...5, id: \.self) { level in
+                let picked = day.level == level
+                Button { model.boardFeeling(level, on: day.day) } label: {
+                    FeelingFace(level: level, size: 19)
+                        .padding(3)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(picked ? Color.primary.opacity(0.12) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: Feeling.name(level)))
+                .accessibilityAddTraits(picked ? .isSelected : [])
+                .accessibilityHint(picked ? Text("Click again to clear") : Text(verbatim: ""))
+                .debugFrame("boardPick:\(level)\(picked ? ":on" : "")")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
+    }
+
+    /// Today's few words: Reflect's box, saved half a second after typing stops and when
+    /// the box goes (the window closes, the view, part or week changes).
+    private var diaryBox: some View {
+        let text = diaryDraft ?? storedWords
+        return VStack(alignment: .trailing, spacing: 2) {
+            // Diary: taller, the words are all it shows (SPEC "Board": the parts).
+            NoteEditorField(text: Binding(get: { diaryDraft ?? storedWords }, set: { type($0) }),
+                            placeholder: String(localized: "A few words about today…"),
+                            maxLines: part == .diary ? 20 : 8, maxLength: DayDiary.maxLength,
+                            font: NSFont.systemFont(ofSize: 12.5),
+                            returnMakesNewLine: true, takesFocus: false, minLines: part == .diary ? 8 : 3,
+                            onSubmit: {}, onCancel: {})
+                .padding(6)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityLabel(Text("A few words about today"))
+                .debugFrame("boardDiaryBox")
+            if text.utf16.count >= DayDiary.maxLength - 100 {
+                Text(verbatim: "\(text.utf16.count)/\(DayDiary.maxLength)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onDisappear { saveDiary() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveDiary() }
+        // Made again when its height changes (Diary ↔ All): the field keeps its least
+        // height from when it was made. Last, so the old one's onDisappear saves (review).
+        .id(part == .diary)
+    }
+
+    /// The words as stored: the model's, set at once when the Board saves (no flash of
+    /// the older text before the board reads again).
+    private var storedWords: String {
+        model.feeling?.day == day.day ? (model.feeling?.diary ?? "") : (day.diary ?? "")
+    }
+
+    private func type(_ text: String) {
+        guard DayDiary.fits(text) else { return }
+        diaryDraft = text
+        diarySave?.cancel()
+        diarySave = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            saveDiary()
+        }
+    }
+
+    private func saveDiary() {
+        diarySave?.cancel()
+        diarySave = nil
+        guard let text = diaryDraft else { return }
+        model.boardSaveDiary(text, on: day.day)
+        // Saved or refused, the draft goes: the box shows what is stored (review: a draft
+        // left behind wrote over words saved later in Reflect). Typed since: kept.
+        if diaryDraft == text { diaryDraft = nil }
+    }
+
+    /// + Add task: one box in the window at a time; Return adds and keeps it open,
+    /// Escape or clicking away closes it and drops what was typed.
+    @ViewBuilder
+    private var adding: some View {
+        if model.boardAdding == day.day {
+            TextField(text: $newTask, prompt: Text("New task")) { Text(addLabel) }
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12.5))
+                .focused($addFocused)
+                .onSubmit {
+                    if model.boardAdd(newTask, on: day.day) { newTask = "" }
+                    addFocused = true
+                }
+                .onExitCommand { closeAdding() }
+                .onChange(of: addFocused) { _, focused in if !focused { closeAdding() } }
+                .onAppear { DispatchQueue.main.async { addFocused = true } }
+                .accessibilityLabel(Text(addLabel))
+                .debugFrame("boardAddField:\(day.day)")
+        } else {
+            Button {
+                newTask = ""
+                model.boardAdding = day.day
+            } label: {
+                Label("Add task", systemImage: "plus").font(.system(size: 12))
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
+            .accessibilityLabel(Text(addLabel))
+            .debugFrame("boardAdd:\(day.day)")
+        }
+    }
+
+    private func closeAdding() {
+        newTask = ""
+        if model.boardAdding == day.day { model.boardAdding = nil }
+    }
+
+    private var addLabel: LocalizedStringResource {
+        isToday ? "Add a task for today" : "Add a task for \(day.day.shortLabel)"
+    }
+
+    /// A goal's count on today's card (shown "3/30", read "3 of 30").
+    private func goalCount(_ row: DayDetail.Row) -> BoardTaskCard.Goal? {
+        guard isToday, row.item.kind == .goal, let target = row.item.progress.target,
+              let live = model.row(row.item.id) else { return nil }
+        return .init(done: live.progressAmount, target: target)
+    }
+
+    /// What a card's circle does, if anything (SPEC "Board", step 4): today's as the
+    /// menu's; a past day's habit made up or taken back, on its make-up days only.
+    private func circle(for row: DayDetail.Row) -> BoardTaskCard.Circle? {
+        circleAction(for: row).map { c in
+            BoardTaskCard.Circle(label: c.label, key: "boardCircle:\(day.day):\(row.item.title)", action: c.action)
+        }
+    }
+
+    private func circleAction(for row: DayDetail.Row) -> BoardTaskCard.Circle? {
+        let id = row.item.id, title = row.item.title
+        switch day.when {
+        case .today:
+            if row.item.kind == .goal {
+                if model.row(id)?.isGoalReached == true { return nil }
+                let n = goalCount(row).map { String(localized: "\($0.done) of \($0.target)") } ?? ""
+                return .init(label: String(localized: "Add one to \(title), \(n)")) { model.boardTap(id) }
+            }
+            return .init(label: row.done ? String(localized: "Mark \(title) not done") : String(localized: "Mark \(title) done")) {
+                model.boardTap(id)
+            }
+        case .past:
+            guard row.item.kind == .habit, model.makeUpDays(row.item)?.contains(day.day) == true else { return nil }
+            let date = day.day.shortLabel
+            return row.done
+                ? .init(label: String(localized: "Take back \(title) on \(date)")) { model.boardTakeBack(id, day: day.day) }
+                : .init(label: String(localized: "Make up \(title) for \(date)")) { model.boardMakeUp(id, day: day.day) }
+        case .later:
+            return nil
         }
     }
 
@@ -573,18 +765,45 @@ private struct BoardMonthCell: View {
 }
 
 /// A task on the board, drawn as History's rows are (SPEC "Board": Tasks).
-private struct BoardTaskCard: View {
+struct BoardTaskCard: View {
+    /// A circle that does something, and what VoiceOver calls it.
+    struct Circle {
+        let label: String
+        /// Its debug key ("boardCircle:<day>:<title>").
+        var key = ""
+        let action: () -> Void
+    }
+
     let row: DayDetail.Row
     let when: BoardDay.When
     let isBest: Bool
+    /// A goal on today's card: its count.
+    struct Goal {
+        let done: Int
+        let target: Int
+        var reached: Bool { done >= target }
+    }
+    var goal: Goal? = nil
+    var circle: Circle? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 12))
-                .foregroundStyle(row.priority ? PriorityGold.color : row.done ? Color.accentColor : Color.secondary)
-            (isBest ? Text(Image(systemName: "star.fill")).foregroundStyle(PriorityGold.color) + Text(verbatim: " ") : Text(verbatim: ""))
-                + Text(row.item.title)
+            if let circle {
+                Button(action: circle.action) { mark.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: circle.label))
+                    .debugFrame(circle.key)
+            } else {
+                mark.accessibilityHidden(true)
+            }
+            Group {
+                (isBest ? Text(Image(systemName: "star.fill")).foregroundStyle(PriorityGold.color) + Text(verbatim: " ") : Text(verbatim: ""))
+                    + Text(row.item.title)
+                    + (goal.map { Text(verbatim: "  \($0.done)/\($0.target)").foregroundStyle(.secondary).font(.system(size: 11).monospacedDigit()) }
+                        ?? Text(verbatim: ""))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: spoken))
             Spacer(minLength: 0)
             if row.item.kind == .habit {
                 Image(systemName: "arrow.clockwise")
@@ -600,12 +819,22 @@ private struct BoardTaskCard: View {
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BoardCardBackground())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: spoken))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var mark: some View {
+        Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 12))
+            .foregroundStyle(row.priority ? PriorityGold.color : row.done ? Color.accentColor : Color.secondary)
     }
 
     private var spoken: String {
         var parts = [row.item.title]
+        // A reached goal: "Read, reached" (SPEC "Board": VoiceOver).
+        if let goal {
+            if goal.reached { return row.item.title + ", " + String(localized: "reached") }
+            parts.append(String(localized: "\(goal.done) of \(goal.target)"))
+        }
         if row.priority { parts.append(String(localized: "priority")) }
         if isBest { parts.append(String(localized: "best")) }
         if row.item.kind == .habit { parts.append(String(localized: "habit")) }
@@ -617,23 +846,47 @@ private struct BoardTaskCard: View {
 /// A note on the board: its text, then its time and what it was written during.
 private struct BoardNoteCard: View {
     let note: QuickNote
+    /// → Task: a task on Today (SPEC "Board", step 4).
+    let makeTask: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: note.text)
-                .font(.system(size: 12))
-                .lineLimit(6)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: line)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: note.text)
+                    .font(.system(size: 12))
+                    .lineLimit(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: line)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: note.text + ", " + line))
+            Spacer(minLength: 0)
+            if note.isOpen {
+                Button(action: makeTask) { Text(verbatim: "→ ") + Text("Task") }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11))
+                    .accessibilityLabel(Text("Make a task on Today"))
+                    .debugFrame("boardMakeTask:\(note.text)")
+            } else if let state {
+                state.font(.system(size: 11)).foregroundStyle(.tertiary).debugFrame("boardNoteState:\(note.text)")
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BoardCardBackground())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: note.text + ", " + line))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A note made a task: where it went; done without one: Done (as the Notes page).
+    private var state: Text? {
+        switch note.madeTo {
+        case .today: Text(verbatim: "→ ") + Text("Today")
+        case .later: Text(verbatim: "→ ") + Text("Later")
+        case nil: note.doneAt != nil ? Text("Done") : nil
+        }
     }
 
     private var line: String {
