@@ -243,6 +243,7 @@ M = [
     ("Board month All lists tasks", A + "BoardView.swift", "if part == .tasks || (part == .all && day.when == .later) {", "if part.showsTasks {", BOARD),
     ("Board month Tasks shows words", A + "BoardView.swift", "if part == .all, let words = day.diary {", "if let words = day.diary {", BOARD),
     ("Board month counts in Tasks", A + "BoardView.swift", "        guard part == .all else { return nil }\n", "        guard part.showsTasks else { return nil }\n", BOARD),
+    ("Board month tasks in day order", A + "BoardView.swift", "for row in day.when == .later ? day.rows : day.cards {", "for row in day.rows {", BOARD),
     ("Board month no notes", A + "BoardView.swift", "        if part == .notes {\n            for note in day.notes {", "        if false {\n            for note in day.notes {", BOARD),
     ("Board to Month ignores the week", A + "BoardView.swift", "model.boardMonth = MonthGrid.month(of: isTodaysWeek ? today : (shown ?? today))", "model.boardMonth = MonthGrid.month(of: today)", BOARD),
     ("Board to Week ignores the month", A + "BoardView.swift", "model.boardWeek = isTodaysMonth ? today.weekStart : (model.boardMonth ?? today).weekStart", "model.boardWeek = today.weekStart", BOARD),

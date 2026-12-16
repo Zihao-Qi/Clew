@@ -45,7 +45,10 @@ extension Snapshot {
                 let model = AppModel(clew: clew, notify: false)
                 let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
                 _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
+                // Done after an undone one, so "done first" moves it up (review).
+                let post = try clew.addItem(NewItem(title: "Post the letter", shape: .today)).id
                 _ = try clew.checkIn(itemId: plan)
+                _ = try clew.checkIn(itemId: post)
                 model.refresh()
                 let past = clew.currentDay()
                 _ = try clew.addNote("Ask about the folder")
@@ -224,11 +227,11 @@ extension Snapshot {
                            && has("boardCellCounts:\(past)") && !has("boardLine:\(past):Plan the trip"))
                 try await capture(window, "board-month-all")
                 try await show(.tasks)
-                let planLine = DebugFrames.frames["boardLine:\(past):Plan the trip"]
+                let postLine = DebugFrames.frames["boardLine:\(past):Post the letter"]
                 let bankLine = DebugFrames.frames["boardLine:\(past):Call the bank"]
                 report("Tasks: the ring alone, each task, done first",
                        has("boardCellRing:\(past)") && !has("boardCellFace:\(past)") && !has("boardLine:\(past):words")
-                           && (planLine.flatMap { p in bankLine.map { p.minY < $0.minY } } ?? false)
+                           && (postLine.flatMap { p in bankLine.map { p.minY < $0.minY } } ?? false)
                            && has("boardMonthLine") && !has("boardCellCounts:\(past)"))
                 try await show(.diary)
                 report("Diary: the face alone and the words",
@@ -245,7 +248,10 @@ extension Snapshot {
                 try await press("boardToday")
                 report("Month: Today comes back to today's month", model.boardMonth == thisMonth)
                 try await press("boardNext")
-                report("Month: › shows the next month", model.boardMonth == MonthGrid.adding(1, to: thisMonth))
+                // Every day of a month: this one's or the next's has more than 28 (review).
+                let nextMonth = MonthGrid.adding(1, to: thisMonth)
+                report("Month: › shows the next month, all its days",
+                       model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year))
                 try await press("boardToday")
 
                 // A full cell: what fits, then "+N more" (user, 2026-12-16).

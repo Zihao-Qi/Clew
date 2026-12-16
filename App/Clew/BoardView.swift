@@ -445,9 +445,9 @@ private struct BoardMonthCell: View {
     let today: LocalDay
     let open: () -> Void
 
-    struct Line: Identifiable {
-        /// Its debug key ("words", or the task's or note's text).
-        let id: String
+    struct Line {
+        /// Its debug key ("words", or the task's or note's text; two may share one).
+        let key: String
         let text: String
         let spoken: String
         let style: AnyShapeStyle
@@ -494,7 +494,7 @@ private struct BoardMonthCell: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
+        // A button still, its label in place of its content (as History's day cells).
         .accessibilityLabel(Text(verbatim: spoken))
         .accessibilityHint(Text("Shows its week"))
         .debugFrame("boardCell:\(day.day)")
@@ -507,16 +507,17 @@ private struct BoardMonthCell: View {
             let fit = max(0, Int(g.size.height / Self.lineHeight))
             let shown = all.count <= fit ? all.count : max(0, fit - 1)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(all.prefix(shown)) { line in
+                ForEach(Array(all.prefix(shown).enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line.text)
                         .font(.system(size: 11.5))
                         .foregroundStyle(line.style)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .frame(height: Self.lineHeight, alignment: .leading)
-                        .debugFrame("boardLine:\(day.day):\(line.id)")
+                        .debugFrame("boardLine:\(day.day):\(line.key)")
                 }
-                if shown < all.count {
+                // Not even "+N more" fits in a cell this short: nothing (review).
+                if fit > 0, shown < all.count {
                     Text("+\(all.count - shown) more")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
@@ -526,6 +527,7 @@ private struct BoardMonthCell: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clipped()
     }
 
     /// What the part lists, one line each (SPEC "Board": Month).
@@ -533,20 +535,20 @@ private struct BoardMonthCell: View {
         var out: [Line] = []
         if part == .all, let words = day.diary {
             let first = words.split(whereSeparator: \.isNewline).first.map(String.init) ?? words
-            out.append(Line(id: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
+            out.append(Line(key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
         }
         if part == .tasks || (part == .all && day.when == .later) {
             for row in day.when == .later ? day.rows : day.cards {
                 let style = row.done ? AnyShapeStyle(.secondary) : day.when == .past ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
                 let state = day.when == .later ? "" : ", " + (row.done ? String(localized: "done") : String(localized: "not done"))
-                out.append(Line(id: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
+                out.append(Line(key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
                                 spoken: row.item.title + state, style: style))
             }
         }
         if part == .notes {
             for note in day.notes {
                 let first = note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? note.text
-                out.append(Line(id: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
+                out.append(Line(key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
             }
         }
         return out
