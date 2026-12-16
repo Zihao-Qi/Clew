@@ -177,6 +177,9 @@ extension Snapshot {
                 let purpleId = Daruma.Kind.activeDays(1000).key
                 let practice = try clew.addItem(NewItem(title: "Practice", shape: .today)).id
                 let beginning = LocalDay(year: 1, month: 1, day: 1)!
+                // A day of its own: Jan 1's ticks above, undone ones too, keep Jan 1 active
+                // (SPEC "Board", step 4), so today's tick could not be the 1,000th there.
+                clock.day = LocalDay(string: "2027-01-02")!
                 var active = try store.read { try $0.activeDays(from: beginning) }
                 try store.write { w in
                     var day = clock.day.adding(days: -1)
