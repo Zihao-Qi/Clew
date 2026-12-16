@@ -1112,6 +1112,17 @@ stopped daily use, not adding features.
       tasks in their own order (Today's; a later day's in Goals & Later's). ‹ ›, Today
       and the parts take no drops. Only the Board's own cards are taken: text or files
       dragged in from other apps light nothing up and are not taken.
+    - **The feel (*user*, 2026-12-16: "I like the look a task is tilted when held"):**
+      the card lifts a little larger (3%), tilted about 2°, with a deeper shadow; over a
+      day that would take it, it shows that day after its title ("→ Today", "→
+      Tomorrow", "→ Fri 18"), and in Week a dashed slot the card's height shows at the
+      end of that day's tasks, where it will land (Month: the tint and the date only).
+      On a drop it settles in with a short spring; a drop not taken slides back, as
+      macOS does. Today's ring moves to its new count. With Reduce Motion: no growing,
+      spring or ring motion; the tilt, date and slot stay.
+    - **A past card whose task was moved on:** a past day's "Not done" card whose task
+      is now on Today or waiting for a day shows where, quiet, at its end ("→ Today",
+      "→ Fri 18"); one in Later with no day, done or deleted shows nothing more.
     - **Month:** only task lines drag (Tasks, and later days in All; never words or
       notes), and only those visible: what "+N more" hides does not, though a cell
       with "+N more" still takes drops; cells outside the month take none. A click on
