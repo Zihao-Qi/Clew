@@ -154,9 +154,9 @@ extension Snapshot {
                 report("› shows the week after", model.boardWeek == past.weekStart.adding(days: 7))
 
                 // ‹ stops at the week holding the first of the first month with anything.
-                // The check's first day: two days before `past` (review: on the 8th or 9th
-                // that is the month before).
-                let first = MonthGrid.month(of: past.adding(days: -2))
+                // The first day with a list: the day before `past`, Stretch's (review: on
+                // the 8th that is the month before; the day before it has an empty list).
+                let first = MonthGrid.month(of: past.adding(days: -1))
                 for _ in 0..<8 { try await press("boardPrev") }
                 report("‹ stops at the first month with anything", shows(first))
                 try await press("boardToday")
@@ -232,6 +232,16 @@ extension Snapshot {
                 try await show(.notes)
                 try await show(.all)
                 report("words saved elsewhere later are not written over", words() == "Evening")
+                // Typed, then All → Diary: the box is taller there, the words kept (review).
+                try await press("boardDiaryBox")
+                try await type(String(UnicodeScalar(0xF701)!), code: 125, flags: [.command, .numericPad, .function])
+                try await type(".", settle: false)
+                let shortBox = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
+                try await show(.diary)
+                report("switching to Diary keeps the words typed and makes the box taller",
+                       words() == "Evening." && (DebugFrames.frames["boardDiaryBox"]?.height ?? 0) > shortBox)
+                try await show(.all)
+                try await Task.sleep(for: .milliseconds(600))
 
                 // + Add task, typed: Return adds and keeps the box, Escape closes it.
                 @MainActor func titled(_ title: String) -> Bool { model.today?.rows.contains { $0.item.title == title } == true }

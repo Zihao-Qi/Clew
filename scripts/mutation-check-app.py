@@ -262,6 +262,7 @@ M = [
     ("Board words on the clock's day", A + "BoardView.swift", "        model.boardSaveDiary(text, on: day.day)", "        model.boardSaveDiary(text, on: model.currentDay ?? day.day)", BOARD),
     ("Board add box stays at rollover", A + "BoardView.swift", ".onChange(of: model.today?.day) { _, _ in model.boardAdding = nil }", ".onChange(of: model.today?.day) { _, _ in }", BOARD),
     ("Board changed note not read again", A + "AppModel.swift", "        if !made { refresh() }\n", "", BOARD),
+    ("Board Diary box not taller", A + "BoardView.swift", "minLines: part == .diary ? 8 : 3", "minLines: 3", BOARD),
     ("Board note task to Later", A + "AppModel.swift", "_ = try $0.makeTask(fromNote: id, in: .today)", "_ = try $0.makeTask(fromNote: id, in: .later)", BOARD),
     ("Board made note keeps its button", A + "BoardView.swift", "            if note.isOpen {", "            if true {", BOARD),
     ("Board make up does nothing", A + "BoardView.swift", "{ model.boardMakeUp(id, day: day.day) }", "{ }", BOARD),
