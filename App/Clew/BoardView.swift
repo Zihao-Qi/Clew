@@ -397,6 +397,9 @@ private struct BoardColumn: View {
                     .foregroundStyle(.secondary)
             }
         }
+        // Made again when its height changes (Diary ↔ All): the field keeps its least
+        // height from when it was made (review).
+        .id(part == .diary)
         .onDisappear { saveDiary() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveDiary() }
     }

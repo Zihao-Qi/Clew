@@ -154,7 +154,9 @@ extension Snapshot {
                 report("› shows the week after", model.boardWeek == past.weekStart.adding(days: 7))
 
                 // ‹ stops at the week holding the first of the first month with anything.
-                let first = MonthGrid.month(of: past)
+                // The check's first day: two days before `past` (review: on the 8th or 9th
+                // that is the month before).
+                let first = MonthGrid.month(of: past.adding(days: -2))
                 for _ in 0..<8 { try await press("boardPrev") }
                 report("‹ stops at the first month with anything", shows(first))
                 try await press("boardToday")
@@ -186,7 +188,8 @@ extension Snapshot {
                     return model.board(from: day, through: day)?.first?.rows.first { $0.item.id == id }
                 }
                 /// Keys typed into the window's focused field.
-                @MainActor func type(_ text: String, code: UInt16 = 0, flags: NSEvent.ModifierFlags = []) async throws {
+                @MainActor func type(_ text: String, code: UInt16 = 0, flags: NSEvent.ModifierFlags = [],
+                                     settle: Bool = true) async throws {
                     for c in text {
                         for kind in [NSEvent.EventType.keyDown, .keyUp] {
                             NSApp.postEvent(NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: flags,
@@ -197,7 +200,7 @@ extension Snapshot {
                         }
                         try await Task.sleep(for: .milliseconds(40))
                     }
-                    try await Task.sleep(for: .milliseconds(400))
+                    if settle { try await Task.sleep(for: .milliseconds(400)) }
                 }
                 @MainActor func words() -> String? { model.board(from: today, through: today)?.first?.diary }
                 let pages = try clew.addItem(NewItem(title: "Pages", shape: .goal(target: 10))).id
@@ -239,18 +242,20 @@ extension Snapshot {
                        titled("Water the plants") && has("boardTask:\(today):Water the plants") && has("boardAddField:\(today)"))
                 try await type("\u{1b}", code: 53)
                 report("Escape closes the box", model.boardAdding == nil && !has("boardAddField:\(today)"))
-                // One box at a time, also across weeks; a later day's task waits for it.
-                let nextMonday = today.weekStart.adding(days: 7)
-                try await press("boardAdd:\(today)")
+                // One box at a time (next week's Monday, then Tuesday: any weekday, review);
+                // a later day's task waits for it.
+                let nextMonday = today.weekStart.adding(days: 7), nextTuesday = nextMonday.adding(days: 1)
                 try await press("boardNext")
                 try await press("boardAdd:\(nextMonday)")
+                let mondayBox = has("boardAddField:\(nextMonday)")
+                try await press("boardAdd:\(nextTuesday)")
                 report("+ Add task opens one box at a time",
-                       model.boardAdding == nextMonday && has("boardAddField:\(nextMonday)")
-                           && !has("boardAddField:\(nextMonday.adding(days: 1))"))
+                       mondayBox && model.boardAdding == nextTuesday && has("boardAddField:\(nextTuesday)")
+                           && !has("boardAddField:\(nextMonday)"))
                 try await type("Ring Sam")
                 try await type("\r", code: 36)
                 report("added on a later day it waits for that day, not on Today",
-                       has("boardTask:\(nextMonday):Ring Sam") && !titled("Ring Sam"))
+                       has("boardTask:\(nextTuesday):Ring Sam") && !titled("Ring Sam"))
                 try await type("\u{1b}", code: 53)
                 try await press("boardPrev")
 
@@ -265,12 +270,15 @@ extension Snapshot {
                 // an open + Add task box closes (SPEC "Board", step 4).
                 let tomorrow = today.adding(days: 1)
                 try await press("boardDiaryBox")
-                try await type("?")
-                clock.by = 86_400
+                try await type("?", settle: false)
+                clock.by = 86_400  // at once: well before the 0.5 s save (review)
                 try await Task.sleep(for: .milliseconds(900))
                 report("words typed before the rollover never go onto the next day",
-                       model.board(from: tomorrow, through: tomorrow)?.first?.diary == nil)
+                       model.board(from: tomorrow, through: tomorrow)?.first?.diary == nil && model.boardRefusal != nil)
+                // Back to today, read again (a save above may have read the next day).
                 clock.by = 0
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
                 try await press("boardAdd:\(today)")
                 clock.by = 86_400
                 model.refresh()
@@ -285,6 +293,15 @@ extension Snapshot {
                 report("a note's → Task makes a task on Today",
                        model.today?.rows.contains { $0.item.title == "Check train times" } == true
                            && has("boardNoteState:Check train times") && !has("boardMakeTask:Check train times"))
+                // A note changed first elsewhere: refused, and the board reads again (SPEC).
+                let gone = try clew.addNote("Book the table")
+                try clew.setNoteDone(id: gone.id, true)
+                try await Task.sleep(for: .milliseconds(400))
+                let readsBefore = model.refreshes
+                model.boardMakeTask(fromNote: gone.id)
+                report("a note changed elsewhere: \"This note has changed.\", and the board reads again",
+                       model.boardRefusal == String(localized: "This note has changed.") && model.refreshes == readsBefore + 1)
+                try await Task.sleep(for: .milliseconds(3_300))
 
                 // A past day's habit: made up, taken back; ticked on the day: taken back too.
                 try await press("boardPrev")
