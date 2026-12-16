@@ -1024,7 +1024,7 @@ stopped daily use, not adding features.
     ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
     that shows its week.
   - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
-    design review):** Month stays read only (a click shows the week). In Week, the
+    design review):** In Month a click shows the week, and cards only move (step 5). In Week, the
     Board calls the same Clew actions as the menu, Reflect, Make up and Notes, and shows
     their own refusal texts; what it adds is said here.
     - **Today's tasks** (Tasks and All): a card's circle does what the row's circle
@@ -1033,7 +1033,7 @@ stopped daily use, not adding features.
       card showing its count after the title ("3/30"); a reached goal's circle shows ✓
       and does nothing (its choices are in the menu); the Board has no "−" (the menu's
       undoes). No rating is asked on the Board (the menu is closed; the row's rating
-      stays there, on hover, as usual). The rest of the card does nothing (step 5 drags).
+      stays there, on hover, as usual). The rest of the card drags it (Moving, below).
     - **Today's face and words** (Diary and All, only today, as Reflect): the five faces
       in a row under the head (a click picks one, a click on the picked one clears it);
       the words in a text box ("A few words about today", 1,000 characters, the count
@@ -1084,11 +1084,37 @@ stopped daily use, not adding features.
       is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
       Dec 17", its box the same. A note's button: "Make a task on Today". The faces as
       Reflect's. Each card stays one element with its circle a separate button.
-  - **Moving (step 5; written in full before it is built):** a task that can have a
-    day (a once task or link, not ticked) drags between today and later days, in Week
-    and in Month: to a later day it waits for that day (as "On a day"), to today it
-    comes to Today (as Move to Today). Past days take nothing; habits, goals and
-    ticked tasks do not move.
+  - **Moving (step 5, *user* 2026-12-16):** a task can be moved to another day by
+    dragging its card, in Week and in Month, or by right-clicking it. Nothing new is
+    kept: it is the menu's Move to Today, "On a day" and Move to Later, which Clew
+    already has.
+    - **What moves:** a task or link that can have a day (a once task, not ticked
+      today, not deleted), from today's column, from a later day, or from a past day's
+      "Not done" card if that task is still open (*user*: to plan it again; the past
+      card stays as it was, faint, as history). Habits, goals, ticked tasks and a past
+      card whose task was since done or deleted do not move: the card does not lift and
+      its menu has no Move items. In Month, a cell's lines drag as the cards do; what
+      "+N more" hides does not.
+    - **Where it lands:** today: it comes to Today, at the end (as Move to Today; its
+      day, if it had one, dropped). A later day: it waits for that day, shown there and
+      in Goals & Later with its day (as "On a day"); from Today it goes to Later first
+      (as Move to Later), and its block on today's timeline goes with it. Its own day,
+      or a past day: nothing; past columns and cells do not light up while dragged
+      over. Other weeks: through Month (*user*: no week turning while dragging).
+    - **While dragging:** the card lifts as macOS drags do; the column (Week) or cell
+      (Month) under the pointer takes a soft accent tint while it would take the card.
+      A drop shows at once in every column and in the menu. Only the Board's own cards
+      are taken: text or files dragged in from other apps are not.
+    - **Right-click** a card that moves (*user*): **Move to Today** (not when it is on
+      Today), **Move to Tomorrow** (not when it waits for tomorrow), **Move to a Day…**
+      (a small calendar of the days after today; Return or a click picks one, Esc
+      closes it), and **Move to Later** (no day; it leaves the Board's days, as in the
+      menu). The same four are the card's VoiceOver actions.
+    - **If it changed elsewhere first** (ticked, deleted, moved in the menu or on
+      another Mac): nothing moves; the foot line says "This task has changed." and the
+      board reads again.
+    - **VoiceOver:** the actions as named above; after a move, "Moved Call the bank to
+      Thu, Dec 17" (or "to Today", "to Later") is announced.
   - **Fresh:** read when the window opens, when the store changes (the menu, another
     Mac), and at the rollover. Clew watches the store, so a window brought forward is
     already current and reads nothing more.
