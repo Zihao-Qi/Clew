@@ -1001,15 +1001,27 @@ stopped daily use, not adding features.
     a past day without any: "No notes." **Tasks**: the tasks, the done count, the ring
     (no face: the face is Diary's; a day with no tasks shows no ring) and the focus line.
     **All**: everything, the ring with the face inside as History draws it.
-  - **Month (step 3):** a month grid, weeks from Monday, the weekday names above it,
-    the month's line above that as History writes it ("5 days all done · 7
-    priorities"; Tasks and All only). Each day a cell: its date (today's in the accent
-    colour, its cell tinted), on the right its ring (Diary: its face only; Notes: neither),
-    then by part: **All** the words' first line (cut with …) and a count line ("4/6
-    done · 1 note"); **Diary** up to four lines of the words; **Notes** each note's
-    first line; **Tasks** each task as "✓ Title" or "○ Title" (done first). A later day
-    shows its planned tasks ("○ Title") in Tasks and All. Clicking a day shows Week on
-    that day's week.
+  - **Month (step 3):** **Week | Month** at the top bar's left, before the period
+    ("December 2026"); ‹ › go by month ("Previous month", "Next month"), ‹ stopping at
+    the first month with anything, and Today comes back to today's month. A month grid,
+    weeks from Monday, the weekday names above it, the month's line above that as
+    History writes it, from History's own counts ("5 days all done · 7 priorities";
+    Tasks and All only; none when both are 0). The days of the month only: the cells
+    before the 1st and after the last are blank. Each day a cell: its date (today's in
+    the accent colour, its cell tinted; later days' grey), on the right the same mark as
+    Week (All: the ring with the face inside; Tasks: the ring alone; Diary: the face
+    alone; Notes: neither; later days: none), then by part: **All** the words' first
+    line and the planned tasks of a later day, and at the cell's foot a count line
+    ("4/6 done · 1 note", each half only when more than 0); **Diary** up to four lines
+    of the words; **Notes** each note's first line; **Tasks** each task as "✓ Title" or
+    "○ Title", done first (a later day: its planned tasks, "○ Title"). Every line is
+    one line, cut with … . When a cell's lines do not fit, it shows what fits and then
+    "+N more" (*user*, 2026-12-16). Clicking a day shows Week on that day's week.
+    Switching to Month shows today's month when today's week is shown, else the month of
+    the shown week's Monday; switching to Week shows today's week when today's month is
+    shown, else the month's first week. VoiceOver reads each cell as its Week head
+    ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
+    that shows its week.
   - **Working on it (step 4, Week; written in full before it is built):** today's
     column takes what the menu and Reflect take: ticking its rows, the five faces and
     the few words (as Reflect: only today), **+ Add task** (to Today; on a later day,

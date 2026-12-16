@@ -45,7 +45,10 @@ extension Snapshot {
                 let model = AppModel(clew: clew, notify: false)
                 let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
                 _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
+                // Done after an undone one, so "done first" moves it up (review).
+                let post = try clew.addItem(NewItem(title: "Post the letter", shape: .today)).id
                 _ = try clew.checkIn(itemId: plan)
+                _ = try clew.checkIn(itemId: post)
                 model.refresh()
                 let past = clew.currentDay()
                 _ = try clew.addNote("Ask about the folder")
@@ -188,6 +191,100 @@ extension Snapshot {
                        bar.count == 6 && bar.allSatisfy { $0.height < 24 && abs($0.midY - line) < 3 }
                            && (bar.last?.maxX ?? 999) <= 340 - 12 + 0.5
                            && zip(bar, bar.dropFirst()).allSatisfy { $0.maxX + 11.5 <= $1.minX })
+
+                // Month (SPEC "Board": Month, step 3).
+                @MainActor func scope(_ to: BoardScope) async throws {
+                    guard let r = DebugFrames.frames["boardScope"],
+                          let i = BoardScope.allCases.firstIndex(of: to) else { report("found the view switch", false); return }
+                    let x = r.minX + r.width * (CGFloat(i) + 0.5) / CGFloat(BoardScope.allCases.count)
+                    try await click(NSPoint(x: x, y: window.frame.height - r.midY))
+                }
+                @MainActor func cells() -> [String] {
+                    DebugFrames.frames.keys.filter { $0.hasPrefix("boardCell:") }.sorted()
+                }
+                @MainActor func lines(_ day: LocalDay) -> [String] {
+                    DebugFrames.frames.keys.filter { $0.hasPrefix("boardLine:\(day):") }
+                }
+                try await focus(window)
+                try await show(.all)
+                try await scope(.month)
+                let thisMonth = MonthGrid.month(of: today)
+                let daysInMonth = LocalDay.daysIn(month: today.month, year: today.year)
+                report("Month shows today's month, its days only",
+                       model.boardScope == .month && model.boardMonth == thisMonth && cells().count == daysInMonth
+                           && has("boardCell:\(thisMonth)") && has("boardCell:\(today)"))
+                // Each weekday's name over its column: Monday's over the month's first Monday.
+                let monday = (0..<7).map { thisMonth.adding(days: $0) }.first { $0.weekStart == $0 }!
+                let mondayName = BoardMonthGrid.weekdayNames[0]
+                report("the weekday names sit over their columns, Monday first",
+                       DebugFrames.frames["boardWeekday:\(mondayName)"].flatMap { n in
+                           DebugFrames.frames["boardCell:\(monday)"].map { abs(n.minX - $0.minX) < 1 } } ?? false)
+                let pastMonth = MonthGrid.month(of: past)
+                if pastMonth != thisMonth { try await press("boardPrev") }
+                report("the month's line, as History's", model.boardMonth == pastMonth && has("boardMonthLine"))
+                report("All: the ring with the face, the words' first line, the counts",
+                       has("boardCellRing:\(past)") && has("boardCellFace:\(past)") && has("boardLine:\(past):words")
+                           && has("boardCellCounts:\(past)") && !has("boardLine:\(past):Plan the trip"))
+                try await capture(window, "board-month-all")
+                try await show(.tasks)
+                let postLine = DebugFrames.frames["boardLine:\(past):Post the letter"]
+                let bankLine = DebugFrames.frames["boardLine:\(past):Call the bank"]
+                report("Tasks: the ring alone, each task, done first",
+                       has("boardCellRing:\(past)") && !has("boardCellFace:\(past)") && !has("boardLine:\(past):words")
+                           && (postLine.flatMap { p in bankLine.map { p.minY < $0.minY } } ?? false)
+                           && has("boardMonthLine") && !has("boardCellCounts:\(past)"))
+                try await show(.diary)
+                report("Diary: the face alone and the words",
+                       has("boardCellWords:\(past)") && has("boardCellFace:\(past)") && !has("boardCellRing:\(past)")
+                           && lines(past).isEmpty && !has("boardMonthLine"))
+                try await show(.notes)
+                report("Notes: each note's first line, no mark",
+                       has("boardLine:\(past):Ask about the folder") && !has("boardCellFace:\(past)")
+                           && !has("boardCellRing:\(past)") && !has("boardCellCounts:\(past)"))
+
+                // ‹ stops at the first month with anything (the older note's), Today comes back.
+                for _ in 0..<4 { try await press("boardPrev") }
+                report("Month: ‹ stops at the first month with anything", model.boardMonth == MonthGrid.month(of: older))
+                try await press("boardToday")
+                report("Month: Today comes back to today's month", model.boardMonth == thisMonth)
+                try await press("boardNext")
+                // Every day of a month: this one's or the next's has more than 28 (review).
+                let nextMonth = MonthGrid.adding(1, to: thisMonth)
+                report("Month: › shows the next month, all its days",
+                       model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year))
+                try await press("boardToday")
+
+                // A full cell: what fits, then "+N more" (user, 2026-12-16).
+                try await show(.tasks)
+                for i in 1...12 { _ = try clew.addItem(NewItem(title: "Errand \(i)", shape: .today)) }
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(500))
+                let total = model.board(from: today, through: today)?.first?.rows.count ?? 0
+                let more = DebugFrames.frames.keys.first { $0.hasPrefix("boardMore:\(today):") }
+                    .flatMap { Int($0.split(separator: ":").last ?? "") } ?? 0
+                let cell = DebugFrames.frames["boardCell:\(today)"]
+                let moreKey = DebugFrames.frames.keys.first { $0.hasPrefix("boardMore:\(today):") }
+                let inside = (lines(today) + [moreKey].compactMap { $0 }).compactMap { DebugFrames.frames[$0] }
+                    .allSatisfy { line in cell.map { line.maxY <= $0.maxY - 2 } ?? false }
+                print("month cell: \(lines(today).count) lines + \(more) more of \(total)")
+                report("a full cell shows what fits, then +N more",
+                       more > 0 && lines(today).count + more == total && lines(today).count >= 2 && inside)
+                try await capture(window, "board-month-tasks")
+
+                // A day's cell shows its week.
+                let last = thisMonth.adding(days: daysInMonth - 1)
+                let other = thisMonth.weekStart != today.weekStart ? thisMonth : last
+                try await press("boardCell:\(other)")
+                report("a day's cell shows its week", model.boardScope == .week && shows(other))
+                // Week ⇄ Month away from today: the shown week's Monday's month, and back
+                // that month's first week (six weeks back is always another month).
+                try await press("boardToday")
+                for _ in 0..<6 { try await press("boardPrev") }
+                let away = model.boardWeek ?? today
+                try await scope(.month)
+                report("Week → Month shows the shown week's month", model.boardMonth == MonthGrid.month(of: away) && away < thisMonth)
+                try await scope(.week)
+                report("Month → Week shows that month's first week", shows(MonthGrid.month(of: away)))
 
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
