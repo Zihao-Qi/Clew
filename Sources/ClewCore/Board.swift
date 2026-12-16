@@ -58,33 +58,40 @@ extension Clew {
     /// The most days one read covers: a month grid's six weeks.
     public static let boardMaxDays = 42
 
-    /// The board's days `from` through `through`, one per day, in one read.
+    /// The board's days `from` through `through`, one per day, in one read: one query
+    /// per kind for the whole run (Gemini review).
     public func board(from: LocalDay, through: LocalDay) throws -> [BoardDay] {
         guard from <= through, through.ordinal - from.ordinal < Self.boardMaxDays else { throw ClewError.notAllowed }
         let today = currentDay()
         let zone = zonesForQueries.current()
+        let rollover = TimeOfDay(hour: rolloverHour, minute: 0)!
         return try storeForQueries.read { r in
-            let live = try todayList(r, on: today)
-            let notes = Dictionary(grouping: try r.quickNotes(), by: {
-                LocalDay(of: $0.createdAt, in: zone, rolloverHour: rolloverHour)
-            })
+            // The live list: today's rows, and what waits for a later day.
+            let live = through >= today ? try todayList(r, on: today) : nil
+            let lastSeen = min(through, today)
+            var facts = from <= lastSeen ? try DaysFacts(r, from: from, through: lastSeen) : nil
+            var notes: [LocalDay: [QuickNote]] = [:]
+            if from <= lastSeen {
+                let written = try r.quickNotes(createdFrom: from.instant(at: rollover, in: zone, rolloverHour: rolloverHour),
+                                               before: lastSeen.adding(days: 1).instant(at: rollover, in: zone, rolloverHour: rolloverHour))
+                notes = Dictionary(grouping: written, by: { LocalDay(of: $0.createdAt, in: zone, rolloverHour: rolloverHour) })
+            }
             // Later days: what waits for each, in Goals & Later's order.
             var waiting: [LocalDay: [DayDetail.Row]] = [:]
-            if through > today {
-                for row in live.goalsAndLater {
-                    guard let day = live.waiting[row.id], day >= from, day <= through else { continue }
-                    waiting[day, default: []].append(DayDetail.Row(item: row.item, priority: false, done: false))
-                }
+            for row in live?.goalsAndLater ?? [] {
+                guard let day = live?.waiting[row.id], day >= from, day <= through else { continue }
+                waiting[day, default: []].append(DayDetail.Row(item: row.item, priority: false, done: false))
             }
             return try (from.ordinal...through.ordinal).map { ordinal in
                 let day = LocalDay(ordinal: ordinal)
-                guard day <= today else { return BoardDay(day: day, when: .later, rows: waiting[day] ?? []) }
-                let (level, best) = try levelAndBest(r, day)
+                guard day <= today, var seen = facts else { return BoardDay(day: day, when: .later, rows: waiting[day] ?? []) }
+                defer { facts = seen }
+                let (level, best) = try seen.levelAndBest(day)
                 return BoardDay(day: day, when: day == today ? .today : .past,
-                                rows: try dayRows(r, day, today: today, live: live),
-                                level: level, best: best, diary: try diaryWords(r, day),
+                                rows: try seen.rows(day, today: today, live: live),
+                                level: level, best: best, diary: seen.diaryWords(day),
                                 notes: (notes[day] ?? []).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) },
-                                focusMinutes: try focusMinutes(r, day))
+                                focusMinutes: seen.focusMinutes(day))
             }
         }
     }
@@ -95,12 +102,11 @@ extension Clew {
         let today = currentDay()
         let zone = zonesForQueries.current()
         return try storeForQueries.read { r in
-            let yesterday = today.adding(days: -1)
-            let diaries = try r.dayDiaries(from: LocalDay(ordinal: 0), through: today)
-                .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            let firstNote = try r.quickNotes().map { LocalDay(of: $0.createdAt, in: zone, rolloverHour: rolloverHour) }.min()
-            let first = [try r.firstRecordedDay(through: yesterday), try r.firstReflectedDay(through: today),
-                         diaries.map(\.day).min(), firstNote.map { min($0, today) }, today].compactMap { $0 }.min()!
+            let diary = try r.dayDiaries(from: LocalDay(year: 1, month: 1, day: 1)!, through: today)
+                .first { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }?.day
+            let note = try r.firstQuickNoteAt().map { min(LocalDay(of: $0, in: zone, rolloverHour: rolloverHour), today) }
+            let first = [try r.firstRecordedDay(through: today.adding(days: -1)), try r.firstReflectedDay(through: today),
+                         diary, note, today].compactMap { $0 }.min()!
             return MonthGrid.month(of: first)
         }
     }

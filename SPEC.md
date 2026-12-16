@@ -995,13 +995,13 @@ stopped daily use, not adding features.
       order; habits are not shown ahead (they follow their own schedule), nor goals.
   - **The parts (step 2):** Diary | Notes | Tasks | All shows only that part in every
     day (*user*). **Diary**: the face (no ring) and the few words (today's box taller,
-    step 4); a past day without words: "No words this day." **Notes**: the notes only;
+    step 4); a past day without words: "No words this day." **Notes**: the notes only (no ring, no face);
     a past day without any: "No notes." **Tasks**: the tasks, the done count, the ring
     and the focus line. **All**: everything, as above.
   - **Month (step 3):** a month grid, weeks from Monday, the weekday names above it,
     the month's line above that as History writes it ("5 days all done · 7
     priorities"; Tasks and All only). Each day a cell: its date (today's in the accent
-    colour, its cell tinted), on the right its ring (Diary and Notes: its face only),
+    colour, its cell tinted), on the right its ring (Diary: its face only; Notes: neither),
     then by part: **All** the words' first line (cut with …) and a count line ("4/6
     done · 1 note"); **Diary** up to four lines of the words; **Notes** each note's
     first line; **Tasks** each task as "✓ Title" or "○ Title" (done first). A later day

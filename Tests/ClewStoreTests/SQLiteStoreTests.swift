@@ -64,6 +64,25 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(notes.map(\.id) == [newNote.id])
     }
 
+    /// The Board (SPEC "Board"): notes written in a span, and the first note's time, by
+    /// the stored text dates; deleted ones left out.
+    @Test func notesWrittenInASpanAndTheFirstNote() throws {
+        let store = try SQLiteStore.inMemory()
+        #expect(try store.read { try $0.firstQuickNoteAt() } == nil)
+        let before = QuickNote(id: UUID(), text: "before", createdAt: t0.addingTimeInterval(-1), updatedAt: t0)
+        let start = QuickNote(id: UUID(), text: "start", createdAt: t0, updatedAt: t0)
+        let inside = QuickNote(id: UUID(), text: "inside", createdAt: t0.addingTimeInterval(3_600), updatedAt: t0)
+        let end = QuickNote(id: UUID(), text: "end", createdAt: t0.addingTimeInterval(86_400), updatedAt: t0)
+        var gone = QuickNote(id: UUID(), text: "gone", createdAt: t0.addingTimeInterval(-7_200), updatedAt: t0)
+        var goneInside = QuickNote(id: UUID(), text: "gone inside", createdAt: t0.addingTimeInterval(60), updatedAt: t0)
+        gone.deletedAt = t0
+        goneInside.deletedAt = t0
+        try store.write { w in for n in [inside, end, start, before, gone, goneInside] { try w.save(n) } }
+        let span = try store.read { try $0.quickNotes(createdFrom: t0, before: t0.addingTimeInterval(86_400)) }
+        #expect(span.map(\.id) == [start.id, inside.id])                  // from inclusive, before exclusive, oldest first
+        #expect(try store.read { try $0.firstQuickNoteAt() } == before.createdAt)   // the deleted one is older: not it
+    }
+
     @Test func queriesFilterByStateDeletionDayAndVoid() throws {
         let store = try SQLiteStore.inMemory()
         let active = sampleItem(), later = sampleItem(.link, state: .later)

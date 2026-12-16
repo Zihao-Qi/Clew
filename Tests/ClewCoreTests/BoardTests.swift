@@ -51,14 +51,15 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         _ = try add("walk", .habit(.daily))                         // habits are not shown ahead
         _ = try add("pages", .goal(target: 10))                     // nor goals
         let second = try add("second", .later, laterDay: day(12))
-        let first = try add("first", .later, laterDay: day(12))
+        let moved = try add("moved", .later, laterDay: day(12))
+        let third = try add("third", .later, laterDay: day(12))
         _ = try add("plain", .later)                                 // no day: not on the board
         let other = try add("other", .later, laterDay: day(13))
-        try clew.moveToToday(itemId: first)                           // moved to Today: its day is dropped
-        let days = try board(10, 13)
-        #expect(days[2].rows.map(\.id) == [second])
-        #expect(days[3].rows.map(\.id) == [other])
-        #expect(days[0].rows.isEmpty && days[1].rows.isEmpty)
+        try clew.moveToToday(itemId: moved)                           // moved to Today: its day is dropped
+        let days = try board(9, 13)                                   // the 9th is today
+        #expect(days[3].rows.map(\.id) == [second, third])           // Goals & Later's order
+        #expect(days[4].rows.map(\.id) == [other])
+        #expect(days[0].rows.contains { $0.id == moved } && days[1].rows.isEmpty && days[2].rows.isEmpty)
     }
 
     @Test func notesGoToTheDayTheyWereWrittenByTheRolloverOldestFirst() throws {
@@ -77,6 +78,8 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         let days = try board(9, 10)
         #expect(days[0].notes.map(\.id) == [late.id, night.id])
         #expect(days[1].notes.map(\.id) == [morning.id, done.id])    // done kept, deleted left out
+        #expect(try board(10, 10)[0].notes.map(\.id) == [morning.id, done.id])
+        #expect(try board(9, 9)[0].notes.map(\.id) == [late.id, night.id])
     }
 
     @Test func aDayCarriesItsLevelBestWordsAndFocus() throws {
@@ -130,13 +133,25 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
     }
 
     @Test func theFirstMonthIsTheEarliestWithARecordALevelWordsOrANote() throws {
+        func first() throws -> LocalDay {
+            clock.set(at(3, 9, month: 12))
+            return try clew.boardFirstMonth()
+        }
         clock.set(at(30, 9))
-        _ = try clew.setDiary(" ", on: day(30))                       // blanks are nothing
-        clock.set(at(3, 9, month: 12))
-        #expect(try clew.boardFirstMonth() == day(1, month: 12))      // nothing yet: today's month
+        _ = try clew.setDiary(" \n", on: day(30))                      // blanks are nothing
+        #expect(try first() == day(1, month: 12))                    // nothing yet: today's month
+        clock.set(at(30, 9))
+        _ = try clew.setDiary("Words", on: day(30))
+        #expect(try first() == day(1, month: 11))                    // words
         clock.set(at(20, 9, month: 10))
         _ = try clew.addNote("an old idea")
-        clock.set(at(3, 9, month: 12))
-        #expect(try clew.boardFirstMonth() == day(1, month: 10))
+        #expect(try first() == day(1, month: 10))                    // a note
+        clock.set(at(15, 9, month: 9))
+        _ = try add("a", .today)
+        try record()
+        #expect(try first() == day(1, month: 9))                     // a day record
+        clock.set(at(10, 9, month: 8))
+        _ = try clew.setFeeling(3, on: day(10, month: 8))
+        #expect(try first() == day(1, month: 8))                     // a level
     }
 }
