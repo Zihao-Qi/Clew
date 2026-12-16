@@ -1110,7 +1110,8 @@ stopped daily use, not adding features.
       task leaves Today), and from another day its block planned on that day goes.
       Where in the column it is dropped does not matter: the Board shows each day's
       tasks in their own order (Today's; a later day's in Goals & Later's). ‹ ›, Today
-      and the parts take no drops.
+      and the parts take no drops. Only the Board's own cards are taken: text or files
+      dragged in from other apps light nothing up and are not taken.
     - **Month:** only task lines drag (Tasks, and later days in All; never words or
       notes), and only those visible: what "+N more" hides does not, though a cell
       with "+N more" still takes drops; cells outside the month take none. A click on
@@ -1128,7 +1129,7 @@ stopped daily use, not adding features.
     - **Move to a Day…:** a popover from the card with the calendar the menu's "On a
       day" uses: days after today, opening on the month of the task's day (marked) or
       tomorrow's. A click picks a day and closes it; its own day does nothing. Esc, a
-      click away, a change of view, part or week, and the rollover close it.
+      click away, a change of view, part, week or month, and the rollover close it.
     - **The rollover and changes elsewhere:** every move carries the day the Board
       read as today and the place it saw. If the rollover came first, or the task was
       ticked, deleted, archived or moved elsewhere (the menu, another Mac), nothing
