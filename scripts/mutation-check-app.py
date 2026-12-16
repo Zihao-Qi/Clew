@@ -213,7 +213,7 @@ M = [
      "if trimmed != step.title", STEPS),
     # The Board (SPEC "Board", 2026-12-15)
     ("Board opens on no week", A + "BoardView.swift", "if model.boardWeek == nil { model.boardWeek = today?.weekStart }", "", BOARD),
-    ("Board weeks start Sunday", A + "BoardView.swift", "through: start.adding(days: 6)) ?? []", "through: start.adding(days: 5)) ?? []", BOARD),
+    ("Board weeks lose Sunday", A + "BoardView.swift", "through: start.adding(days: 6)) ?? []", "through: start.adding(days: 5)) ?? []", BOARD),
     ("Board ‹ has no stop", A + "BoardView.swift", "return shown > firstMonth.weekStart", "return true", BOARD),
     ("Board › goes back", A + "BoardView.swift", "model.boardWeek = shown.adding(days: 7 * weeks)", "model.boardWeek = shown.adding(days: -7)", BOARD),
     ("Board Today stays", A + "BoardView.swift", "    private func goToday() {\n        model.boardWeek = today?.weekStart\n", "    private func goToday() {\n", BOARD),
@@ -223,6 +223,7 @@ M = [
     ("Board Notes shows words", A + "BoardView.swift", "    var showsDiary: Bool { self == .diary || self == .all }", "    var showsDiary: Bool { self != .tasks }", BOARD),
     ("Board Tasks shows notes", A + "BoardView.swift", "    var showsNotes: Bool { self == .notes || self == .all }", "    var showsNotes: Bool { self != .diary }", BOARD),
     ("Board Notes shows the face", A + "BoardView.swift", "} else if part == .diary, let level = day.level {", "} else if let level = day.level {", BOARD),
+    ("Board Tasks shows the face", A + "BoardView.swift", "level: part == .all ? day.level : nil,", "level: day.level,", BOARD),
     ("Board no focus line", A + "BoardView.swift", "if part.showsTasks, day.focusMinutes > 0 {", "if false, day.focusMinutes > 0 {", BOARD),
     ("Board no notes", A + "BoardView.swift", "            if !day.notes.isEmpty {", "            if false {", BOARD),
     ("Board menu button left out", A + "TodayListView.swift", "                    .debugFrame(\"boardButton\")\n", "                    .frame(width: 0).hidden()\n", BOARD),

@@ -32,6 +32,7 @@ struct BoardView: View {
     @State private var firstMonth: LocalDay?
     /// The day `firstMonth` was read on: read again only when the day changes.
     @State private var readOn: LocalDay?
+    @State private var ownWindow = WindowRef()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,8 +41,12 @@ struct BoardView: View {
             week
         }
         .frame(minWidth: 900, minHeight: 560)
+        // Not restored at launch, as Settings: a menu bar app shows no window then.
+        .background(NonRestorableWindow(ref: ownWindow))
         .onAppear { open() }
-        // Fresh (SPEC "Board"): any change, from the menu or another Mac, and the rollover.
+        // Fresh (SPEC "Board"): every refresh: Clew watches the store, so any change (the
+        // menu, another Mac) and the rollover refresh the model; a window brought forward is
+        // already current, so it needs no read of its own.
         .onChange(of: model.refreshGeneration) { _, _ in read() }
     }
 
@@ -185,7 +190,9 @@ private struct BoardColumn: View {
                         .debugFrame("boardCount:\(day.day)")
                 }
                 if part.showsTasks {
-                    DayRingMark(counts: day.counts.total > 0 ? day.counts : nil, level: day.level, day: day.day, tag: "board")
+                    // Tasks: the ring alone (the face is Diary's); All: as History draws it.
+                    DayRingMark(counts: day.counts.total > 0 ? day.counts : nil, level: part == .all ? day.level : nil,
+                                day: day.day, tag: "board")
                 } else if part == .diary, let level = day.level {
                     // Diary: the face, no ring; Notes: neither (SPEC "Board": the parts).
                     FeelingFace(level: level, size: 18).frame(width: 22, height: 22).debugFrame("boardFace:\(day.day)")
@@ -204,7 +211,7 @@ private struct BoardColumn: View {
     private var spokenHead: String {
         var s = (isToday ? String(localized: "Today, ") : "") + DaysSection.wideDate(day.day, today: today)
         if day.when != .later, part.showsTasks, day.counts.total > 0 { s += ": " + DaysSection.spokenCounts(day.counts) }
-        if part != .notes, let level = day.level { s += ", " + Feeling.name(level) }
+        if part == .diary || part == .all, let level = day.level { s += ", " + Feeling.name(level) }
         return s
     }
 

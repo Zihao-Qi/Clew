@@ -107,10 +107,10 @@ extension Snapshot {
                        has("boardTask:\(today):Walk") && has("boardDiary:\(today)") && has("boardNote:\(today):Check train times"))
                 try await capture(window, "board-week")
                 // A later day this week or next: what waits for it, nothing else.
-                if !shows(ahead) { try await press("boardNext") }
+                let nextWeek = !shows(ahead)
+                if nextWeek { try await press("boardNext") }
                 report("a later day shows the task waiting for it", shows(ahead) && has("boardTask:\(ahead):Dentist"))
-                try await press("boardToday")
-                report("Today comes back to today's week", shows(today))
+                if nextWeek { try await press("boardPrev") }
                 try await press("boardPrev")
                 report("‹ shows the week before", shows(past))
                 report("a past day shows its tasks, done and not, its words, note, focus and face",
@@ -124,19 +124,21 @@ extension Snapshot {
                 report("Diary shows the face and the words only",
                        model.boardPart == .diary && has("boardDiary:\(past)") && has("boardFace:\(past)")
                            && !has("boardTask:\(past):Plan the trip") && !has("boardNote:\(past):Ask about the folder")
-                           && !has("boardFocus:\(past)") && !has("boardCount:\(past)"))
+                           && !has("boardFocus:\(past)") && !has("boardCount:\(past)") && !has("boardRing:\(past)"))
                 try await capture(window, "board-diary")
                 try await show(.notes)
                 report("Notes shows the notes only, no face",
                        has("boardNote:\(past):Ask about the folder") && !has("boardDiary:\(past)")
                            && !has("boardTask:\(past):Plan the trip") && !has("boardFace:\(past)"))
                 try await show(.tasks)
-                report("Tasks shows the tasks, count and focus only",
+                report("Tasks shows the tasks, count, ring and focus only, no face",
                        has("boardTask:\(past):Plan the trip") && has("boardFocus:\(past)") && has("boardCount:\(past)")
+                           && has("boardRing:\(past)") && !has("boardFace:\(past)")
                            && !has("boardDiary:\(past)") && !has("boardNote:\(past):Ask about the folder"))
                 try await show(.all)
-                report("All shows everything again",
-                       has("boardTask:\(past):Plan the trip") && has("boardDiary:\(past)") && has("boardNote:\(past):Ask about the folder"))
+                report("All shows everything again, the face inside the ring",
+                       has("boardTask:\(past):Plan the trip") && has("boardDiary:\(past)") && has("boardNote:\(past):Ask about the folder")
+                           && has("boardRing:\(past)") && has("boardFace:\(past)"))
                 try await press("boardNext")
                 report("› shows the week after", model.boardWeek == past.weekStart.adding(days: 7))
 
@@ -145,6 +147,7 @@ extension Snapshot {
                 for _ in 0..<8 { try await press("boardPrev") }
                 report("‹ stops at the first month with anything", shows(first))
                 try await press("boardToday")
+                report("Today comes back to today's week", shows(today))
 
                 // A change in the menu shows at once (SPEC "Board": Fresh).
                 let milk = try clew.addItem(NewItem(title: "Buy milk", shape: .today)).id

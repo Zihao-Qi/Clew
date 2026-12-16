@@ -999,7 +999,8 @@ stopped daily use, not adding features.
     day (*user*). **Diary**: the face (no ring) and the few words (today's box taller,
     step 4); a past day without words: "No words this day." **Notes**: the notes only (no ring, no face);
     a past day without any: "No notes." **Tasks**: the tasks, the done count, the ring
-    and the focus line. **All**: everything, as above.
+    (no face: the face is Diary's; a day with no tasks shows no ring) and the focus line.
+    **All**: everything, the ring with the face inside as History draws it.
   - **Month (step 3):** a month grid, weeks from Monday, the weekday names above it,
     the month's line above that as History writes it ("5 days all done · 7
     priorities"; Tasks and All only). Each day a cell: its date (today's in the accent
@@ -1022,10 +1023,12 @@ stopped daily use, not adding features.
     and in Month: to a later day it waits for that day (as "On a day"), to today it
     comes to Today (as Move to Today). Past days take nothing; habits, goals and
     ticked tasks do not move.
-  - **Fresh:** read when the window opens or comes forward, when the store changes
-    (the menu, another Mac), and at the rollover.
+  - **Fresh:** read when the window opens, when the store changes (the menu, another
+    Mac), and at the rollover. Clew watches the store, so a window brought forward is
+    already current and reads nothing more.
   - **Kept:** nothing new: it reads what the menu, History, Reflect and Notes keep. Its
-    view, part and window frame are this Mac's settings. **The AI reads none of it**
+    week, view and part are kept while Clew runs (not across launches); the window's
+    frame is macOS's. **The AI reads none of it**
     (the board lives in the app, outside the AI's code; the diary's lint rule holds).
   - **VoiceOver and text:** every string in the String Catalog. Week | Month and the
     parts are pickers ("View", "Show"); ‹ › "Previous week" / "Next week" ("month" in
