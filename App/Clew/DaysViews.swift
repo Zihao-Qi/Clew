@@ -6,7 +6,6 @@ import SwiftUI
 /// days, each drawn as the menu bar ring, and the selected day's tasks under it.
 struct DaysSection: View {
     let model: AppModel
-    @Environment(\.colorScheme) private var scheme
     /// Bumped by Settings when it reads the pane again (Settings came forward).
     let reads: Int
 
@@ -87,37 +86,7 @@ struct DaysSection: View {
                 .font(.system(size: 11, weight: isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? AnyShapeStyle(Color.accentColor)
                                  : day > data.today ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
-            Group {
-                if let counts, let level, counts.allDone {
-                    // All done with a face (SPEC "How did today feel?", option 3): a closed
-                    // ring in the text colour, the face inside; no ✓, no fill.
-                    Circle().strokeBorder(.primary, lineWidth: 2.4)
-                        .frame(width: 17, height: 17)
-                        .overlay { FeelingFace(level: level, size: 20 * 0.78, circle: false) }
-                        .debugFrame("daysFace:\(day)")
-                        .debugFrame("daysClosedRing:\(day)")
-                } else if let ring = counts?.ring {
-                    let image = MenuBarRingImage.image(ring, size: 20, dark: scheme == .dark)
-                    Group {
-                        if image.isTemplate {
-                            Image(nsImage: image).renderingMode(.template).foregroundStyle(.primary)
-                        } else {
-                            Image(nsImage: image)
-                        }
-                    }
-                    .overlay {
-                        if let level {
-                            FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame("daysFace:\(day)")
-                        }
-                    }
-                } else if let level {
-                    // A face and no ring: the face with its circle, at ring size.
-                    FeelingFace(level: level, size: 20).debugFrame("daysFace:\(day)").debugFrame("daysFaceOnly:\(day)")
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(width: 22, height: 22)
+            DayRingMark(counts: counts, level: level, day: day, tag: "days")
         }
         .frame(maxWidth: .infinity, minHeight: 46)
         .background(RoundedRectangle(cornerRadius: 7)
@@ -213,6 +182,52 @@ struct DaysSection: View {
     /// "Today, Monday, December 7: 4 of 5 done, priorities done: 1".
     static func spoken(_ day: LocalDay, counts: DayCounts, today: LocalDay) -> String {
         (day == today ? String(localized: "Today, ") : "") + wideDate(day, today: today) + ": " + spokenCounts(counts)
+    }
+}
+
+/// A day's ring as History draws it (SPEC "Days" and "How did today feel?"), its face
+/// inside when it has a level; also the Board's (SPEC "Board"). `tag` names its debug
+/// frames ("daysFace:<day>").
+struct DayRingMark: View {
+    let counts: DayCounts?
+    let level: Int?
+    let day: LocalDay
+    let tag: String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Group {
+            if let counts, let level, counts.allDone {
+                // All done with a face (SPEC "How did today feel?", option 3): a closed
+                // ring in the text colour, the face inside; no ✓, no fill.
+                Circle().strokeBorder(.primary, lineWidth: 2.4)
+                    .frame(width: 17, height: 17)
+                    .overlay { FeelingFace(level: level, size: 20 * 0.78, circle: false) }
+                    .debugFrame("\(tag)Face:\(day)")
+                    .debugFrame("\(tag)ClosedRing:\(day)")
+            } else if let ring = counts?.ring {
+                let image = MenuBarRingImage.image(ring, size: 20, dark: scheme == .dark)
+                Group {
+                    if image.isTemplate {
+                        Image(nsImage: image).renderingMode(.template).foregroundStyle(.primary)
+                    } else {
+                        Image(nsImage: image)
+                    }
+                }
+                .overlay {
+                    if let level {
+                        FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame("\(tag)Face:\(day)")
+                    }
+                }
+                .debugFrame("\(tag)Ring:\(day)")
+            } else if let level {
+                // A face and no ring: the face with its circle, at ring size.
+                FeelingFace(level: level, size: 20).debugFrame("\(tag)Face:\(day)").debugFrame("\(tag)FaceOnly:\(day)")
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: 22, height: 22)
     }
 }
 

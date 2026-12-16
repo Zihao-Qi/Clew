@@ -996,52 +996,72 @@ struct TodayListView: View {
             Divider()
 
             // Each icon close to its word, the buttons further apart (user, 2026-11-23); 16 pt
-            // since Reflect joined, so the five fit in the 340 pt menu (user, 2026-12-13).
-            HStack(spacing: 16) {
-                Button { screen = .add } label: { BarLabel(title: Text("Add"), icon: "plus") }
-                    .keyboardShortcut("n")
-                    .accessibilityLabel(Text("Add an item"))
-                // Writes a note (SPEC "Notes"): the menu closes first, then the note box.
-                Button {
-                    MenuBarExtraToggle.closeMenu()
-                    DispatchQueue.main.async { NoteBox.shared.open() }
-                } label: { BarLabel(title: Text("Note"), icon: "square.and.pencil") }
-                    .help(Text("Write a note"))
-                    .accessibilityLabel(Text("Write a note"))
-                    .debugFrame("noteButton")
-                // What next? (SPEC "What next?"): after Add and Note, so it moves neither.
-                // While its panel shows it stays to close it.
-                if model.canShowNext || whatNext.isOpen {
-                    Button { whatNext.toggle(model) } label: { BarLabel(title: Text("Next"), icon: "signpost.right") }
-                        .help(Text("What next?"))
-                        .accessibilityLabel(Text("What next?"))
-                        .debugFrame("whatNextButton")
+            // since Reflect joined, so the five fit in the 340 pt menu (user, 2026-12-13). The
+            // Board's calendar and the gear sit 12 pt apart on the right, so all still fit on
+            // one line (SPEC "Board").
+            HStack(spacing: 0) {
+                HStack(spacing: 16) {
+                    Button { screen = .add } label: { BarLabel(title: Text("Add"), icon: "plus") }
+                        .keyboardShortcut("n")
+                        .accessibilityLabel(Text("Add an item"))
+                        .debugFrame("addButton")
+                    // Writes a note (SPEC "Notes"): the menu closes first, then the note box.
+                    Button {
+                        MenuBarExtraToggle.closeMenu()
+                        DispatchQueue.main.async { NoteBox.shared.open() }
+                    } label: { BarLabel(title: Text("Note"), icon: "square.and.pencil") }
+                        .help(Text("Write a note"))
+                        .accessibilityLabel(Text("Write a note"))
+                        .debugFrame("noteButton")
+                    // What next? (SPEC "What next?"): after Add and Note, so it moves neither.
+                    // While its panel shows it stays to close it.
+                    if model.canShowNext || whatNext.isOpen {
+                        Button { whatNext.toggle(model) } label: { BarLabel(title: Text("Next"), icon: "signpost.right") }
+                            .help(Text("What next?"))
+                            .accessibilityLabel(Text("What next?"))
+                            .debugFrame("whatNextButton")
+                    }
+                    // How did today feel? (SPEC 2026-12-13): right after Next (user), after Note
+                    // while Next is not shown.
+                    FeelingButton(model: model)
                 }
-                // How did today feel? (SPEC 2026-12-13): right after Next (user), after Note
-                // while Next is not shown.
-                FeelingButton(model: model)
-                Spacer()
-                // No "Later (N)" button or ⌘L: Later items are in Goals & Later (SPEC
-                // 2026-11-15).
-                // One click straight to Settings; Quit lives there. The menu closes first,
-                // like any menu item that opens a window; with a newer version known, the
-                // dot shows and Settings opens at About (SPEC 2026-11-13).
-                Button {
-                    if model.updates.showsDot { model.updates.paneRequest = .about }
-                    MenuBarExtraToggle.closeMenu()
-                    openWindow(id: SettingsView.windowID)
-                    NSApp.activate(ignoringOtherApps: true)
-                } label: {
-                    Image(systemName: "gearshape")
-                        .overlay(alignment: .topTrailing) {
-                            if model.updates.showsDot {
-                                Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: 3, y: -2)
+                Spacer(minLength: 12)
+                HStack(spacing: 12) {
+                    // No "Later (N)" button or ⌘L: Later items are in Goals & Later (SPEC
+                    // 2026-11-15).
+                    // The Board (SPEC "Board"): right before the gear (user: in the menu, a
+                    // calendar). The menu closes first, as for Settings.
+                    Button {
+                        MenuBarExtraToggle.closeMenu()
+                        openWindow(id: BoardView.windowID)
+                        NSApp.activate(ignoringOtherApps: true)
+                    } label: {
+                        Image(systemName: "calendar")
+                    }
+                    .help(Text("Board"))
+                    .accessibilityLabel(Text("Board"))
+                    .debugFrame("boardButton")
+                    // One click straight to Settings; Quit lives there. The menu closes first,
+                    // like any menu item that opens a window; with a newer version known, the
+                    // dot shows and Settings opens at About (SPEC 2026-11-13).
+                    Button {
+                        if model.updates.showsDot { model.updates.paneRequest = .about }
+                        MenuBarExtraToggle.closeMenu()
+                        openWindow(id: SettingsView.windowID)
+                        NSApp.activate(ignoringOtherApps: true)
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .overlay(alignment: .topTrailing) {
+                                if model.updates.showsDot {
+                                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: 3, y: -2)
+                                }
                             }
-                        }
+                    }
+                    .keyboardShortcut(",")
+                    .help(Text("Settings"))
+                    .accessibilityLabel(model.updates.showsDot ? Text("Settings, update available") : Text("Settings"))
+                    .debugFrame("settingsButton")
                 }
-                .keyboardShortcut(",")
-                .help(Text("Settings"))
-                .accessibilityLabel(model.updates.showsDot ? Text("Settings, update available") : Text("Settings"))
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 12)

@@ -30,6 +30,7 @@ OTHERDAYS = "CLEW_OTHERDAYS_TEST"
 DARUMA = "CLEW_DARUMA_TEST"
 MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 FEELING = "CLEW_FEELING_TEST"
+BOARD = "CLEW_BOARD_TEST"
 
 M = [
     # Memory (SPEC "Memory")
@@ -109,8 +110,8 @@ M = [
      "if let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > now {",
      "if false, let day = feeling?.day, let start = try? clew.lookBackInviteStart(of: day), start > now {", FEELING),
     ("Feeling: Reflect beside the gear", A + "TodayListView.swift",
-     "                FeelingButton(model: model)\n                Spacer()\n",
-     "                Spacer()\n                FeelingButton(model: model)\n", FEELING),
+     "                    FeelingButton(model: model)\n                }\n                Spacer(minLength: 12)\n                HStack(spacing: 12) {\n",
+     "                }\n                Spacer(minLength: 12)\n                HStack(spacing: 12) {\n                    FeelingButton(model: model)\n", FEELING),
     ("Feeling: caption names the picked face", A + "DayFeelingViews.swift",
      'let caption = String(localized: "How did today feel?")',
      'let caption = feeling?.level.map(Feeling.name) ?? String(localized: "How did today feel?")', FEELING),
@@ -134,11 +135,11 @@ M = [
      "if let counts, let level, counts.allDone {",
      "if let counts, let level, counts.allDone, false {", FEELING),
     ("Feeling: History hides a face without a ring", A + "DaysViews.swift",
-     "                } else if let level {\n                    // A face and no ring",
-     "                } else if let level, false {\n                    // A face and no ring", FEELING),
+     "            } else if let level {\n                // A face and no ring",
+     "            } else if let level, false {\n                // A face and no ring", FEELING),
     ("Feeling: History's ring has no face", A + "DaysViews.swift",
-     "                        if let level {\n                            FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame",
-     "                        if let level, false {\n                            FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame", FEELING),
+     "                    if let level {\n                        FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame",
+     "                    if let level, false {\n                        FeelingFace(level: level, size: 20 * 0.78, circle: false).debugFrame", FEELING),
     ("Feeling: Off read as 9 PM", A + "AppModel.swift",
      "        do { lookBackInviteHour = try clew.lookBackInviteHour() } catch { }\n",
      "        lookBackInviteHour = (try? clew.lookBackInviteHour()) ?? Clew.defaultLookBackInviteHour\n", FEELING),
@@ -210,6 +211,24 @@ M = [
      "            // The step left the list", STEPS),
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
+    # The Board (SPEC "Board", 2026-12-15)
+    ("Board opens on no week", A + "BoardView.swift", "if model.boardWeek == nil { model.boardWeek = today?.weekStart }", "", BOARD),
+    ("Board weeks lose Sunday", A + "BoardView.swift", "through: start.adding(days: 6)) ?? []", "through: start.adding(days: 5)) ?? []", BOARD),
+    ("Board ‹ has no stop", A + "BoardView.swift", "return shown > firstMonth.weekStart", "return true", BOARD),
+    ("Board › goes back", A + "BoardView.swift", "model.boardWeek = shown.adding(days: 7 * weeks)", "model.boardWeek = shown.adding(days: -7)", BOARD),
+    ("Board Today stays", A + "BoardView.swift", "    private func goToday() {\n        model.boardWeek = today?.weekStart\n", "    private func goToday() {\n", BOARD),
+    ("Board not fresh", A + "BoardView.swift", ".onChange(of: model.refreshGeneration) { _, _ in read() }", "", BOARD),
+    ("Board no refresh generation", A + "AppModel.swift", "        refreshGeneration &+= 1\n", "", BOARD),
+    ("Board Diary shows tasks", A + "BoardView.swift", "    var showsTasks: Bool { self == .tasks || self == .all }", "    var showsTasks: Bool { self != .notes }", BOARD),
+    ("Board Notes shows words", A + "BoardView.swift", "    var showsDiary: Bool { self == .diary || self == .all }", "    var showsDiary: Bool { self != .tasks }", BOARD),
+    ("Board Tasks shows notes", A + "BoardView.swift", "    var showsNotes: Bool { self == .notes || self == .all }", "    var showsNotes: Bool { self != .diary }", BOARD),
+    ("Board Notes shows the face", A + "BoardView.swift", "} else if part == .diary, let level = day.level {", "} else if let level = day.level {", BOARD),
+    ("Board Tasks shows the face", A + "BoardView.swift", "level: part == .all ? day.level : nil,", "level: day.level,", BOARD),
+    ("Board first month read once", A + "BoardView.swift", "        firstMonth = model.boardFirstMonth()\n", "        if firstMonth == nil { firstMonth = model.boardFirstMonth() }\n", BOARD),
+    ("Board no focus line", A + "BoardView.swift", "if part.showsTasks, day.focusMinutes > 0 {", "if false, day.focusMinutes > 0 {", BOARD),
+    ("Board no notes", A + "BoardView.swift", "            if !day.notes.isEmpty {", "            if false {", BOARD),
+    ("Board menu button left out", A + "TodayListView.swift", "                    .debugFrame(\"boardButton\")\n", "                    .frame(width: 0).hidden()\n", BOARD),
+    ("Board bar wraps", A + "TodayListView.swift", "                Spacer(minLength: 12)\n                HStack(spacing: 12) {", "                Spacer(minLength: 12)\n                HStack(spacing: 40) {", BOARD),
     # Days: a month of rings (SPEC 2026-12-07)
     ("Days a click selects nothing", A + "DaysViews.swift", "Button { select(day) } label: { content }", "Button { } label: { content }", DAYS),
     ("Days a second click deselects", A + "DaysViews.swift", "    private func select(_ day: LocalDay) {\n        selected = day\n",

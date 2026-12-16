@@ -290,6 +290,13 @@ final class AppModel {
     static let refreshDelay = Duration.milliseconds(150)
     /// How many refreshes ran (the Articles check counts a burst's).
     @ObservationIgnored private(set) var refreshes = 0
+    /// Observed: bumped by every refresh with data, so a window showing more than the menu
+    /// (the Board) reads again after any change.
+    private(set) var refreshGeneration = 0
+    /// The Board's place (SPEC "Board"): the week shown, and the view and part last used
+    /// while Clew runs.
+    var boardWeek: LocalDay?
+    var boardPart: BoardPart = .all
 
     func refresh() {
         // It reads everything written so far, so a refresh still waiting is not needed.
@@ -297,6 +304,8 @@ final class AppModel {
         pendingRefresh = nil
         refreshes += 1
         guard let clew else { return }
+        // The Board reads its days again after each (SPEC "Board": Fresh).
+        refreshGeneration &+= 1
         // Each step timed; a slow refresh writes one line to this Mac's log, step names
         // and milliseconds only (SPEC 2026-11-19).
         var timings = StepTimings(now: { ProcessInfo.processInfo.systemUptime })
@@ -609,6 +618,8 @@ final class AppModel {
     /// Settings › History (SPEC 2026-12-07).
     func daysMonth(year: Int, month: Int) -> DaysMonth? { try? clew?.daysMonth(year: year, month: month) }
     func dayDetail(_ day: LocalDay) -> DayDetail? { (try? clew?.dayDetail(day)) ?? nil }
+    func board(from: LocalDay, through: LocalDay) -> [BoardDay]? { try? clew?.board(from: from, through: through) }
+    func boardFirstMonth() -> LocalDay? { try? clew?.boardFirstMonth() }
     func progressRange() -> ProgressRange { (try? clew?.progressRange()) ?? .all }
     func setProgressRange(_ range: ProgressRange) { run { try $0.setProgressRange(range) } }
     /// A goal's days as Bars or Heatmap, for all goals.

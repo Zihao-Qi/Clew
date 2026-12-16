@@ -607,8 +607,8 @@ private struct RestoreSheet: View {
 
 /// Marks its hosting window as not restorable (works on macOS 14, unlike the macOS 15
 /// `restorationBehavior` scene modifier).
-private struct NonRestorableWindow: NSViewRepresentable {
-    /// Where Settings learns which window is its own.
+struct NonRestorableWindow: NSViewRepresentable {
+    /// Where Settings (and the Board) learn which window is their own.
     let ref: WindowRef
 
     func makeNSView(context: Context) -> NSView { Probe(ref: ref) }

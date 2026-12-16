@@ -129,6 +129,11 @@ struct ClewApp: App {
             Snapshot.startDaysTest()
             return
         }
+        if ProcessInfo.processInfo.environment["CLEW_BOARD_TEST"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startBoardTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_MAKEUP_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startMakeUpTest()
@@ -180,6 +185,12 @@ struct ClewApp: App {
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // The Board (SPEC "Board"): a normal window that stays open beside other apps.
+        Window(Text("Board"), id: BoardView.windowID) {
+            BoardView(model: model)
+        }
+        .defaultSize(width: 1180, height: 700)
+        .windowResizability(.contentMinSize)
     }
 }
 
