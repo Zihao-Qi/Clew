@@ -79,6 +79,8 @@ struct BoardView: View {
         // menu, another Mac) and the rollover refresh the model; a window brought forward is
         // already current, so it needs no read of its own.
         .onChange(of: model.refreshGeneration) { _, _ in read() }
+        // The + Add task box closes at the rollover (SPEC "Board", step 4).
+        .onChange(of: model.today?.day) { _, _ in model.boardAdding = nil }
     }
 
     // MARK: - The top bar
@@ -318,7 +320,7 @@ private struct BoardColumn: View {
                 sectionTitle(day.when == .later ? Text("Planned") : Text("Tasks"))
                 ForEach(day.cards) { row in
                     BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best,
-                                  count: goalCount(row), circle: circle(for: row))
+                                  goal: goalCount(row), circle: circle(for: row))
                         .debugFrame("boardTask:\(day.day):\(row.item.title)")
                 }
                 if day.when != .past { adding }
@@ -355,7 +357,7 @@ private struct BoardColumn: View {
         HStack(spacing: 2) {
             ForEach(1...5, id: \.self) { level in
                 let picked = day.level == level
-                Button { model.boardFeeling(level) } label: {
+                Button { model.boardFeeling(level, on: day.day) } label: {
                     FeelingFace(level: level, size: 19)
                         .padding(3)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -376,12 +378,14 @@ private struct BoardColumn: View {
     /// Today's few words: Reflect's box, saved half a second after typing stops and when
     /// the box goes (the window closes, the view, part or week changes).
     private var diaryBox: some View {
-        let text = diaryDraft ?? day.diary ?? ""
+        let text = diaryDraft ?? storedWords
         return VStack(alignment: .trailing, spacing: 2) {
-            NoteEditorField(text: Binding(get: { diaryDraft ?? day.diary ?? "" }, set: { type($0) }),
+            // Diary: taller, the words are all it shows (SPEC "Board": the parts).
+            NoteEditorField(text: Binding(get: { diaryDraft ?? storedWords }, set: { type($0) }),
                             placeholder: String(localized: "A few words about today…"),
-                            maxLines: 8, maxLength: DayDiary.maxLength, font: NSFont.systemFont(ofSize: 12.5),
-                            returnMakesNewLine: true, takesFocus: false, minLines: 3,
+                            maxLines: part == .diary ? 20 : 8, maxLength: DayDiary.maxLength,
+                            font: NSFont.systemFont(ofSize: 12.5),
+                            returnMakesNewLine: true, takesFocus: false, minLines: part == .diary ? 8 : 3,
                             onSubmit: {}, onCancel: {})
                 .padding(6)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -394,7 +398,13 @@ private struct BoardColumn: View {
             }
         }
         .onDisappear { saveDiary() }
-        .onChange(of: day.diary) { _, saved in if diaryDraft == saved { diaryDraft = nil } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveDiary() }
+    }
+
+    /// The words as stored: the model's, set at once when the Board saves (no flash of
+    /// the older text before the board reads again).
+    private var storedWords: String {
+        model.feeling?.day == day.day ? (model.feeling?.diary ?? "") : (day.diary ?? "")
     }
 
     private func type(_ text: String) {
@@ -412,7 +422,10 @@ private struct BoardColumn: View {
         diarySave?.cancel()
         diarySave = nil
         guard let text = diaryDraft else { return }
-        model.boardSaveDiary(text)
+        model.boardSaveDiary(text, on: day.day)
+        // Saved or refused, the draft goes: the box shows what is stored (review: a draft
+        // left behind wrote over words saved later in Reflect). Typed since: kept.
+        if diaryDraft == text { diaryDraft = nil }
     }
 
     /// + Add task: one box in the window at a time; Return adds and keeps it open,
@@ -457,11 +470,11 @@ private struct BoardColumn: View {
         isToday ? "Add a task for today" : "Add a task for \(day.day.shortLabel)"
     }
 
-    /// A goal's count on today's card ("3/30").
-    private func goalCount(_ row: DayDetail.Row) -> String? {
+    /// A goal's count on today's card (shown "3/30", read "3 of 30").
+    private func goalCount(_ row: DayDetail.Row) -> BoardTaskCard.Goal? {
         guard isToday, row.item.kind == .goal, let target = row.item.progress.target,
               let live = model.row(row.item.id) else { return nil }
-        return "\(live.progressAmount)/\(target)"
+        return .init(done: live.progressAmount, target: target)
     }
 
     /// What a card's circle does, if anything (SPEC "Board", step 4): today's as the
@@ -478,7 +491,7 @@ private struct BoardColumn: View {
         case .today:
             if row.item.kind == .goal {
                 if model.row(id)?.isGoalReached == true { return nil }
-                let n = goalCount(row) ?? ""
+                let n = goalCount(row).map { String(localized: "\($0.done) of \($0.target)") } ?? ""
                 return .init(label: String(localized: "Add one to \(title), \(n)")) { model.boardTap(id) }
             }
             return .init(label: row.done ? String(localized: "Mark \(title) not done") : String(localized: "Mark \(title) done")) {
@@ -761,7 +774,13 @@ struct BoardTaskCard: View {
     let row: DayDetail.Row
     let when: BoardDay.When
     let isBest: Bool
-    var count: String? = nil
+    /// A goal on today's card: its count.
+    struct Goal {
+        let done: Int
+        let target: Int
+        var reached: Bool { done >= target }
+    }
+    var goal: Goal? = nil
     var circle: Circle? = nil
 
     var body: some View {
@@ -777,7 +796,7 @@ struct BoardTaskCard: View {
             Group {
                 (isBest ? Text(Image(systemName: "star.fill")).foregroundStyle(PriorityGold.color) + Text(verbatim: " ") : Text(verbatim: ""))
                     + Text(row.item.title)
-                    + (count.map { Text(verbatim: "  \($0)").foregroundStyle(.secondary).font(.system(size: 11).monospacedDigit()) }
+                    + (goal.map { Text(verbatim: "  \($0.done)/\($0.target)").foregroundStyle(.secondary).font(.system(size: 11).monospacedDigit()) }
                         ?? Text(verbatim: ""))
             }
             .accessibilityElement(children: .ignore)
@@ -808,7 +827,11 @@ struct BoardTaskCard: View {
 
     private var spoken: String {
         var parts = [row.item.title]
-        if let count { parts.append(count) }
+        // A reached goal: "Read, reached" (SPEC "Board": VoiceOver).
+        if let goal {
+            if goal.reached { return row.item.title + ", " + String(localized: "reached") }
+            parts.append(String(localized: "\(goal.done) of \(goal.target)"))
+        }
         if row.priority { parts.append(String(localized: "priority")) }
         if isBest { parts.append(String(localized: "best")) }
         if row.item.kind == .habit { parts.append(String(localized: "habit")) }

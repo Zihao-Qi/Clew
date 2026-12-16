@@ -713,6 +713,7 @@
     "on the timeline at %@" : {},
     "priorities done: %lld" : {},
     "priority" : {},
+    "reached" : {},
     "rough" : {},
     "since %@" : {},
     "unfolded" : {},

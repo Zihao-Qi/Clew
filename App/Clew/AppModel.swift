@@ -767,35 +767,42 @@ final class AppModel {
         return boardRun { _ = try $0.addItem(new) }
     }
 
-    /// Today's face from the Board: picks it, or clears the one picked (as Reflect).
-    func boardFeeling(_ level: Int) {
-        guard let day = currentDay else { return }
-        let clearing = feeling?.level == level
+    /// Today's face from the Board: picks it, or clears the one picked (as Reflect). The
+    /// column's day, never the clock's: after the rollover it is refused (review).
+    func boardFeeling(_ level: Int, on day: LocalDay) {
+        let clearing = feeling?.day == day && feeling?.level == level
         var written = false
         guard boardRun({ written = try $0.setFeeling(clearing ? nil : level, on: day) }) else { return }
         if !written { boardSay(String(localized: "This day can no longer be changed.")) }
     }
 
-    /// Today's few words from the Board (as Reflect: 1,000 characters, kept as typed).
-    func boardSaveDiary(_ text: String) {
-        guard let clew, let day = currentDay, DayDiary.fits(text), text != (feeling?.diary ?? "") else { return }
+    /// Today's few words from the Board (as Reflect: 1,000 characters, kept as typed),
+    /// for the column's day: after the rollover they are refused, never written onto the
+    /// next day (review). True when stored (or already so).
+    @discardableResult
+    func boardSaveDiary(_ text: String, on day: LocalDay) -> Bool {
+        guard let clew, DayDiary.fits(text) else { return false }
+        if feeling?.day == day, feeling?.diary == text { return true }
         do {
             if try clew.setDiary(text, on: day) {
                 if feeling?.day == day { feeling?.diary = text }
                 refresh()
-            } else {
-                boardSay(String(localized: "This day can no longer be changed."))
+                return true
             }
+            boardSay(String(localized: "This day can no longer be changed."))
         } catch {
             boardSay(String(localized: "That didn't save. Try again."))
         }
+        return false
     }
 
     /// A note's → Task: a task on Today (*user*), as the Notes page's Make a task.
     func boardMakeTask(fromNote id: UUID) {
-        boardRun(said: { $0 == .notAllowed ? String(localized: "This note has changed.") : nil }) {
+        let made = boardRun(said: { $0 == .notAllowed ? String(localized: "This note has changed.") : nil }) {
             _ = try $0.makeTask(fromNote: id, in: .today)
         }
+        // Changed elsewhere: the board reads again, so the note shows as it is (SPEC).
+        if !made { refresh() }
     }
 
 
