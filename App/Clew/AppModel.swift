@@ -293,9 +293,11 @@ final class AppModel {
     /// Observed: bumped by every refresh with data, so a window showing more than the menu
     /// (the Board) reads again after any change.
     private(set) var refreshGeneration = 0
-    /// The Board's place (SPEC "Board"): the week shown, and the view and part last used
-    /// while Clew runs.
+    /// The Board's place (SPEC "Board"): the week and month shown, and the view and part
+    /// last used while Clew runs.
     var boardWeek: LocalDay?
+    var boardMonth: LocalDay?
+    var boardScope: BoardScope = .week
     var boardPart: BoardPart = .all
 
     func refresh() {
