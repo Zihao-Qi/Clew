@@ -49,6 +49,8 @@ struct DaysSection: View {
         .onChange(of: reads) { _, _ in read(keeping: true) }
         // Today changed (a tick in the menu): today's cell follows the menu bar.
         .onChange(of: model.today) { _, _ in read(keeping: true) }
+        // Beside the Board: a day changed there shows here at once (SPEC "Board", step 4).
+        .onChange(of: model.refreshGeneration) { _, _ in read(keeping: true) }
         // Today's face given or changed in the menu (GPT 6.3 review).
         .onChange(of: model.feeling) { _, _ in read(keeping: true) }
     }

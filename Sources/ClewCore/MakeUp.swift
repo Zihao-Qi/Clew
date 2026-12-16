@@ -84,6 +84,33 @@ extension Clew {
         }
     }
 
+    /// The Board's take back (SPEC "Board", step 4, *user* 2026-12-16): every live tick of
+    /// a habit on an earlier day, those added later and those made on the day itself,
+    /// voided, never deleted; blocks held by the added-later ones go, as Remove. Only a
+    /// habit that can be made up, on its make-up days. Refused, with nothing changed,
+    /// when one was recorded by a block on that day's timeline. Returns the voided ticks.
+    @discardableResult
+    public func takeBack(itemId: UUID, day: LocalDay) throws -> [CheckIn] {
+        let now = clockForQueries.now()
+        let zone = zonesForQueries.current()
+        let today = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
+        return try storeForQueries.write { w in
+            guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }
+            guard item.kind == .habit, Self.canMakeUp(item),
+                  let days = Self.makeUpDays(created: item.createdAt, today: today, zone: zone, rolloverHour: rolloverHour),
+                  days.contains(day)
+            else { throw ClewError.notAllowed }
+            let ticks = try w.checkIns(itemIds: [itemId], from: day).filter { $0.localDay == day && !$0.isVoided }
+            guard !ticks.isEmpty else { throw ClewError.checkInNotFound }
+            if ticks.contains(where: { $0.source == .timeline }) { throw ClewError.tickedOnTimeline }
+            for tick in ticks {
+                try w.voidCheckIn(id: tick.id, at: now, reason: "taken back")
+                if tick.source == .addedLater { try removeBlocks(holding: tick, now: now, w) }
+            }
+            return ticks
+        }
+    }
+
     /// What an earlier day holds for an item: the ticks added later that can be removed,
     /// and the ticks made on the day itself.
     public func missedDay(itemId: UUID, day: LocalDay) throws -> MissedDay {

@@ -204,8 +204,9 @@ private struct Access: StoreWriter {
         // tick that finished its task stands only while that check-in does.
         let days = try String.fetchAll(
             db, sql: """
-                SELECT localDay FROM checkIn WHERE voidedAt IS NULL AND localDay >= ?
-                  AND source <> 'addedLater'                  -- active days are days Clew was used
+                SELECT localDay FROM checkIn WHERE localDay >= ?
+                  AND source <> 'addedLater'                  -- active days are days Clew was used:
+                                                              -- a tick undone or taken back later too
                 UNION
                 SELECT s.localDay FROM stepTick s LEFT JOIN checkIn c ON c.id = s.finishedCheckInId
                 WHERE s.voidedAt IS NULL AND s.localDay >= ? AND (s.finishedCheckInId IS NULL OR c.voidedAt IS NULL)

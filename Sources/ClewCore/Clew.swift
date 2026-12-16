@@ -31,6 +31,9 @@ public enum ClewError: Error, Equatable, Sendable {
     case invalidMinutes(max: Int)
     /// Already `max` unfinished priorities on Today (SPEC 2026-11-19).
     case tooManyPriorities(max: Int)
+    /// A past tick recorded by a block on that day's timeline: past timelines stay read
+    /// only (SPEC "Board", step 4).
+    case tickedOnTimeline
 }
 
 /// What the user chose in `+ add`. Each case is a valid shape, so invalid

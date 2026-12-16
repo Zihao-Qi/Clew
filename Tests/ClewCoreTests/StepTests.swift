@@ -212,12 +212,14 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try clew.activeDays().last7 == 1)
     }
 
-    @Test func aStepTickThatFinishedAnUntickedTaskNoLongerMakesTheDayActive() throws {
+    /// The day stays active: the task's tick, undone, was still made that day (SPEC
+    /// "Board" step 4, *user* 2026-12-16); the step tick no longer stands.
+    @Test func aStepTickThatFinishedAnUntickedTaskLeavesTheDayActiveByItsTick() throws {
         let (id, steps) = try talk()
         for s in steps.prefix(2) { try clew.deleteStep(id: s) }
         try clew.tickStep(id: steps[2])                      // the only step: finishes the task
         try clew.undoToday(itemId: id)
-        #expect(try clew.activeDays().last7 == 0)
+        #expect(try clew.activeDays().last7 == 1)
     }
 
     @Test func theTaskCarriesItsStepsThroughLaterTheRolloverAndDelete() throws {

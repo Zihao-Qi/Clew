@@ -659,8 +659,10 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         }
         #expect(try store.read { try $0.activeDays(from: day("2026-11-01")) }
                 == [day("2026-11-11"), day("2026-11-12"), day("2026-11-13")])
+        // Undone: its own day stays active (a tick made on its day, SPEC "Board" step 4),
+        // the step tick that stood on it no longer makes its day active.
         try store.write { try $0.voidCheckIn(id: c.id, at: t0 + 1, reason: "undo") }
-        #expect(try store.read { try $0.activeDays(from: day("2026-11-01")) } == [day("2026-11-11")])
+        #expect(try store.read { try $0.activeDays(from: day("2026-11-01")) } == [day("2026-11-11"), day("2026-11-12")])
     }
 
     @Test func exportsFromBeforeFocusSessionsStillOpen() throws {
@@ -877,7 +879,9 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(text.contains(#""exportedAt" : "2027-01-15T08:00:00.123Z""#))
     }
 
-    @Test func activeDaysIgnoreVoidedCheckIns() throws {
+    /// A tick made on its day keeps its day active when voided later (undone, taken back
+    /// on the Board; *user* 2026-12-16): Clew was used that day.
+    @Test func activeDaysKeepVoidedCheckIns() throws {
         let store = try SQLiteStore.inMemory()
         let item = sampleItem()
         let kept = sampleCheckIn(item, "2026-11-10")
@@ -888,7 +892,7 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
             for c in [kept, voided, old] { try w.insert(c) }
             try w.voidCheckIn(id: voided.id, at: t0, reason: "undo")
         }
-        #expect(try store.read { try $0.activeDays(from: day("2026-11-02")) } == [day("2026-11-10")])
+        #expect(try store.read { try $0.activeDays(from: day("2026-11-02")) } == [day("2026-11-10"), day("2026-11-11")])
     }
 
     /// A tick added later for a day is not an active day (SPEC "Making up a missed day").

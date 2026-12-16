@@ -43,6 +43,12 @@ extension Snapshot {
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 let model = AppModel(clew: clew, notify: false)
+                // Two habits from two days before: one ticked that day, one not (step 4).
+                clock.by = -9 * 86_400
+                let stretch = try clew.addItem(NewItem(title: "Stretch", shape: .habit(.daily))).id
+                let reading = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily))).id
+                clock.by = -7 * 86_400
+                _ = try clew.checkIn(itemId: stretch)
                 let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
                 _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
                 // Done after an undone one, so "done first" moves it up (review).
@@ -106,8 +112,8 @@ extension Snapshot {
                 @MainActor func shows(_ day: LocalDay) -> Bool { columns() == week(of: day) }
 
                 report("it opens on today's week, Monday to Sunday", shows(today) && has("boardHead:\(today)"))
-                report("today shows its habit done, its words and its note",
-                       has("boardTask:\(today):Walk") && has("boardDiary:\(today)") && has("boardNote:\(today):Check train times"))
+                report("today shows its habit done, its words box and its note",
+                       has("boardTask:\(today):Walk") && has("boardDiaryBox") && has("boardNote:\(today):Check train times"))
                 try await capture(window, "board-week")
                 // A later day this week or next: what waits for it, nothing else.
                 let nextWeek = !shows(ahead)
@@ -170,6 +176,73 @@ extension Snapshot {
                 for _ in 0..<20 where !has("boardTask:\(today):Buy milk") { try await Task.sleep(for: .milliseconds(100)) }
                 report("a task added in the menu shows on today's column", has("boardTask:\(today):Buy milk"))
                 _ = milk
+
+                // Working on it (SPEC "Board", step 4): today's circle, a goal's +1.
+                @MainActor func done(_ id: UUID) -> Bool { model.row(id)?.isDone == true }
+                @MainActor func pastRow(_ id: UUID) -> DayDetail.Row? {
+                    model.board(from: past, through: past)?.first?.rows.first { $0.item.id == id }
+                }
+                let pages = try clew.addItem(NewItem(title: "Pages", shape: .goal(target: 10))).id
+                _ = try clew.checkIn(itemId: pages)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                try await press("boardCircle:\(today):Buy milk")
+                let milkDone = done(milk)
+                try await press("boardCircle:\(today):Buy milk")
+                report("today's circle ticks and unticks, as the menu's", milkDone && !done(milk))
+                try await press("boardCircle:\(today):Pages")
+                report("a goal's circle adds one", model.row(pages)?.progressAmount == 2)
+
+                // Today's face: picked, then cleared by a second click.
+                try await press("boardPick:3")
+                let picked = model.feeling?.level == 3 && has("boardPick:3:on")
+                try await press("boardPick:3:on")
+                report("today's face is picked, and cleared again", picked && model.feeling?.level == nil)
+                model.boardSaveDiary("Rain\nSun\nWind")
+                report("today's words are saved from the Board", model.feeling?.diary == "Rain\nSun\nWind")
+
+                // + Add task: one box at a time; today's to Today, a later day's waits for it.
+                try await press("boardAdd:\(today)")
+                let todayBox = has("boardAddField:\(today)")
+                try await press("boardAdd:\(ahead)")
+                report("+ Add task opens one box at a time",
+                       todayBox && has("boardAddField:\(ahead)") && !has("boardAddField:\(today)") && model.boardAdding == ahead)
+                model.boardAdd("Ring Sam", on: ahead)
+                model.boardAdd("Water the plants", on: today)
+                try await Task.sleep(for: .milliseconds(300))
+                report("added on a later day it waits for that day; on today, to Today",
+                       has("boardTask:\(ahead):Ring Sam") && has("boardTask:\(today):Water the plants")
+                           && model.today?.waiting.values.contains(ahead) == true
+                           && model.today?.rows.contains { $0.item.title == "Water the plants" } == true)
+                model.boardAdding = nil
+
+                // A refusal: a short line at the foot that goes by itself.
+                model.boardAdd(String(repeating: "a", count: 300), on: today)
+                try await Task.sleep(for: .milliseconds(300))
+                let said = has("boardRefusal") && model.boardRefusal != nil
+                try await Task.sleep(for: .milliseconds(3_300))
+                report("a refusal shows at the foot, then goes", said && model.boardRefusal == nil && !has("boardRefusal"))
+
+                // A note's → Task: a task on Today; the note then reads → Today.
+                try await press("boardMakeTask:Check train times")
+                report("a note's → Task makes a task on Today",
+                       model.today?.rows.contains { $0.item.title == "Check train times" } == true
+                           && has("boardNoteState:Check train times") && !has("boardMakeTask:Check train times"))
+
+                // A past day's habit: made up, taken back; ticked on the day: taken back too.
+                try await press("boardPrev")
+                let fixed = !has("boardCircle:\(past):Plan the trip") && !has("boardCircle:\(past):Call the bank")
+                try await press("boardCircle:\(past):Read")
+                let madeUp = pastRow(reading)?.done == true
+                try await press("boardCircle:\(past):Read")
+                report("a past habit is made up, and taken back", madeUp && pastRow(reading)?.done == false)
+                try await press("boardCircle:\(past):Stretch")
+                report("a past habit ticked on the day is taken back; the day stays active",
+                       try pastRow(stretch)?.done == false && clew.activeDays().last14 >= 2)
+                report("a past day's other rows have no circle to click", fixed)
+                try await capture(window, "board-edit-past")
+                try await press("boardToday")
+                try await capture(window, "board-edit-today")
 
                 // The menu's calendar button, right before the gear.
                 let menu = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 340, height: 900),

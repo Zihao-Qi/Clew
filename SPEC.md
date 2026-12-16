@@ -1038,7 +1038,7 @@ stopped daily use, not adding features.
       in a row under the head (a click picks one, a click on the picked one clears it);
       the words in a text box ("A few words about today", 1,000 characters, the count
       from 900 as Reflect, kept as typed), saved 0.5 s after typing stops and at once
-      when the box loses focus, the window closes or the view, part or week changes. The
+      when the box goes (the window closes, or the view, part or week changes). The
       best (★) is shown, picked only in Reflect (*user*). If Clew refuses (the clock set
       back, the day already over): "This day can no longer be changed."
     - **+ Add task** (Tasks and All) under today's tasks and under every later day's
