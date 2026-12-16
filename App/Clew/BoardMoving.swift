@@ -76,6 +76,8 @@ struct BoardDrag: Equatable {
     /// A drag dropped because its task changed while held: the same gesture lifts
     /// nothing more until it ends.
     @ObservationIgnored var cancelled: (UUID, LocalDay)?
+    /// The drop's flight, in seconds (the check slows it to look mid-flight on a slow CI).
+    nonisolated(unsafe) static var settle: Double = 0.25
 
     static let space = "board"
 
@@ -153,9 +155,9 @@ struct BoardDrag: Equatable {
             return
         }
         // The slot and tint stay while it flies (it flies into the landing day).
-        withAnimation(.spring(duration: 0.25, bounce: 0.2)) { drag?.location = end }
+        withAnimation(.spring(duration: Self.settle, bounce: 0.2)) { drag?.location = end }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .seconds(Self.settle))
             move()
             self.drag = nil
         }

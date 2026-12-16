@@ -462,16 +462,23 @@ extension Snapshot {
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(500))
                 var settle = (lit: false, there: false)
+                BoardDragger.settle = 3                                  // long enough to look mid-flight anywhere
+                defer { BoardDragger.settle = 0.25 }
                 try await drag("boardLine:\(m2):Haircut", to: "boardCell:\(m3)", held: {
                     mid = (has("boardLanding:\(m3)"), has("boardSlot:\(m3)"), has("boardLifted"),
                            has("boardLiftedTo:\(BoardDayName.short(.day(m3), today: today))"), false)
                 }, released: {
-                    // Just dropped (it settles for 0.25 s): still lit, and the card where it
-                    // was dropped, not flying back to its day (review).
-                    try await Task.sleep(for: .milliseconds(90))
-                    let cell = DebugFrames.frames["boardCell:\(m3)"], card = DebugFrames.frames["boardLifted"]  // waited: mid-settle (250 ms)
+                    // Just dropped (settling, slowed to 3 s here): still lit, and the card where
+                    // it was dropped, not flying back to its day (review).
+                    try await Task.sleep(for: .milliseconds(300))
+                    let early = DebugFrames.frames["boardLifted"]  // waited: mid-settle (3 s here)
+                    try await Task.sleep(for: .milliseconds(900))
+                    let cell = DebugFrames.frames["boardCell:\(m3)"], card = DebugFrames.frames["boardLifted"]  // waited: mid-settle (3 s here)
+                    // Still in m3, and not moving (flying back, it would have moved on).
                     settle = (has("boardLanding:\(m3)"),
-                              cell.flatMap { c in card.map { c.insetBy(dx: -20, dy: -20).contains(CGPoint(x: $0.minX + 30, y: $0.midY)) } } ?? false)
+                              early != nil && early == card
+                                  && (cell.flatMap { c in card.map { c.insetBy(dx: -20, dy: -20).contains(CGPoint(x: $0.minX + 30, y: $0.midY)) } } ?? false))
+                    for _ in 0..<60 where has("boardLifted") { try await Task.sleep(for: .milliseconds(100)) }  // the rest of the flight
                 })
                 report("a Month drop settles where it was dropped, the day still lit", settle.lit && settle.there)
                 let hairDay = try clew.laterDay(itemId: haircut)
