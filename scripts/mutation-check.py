@@ -1481,6 +1481,14 @@ M = [
  ("TB5 other days taken back", C+"MakeUp.swift", ".filter { $0.localDay == day && !$0.isVoided }", ".filter { !$0.isVoided }", "MakeUpTests"),
  ("TB6 blocks stay", C+"MakeUp.swift", "                if tick.source == .addedLater { try removeBlocks(holding: tick, now: now, w) }\n", "", "RecordDoneTests"),
  ("TB7 nothing to take back is fine", C+"MakeUp.swift", "            guard !ticks.isEmpty else { throw ClewError.checkInNotFound }\n", "", "MakeUpTests"),
+# The Board's moves (SPEC "Board": Moving, step 5)
+("BM1 rollover not checked", C+"BoardMove.swift", "        guard today == seen else { throw ClewError.taskChanged }\n", "", "BoardMoveTests"),
+("BM2 place not checked", C+"BoardMove.swift", "            guard Self.places(in: list)[itemId] == from else { throw ClewError.taskChanged }\n", "", "BoardMoveTests"),
+("BM3 same place moves", C+"BoardMove.swift", "            guard to != from else { return false }\n", "", "BoardMoveTests"),
+("BM4 past day taken", C+"BoardMove.swift", "        if case .day(let day) = to, day <= today { throw ClewError.notAllowed }\n", "", "BoardMoveTests"),
+("BM5 waiting read as later", C+"BoardMove.swift", "list.waiting[row.id].map(TaskPlace.day) ?? .later", ".later", "BoardMoveTests"),
+("BM6 ticked has a place", C+"BoardMove.swift", "        for row in list.rows where canHaveDay(row) { places[row.id] = .today }", "        for row in list.rows where row.item.kind == .once || row.item.kind == .link { places[row.id] = .today }", "BoardMoveTests"),
+("BM7 to later keeps day", C+"BoardMove.swift", "                try setLaterDay(itemId: itemId, day: nil, today: today, now: now, w)", "                try setLaterDay(itemId: itemId, day: today.adding(days: 1), today: today, now: now, w)", "BoardMoveTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

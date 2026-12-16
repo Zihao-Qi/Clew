@@ -624,6 +624,9 @@ final class AppModel {
     func dayDetail(_ day: LocalDay) -> DayDetail? { (try? clew?.dayDetail(day)) ?? nil }
     func board(from: LocalDay, through: LocalDay) -> [BoardDay]? { try? clew?.board(from: from, through: through) }
     func boardFirstMonth() -> LocalDay? { try? clew?.boardFirstMonth() }
+    /// Each task that can have a day, and where it is, with the day read as today
+    /// (SPEC "Board": Moving, step 5).
+    func boardTaskPlaces() -> (today: LocalDay, places: [UUID: TaskPlace])? { try? clew?.taskPlaces() }
     func progressRange() -> ProgressRange { (try? clew?.progressRange()) ?? .all }
     func setProgressRange(_ range: ProgressRange) { run { try $0.setProgressRange(range) } }
     /// A goal's days as Bars or Heatmap, for all goals.
@@ -720,6 +723,24 @@ final class AppModel {
             boardSay(String(localized: "That didn't save. Try again."))
             return false
         }
+    }
+
+    /// A task moved on the Board, by a drag or its menu (SPEC "Board": Moving): from
+    /// the place the Board saw, on the day it read as today. Changed elsewhere first:
+    /// "This task has changed." and the board reads again. True when it moved.
+    @discardableResult
+    func boardMove(_ itemId: UUID, title: String, from: TaskPlace, to: TaskPlace, seen: LocalDay) -> Bool {
+        var moved = false
+        let ran = boardRun { moved = try $0.moveTask(itemId: itemId, from: from, to: to, today: seen) }
+        guard ran else {
+            refresh()
+            return false
+        }
+        if moved {
+            let to = BoardDayName.spoken(to, today: seen)
+            AccessibilityNotification.Announcement(String(localized: "Moved \(title) to \(to)")).post()
+        }
+        return moved
     }
 
     /// Today's circle: what the menu's circle does (a goal +1, otherwise done ↔ undo),
@@ -1912,6 +1933,7 @@ final class AppModel {
         case .invalidMinutes(let max): String(localized: "Pick between 1 and \(max) minutes.")
         case .tooManyPriorities(let max): String(localized: "Up to \(max) priorities. Finish or unmark one first.")
         case .tickedOnTimeline: String(localized: "Ticked on that day's timeline")
+        case .taskChanged: String(localized: "This task has changed.")
         }
     }
 

@@ -28,7 +28,7 @@ COVERS = {
     "App/Clew/DoneSoFarViews.swift": ALL, "App/Clew/DaysViews.swift": {DAYS, FEELING, BOARD},
     "App/Clew/DaysHarness.swift": {DAYS}, "App/Clew/GoalsReachedViews.swift": {DAYS},
     "App/Clew/DayFeelingViews.swift": {FEELING, BOARD}, "App/Clew/FeelingHarness.swift": {FEELING},
-    "App/Clew/BoardView.swift": {BOARD}, "App/Clew/BoardHarness.swift": {BOARD},
+    "App/Clew/BoardView.swift": {BOARD}, "App/Clew/BoardHarness.swift": {BOARD}, "App/Clew/BoardMoving.swift": {BOARD},
     "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
     "App/Clew/OtherDaysHarness.swift": {OTHERDAYS},

@@ -332,6 +332,131 @@ extension Snapshot {
                 try await press("boardToday")
                 try await capture(window, "board-edit-today")
 
+                // Moving (SPEC "Board", step 5). The window shows two days before today to
+                // four after, so today, past and later days are side by side on any weekday.
+                @MainActor func drag(_ key: String, to target: String, held: (@MainActor () async throws -> Void)? = nil) async throws {
+                    guard let a = DebugFrames.frames[key], let b = DebugFrames.frames[target] else {
+                        report("found \(key) and \(target)", false); return
+                    }
+                    try await focus(window)
+                    let h = window.frame.height
+                    let p0 = NSPoint(x: a.minX + 30, y: h - a.midY), p1 = NSPoint(x: b.midX, y: h - (b.minY + 60))
+                    @MainActor func post(_ type: NSEvent.EventType, _ p: NSPoint) {
+                        number += 1
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                                           windowNumber: window.windowNumber, context: nil, eventNumber: number,
+                                                           clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!, atStart: false)
+                    }
+                    post(.leftMouseDown, p0)
+                    try await Task.sleep(for: .milliseconds(60))
+                    for i in 1...10 {
+                        let f = CGFloat(i) / 10
+                        post(.leftMouseDragged, NSPoint(x: p0.x + (p1.x - p0.x) * f, y: p0.y + (p1.y - p0.y) * f))
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                    try await Task.sleep(for: .milliseconds(200))
+                    try await held?()
+                    post(.leftMouseUp, p1)
+                    try await Task.sleep(for: .milliseconds(700))
+                }
+                @MainActor func showDays(from first: LocalDay) async throws {
+                    model.boardScope = .week
+                    model.boardWeek = first
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+                let (p1, l1, l2, l3) = (today.adding(days: -1), today.adding(days: 1), today.adding(days: 2), today.adding(days: 3))
+                let flights = try clew.addItem(NewItem(title: "Book flights", shape: .later)).id
+                try clew.setLaterDay(itemId: flights, day: l2)
+                try await showDays(from: today.adding(days: -2))
+                // A later day's card onto today: lifted, tilted, today lit with a slot.
+                var mid = (lit: false, slot: false, lifted: false, named: false, otherLit: false)
+                try await drag("boardTask:\(l2):Book flights", to: "boardColumn:\(today)") {
+                    mid = (has("boardLanding:\(today)"), has("boardSlot:\(today)"), has("boardLifted"),
+                           has("boardLiftedTo:\(BoardDayName.short(.today, today: today))"), has("boardLanding:\(l1)"))
+                    try await capture(window, "board-dragging")
+                }
+                report("dragged over today, the card shows → Today and today lights up with a slot",
+                       mid.lit && mid.slot && mid.lifted && mid.named && !mid.otherLit)
+                report("dropped on today, it comes to Today", titled("Book flights") && has("boardTask:\(today):Book flights")
+                       && !has("boardLifted") && !has("boardTask:\(l2):Book flights"))
+                // Today's card onto a later day: it waits for that day.
+                try await drag("boardTask:\(today):Buy milk", to: "boardColumn:\(l3)") {
+                    mid.named = has("boardLiftedTo:\(BoardDayName.short(.day(l3), today: today))")
+                }
+                report("dropped on a later day, today's task waits for it",
+                       mid.named && has("boardTask:\(l3):Buy milk") && !titled("Buy milk")
+                           && model.today?.waiting[milk] == l3)
+                // Over a past day, or its own: nothing lights up; dropped there, it slides back.
+                try await drag("boardTask:\(l3):Buy milk", to: "boardColumn:\(p1)") {
+                    mid.lit = has("boardLanding:\(p1)") || has("boardSlot:\(p1)")
+                }
+                let pastRefused = !mid.lit && has("boardTask:\(l3):Buy milk")
+                try await drag("boardTask:\(l3):Buy milk", to: "boardColumn:\(l3)") { mid.lit = has("boardLanding:\(l3)") }
+                report("a past day or its own day takes nothing and lights nothing", pastRefused && !mid.lit
+                       && has("boardTask:\(l3):Buy milk") && model.today?.waiting[milk] == l3)
+                // Changed elsewhere while dragged (ticked in the menu): refused, read again.
+                let plants = model.today?.rows.first { $0.item.title == "Water the plants" }?.id ?? UUID()
+                try await drag("boardTask:\(today):Water the plants", to: "boardColumn:\(l1)") {
+                    _ = try? clew.checkIn(itemId: plants)
+                }
+                report("a task changed while dragged is not moved: \"This task has changed.\"",
+                       model.boardRefusal == String(localized: "This task has changed.") && model.today?.waiting[plants] == nil
+                           && model.row(plants)?.isDone == true)
+                // The rollover while dragged: refused too.
+                try await Task.sleep(for: .milliseconds(3_200))
+                try await drag("boardTask:\(today):Book flights", to: "boardColumn:\(l1)") { clock.by = 86_400 }
+                let rolled = model.boardRefusal == String(localized: "This task has changed.")
+                clock.by = 0
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                report("a drop after the rollover is refused", rolled && titled("Book flights"))
+                // The menu's items: never where it is now (SPEC "Board": Right-click).
+                let tomorrowPlace = TaskPlace.day(l1)
+                report("the Move menu leaves out where the task is",
+                       BoardMoveItem.items(from: .today, seen: today) == [.tomorrow, .aDay, .later]
+                           && BoardMoveItem.items(from: tomorrowPlace, seen: today) == [.today, .aDay, .later]
+                           && BoardMoveItem.items(from: .later, seen: today) == [.today, .tomorrow, .aDay]
+                           && BoardMoveItem.items(from: .day(l3), seen: today) == [.today, .tomorrow, .aDay, .later])
+                try await capture(window, "board-move")
+
+                // A past "Not done" card whose task is on Today: "→ Today"; dragged to another
+                // past day, nothing.
+                try await showDays(from: past.weekStart)
+                let pastOther = past == past.weekStart ? past.adding(days: 1) : past.weekStart
+                report("a past Not done card shows where its task is now",
+                       has("boardMovedOn:\(past):Call the bank:\(BoardDayName.short(.today, today: today))")
+                           && !DebugFrames.frames.keys.contains { $0.hasPrefix("boardMovedOn:\(past):Plan the trip") })
+                try await drag("boardTask:\(past):Call the bank", to: "boardColumn:\(pastOther)") {
+                    mid.lit = has("boardLanding:\(pastOther)")
+                }
+                report("a past card lifts, but no past day takes it", !mid.lit && titled("Call the bank"))
+                try await drag("boardTask:\(past):Plan the trip", to: "boardColumn:\(pastOther)") { mid.lifted = has("boardLifted") }
+                report("a past card that was done does not lift", !mid.lifted)
+
+                // Month: a task line drags to another day; a click on a line still shows its week.
+                let next = MonthGrid.adding(1, to: MonthGrid.month(of: today))
+                let (m2, m3) = (next.adding(days: 1), next.adding(days: 2))
+                let haircut = try clew.addItem(NewItem(title: "Haircut", shape: .later)).id
+                try clew.setLaterDay(itemId: haircut, day: m2)
+                model.boardScope = .month
+                model.boardMonth = next
+                model.boardPart = .tasks
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(500))
+                try await drag("boardLine:\(m2):Haircut", to: "boardCell:\(m3)") {
+                    mid = (has("boardLanding:\(m3)"), false, has("boardLifted"),
+                           has("boardLiftedTo:\(BoardDayName.short(.day(m3), today: today))"), false)
+                }
+                let hairDay = try clew.laterDay(itemId: haircut)
+                report("in Month a task line drags to another day", mid.lit && mid.lifted && mid.named
+                       && has("boardLine:\(m3):Haircut") && hairDay == m3)
+                try await press("boardLine:\(m3):Haircut")
+                report("a click on a Month line still shows its week", model.boardScope == .week && model.boardWeek == m3.weekStart)
+                model.boardPart = .all
+                try await press("boardToday")
+
                 // The menu's calendar button, right before the gear.
                 let menu = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 340, height: 900),
                                     styleMask: [.titled], backing: .buffered, defer: false)

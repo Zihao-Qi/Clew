@@ -1117,9 +1117,11 @@ stopped daily use, not adding features.
       day that would take it, it shows that day after its title ("→ Today", "→
       Tomorrow", "→ Fri 18"), and in Week a dashed slot the card's height shows at the
       end of that day's tasks, where it will land (Month: the tint and the date only).
-      On a drop it settles in with a short spring; a drop not taken slides back, as
-      macOS does. Today's ring moves to its new count. With Reduce Motion: no growing,
-      spring or ring motion; the tilt, date and slot stay.
+      On a drop it flies into the slot with a short spring; a drop not taken slides back
+      to where it was. Today's ring crossfades to its new count. With Reduce Motion: no
+      growing, spring or crossfade; the tilt, date and slot stay. (The drag is the
+      Board's own, inside its window, as the timeline's: so nothing from other apps is
+      ever taken.)
     - **A past card whose task was moved on:** a past day's "Not done" card whose task
       is now on Today or waiting for a day shows where, quiet, at its end ("→ Today",
       "→ Fri 18"); one in Later with no day, done or deleted shows nothing more.
