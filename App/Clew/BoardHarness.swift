@@ -1,0 +1,221 @@
+#if DEBUG
+import AppKit
+import ClewCore
+import ClewDomain
+import ClewStore
+import SwiftUI
+
+extension Snapshot {
+    /// `CLEW_BOARD_TEST=1`: the Board (SPEC "Board", step 2) with real clicks in an
+    /// off-screen window: it opens on today's week, Monday to Sunday; a day shows its face,
+    /// words, tasks, notes and focus; the parts show only theirs; ‹ › move a week, ‹ stops
+    /// at the first month with anything, Today comes back; a later day shows what waits
+    /// for it; a change in the menu shows at once; the menu has the calendar button.
+    /// In-memory data, its own check.
+    static func startBoardTest() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            var failures = 0
+            var lostFront = false
+            var gaveUp = false   // focus(): another app kept the front
+            var number = 0
+            @MainActor func report(_ name: String, _ ok: Bool) {
+                if !ok { failures += 1 }
+                if !NSApp.isActive { lostFront = true }
+                print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : "")
+                fflush(stdout)
+            }
+            @MainActor func focus(_ w: NSWindow) async throws {
+                for attempt in 0..<(gaveUp ? 1 : 10) {
+                    if w.isKeyWindow && NSApp.isActive { return }
+                    if attempt == 0, !NSApp.isActive, number > 0 { lostFront = true }
+                    NSApp.activate(ignoringOtherApps: true)
+                    w.makeKeyAndOrderFront(nil)
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                if !NSApp.isActive { lostFront = true; gaveUp = true }
+            }
+            do {
+                // A week ago: a priority done, a task not, a face, words, a note, focus.
+                // Today: a habit done, words, a note. Two days on: a task waiting for it.
+                let clock = BoardClock()
+                clock.by = -7 * 86_400
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
+                try clew.closeCalendarPrompt()
+                let model = AppModel(clew: clew, notify: false)
+                let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
+                _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
+                _ = try clew.checkIn(itemId: plan)
+                model.refresh()
+                let past = clew.currentDay()
+                _ = try clew.addNote("Ask about the folder")
+                _ = try clew.setFeeling(4, on: past)
+                _ = try clew.setDiary("Long walk by the river.", on: past)
+                _ = try clew.addFocusTime(itemId: plan, day: past, minutes: 30)
+                clock.by = 0
+                let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+                _ = try clew.checkIn(itemId: walk)
+                model.refresh()
+                let today = clew.currentDay()
+                _ = try clew.addNote("Check train times")
+                _ = try clew.setDiary("Rain\nSun", on: today)
+                let ahead = today.adding(days: 2)
+                _ = try clew.addItem(NewItem(title: "Dentist", shape: .later, laterDay: ahead))
+                model.refresh()
+
+                let window = NSWindow(contentRect: NSRect(x: -10_000, y: -7_000, width: 1180, height: 700),
+                                      styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+                window.contentView = NSHostingView(rootView: BoardView(model: model).frame(width: 1180, height: 700))
+                try await focus(window)
+                try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 600))
+
+                @MainActor func click(_ p: NSPoint) async throws {
+                    try await focus(window)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        number += 1
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                                           windowNumber: window.windowNumber, context: nil,
+                                                           eventNumber: number, clickCount: 1,
+                                                           pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                        if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
+                    }
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+                @MainActor func press(_ key: String) async throws {
+                    guard let r = DebugFrames.frames[key] else { report("found \(key)", false); return }
+                    try await click(NSPoint(x: r.midX, y: window.frame.height - r.midY))
+                }
+                /// The parts' control: four equal segments, Diary to All.
+                @MainActor func show(_ part: BoardPart) async throws {
+                    guard let r = DebugFrames.frames["boardParts"],
+                          let i = BoardPart.allCases.firstIndex(of: part) else { report("found the parts", false); return }
+                    let x = r.minX + r.width * (CGFloat(i) + 0.5) / CGFloat(BoardPart.allCases.count)
+                    try await click(NSPoint(x: x, y: window.frame.height - r.midY))
+                }
+                @MainActor func has(_ key: String) -> Bool { DebugFrames.frames[key] != nil }
+                @MainActor func columns() -> [String] {
+                    DebugFrames.frames.keys.filter { $0.hasPrefix("boardColumn:") }.sorted()
+                }
+                @MainActor func week(of day: LocalDay) -> [String] {
+                    (0..<7).map { "boardColumn:\(day.weekStart.adding(days: $0))" }
+                }
+                @MainActor func shows(_ day: LocalDay) -> Bool { columns() == week(of: day) }
+
+                report("it opens on today's week, Monday to Sunday", shows(today) && has("boardHead:\(today)"))
+                report("today shows its habit done, its words and its note",
+                       has("boardTask:\(today):Walk") && has("boardDiary:\(today)") && has("boardNote:\(today):Check train times"))
+                try await capture(window, "board-week")
+                // A later day this week or next: what waits for it, nothing else.
+                if !shows(ahead) { try await press("boardNext") }
+                report("a later day shows the task waiting for it", shows(ahead) && has("boardTask:\(ahead):Dentist"))
+                try await press("boardToday")
+                report("Today comes back to today's week", shows(today))
+                try await press("boardPrev")
+                report("‹ shows the week before", shows(past))
+                report("a past day shows its tasks, done and not, its words, note, focus and face",
+                       has("boardTask:\(past):Plan the trip") && has("boardTask:\(past):Call the bank")
+                           && has("boardDiary:\(past)") && has("boardNote:\(past):Ask about the folder")
+                           && has("boardFocus:\(past)") && has("boardFace:\(past)") && has("boardCount:\(past)"))
+                try await capture(window, "board-past")
+
+                // The parts (SPEC "Board": Diary | Notes | Tasks | All).
+                try await show(.diary)
+                report("Diary shows the face and the words only",
+                       model.boardPart == .diary && has("boardDiary:\(past)") && has("boardFace:\(past)")
+                           && !has("boardTask:\(past):Plan the trip") && !has("boardNote:\(past):Ask about the folder")
+                           && !has("boardFocus:\(past)") && !has("boardCount:\(past)"))
+                try await capture(window, "board-diary")
+                try await show(.notes)
+                report("Notes shows the notes only, no face",
+                       has("boardNote:\(past):Ask about the folder") && !has("boardDiary:\(past)")
+                           && !has("boardTask:\(past):Plan the trip") && !has("boardFace:\(past)"))
+                try await show(.tasks)
+                report("Tasks shows the tasks, count and focus only",
+                       has("boardTask:\(past):Plan the trip") && has("boardFocus:\(past)") && has("boardCount:\(past)")
+                           && !has("boardDiary:\(past)") && !has("boardNote:\(past):Ask about the folder"))
+                try await show(.all)
+                report("All shows everything again",
+                       has("boardTask:\(past):Plan the trip") && has("boardDiary:\(past)") && has("boardNote:\(past):Ask about the folder"))
+
+                // ‹ stops at the week holding the first of the first month with anything.
+                let first = MonthGrid.month(of: past)
+                for _ in 0..<8 { try await press("boardPrev") }
+                report("‹ stops at the first month with anything", shows(first))
+                try await press("boardToday")
+
+                // A change in the menu shows at once (SPEC "Board": Fresh).
+                let milk = try clew.addItem(NewItem(title: "Buy milk", shape: .today)).id
+                model.refresh()
+                for _ in 0..<20 where !has("boardTask:\(today):Buy milk") { try await Task.sleep(for: .milliseconds(100)) }
+                report("a task added in the menu shows on today's column", has("boardTask:\(today):Buy milk"))
+                _ = milk
+
+                // The menu's calendar button, right before the gear.
+                let menu = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 340, height: 900),
+                                    styleMask: [.titled], backing: .buffered, defer: false)
+                menu.contentView = NSHostingView(rootView: BoardMenuHarness(model: model).frame(width: 340, height: 900))
+                try await focus(menu)
+                try await Task.sleep(for: .milliseconds(600))
+                try await capture(menu, "board-menu")
+                let button = DebugFrames.frames["boardButton"], note = DebugFrames.frames["noteButton"]
+                report("the menu has the Board button, in the bar's right group",
+                       button.map { b in note.map { b.minX > $0.maxX + 60 && abs(b.midY - $0.midY) < 4 } ?? false } ?? false)
+                // Every button on one line, inside the menu, Next shown too (labels wrapped
+                // once the calendar joined, 2026-12-15).
+                let bar = ["addButton", "noteButton", "whatNextButton", "feelingButton", "boardButton", "settingsButton"]
+                    .compactMap { DebugFrames.frames[$0] }
+                let line = bar.first?.midY ?? 0
+                print("bar:", bar.map { "\(Int($0.minX))-\(Int($0.maxX))x\(Int($0.height))" }.joined(separator: " "))
+                report("the bar fits on one line in the 340 pt menu, Next shown",
+                       bar.count == 6 && bar.allSatisfy { $0.height < 24 && abs($0.midY - line) < 3 }
+                           && (bar.last?.maxX ?? 999) <= 340 - 12 + 0.5
+                           && zip(bar, bar.dropFirst()).allSatisfy { $0.maxX + 11.5 <= $1.minX })
+
+                if failures > 0 && lostFront {
+                    print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
+                }
+                exit(failures == 0 ? 0 : 1)
+            } catch {
+                print("board test failed:", error)
+                exit(1)
+            }
+        }
+    }
+
+    /// `CLEW_BOARD_RENDER=1`: the window as shown, light then dark, printed as PNG for a
+    /// visual review.
+    @MainActor private static func capture(_ w: NSWindow, _ name: String) async throws {
+        guard ProcessInfo.processInfo.environment["CLEW_BOARD_RENDER"] != nil, let v = w.contentView else { return }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            w.appearance = NSAppearance(named: look)
+            v.wantsLayer = true
+            v.effectiveAppearance.performAsCurrentDrawingAppearance {
+                v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            guard let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: bitmap)
+            if let png = bitmap.representation(using: .png, properties: [:]) {
+                print("PNG \(name)-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
+                fflush(stdout)
+            }
+        }
+        w.appearance = nil
+    }
+
+    private struct BoardMenuHarness: View {
+        let model: AppModel
+        @State private var screen: Screen = .list
+        var body: some View {
+            TodayListView(model: model, screen: $screen)
+                .onChange(of: screen) { _, now in if now != .list { screen = .list } }
+        }
+    }
+}
+
+private final class BoardClock: Clock, @unchecked Sendable {
+    var by: TimeInterval = 0
+    func now() -> Date { Date().addingTimeInterval(by) }
+}
+#endif

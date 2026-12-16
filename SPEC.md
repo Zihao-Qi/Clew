@@ -954,15 +954,17 @@ stopped daily use, not adding features.
   already shows or changes elsewhere, by the same rules.
   - **Opening it (step 2):** a **calendar** button (the system's calendar symbol),
     icon-only, in the menu's bottom bar right before the Settings gear (*user*: in the
-    menu, not in History). Help and VoiceOver: "Board". It opens the Board window, or
+    menu, not in History), 12 pt from it; Add, Note, Next and Reflect keep their 16 pt gaps,
+    so the bar stays on one line in the 340 pt menu (with the calendar and 16 pt between
+    all, the labels wrapped). Help and VoiceOver: "Board". It opens the Board window, or
     brings it forward if it is open; the menu closes as it does for Settings.
   - **The window:** "Board", a normal window that stays open beside other apps until it
     is closed (*user*), resizable (at least 900 × 560 pt), its size and place kept. Light
-    and dark follow the system. Its top bar, left to right: **Week | Month**, the period
-    ("14 – 20 December 2026"; across two months "28 Dec – 3 Jan 2027"; a month "December
-    2026"), then on the right **Diary | Notes | Tasks | All** (*user*), **‹ ›** and
-    **Today**. It opens on today's week or month, in the view and part last used (Week
-    and All the first time). ‹ › move a week or a month; ‹ stops at the first month
+    and dark follow the system. Its top bar, left to right: **Week | Month**, the period, as
+    the system writes a range of days ("Dec 14 – 20, 2026"; "Dec 28, 2026 – Jan 3, 2027";
+    a month "December 2026"), then on the right **Diary | Notes | Tasks | All** (*user*),
+    **‹ ›** and **Today**. It opens on the week last shown and the view and part last
+    used while Clew runs (today's week, Week and All when Clew starts). ‹ › move a week or a month; ‹ stops at the first month
     with anything to show (a day record, a level, a few words or a note), › has no
     limit (later days can hold plans). Today is dimmed when today is shown.
   - **Week (step 2):** seven columns, **Monday to Sunday**, the calendar week (*user*:
