@@ -176,38 +176,58 @@ extension Clew {
         let today = currentDay()
         guard day <= today else { return nil }
         return try storeForQueries.read { r in
-            var rows: [DayDetail.Row]
-            if day == today {
-                let live = try todayList(r, on: today)
-                rows = live.rows.map { DayDetail.Row(item: $0.item, priority: $0.item.priority, done: $0.isDone) }
-                    + live.goalsAndLater.filter(\.isDone).map { DayDetail.Row(item: $0.item, priority: false, done: true) }
-            } else {
-                guard let record = try r.dayRecords(from: day, through: day).first else { return nil }
-                let ticked = Set(try r.checkIns(from: day, through: day).map(\.itemId))
-                let priorities = Set(record.priorityIds)
-                rows = try record.itemIds.compactMap { id in
-                    try r.item(id: id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
-                }
-            }
+            let rows = try dayRows(r, day, today: today, live: day == today ? try todayList(r, on: today) : nil)
             guard !rows.isEmpty else { return nil }
             let counts = DayCounts(done: rows.filter(\.done).count, total: rows.count,
                                    gold: rows.filter { $0.priority && $0.done }.count)
-            let minutes = try r.focusSessions(from: day, through: day).reduce(0) { $0 + $1.minutes }
-            var detail = DayDetail(day: day, counts: counts, rows: rows.filter(\.priority) + rows.filter { !$0.priority },
-                                   focusMinutes: minutes)
-            if let reflection = try r.dayReflections(from: day, through: day).first, let level = reflection.level {
-                detail.level = level
-                if let best = reflection.bestItemId,
-                   try r.checkIns(from: day, through: day).contains(where: { $0.itemId == best }) {
-                    detail.best = try r.item(id: best)?.title
-                }
-            }
-            if let text = try r.dayDiaries(from: day, through: day).first?.text,
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                detail.diary = text
-            }
+            var detail = DayDetail(day: day, counts: counts, rows: rows, focusMinutes: try focusMinutes(r, day))
+            (detail.level, detail.best) = try levelAndBest(r, day)
+            detail.diary = try diaryWords(r, day)
             return detail
         }
+    }
+
+    /// A day's rows as History lists them, priorities first, then the others in that
+    /// day's order: today's from the live list (`live`), a past day's from its record and
+    /// live ticks. None for a past day with no record.
+    func dayRows(_ r: any StoreReader, _ day: LocalDay, today: LocalDay, live: TodayList?) throws -> [DayDetail.Row] {
+        var rows: [DayDetail.Row]
+        if day == today, let live {
+            rows = live.rows.map { DayDetail.Row(item: $0.item, priority: $0.item.priority, done: $0.isDone) }
+                + live.goalsAndLater.filter(\.isDone).map { DayDetail.Row(item: $0.item, priority: false, done: true) }
+        } else {
+            guard let record = try r.dayRecords(from: day, through: day).first else { return [] }
+            let ticked = Set(try r.checkIns(from: day, through: day).map(\.itemId))
+            let priorities = Set(record.priorityIds)
+            rows = try record.itemIds.compactMap { id in
+                try r.item(id: id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
+            }
+        }
+        return rows.filter(\.priority) + rows.filter { !$0.priority }
+    }
+
+    /// Live focus sessions dated that day, any item.
+    func focusMinutes(_ r: any StoreReader, _ day: LocalDay) throws -> Int {
+        try r.focusSessions(from: day, through: day).reduce(0) { $0 + $1.minutes }
+    }
+
+    /// The day's level, and its best's title while the best has a live tick that day.
+    func levelAndBest(_ r: any StoreReader, _ day: LocalDay) throws -> (level: Int?, best: String?) {
+        guard let reflection = try r.dayReflections(from: day, through: day).first, let level = reflection.level else {
+            return (nil, nil)
+        }
+        if let best = reflection.bestItemId,
+           try r.checkIns(from: day, through: day).contains(where: { $0.itemId == best }) {
+            return (level, try r.item(id: best)?.title)
+        }
+        return (level, nil)
+    }
+
+    /// The day's few words, when they are more than blanks.
+    func diaryWords(_ r: any StoreReader, _ day: LocalDay) throws -> String? {
+        guard let text = try r.dayDiaries(from: day, through: day).first?.text,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
     }
 }
 
