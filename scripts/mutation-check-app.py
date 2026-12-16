@@ -271,7 +271,7 @@ M = [
     ("Board drop does nothing", A + "BoardMoving.swift", "            guard let day, let to = self.place(for: day) else { return }", "            guard let day, let to = self.place(for: day), day.year < 0 else { return }", BOARD),
     ("Board drop ignores the rollover", A + "BoardMoving.swift", "to: to, seen: seen)\n        }\n        drag?.settling", "to: to, seen: model.currentDay ?? seen)\n        }\n        drag?.settling", BOARD),
     ("Board past card names nothing", A + "BoardView.swift", "place != .later,\n              let seen = dragger.seen", "place == .later,\n              let seen = dragger.seen", BOARD),
-    ("Board past done card lifts", A + "BoardMoving.swift", "        if day.when == .past, row.done { return nil }\n", "", BOARD),
+    ("Board changed while held stays lifted", A + "BoardMoving.swift", "        dragger.drag = nil\n        if changed {", "        if changed {", BOARD),
     ("Board menu offers where it is", A + "BoardMoving.swift", "        if from != .today { items.append(.today) }", "        items.append(.today)", BOARD),
     ("Board month lines never move", A + "BoardView.swift", "        if let row = line.row {", "        if false, let row = line.row {", BOARD),
     ("Board Diary box not taller", A + "BoardView.swift", "minLines: part == .diary ? 8 : 3", "minLines: 3", BOARD),

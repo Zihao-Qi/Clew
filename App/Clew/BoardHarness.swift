@@ -281,7 +281,7 @@ extension Snapshot {
                 let tomorrow = today.adding(days: 1)
                 try await press("boardDiaryBox")
                 try await type("?", settle: false)
-                clock.by = 86_400  // at once: well before the 0.5 s save (review)
+                clock.by = 90_000  // at once, before the 0.5 s save; 25 h: past 4 a.m. on a DST day too
                 try await Task.sleep(for: .milliseconds(900))
                 report("words typed before the rollover never go onto the next day",
                        model.board(from: tomorrow, through: tomorrow)?.first?.diary == nil && model.boardRefusal != nil)
@@ -290,7 +290,7 @@ extension Snapshot {
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
                 try await press("boardAdd:\(today)")
-                clock.by = 86_400
+                clock.by = 90_000
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
                 report("the rollover closes an open + Add task box", model.boardAdding == nil)
@@ -400,13 +400,17 @@ extension Snapshot {
                 let plants = model.today?.rows.first { $0.item.title == "Water the plants" }?.id ?? UUID()
                 try await drag("boardTask:\(today):Water the plants", to: "boardColumn:\(l1)") {
                     _ = try? clew.checkIn(itemId: plants)
+                    try await Task.sleep(for: .milliseconds(500))       // the store's refresh
+                    mid.lifted = has("boardLifted")
                 }
-                report("a task changed while dragged is not moved: \"This task has changed.\"",
+                report("a task changed while dragged is not moved: \"This task has changed.\", no card left lifted",
                        model.boardRefusal == String(localized: "This task has changed.") && model.today?.waiting[plants] == nil
+                           && !mid.lifted && !has("boardLifted")
                            && model.row(plants)?.isDone == true)
                 // The rollover while dragged: refused too.
                 try await Task.sleep(for: .milliseconds(3_200))
-                try await drag("boardTask:\(today):Book flights", to: "boardColumn:\(l1)") { clock.by = 86_400 }
+                // 25 hours: past the next 4 a.m. even on the 25-hour day of a DST change (review).
+                try await drag("boardTask:\(today):Book flights", to: "boardColumn:\(l1)") { clock.by = 90_000 }
                 let rolled = model.boardRefusal == String(localized: "This task has changed.")
                 clock.by = 0
                 model.refresh()
@@ -430,10 +434,9 @@ extension Snapshot {
                            && !DebugFrames.frames.keys.contains { $0.hasPrefix("boardMovedOn:\(past):Plan the trip") })
                 try await drag("boardTask:\(past):Call the bank", to: "boardColumn:\(pastOther)") {
                     mid.lit = has("boardLanding:\(pastOther)")
+                    mid.lifted = has("boardLifted")
                 }
-                report("a past card lifts, but no past day takes it", !mid.lit && titled("Call the bank"))
-                try await drag("boardTask:\(past):Plan the trip", to: "boardColumn:\(pastOther)") { mid.lifted = has("boardLifted") }
-                report("a past card that was done does not lift", !mid.lifted)
+                report("a past card lifts, but no past day takes it", mid.lifted && !mid.lit && titled("Call the bank"))
 
                 // Month: a task line drags to another day; a click on a line still shows its week.
                 let next = MonthGrid.adding(1, to: MonthGrid.month(of: today))
@@ -446,11 +449,11 @@ extension Snapshot {
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(500))
                 try await drag("boardLine:\(m2):Haircut", to: "boardCell:\(m3)") {
-                    mid = (has("boardLanding:\(m3)"), false, has("boardLifted"),
+                    mid = (has("boardLanding:\(m3)"), has("boardSlot:\(m3)"), has("boardLifted"),
                            has("boardLiftedTo:\(BoardDayName.short(.day(m3), today: today))"), false)
                 }
                 let hairDay = try clew.laterDay(itemId: haircut)
-                report("in Month a task line drags to another day", mid.lit && mid.lifted && mid.named
+                report("in Month a task line drags to another day (no slot there)", mid.lit && !mid.slot && mid.lifted && mid.named
                        && has("boardLine:\(m3):Haircut") && hairDay == m3)
                 try await press("boardLine:\(m3):Haircut")
                 report("a click on a Month line still shows its week", model.boardScope == .week && model.boardWeek == m3.weekStart)

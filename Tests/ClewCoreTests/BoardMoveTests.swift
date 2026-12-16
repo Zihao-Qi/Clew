@@ -76,6 +76,10 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         let gone = try add("gone")
         try clew.deleteItem(itemId: gone)
         #expect(throws: ClewError.taskChanged) { try move(gone, .today, .later) }
+        // Archived since.
+        let paused = try add("paused")
+        try clew.archive(itemId: paused)
+        #expect(throws: ClewError.taskChanged) { try move(paused, .today, .later) }
         // A habit never has a place.
         let walk = try add("walk", .habit(.daily))
         #expect(throws: ClewError.taskChanged) { try move(walk, .today, .later) }

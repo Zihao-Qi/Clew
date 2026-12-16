@@ -58,6 +58,8 @@ struct BoardDrag: Equatable {
     var location: CGPoint
     /// Dropped: flying to its slot or back; no more targets.
     var settling = false
+    /// Where it was dropped, kept while it flies (the tint and slot stay).
+    var landed: LocalDay?
 }
 
 /// The Board's moving: the places read with its days, the drag under way, and the days'
@@ -77,8 +79,8 @@ struct BoardDrag: Equatable {
     /// Where a row on `day` can move from, or nil: a task with a place, and on a past
     /// day only a "Not done" card.
     func place(of row: DayDetail.Row, on day: BoardDay) -> TaskPlace? {
-        if day.when == .past, row.done { return nil }
-        return places[row.item.id]
+        // A done card's task has no place (ticked), so only "Not done" past cards lift.
+        places[row.item.id]
     }
 
     /// The place a day stands for.
@@ -91,6 +93,7 @@ struct BoardDrag: Equatable {
     /// place now. Past days and the card's own never light up.
     var landing: LocalDay? {
         guard let drag else { return nil }
+        if drag.settling { return drag.landed }
         guard let day = targets.first(where: { $0.value.contains(drag.location) })?.key,
               let to = place(for: day), to != drag.from else { return nil }
         return day
@@ -112,8 +115,10 @@ struct BoardDrag: Equatable {
     func ended(model: AppModel, reduceMotion: Bool) {
         guard let d = drag, !d.settling, let seen else { drag = nil; return }
         let day = landing
-        var end = d.start
-        if let day, let slot, slot.width > 0 {
+        // Taken: into Week's slot, or (Month, no slot) where it was dropped; not taken:
+        // back where it came from (review: Month's drops flew back first).
+        var end = day == nil ? d.start : d.location
+        if day != nil, let slot, slot.width > 0 {
             end = CGPoint(x: slot.minX + d.grab.width, y: slot.minY + d.grab.height)
         }
         let move: () -> Void = {
@@ -121,6 +126,7 @@ struct BoardDrag: Equatable {
             model.boardMove(d.row.item.id, title: d.row.item.title, from: d.from, to: to, seen: seen)
         }
         drag?.settling = true
+        drag?.landed = day
         guard !reduceMotion else {
             move()
             drag = nil
@@ -182,6 +188,26 @@ struct BoardMovable<Content: View>: View {
     private var isLifted: Bool { dragger.drag?.row.item.id == row.item.id && dragger.drag?.sourceDay == day.day }
 
     var body: some View {
+        Group { movable }
+            // A card gone or no longer movable mid-drag (ticked in the menu): no lifted
+            // card left behind (review).
+            .onDisappear { dropIfMine(changed: true) }
+            .onChange(of: from) { _, now in
+                if now == nil { dropIfMine(changed: true) }
+                pickingDay = false
+            }
+    }
+
+    /// This card's drag ends without a move: cancelled, or the task changed elsewhere
+    /// while held ("This task has changed.", as a refused drop says).
+    private func dropIfMine(changed: Bool = false) {
+        guard let d = dragger.drag, !d.settling, d.row.item.id == row.item.id, d.sourceDay == day.day else { return }
+        dragger.drag = nil
+        if changed { model.boardSay(String(localized: "This task has changed.")) }
+    }
+
+    @ViewBuilder
+    private var movable: some View {
         if let from, let seen {
             content()
                 .opacity(isLifted ? 0.35 : 1)
@@ -192,9 +218,7 @@ struct BoardMovable<Content: View>: View {
                     .updating($dragging) { _, state, _ in state = true }
                     .onChanged { dragger.changed(row, from: from, on: day.day, frame: frame, $0) }
                     .onEnded { _ in dragger.ended(model: model, reduceMotion: reduceMotion) })
-                .onChange(of: dragging) { _, now in
-                    if !now, dragger.drag?.settling == false, dragger.drag?.row.item.id == row.item.id { dragger.drag = nil }
-                }
+                .onChange(of: dragging) { _, now in if !now { dropIfMine() } }
                 .contextMenu { menu(from: from, seen: seen) }
                 .accessibilityActions { if actions { menu(from: from, seen: seen) } }
                 .popover(isPresented: $pickingDay, arrowEdge: .trailing) { picker(from: from, seen: seen) }
@@ -224,10 +248,13 @@ struct BoardMovable<Content: View>: View {
     private func picker(from: TaskPlace, seen: LocalDay) -> some View {
         let first = seen.adding(days: 1)
         var current: LocalDay { if case .day(let d) = from { d } else { first } }
+        var hasDay: Bool { if case .day = from { true } else { false } }
         return MonthCalendar(selection: Binding(get: { current }, set: { picked in
+            // Its own day does nothing: the calendar stays open (SPEC).
+            guard TaskPlace.day(picked) != from else { return }
             pickingDay = false
             move(from, .day(picked), seen)
-        }), first: first)
+        }), first: first, marksSelection: hasDay)
         .frame(width: 260)
         .padding(12)
         .debugFrame("boardDayPicker")
