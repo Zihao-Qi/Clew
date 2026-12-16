@@ -301,6 +301,10 @@ final class AppModel {
     var boardPart: BoardPart = .all
     /// The day whose + Add task box is open: one in the window at a time (SPEC "Board").
     var boardAdding: LocalDay?
+    #if DEBUG
+    /// The Board check opens a card's Move to a Day… ("<day>:<item id>").
+    var boardOpenDayPicker: String?
+    #endif
 
     func refresh() {
         // It reads everything written so far, so a refresh still waiting is not needed.

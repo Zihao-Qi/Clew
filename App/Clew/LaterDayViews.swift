@@ -126,7 +126,8 @@ struct MonthCalendar: View {
                 // nearly vanished in dark mode).
                 .foregroundStyle(chosen ? Color.white : allowed ? Color.primary : Color.secondary)
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(chosen ? Color.accentColor : Color.clear))
+                .background(Circle().fill(chosen ? Color.accentColor : Color.clear)
+                    .debugFrame(chosen ? "calendarChosen:\(day)" : "calendarPlain:\(day)"))
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }

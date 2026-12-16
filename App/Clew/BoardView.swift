@@ -208,6 +208,7 @@ struct BoardView: View {
         if let read = model.boardTaskPlaces() {
             dragger.places = read.places
             dragger.seen = read.today
+            dragger.reread(model: model)
         }
         // Every read: a restored backup or the oldest note emptied from Trash moves it
         // (review); four small queries.
@@ -698,6 +699,9 @@ private struct BoardMonthCell: View {
     let open: () -> Void
 
     struct Line {
+        /// Who it is: the task's or note's id ("words" for the words), so a line keeps
+        /// its identity (and a drag its task) when the lines change (review).
+        let id: String
         /// Its debug key ("words", or the task's or note's text; two may share one).
         let key: String
         let text: String
@@ -769,7 +773,7 @@ private struct BoardMonthCell: View {
             let fit = max(0, Int(g.size.height / Self.lineHeight))
             let shown = all.count <= fit ? all.count : max(0, fit - 1)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(all.prefix(shown).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(all.prefix(shown)), id: \.id) { line in
                     lineView(line)
                         .debugFrame("boardLine:\(day.day):\(line.key)")
                 }
@@ -810,20 +814,20 @@ private struct BoardMonthCell: View {
         var out: [Line] = []
         if part == .all, let words = day.diary {
             let first = words.split(whereSeparator: \.isNewline).first.map(String.init) ?? words
-            out.append(Line(key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
+            out.append(Line(id: "words", key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
         }
         if part == .tasks || (part == .all && day.when == .later) {
             for row in day.when == .later ? day.rows : day.cards {
                 let style = row.done ? AnyShapeStyle(.secondary) : day.when == .past ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
                 let state = day.when == .later ? "" : ", " + (row.done ? String(localized: "done") : String(localized: "not done"))
-                out.append(Line(key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
+                out.append(Line(id: row.item.id.uuidString, key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
                                 spoken: row.item.title + state, style: style, row: row))
             }
         }
         if part == .notes {
             for note in day.notes {
                 let first = note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? note.text
-                out.append(Line(key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
+                out.append(Line(id: note.id.uuidString, key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
             }
         }
         return out

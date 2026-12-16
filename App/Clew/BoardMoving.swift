@@ -73,6 +73,9 @@ struct BoardDrag: Equatable {
     /// The columns' (Week) or cells' (Month) frames, and Week's landing slot.
     @ObservationIgnored var targets: [LocalDay: CGRect] = [:]
     @ObservationIgnored var slot: CGRect?
+    /// A drag dropped because its task changed while held: the same gesture lifts
+    /// nothing more until it ends.
+    @ObservationIgnored var cancelled: (UUID, LocalDay)?
 
     static let space = "board"
 
@@ -101,6 +104,8 @@ struct BoardDrag: Equatable {
 
     func changed(_ row: DayDetail.Row, from: TaskPlace, on day: LocalDay, frame: CGRect, _ value: DragGesture.Value) {
         if drag?.settling == true { return }
+        if let (id, source) = cancelled, id == row.item.id, source == day { return }
+        if let drag, drag.row.item.id != row.item.id || drag.sourceDay != day { return }
         if drag == nil {
             let grab = CGSize(width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
             drag = BoardDrag(row: row, from: from, sourceDay: day, grab: grab, size: frame.size,
@@ -112,6 +117,21 @@ struct BoardDrag: Equatable {
 
     /// Dropped: on a day that takes it, it flies to the slot and moves; otherwise it
     /// slides back (as macOS does). Reduce Motion: at once.
+    /// Read again: a held card whose task is no longer where it was picked up from
+    /// (ticked, deleted, moved elsewhere) drops out: "This task has changed." (review).
+    func reread(model: AppModel) {
+        guard let d = drag, !d.settling, places[d.row.item.id] != d.from else { return }
+        cancelled = (d.row.item.id, d.sourceDay)
+        drag = nil
+        model.boardSay(String(localized: "This task has changed."))
+    }
+
+    /// A gesture over (ended or cancelled): its card can lift again.
+    func gestureOver(_ row: DayDetail.Row, on day: LocalDay) {
+        if let (id, source) = cancelled, id == row.item.id, source == day { cancelled = nil }
+        if let d = drag, !d.settling, d.row.item.id == row.item.id, d.sourceDay == day { drag = nil }
+    }
+
     func ended(model: AppModel, reduceMotion: Bool) {
         guard let d = drag, !d.settling, let seen else { drag = nil; return }
         let day = landing
@@ -189,21 +209,15 @@ struct BoardMovable<Content: View>: View {
 
     var body: some View {
         Group { movable }
-            // A card gone or no longer movable mid-drag (ticked in the menu): no lifted
-            // card left behind (review).
-            .onDisappear { dropIfMine(changed: true) }
-            .onChange(of: from) { _, now in
-                if now == nil { dropIfMine(changed: true) }
-                pickingDay = false
+            // Its task changed elsewhere: the day picker closes (a held card is dropped
+            // by the board's read, BoardDragger.reread).
+            .onChange(of: from) { pickingDay = false }
+            #if DEBUG
+            // The check opens Move to a Day… (a right-click menu cannot be driven).
+            .onChange(of: model.boardOpenDayPicker) { _, key in
+                if key == "\(day.day):\(row.item.id)" { pickingDay = true; model.boardOpenDayPicker = nil }
             }
-    }
-
-    /// This card's drag ends without a move: cancelled, or the task changed elsewhere
-    /// while held ("This task has changed.", as a refused drop says).
-    private func dropIfMine(changed: Bool = false) {
-        guard let d = dragger.drag, !d.settling, d.row.item.id == row.item.id, d.sourceDay == day.day else { return }
-        dragger.drag = nil
-        if changed { model.boardSay(String(localized: "This task has changed.")) }
+            #endif
     }
 
     @ViewBuilder
@@ -218,7 +232,7 @@ struct BoardMovable<Content: View>: View {
                     .updating($dragging) { _, state, _ in state = true }
                     .onChanged { dragger.changed(row, from: from, on: day.day, frame: frame, $0) }
                     .onEnded { _ in dragger.ended(model: model, reduceMotion: reduceMotion) })
-                .onChange(of: dragging) { _, now in if !now { dropIfMine() } }
+                .onChange(of: dragging) { _, now in if !now { dragger.gestureOver(row, on: day.day) } }
                 .contextMenu { menu(from: from, seen: seen) }
                 .accessibilityActions { if actions { menu(from: from, seen: seen) } }
                 .popover(isPresented: $pickingDay, arrowEdge: .trailing) { picker(from: from, seen: seen) }
@@ -283,9 +297,18 @@ struct BoardLiftedCard: View {
             .scaleEffect(reduceMotion ? 1 : 1.03)
             .rotationEffect(.degrees(-2))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
-            .offset(x: drag.location.x - drag.grab.width, y: drag.location.y - drag.grab.height)
+            .debugFrame("boardLifted")
+            // Placed by layout (not .offset, which moves only the drawing), so its frame is
+            // where it is drawn; a pointer near the window's edge: the rest by offset.
+            .padding(.leading, max(0, x))
+            .padding(.top, max(0, y))
+            .offset(x: min(0, x), y: min(0, y))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .debugFrame("boardLifted")
     }
+
+    private var x: CGFloat { drag.location.x - drag.grab.width }
+    private var y: CGFloat { drag.location.y - drag.grab.height }
 }
+
