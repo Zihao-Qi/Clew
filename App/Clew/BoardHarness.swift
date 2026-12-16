@@ -137,6 +137,8 @@ extension Snapshot {
                 try await show(.all)
                 report("All shows everything again",
                        has("boardTask:\(past):Plan the trip") && has("boardDiary:\(past)") && has("boardNote:\(past):Ask about the folder"))
+                try await press("boardNext")
+                report("› shows the week after", model.boardWeek == past.weekStart.adding(days: 7))
 
                 // ‹ stops at the week holding the first of the first month with anything.
                 let first = MonthGrid.month(of: past)
