@@ -233,6 +233,9 @@ struct BoardMovable<Content: View>: View {
                     .onChanged { dragger.changed(row, from: from, on: day.day, frame: frame, $0) }
                     .onEnded { _ in dragger.ended(model: model, reduceMotion: reduceMotion) })
                 .onChange(of: dragging) { _, now in if !now { dragger.gestureOver(row, on: day.day) } }
+                // Gone mid-drag (no longer movable, or pushed under "+N more" in Month): its
+                // gesture ends with it, so nothing is left lifted or refused (review).
+                .onDisappear { dragger.gestureOver(row, on: day.day) }
                 .contextMenu { menu(from: from, seen: seen) }
                 .accessibilityActions { if actions { menu(from: from, seen: seen) } }
                 .popover(isPresented: $pickingDay, arrowEdge: .trailing) { picker(from: from, seen: seen) }

@@ -273,7 +273,7 @@ M = [
     ("Board past card names nothing", A + "BoardView.swift", "place != .later,\n              let seen = dragger.seen", "place == .later,\n              let seen = dragger.seen", BOARD),
     ("Board changed while held stays lifted", A + "BoardMoving.swift", "        guard let d = drag, !d.settling, places[d.row.item.id] != d.from else { return }", "        guard let d = drag, !d.settling, places[d.row.item.id] == nil else { return }", BOARD),
     ("Board Month drop flies back", A + "BoardMoving.swift", "        var end = day == nil ? d.start : d.location", "        var end = d.start", BOARD),
-    ("Board settling loses its day", A + "BoardMoving.swift", "        if drag.settling { return drag.landed }\n", "", BOARD),
+    ("Board settling loses its day", A + "BoardMoving.swift", "        if drag.settling { return drag.landed }", "        if drag.settling { return nil }", BOARD),
     ("Board picker marks tomorrow", A + "BoardMoving.swift", "first: first, marksSelection: hasDay)", "first: first, marksSelection: true)", BOARD),
     ("Board picker own day moves", A + "BoardMoving.swift", "            guard TaskPlace.day(picked) != from else { return }\n", "", BOARD),
     ("Board menu offers where it is", A + "BoardMoving.swift", "        if from != .today { items.append(.today) }", "        items.append(.today)", BOARD),

@@ -469,7 +469,7 @@ extension Snapshot {
                     // Just dropped (it settles for 0.25 s): still lit, and the card where it
                     // was dropped, not flying back to its day (review).
                     try await Task.sleep(for: .milliseconds(90))
-                    let cell = DebugFrames.frames["boardCell:\(m3)"], card = DebugFrames.frames["boardLifted"]
+                    let cell = DebugFrames.frames["boardCell:\(m3)"], card = DebugFrames.frames["boardLifted"]  // waited: mid-settle (250 ms)
                     settle = (has("boardLanding:\(m3)"),
                               cell.flatMap { c in card.map { c.insetBy(dx: -20, dy: -20).contains(CGPoint(x: $0.minX + 30, y: $0.midY)) } } ?? false)
                 })
