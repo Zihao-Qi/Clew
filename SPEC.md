@@ -945,6 +945,93 @@ stopped daily use, not adding features.
     day reads its date and level ("Today, " first when it is today); the selected day's
     line reads as before (the focus included), then its level and best.
 
+- **Board (user, 2026-12-15; three browser mocks reviewed by the user).** A window to see
+  the days side by side, a week or a month at a time, and to work on them: each day's
+  face, its few words, its tasks (done, not done, or planned) and its notes. (*user*:
+  first skipped, as the menu bar is fine; asked for once the diary was there.) It ships
+  in five steps; each later step is written here in full, reviewed, before it is built.
+  The board has no rules of its own: everything it shows or changes is what Clew
+  already shows or changes elsewhere, by the same rules.
+  - **Opening it (step 2):** a **calendar** button (the system's calendar symbol),
+    icon-only, in the menu's bottom bar right before the Settings gear (*user*: in the
+    menu, not in History). Help and VoiceOver: "Board". It opens the Board window, or
+    brings it forward if it is open; the menu closes as it does for Settings.
+  - **The window:** "Board", a normal window that stays open beside other apps until it
+    is closed (*user*), resizable (at least 900 × 560 pt), its size and place kept. Light
+    and dark follow the system. Its top bar, left to right: **Week | Month**, the period
+    ("14 – 20 December 2026"; across two months "28 Dec – 3 Jan 2027"; a month "December
+    2026"), then on the right **Diary | Notes | Tasks | All** (*user*), **‹ ›** and
+    **Today**. It opens on today's week or month, in the view and part last used (Week
+    and All the first time). ‹ › move a week or a month; ‹ stops at the first month
+    with anything to show (a day record, a level, a few words or a note), › has no
+    limit (later days can hold plans). Today is dimmed when today is shown.
+  - **Week (step 2):** seven columns, **Monday to Sunday**, the calendar week (*user*:
+    not the last seven days), even early in the week when most columns are still empty.
+    No side pane (*user*). Today's column is faintly tinted and its date is in the
+    accent colour. Each column, top to bottom:
+    - **Its head:** "Tue 15", and on the right the done count ("4/6") and the day's
+      ring, drawn as History draws it (its face inside when it has a level). A later
+      day's head has only its date.
+    - **A few words:** the day's words in a faint tinted box (as Reflect's box), line
+      breaks kept, selectable. Left out when blank.
+    - **Tasks** (a later day: **Planned**): the day's rows, as History's selected day
+      lists them (the same rows, done or not, a deleted item keeping its title), each a
+      small card with its circle, ✓ when done, gold for a priority; done first, then
+      the rest, priorities first in each; a ★ before the day's best; a ↻ at the end of a
+      habit. Not done on a past day (*user*: kept, faint): the title in the tertiary
+      colour, never red, never "missed".
+    - **Notes:** the notes written that day (by Clew's day, 4 a.m. rollover; deleted ones
+      left out; done ones too, as written), oldest first, each a card with its text and
+      a quiet line: its time and "During: <title>" when it has one.
+    - **A foot line:** "45 min focus" (focus as History counts it), left out when 0.
+    - A long column scrolls on its own. A past day with nothing shows "Nothing
+      recorded."; a later day with no plan is empty.
+    - **What a day holds (step 1, ClewCore's `board(from:through:)`, at most six weeks a
+      read):** a past day: its day record's rows and live ticks (as
+      History), its level and best, its few words, its notes, its focus. Today: the
+      live list (Today's rows, then Goals & Later items ticked today), as History's
+      today. A later day: the tasks waiting for that day ("A day for Later": a once task
+      or link in Goals & Later whose earliest live plan is that day), in Goals & Later's
+      order; habits are not shown ahead (they follow their own schedule), nor goals.
+  - **The parts (step 2):** Diary | Notes | Tasks | All shows only that part in every
+    day (*user*). **Diary**: the face (no ring) and the few words (today's box taller,
+    step 4); a past day without words: "No words this day." **Notes**: the notes only (no ring, no face);
+    a past day without any: "No notes." **Tasks**: the tasks, the done count, the ring
+    and the focus line. **All**: everything, as above.
+  - **Month (step 3):** a month grid, weeks from Monday, the weekday names above it,
+    the month's line above that as History writes it ("5 days all done · 7
+    priorities"; Tasks and All only). Each day a cell: its date (today's in the accent
+    colour, its cell tinted), on the right its ring (Diary: its face only; Notes: neither),
+    then by part: **All** the words' first line (cut with …) and a count line ("4/6
+    done · 1 note"); **Diary** up to four lines of the words; **Notes** each note's
+    first line; **Tasks** each task as "✓ Title" or "○ Title" (done first). A later day
+    shows its planned tasks ("○ Title") in Tasks and All. Clicking a day shows Week on
+    that day's week.
+  - **Working on it (step 4, Week; written in full before it is built):** today's
+    column takes what the menu and Reflect take: ticking its rows, the five faces and
+    the few words (as Reflect: only today), **+ Add task** (to Today; on a later day,
+    a task waiting for that day, as Add with "On a day"). A past day's habit can be
+    ticked to make it up for that day (as Make up; only a habit, within its make-up
+    days); nothing else on a past day changes. A note's **→ Task** makes it a task on
+    Today (as the Notes page's Make a task). Every refusal says why, in a short line
+    that goes by itself.
+  - **Moving (step 5; written in full before it is built):** a task that can have a
+    day (a once task or link, not ticked) drags between today and later days, in Week
+    and in Month: to a later day it waits for that day (as "On a day"), to today it
+    comes to Today (as Move to Today). Past days take nothing; habits, goals and
+    ticked tasks do not move.
+  - **Fresh:** read when the window opens or comes forward, when the store changes
+    (the menu, another Mac), and at the rollover.
+  - **Kept:** nothing new: it reads what the menu, History, Reflect and Notes keep. Its
+    view, part and window frame are this Mac's settings. **The AI reads none of it**
+    (the board lives in the app, outside the AI's code; the diary's lint rule holds).
+  - **VoiceOver and text:** every string in the String Catalog. Week | Month and the
+    parts are pickers ("View", "Show"); ‹ › "Previous week" / "Next week" ("month" in
+    Month); Today "Back to today". A column reads "Tuesday, December 15" ("Today, "
+    first), then its count as History's day reads; each task as History's rows read; a
+    note its text, time and During. A month cell is a button: its date, then what it
+    shows.
+
 - **Trash (user, 2026-12-08).** A way to get back something deleted after its few
   seconds of Undo have passed.
   - **Where:** Settings › **Trash**, a pane of its own under Data.

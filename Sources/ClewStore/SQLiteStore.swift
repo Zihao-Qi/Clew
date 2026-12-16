@@ -348,6 +348,15 @@ private struct Access: StoreWriter {
             .map(Self.quickNote)
     }
 
+    func quickNotes(createdFrom from: Date, before: Date) throws -> [QuickNote] {
+        try Row.fetchAll(db, sql: "SELECT * FROM quickNote WHERE deletedAt IS NULL AND createdAt >= ? AND createdAt < ? ORDER BY createdAt, id",
+                         arguments: [from, before]).map(Self.quickNote)
+    }
+
+    func firstQuickNoteAt() throws -> Date? {
+        try Date.fetchOne(db, sql: "SELECT MIN(createdAt) FROM quickNote WHERE deletedAt IS NULL")
+    }
+
     func dayRecords(from: LocalDay, through: LocalDay) throws -> [DayRecord] {
         try Row.fetchAll(db, sql: "SELECT * FROM dayRecord WHERE localDay >= ? AND localDay <= ? ORDER BY localDay",
                          arguments: [from.description, through.description]).map(Self.dayRecord)

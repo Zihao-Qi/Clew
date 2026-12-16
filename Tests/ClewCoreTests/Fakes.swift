@@ -228,6 +228,10 @@ final class FakeStore: ClewStore, @unchecked Sendable {
             state.quickNotes.values.filter { $0.deletedAt == nil }
                 .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         }
+        func quickNotes(createdFrom from: Date, before: Date) throws -> [QuickNote] {
+            try quickNotes().filter { $0.createdAt >= from && $0.createdAt < before }
+        }
+        func firstQuickNoteAt() throws -> Date? { try quickNotes().map(\.createdAt).min() }
         func quickNote(id: UUID) throws -> QuickNote? { state.quickNotes[id] }
         func deletedItems(since: Date) throws -> [Item] {
             state.items.values.filter { ($0.deletedAt ?? .distantPast) >= since && $0.deletedAt != nil }

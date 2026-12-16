@@ -83,6 +83,11 @@ public protocol StoreReader {
     func stepTicks(taskIds: [UUID]) throws -> [StepTick]
     /// Notes not deleted (SPEC "Notes"), oldest first.
     func quickNotes() throws -> [QuickNote]
+    /// Notes not deleted written at or after `from` and before `before`, oldest first
+    /// (the Board, SPEC "Board").
+    func quickNotes(createdFrom from: Date, before: Date) throws -> [QuickNote]
+    /// When the oldest note not deleted was written, if any.
+    func firstQuickNoteAt() throws -> Date?
     /// A note, deleted or not.
     func quickNote(id: UUID) throws -> QuickNote?
     /// Items deleted at or after `since` (Settings › Trash, SPEC 2026-12-08).

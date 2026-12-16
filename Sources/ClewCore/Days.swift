@@ -176,38 +176,87 @@ extension Clew {
         let today = currentDay()
         guard day <= today else { return nil }
         return try storeForQueries.read { r in
-            var rows: [DayDetail.Row]
-            if day == today {
-                let live = try todayList(r, on: today)
-                rows = live.rows.map { DayDetail.Row(item: $0.item, priority: $0.item.priority, done: $0.isDone) }
-                    + live.goalsAndLater.filter(\.isDone).map { DayDetail.Row(item: $0.item, priority: false, done: true) }
-            } else {
-                guard let record = try r.dayRecords(from: day, through: day).first else { return nil }
-                let ticked = Set(try r.checkIns(from: day, through: day).map(\.itemId))
-                let priorities = Set(record.priorityIds)
-                rows = try record.itemIds.compactMap { id in
-                    try r.item(id: id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
-                }
-            }
+            var facts = try DaysFacts(r, from: day, through: day)
+            let rows = try facts.rows(day, today: today, live: day == today ? try todayList(r, on: today) : nil)
             guard !rows.isEmpty else { return nil }
             let counts = DayCounts(done: rows.filter(\.done).count, total: rows.count,
                                    gold: rows.filter { $0.priority && $0.done }.count)
-            let minutes = try r.focusSessions(from: day, through: day).reduce(0) { $0 + $1.minutes }
-            var detail = DayDetail(day: day, counts: counts, rows: rows.filter(\.priority) + rows.filter { !$0.priority },
-                                   focusMinutes: minutes)
-            if let reflection = try r.dayReflections(from: day, through: day).first, let level = reflection.level {
-                detail.level = level
-                if let best = reflection.bestItemId,
-                   try r.checkIns(from: day, through: day).contains(where: { $0.itemId == best }) {
-                    detail.best = try r.item(id: best)?.title
-                }
-            }
-            if let text = try r.dayDiaries(from: day, through: day).first?.text,
-               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                detail.diary = text
-            }
+            var detail = DayDetail(day: day, counts: counts, rows: rows, focusMinutes: facts.focusMinutes(day))
+            (detail.level, detail.best) = try facts.levelAndBest(day)
+            detail.diary = facts.diaryWords(day)
             return detail
         }
+    }
+}
+
+/// What History's selected day and the Board read for a run of days: one query per kind
+/// for the whole run, and each item read once (Gemini review: not one query per day).
+struct DaysFacts {
+    let r: any StoreReader
+    let records: [LocalDay: DayRecord]
+    /// The items with a live tick dated each day.
+    let ticked: [LocalDay: Set<UUID>]
+    let reflections: [LocalDay: DayReflection]
+    let diaries: [LocalDay: DayDiary]
+    /// Live focus sessions' minutes dated each day, any item.
+    let focus: [LocalDay: Int]
+    private var items: [UUID: Item?] = [:]
+
+    init(_ r: any StoreReader, from: LocalDay, through: LocalDay) throws {
+        self.r = r
+        records = Dictionary(try r.dayRecords(from: from, through: through).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
+        ticked = Dictionary(grouping: try r.checkIns(from: from, through: through), by: \.localDay)
+            .mapValues { Set($0.map(\.itemId)) }
+        reflections = Dictionary(try r.dayReflections(from: from, through: through).map { ($0.day, $0) },
+                                 uniquingKeysWith: { a, _ in a })
+        diaries = Dictionary(try r.dayDiaries(from: from, through: through).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
+        focus = Dictionary(grouping: try r.focusSessions(from: from, through: through), by: \.localDay)
+            .mapValues { $0.reduce(0) { $0 + $1.minutes } }
+    }
+
+    /// An item by id, deleted or not, read once.
+    mutating func item(_ id: UUID) throws -> Item? {
+        if let known = items[id] { return known }
+        let found = try r.item(id: id)
+        items[id] = found
+        return found
+    }
+
+    /// A day's rows as History lists them, priorities first, then the others in that
+    /// day's order: today's from the live list (`live`), a past day's from its record and
+    /// live ticks. None for a past day with no record.
+    mutating func rows(_ day: LocalDay, today: LocalDay, live: TodayList?) throws -> [DayDetail.Row] {
+        var rows: [DayDetail.Row]
+        if day == today, let live {
+            rows = live.rows.map { DayDetail.Row(item: $0.item, priority: $0.item.priority, done: $0.isDone) }
+                + live.goalsAndLater.filter(\.isDone).map { DayDetail.Row(item: $0.item, priority: false, done: true) }
+        } else {
+            guard let record = records[day] else { return [] }
+            let ticked = ticked[day] ?? []
+            let priorities = Set(record.priorityIds)
+            rows = try record.itemIds.compactMap { id in
+                try item(id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
+            }
+        }
+        return rows.filter(\.priority) + rows.filter { !$0.priority }
+    }
+
+    func focusMinutes(_ day: LocalDay) -> Int { focus[day] ?? 0 }
+
+    /// The day's level, and its best's title while the best has a live tick that day.
+    mutating func levelAndBest(_ day: LocalDay) throws -> (level: Int?, best: String?) {
+        guard let reflection = reflections[day], let level = reflection.level else { return (nil, nil) }
+        if let best = reflection.bestItemId, ticked[day]?.contains(best) == true {
+            return (level, try item(best)?.title)
+        }
+        return (level, nil)
+    }
+
+    /// The day's few words, when they are more than blanks.
+    func diaryWords(_ day: LocalDay) -> String? {
+        guard let text = diaries[day]?.text,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
     }
 }
 
