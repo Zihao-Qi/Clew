@@ -1022,14 +1022,34 @@ stopped daily use, not adding features.
     shown, else the month's first week. VoiceOver reads each cell as its Week head
     ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
     that shows its week.
-  - **Working on it (step 4, Week; written in full before it is built):** today's
-    column takes what the menu and Reflect take: ticking its rows, the five faces and
-    the few words (as Reflect: only today), **+ Add task** (to Today; on a later day,
-    a task waiting for that day, as Add with "On a day"). A past day's habit can be
-    ticked to make it up for that day (as Make up; only a habit, within its make-up
-    days); nothing else on a past day changes. A note's **→ Task** makes it a task on
-    Today (as the Notes page's Make a task). Every refusal says why, in a short line
-    that goes by itself.
+  - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"):** Month
+    stays read only (a click shows the week). In Week:
+    - **Today's tasks:** a card's circle does what the row's circle does in the menu
+      (a goal +1, a task or habit done, a done one undone, the rating asked in the
+      menu as usual); the rest of the card does nothing (no drag yet: step 5).
+    - **Today's face and words** (Diary and All): the five faces in a row under the
+      head (a click picks one, a click on the picked one clears it), and the few words
+      as a text box (1,000 characters, kept as typed, as Reflect). Only today, as
+      Reflect. The best (★) is shown, but picked only in Reflect (*user*).
+    - **+ Add task** (Tasks and All) under today's tasks and each later day's
+      Planned: a one-line box, Return adds and leaves it open for the next, Escape or
+      clicking away closes it. Today's adds to Today (as Add); a later day's adds a
+      task waiting for that day (as Add with "On a day"). Past days have none.
+    - **A past day's habit** (Tasks and All): its circle can be clicked. Not done: it
+      is made up for that day (as Make up, within its make-up days). Done: its ticks
+      for that day are taken back, those added later and those made on the day itself
+      (*user*, 2026-12-16), voided, never deleted; a block recorded with one on that
+      day's timeline goes too (as Remove). Other rows of a past day (once tasks,
+      goals, links) cannot be clicked; nor can a later day's.
+    - **A note's → Task** (Notes and All, any day): makes it a task on Today (*user*;
+      as the Notes page's Make a task); the note then reads "→ Today" in place of the
+      button, as a note made a task does. A note done or made a task shows no button.
+    - **Refusals** say why, in a short line at the window's foot that goes by itself
+      after 3 s ("Already done on Tue, Dec 1", "Made up only from the day it was
+      created"), never red.
+    - **VoiceOver:** each circle is a button named for what it does ("Mark Walk done",
+      "Mark Walk not done", "Make up Walk for Tue, Dec 8", "Take back Walk on Tue,
+      Dec 8"); the faces as in Reflect; the box "A few words about today".
   - **Moving (step 5; written in full before it is built):** a task that can have a
     day (a once task or link, not ticked) drags between today and later days, in Week
     and in Month: to a later day it waits for that day (as "On a day"), to today it
