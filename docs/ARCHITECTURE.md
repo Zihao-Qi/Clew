@@ -730,7 +730,9 @@ missed day made up later is dated that day, SPEC 2026-12-02); its `at` is when i
 made, so a goal's rounds and "ticked while a focus ran" compare real instants.
 `tickId` points at it; `coverId` at the hand tick the block used instead. "Hand" ticks
 are every source but `timeline` and `addedLater`; `addedLater` ticks are not active days
-either (Clew was not used that day).
+either (Clew was not used that day). A tick made on its day keeps its day active when it
+is later voided (undone, or taken back on the Board; SPEC "Board", *user* 2026-12-16):
+active days count check-ins voided or not, `addedLater` aside.
 
 - **Deciding** (`settleBlocks`, Core): a live block whose end has passed and has no
   `decidedAt` decides once, then keeps `decidedAt`. Its task must be live and active
