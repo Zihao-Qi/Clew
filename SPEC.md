@@ -868,8 +868,8 @@ stopped daily use, not adding features.
       Clicking one makes it today's best (a small gold star); clicking it again unpicks
       it; clicking another moves the star. Nothing done today: the heading and line are
       left out.
-    - **A few words** (the diary, *user* 2026-12-15): last in the panel, under a line, a
-      text box with the prompt "A few words about today…", always there: with a level
+    - **A few words** (the diary, *user* 2026-12-15): last in the panel, a tinted
+      text box (no line above it: the box sets it apart, *user* 2026-12-15) with the prompt "A few words about today…", always there: with a level
       or none, something done or not. It is 3 lines high and grows as it is typed to 6,
       then scrolls; a click anywhere in it types there. It does not take the keyboard
       when the panel opens (the faces come first). Return makes a new line (nothing to

@@ -115,7 +115,7 @@ M = [
      'let caption = String(localized: "How did today feel?")',
      'let caption = feeling?.level.map(Feeling.name) ?? String(localized: "How did today feel?")', FEELING),
     # The diary (SPEC "A few words", user 2026-12-15)
-    ("Diary: box left out", A + "DayFeelingViews.swift", "            Divider()\n            diary\n", "            Divider()\n", FEELING),
+    ("Diary: box left out", A + "DayFeelingViews.swift", "(user, 2026-12-15).\n            diary\n", "(user, 2026-12-15).\n", FEELING),
     ("Diary: one line, a click below misses", A + "DayFeelingViews.swift", "takesFocus: false, minLines: 3,", "takesFocus: false,", FEELING),
     ("Diary: Return submits", A + "NoteBox.swift", "if parent.returnMakesNewLine || (textView as? NoteTextView)?.shiftHeld == true {", "if (textView as? NoteTextView)?.shiftHeld == true {", FEELING),
     ("Diary: never saved by itself", A + "AppModel.swift", "            self?.saveDiary(refresh: true)\n", "", FEELING),

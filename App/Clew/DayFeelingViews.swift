@@ -135,7 +135,8 @@ struct FeelingPanel: View {
                 Divider()
                 best(feeling)
             }
-            Divider()
+            // No line above: the tinted box sets it apart, and a line too was one layer
+            // more (user, 2026-12-15).
             diary
         }
         .buttonStyle(.borderless)
