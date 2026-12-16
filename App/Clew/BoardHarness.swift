@@ -149,6 +149,18 @@ extension Snapshot {
                 try await press("boardToday")
                 report("Today comes back to today's week", shows(today))
 
+                // An older note moves the first month while the Board is open (review): ‹
+                // reaches its week; no reopening.
+                clock.by = -45 * 86_400
+                let older = clew.currentDay()
+                _ = try clew.addNote("Long ago")
+                clock.by = 0
+                model.refresh()
+                let olderFirst = MonthGrid.month(of: older)
+                for _ in 0..<14 where !shows(olderFirst) { try await press("boardPrev") }
+                report("an older note moves ‹'s stop at once", shows(olderFirst))
+                try await press("boardToday")
+
                 // A change in the menu shows at once (SPEC "Board": Fresh).
                 let milk = try clew.addItem(NewItem(title: "Buy milk", shape: .today)).id
                 model.refresh()

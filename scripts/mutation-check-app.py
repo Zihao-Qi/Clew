@@ -224,6 +224,7 @@ M = [
     ("Board Tasks shows notes", A + "BoardView.swift", "    var showsNotes: Bool { self == .notes || self == .all }", "    var showsNotes: Bool { self != .diary }", BOARD),
     ("Board Notes shows the face", A + "BoardView.swift", "} else if part == .diary, let level = day.level {", "} else if let level = day.level {", BOARD),
     ("Board Tasks shows the face", A + "BoardView.swift", "level: part == .all ? day.level : nil,", "level: day.level,", BOARD),
+    ("Board first month read once", A + "BoardView.swift", "        firstMonth = model.boardFirstMonth()\n", "        if firstMonth == nil { firstMonth = model.boardFirstMonth() }\n", BOARD),
     ("Board no focus line", A + "BoardView.swift", "if part.showsTasks, day.focusMinutes > 0 {", "if false, day.focusMinutes > 0 {", BOARD),
     ("Board no notes", A + "BoardView.swift", "            if !day.notes.isEmpty {", "            if false {", BOARD),
     ("Board menu button left out", A + "TodayListView.swift", "                    .debugFrame(\"boardButton\")\n", "                    .frame(width: 0).hidden()\n", BOARD),

@@ -30,8 +30,6 @@ struct BoardView: View {
 
     @State private var days: [BoardDay] = []
     @State private var firstMonth: LocalDay?
-    /// The day `firstMonth` was read on: read again only when the day changes.
-    @State private var readOn: LocalDay?
     @State private var ownWindow = WindowRef()
 
     var body: some View {
@@ -114,15 +112,13 @@ struct BoardView: View {
     /// Opening: the week last shown while Clew runs, else today's.
     private func open() {
         if model.boardWeek == nil { model.boardWeek = today?.weekStart }
-        readOn = nil
         read()
     }
 
     private func read() {
-        if readOn == nil || readOn != today {
-            firstMonth = model.boardFirstMonth()
-            readOn = today
-        }
+        // Every read: a restored backup or the oldest note emptied from Trash moves it
+        // (review); four small queries.
+        firstMonth = model.boardFirstMonth()
         guard let start = model.boardWeek else { return }
         days = model.board(from: start, through: start.adding(days: 6)) ?? []
     }
