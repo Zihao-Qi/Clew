@@ -238,6 +238,7 @@ M = [
     ("Board month › goes back", A + "BoardView.swift", "model.boardMonth = MonthGrid.adding(n, to: m)", "model.boardMonth = MonthGrid.adding(-1, to: m)", BOARD),
     ("Board cell no +N more", A + "BoardView.swift", "let allotted = Self.allot(heights, fit: fit)", "let allotted = heights", BOARD),
     ("Board +N more overflows", A + "BoardView.swift", "            let room = fit - used - (i == heights.count - 1 ? 0 : 1)", "            let room = fit - used", BOARD),
+    ("Board Undo refusal goes to the menu", A + "BoardView.swift", "{ model.boardUndoDelete() }", "{ model.undoDelete() }", BOARD),
     ("Board short cell hides a long note", A + "BoardView.swift", "            if room < 1 { break }\n            let n = min(h, room)", "            if room < h { break }\n            let n = min(h, room)", BOARD),
     ("Board diary clips its last line", A + "BoardView.swift", "    static let fontLine = (font.ascender - font.descender + font.leading).rounded(.up)", "    static let fontLine = NSLayoutManager().defaultLineHeight(for: font)", BOARD),
     ("Board deleted task offers Delete", A + "BoardMoving.swift", "        if row.item.deletedAt == nil {", "        if true {", BOARD),

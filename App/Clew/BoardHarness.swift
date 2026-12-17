@@ -337,6 +337,16 @@ extension Snapshot {
                 let walkBack = try clew.item(id: walk)
                 report("a done habit's card offers Delete; deleted, then Undo at the foot brings it back",
                        walkGone && has("boardTask:\(today):Walk") && walkBack != nil && walkBack?.deletedAt == nil)
+                // Restored elsewhere first (Settings › Trash): Undo's refusal shows on the Board.
+                for _ in 0..<40 where model.boardRefusal != nil { try await Task.sleep(for: .milliseconds(100)) }
+                try await pick("\(today):\(walk)", "Delete")
+                try clew.undeleteItem(itemId: walk)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                try await press("boardUndo:Walk")
+                report("an Undo that cannot be done says why on the Board",
+                       model.boardRefusal != nil && has("boardRefusal") && has("boardTask:\(today):Walk"))
+                try await Task.sleep(for: .milliseconds(3_300))
                 // A note changed first elsewhere: refused, and the board reads again (SPEC).
                 let gone = try clew.addNote("Book the table")
                 try clew.setNoteDone(id: gone.id, true)
@@ -575,9 +585,12 @@ extension Snapshot {
 
                 // Month's lines have the same right-click: a later day's task line deletes,
                 // and Undo brings it back; a note line offers the note's items.
+                // Read again after each change: the Board reads on its own controls and on
+                // refreshes, not on these settings (review: a weekend or a month's end failed).
                 model.boardScope = .month
                 model.boardPart = .all
                 model.boardMonth = MonthGrid.month(of: ahead)
+                model.refresh()
                 try await Task.sleep(for: .milliseconds(700))
                 let dentist = model.board(from: ahead, through: ahead)?.first?.rows.first { $0.item.title == "Dentist" }?.item.id
                 try await pick("\(ahead):\(dentist?.uuidString ?? "")", "Delete")
@@ -586,7 +599,8 @@ extension Snapshot {
                 report("a Month task line's right-click deletes it; Undo brings it back",
                        dentistGone && has("boardLine:\(ahead):Dentist"))
                 model.boardPart = .notes
-                model.boardMonth = MonthGrid.month(of: today)
+                model.boardMonth = MonthGrid.month(of: past)
+                model.refresh()
                 try await Task.sleep(for: .milliseconds(700))
                 try await pick("\(today):\(note("Ask about the folder", on: past)?.uuidString ?? "")", "")
                 let pastNoteMenu = model.boardMenuOffered
@@ -597,9 +611,10 @@ extension Snapshot {
                 model.boardScope = .week
                 model.boardPart = .all
                 try await showDays(from: past)
-                try await pick("\(past):\(post)", "Delete")
-                let postDeleted = has("boardUndo:Post the letter") && model.today?.rows.contains { $0.item.id == post } != true
-                try await Task.sleep(for: .milliseconds(6_500))         // its Undo goes
+                try clew.deleteItem(itemId: post)                     // elsewhere: no Undo here
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                let postDeleted = model.today?.rows.contains { $0.item.id == post } != true
                 try await pick("\(past):\(post)", "Delete")
                 report("a task deleted already keeps its past card, with no Delete and no Undo (deleted \(postDeleted), card \(has("boardTask:\(past):Post the letter")), menu \(model.boardMenuOffered), undo \(has("boardUndo:Post the letter")))",
                        postDeleted && has("boardTask:\(past):Post the letter") && !model.boardMenuOffered.contains { $0.contains("Delete") }
@@ -638,11 +653,13 @@ extension Snapshot {
                     let twoLine = DebugFrames.frames["boardLine:\(d2):\(two.text)"]
                     let longLine = DebugFrames.frames["boardLineText:\(d2):\(notes[0].text)"]
                     let moreNotes = DebugFrames.frames.keys.first { $0.hasPrefix("boardMore:\(d2):") }
+                    let moreInside = moreNotes.flatMap { DebugFrames.frames[$0] }.flatMap { m in
+                        DebugFrames.frames["boardCell:\(d2)"].map { m.maxY <= $0.maxY + 0.5 } } ?? false
                     w.close()
                     report("Month: the words and a note wrap to three lines, a short note one, then +N more",
                            (allWords?.height ?? 0) > 2.5 * BoardMonthCell.fontLine && (longLine?.height ?? 0) > 2.5 * BoardMonthCell.fontLine
                                && shortLine?.height == BoardMonthCell.lineHeight && twoLine?.height == 2 * BoardMonthCell.lineHeight
-                               && moreNotes == "boardMore:\(d2):2")
+                               && moreNotes == "boardMore:\(d2):2" && moreInside)
                     // A short cell: a long note shows its start, not only "+1 more" (review).
                     let d3 = LocalDay(year: 2030, month: 1, day: 17)!
                     let lone = QuickNote(id: UUID(), text: "Lone: " + river, createdAt: Date(), updatedAt: Date())
