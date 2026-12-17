@@ -483,9 +483,9 @@ extension Snapshot {
                 })
                 BoardDragger.settle = 0.25
                 // With Reduce Motion (CI's Mac has it on) a drop lands at once: no flight to see.
-                let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-                report("a Month drop settles where it was dropped, the day still lit (lit \(settle.lit), \(seen), reduce motion \(still))",
-                       still ? seen.hasPrefix("early none") : settle.lit && settle.there)
+                let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                report("a Month drop settles where it was dropped, the day still lit (lit \(settle.lit), \(seen), reduce motion \(calm))",
+                       calm ? seen.hasPrefix("early none") : settle.lit && settle.there)
                 let hairDay = try clew.laterDay(itemId: haircut)
                 report("in Month a task line drags to another day (no slot there)", mid.lit && !mid.slot && mid.lifted && mid.named
                        && has("boardLine:\(m3):Haircut") && hairDay == m3)
