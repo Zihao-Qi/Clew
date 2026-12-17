@@ -780,7 +780,7 @@ def run(check: str) -> list[str]:
     """What noticed the mutation: FAIL lines, a crash or a hang. Empty: nothing did."""
     try:
         result = subprocess.run([str(binary)], env={"HOME": str(pathlib.Path.home()), check: "1"},
-                                capture_output=True, text=True, timeout=150)
+                                capture_output=True, text=True, timeout=240)  # as run-app-checks.sh's longest (CLEW_BOARD_TEST)
     except subprocess.TimeoutExpired:
         return ["TIMEOUT"]
     fails = [l for l in result.stdout.splitlines() if l.startswith("FAIL")]
