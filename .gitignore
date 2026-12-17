@@ -10,3 +10,5 @@ DerivedData/
 Clew.xcodeproj/
 dist/
 __pycache__/
+# The Swift compiler can drop a module-cache file in the folder a build starts from.
+*.swiftmodule
