@@ -187,8 +187,45 @@ extension View {
     }
 }
 
-/// A card or Month line that can move: dragged, right-clicked, or by VoiceOver actions.
-/// Not one that cannot (no place): then it is just its content.
+/// One right-click item on the Board; the same list gives the VoiceOver actions, and the
+/// check picks from it (a right-click menu cannot be driven).
+struct BoardMenuItem: Identifiable {
+    /// Its English name, for the check ("Delete").
+    let id: String
+    let title: LocalizedStringKey
+    var destructive = false
+    /// Below a line (Delete, as the menu's).
+    var divided = false
+    let action: @MainActor () -> Void
+}
+
+extension View {
+    /// The right-click menu and, when `actions`, the VoiceOver actions from `items`; a
+    /// check's pick for `key` runs the item it names (DEBUG).
+    func boardMenu(_ items: [BoardMenuItem], key: String, actions: Bool, model: AppModel) -> some View {
+        contextMenu {
+            ForEach(items) { item in
+                if item.divided { Divider() }
+                Button(item.title, role: item.destructive ? .destructive : nil, action: item.action)
+            }
+        }
+        .accessibilityActions {
+            if actions { ForEach(items) { item in Button(item.title, action: item.action) } }
+        }
+        #if DEBUG
+        .onChange(of: model.boardMenuPick) { _, pick in
+            guard let pick, pick.key == key else { return }
+            model.boardMenuPick = nil
+            // Its line and red as well as its name (Delete's), so the check sees them.
+            model.boardMenuOffered = items.map { ($0.divided ? "— " : "") + $0.id + ($0.destructive ? " !" : "") }
+            items.first { $0.id == pick.item }?.action()
+        }
+        #endif
+    }
+}
+
+/// A card or Month line of a task: dragged when it can move, and right-clicked (or by
+/// VoiceOver actions) to move it or delete it, as the menu's Edit (*user*, 2026-12-17).
 struct BoardMovable<Content: View>: View {
     let model: AppModel
     let dragger: BoardDragger
@@ -214,12 +251,27 @@ struct BoardMovable<Content: View>: View {
             // Its task changed elsewhere: the day picker closes (a held card is dropped
             // by the board's read, BoardDragger.reread).
             .onChange(of: from) { pickingDay = false }
-            #if DEBUG
-            // The check opens Move to a Day… (a right-click menu cannot be driven).
-            .onChange(of: model.boardOpenDayPicker) { _, key in
-                if key == "\(day.day):\(row.item.id)" { pickingDay = true; model.boardOpenDayPicker = nil }
+            .boardMenu(menu, key: "\(day.day):\(row.item.id)", actions: actions, model: model)
+    }
+
+    /// Move to … where it can go, then Delete for every task (SPEC "Board": Moving).
+    private var menu: [BoardMenuItem] {
+        var items: [BoardMenuItem] = []
+        if let from, let seen {
+            for item in BoardMoveItem.items(from: from, seen: seen) {
+                switch item {
+                case .today: items.append(BoardMenuItem(id: "Move to Today", title: "Move to Today") { move(from, .today, seen) })
+                case .tomorrow: items.append(BoardMenuItem(id: "Move to Tomorrow", title: "Move to Tomorrow") { move(from, .day(seen.adding(days: 1)), seen) })
+                case .aDay: items.append(BoardMenuItem(id: "Move to a Day…", title: "Move to a Day…") { pickingDay = true })
+                case .later: items.append(BoardMenuItem(id: "Move to Later", title: "Move to Later") { move(from, .later, seen) })
+                }
             }
-            #endif
+        }
+        // Not one deleted already (a past day keeps its card): it is in Trash (review).
+        if row.item.deletedAt == nil {
+            items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })
+        }
+        return items
     }
 
     @ViewBuilder
@@ -238,8 +290,6 @@ struct BoardMovable<Content: View>: View {
                 // Gone mid-drag (no longer movable, or pushed under "+N more" in Month): its
                 // gesture ends with it, so nothing is left lifted or refused (review).
                 .onDisappear { dragger.gestureOver(row, on: day.day) }
-                .contextMenu { menu(from: from, seen: seen) }
-                .accessibilityActions { if actions { menu(from: from, seen: seen) } }
                 .popover(isPresented: $pickingDay, arrowEdge: .trailing) { picker(from: from, seen: seen) }
                 // Closed at the rollover and when the board shows something else (SPEC).
                 .onChange(of: model.today?.day) { pickingDay = false }
@@ -249,18 +299,6 @@ struct BoardMovable<Content: View>: View {
                 .onChange(of: model.boardMonth) { pickingDay = false }
         } else {
             content()
-        }
-    }
-
-    @ViewBuilder
-    private func menu(from: TaskPlace, seen: LocalDay) -> some View {
-        ForEach(BoardMoveItem.items(from: from, seen: seen), id: \.self) { item in
-            switch item {
-            case .today: Button("Move to Today") { move(from, .today, seen) }
-            case .tomorrow: Button("Move to Tomorrow") { move(from, .day(seen.adding(days: 1)), seen) }
-            case .aDay: Button("Move to a Day…") { pickingDay = true }
-            case .later: Button("Move to Later") { move(from, .later, seen) }
-            }
         }
     }
 

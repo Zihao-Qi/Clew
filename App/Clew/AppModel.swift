@@ -302,8 +302,11 @@ final class AppModel {
     /// The day whose + Add task box is open: one in the window at a time (SPEC "Board").
     var boardAdding: LocalDay?
     #if DEBUG
-    /// The Board check opens a card's Move to a Day… ("<day>:<item id>").
-    var boardOpenDayPicker: String?
+    /// The Board check picks a right-click item ("<day>:<task or note id>", "Delete"):
+    /// a right-click menu cannot be driven. What that menu offered, after a pick.
+    var boardMenuPick: BoardMenuPick?
+    var boardMenuOffered: [String] = []
+    struct BoardMenuPick: Equatable { let key: String; let item: String }
     #endif
 
     func refresh() {
@@ -729,6 +732,36 @@ final class AppModel {
         }
     }
 
+    /// The Board's Delete, as the menu's Edit (SPEC "Board": Right-click): "Deleted “…” ·
+    /// Undo" at the Board's foot; a refusal there too. One deleted already (a past
+    /// day's card stays) does nothing (review).
+    func boardDelete(_ id: UUID) {
+        guard let item = (try? clew?.item(id: id)) ?? nil, item.deletedAt == nil else {
+            refresh()
+            return
+        }
+        guard boardRun({ try $0.deleteItem(itemId: id) }) else { return }
+        showDeleted(id, item.title, isStep: false)
+    }
+
+    func boardUndoDelete() {
+        guard let deleted = lastDeleted else { return }
+        lastDeleted = nil
+        boardRun { deleted.isStep ? try $0.undeleteStep(id: deleted.id) : try $0.undeleteItem(itemId: deleted.id) }
+    }
+
+    /// A note's Delete on the Board, as the Notes page's: "Deleted note · Undo".
+    func boardDeleteNote(_ id: UUID) {
+        guard boardRun({ try $0.deleteNote(id: id) }) else { return }
+        showDeletedNote(id)
+    }
+
+    func boardUndoDeleteNote() {
+        guard let id = lastDeletedNote else { return }
+        lastDeletedNote = nil
+        boardRun { try $0.undeleteNote(id: id) }
+    }
+
     /// A task moved on the Board, by a drag or its menu (SPEC "Board": Moving): from
     /// the place the Board saw, on the day it read as today. Changed elsewhere first:
     /// "This task has changed." and the board reads again. True when it moved.
@@ -821,10 +854,10 @@ final class AppModel {
         return false
     }
 
-    /// A note's → Task: a task on Today (*user*), as the Notes page's Make a task.
-    func boardMakeTask(fromNote id: UUID) {
+    /// A note's Add to Today / Add to Later, as the Notes page's (SPEC "Board").
+    func boardMakeTask(fromNote id: UUID, in place: QuickNote.MadeTo) {
         let made = boardRun(said: { $0 == .notAllowed ? String(localized: "This note has changed.") : nil }) {
-            _ = try $0.makeTask(fromNote: id, in: .today)
+            _ = try $0.makeTask(fromNote: id, in: place)
         }
         // Changed elsewhere: the board reads again, so the note shows as it is (SPEC).
         if !made { refresh() }

@@ -65,6 +65,11 @@ extension AppModel {
 
     func deleteNote(_ id: UUID) {
         guard run({ try $0.deleteNote(id: id) }) else { return }
+        showDeletedNote(id)
+    }
+
+    /// "Deleted note · Undo" for a few seconds.
+    func showDeletedNote(_ id: UUID) {
         lastDeletedNote = id
         lastDeletedNoteTask?.cancel()
         lastDeletedNoteTask = Task { [weak self] in

@@ -232,12 +232,20 @@ M = [
     # The Board's Month (SPEC "Board": Month, 2026-12-16)
     ("Board Month shows the week", A + "BoardView.swift", "            case .month: month\n", "            case .month: week\n", BOARD),
     ("Board month cut short", A + "BoardView.swift", "days = model.board(from: first, through: last) ?? []", "days = model.board(from: first, through: first.adding(days: 27)) ?? []", BOARD),
-    ("Board month line in Diary", A + "BoardView.swift", "line: model.boardPart.showsTasks ? monthLine : nil", "line: monthLine", BOARD),
+    ("Board month line in Diary", A + "BoardView.swift", "if isMonth, model.boardPart.showsTasks, let monthLine {", "if isMonth, let monthLine {", BOARD),
     ("Board month ‹ has no stop", A + "BoardView.swift", "if isMonth { return (model.boardMonth.map { $0 > firstMonth }) ?? false }", "if isMonth { return true }", BOARD),
     ("Board month Today stays", A + "BoardView.swift", "if isMonth { model.boardMonth = today.map(MonthGrid.month(of:)) } else", "if isMonth { } else", BOARD),
     ("Board month › goes back", A + "BoardView.swift", "model.boardMonth = MonthGrid.adding(n, to: m)", "model.boardMonth = MonthGrid.adding(-1, to: m)", BOARD),
-    ("Board cell no +N more", A + "BoardView.swift", "let shown = all.count <= fit ? all.count : max(0, fit - 1)", "let shown = all.count", BOARD),
-    ("Board +N more overflows", A + "BoardView.swift", "let shown = all.count <= fit ? all.count : max(0, fit - 1)", "let shown = all.count <= fit ? all.count : fit", BOARD),
+    ("Board cell no +N more", A + "BoardView.swift", "let allotted = Self.allot(heights, fit: fit)", "let allotted = heights", BOARD),
+    ("Board +N more overflows", A + "BoardView.swift", "            let room = fit - used - (i == heights.count - 1 ? 0 : 1)", "            let room = fit - used", BOARD),
+    ("Board Undo refusal goes to the menu", A + "BoardView.swift", "{ model.boardUndoDelete() }", "{ model.undoDelete() }", BOARD),
+    ("Board short cell hides a long note", A + "BoardView.swift", "            if room < 1 { break }\n            let n = min(h, room)", "            if room < h { break }\n            let n = min(h, room)", BOARD),
+    ("Board diary clips its last line", A + "BoardView.swift", "    static let fontLine = (font.ascender - font.descender + font.leading).rounded(.up)", "    static let fontLine = NSLayoutManager().defaultLineHeight(for: font)", BOARD),
+    ("Board deleted task offers Delete", A + "BoardMoving.swift", "        if row.item.deletedAt == nil {", "        if true {", BOARD),
+    ("Board Delete not below a line", A + "BoardMoving.swift", "divided: !items.isEmpty) { model.boardDelete(row.item.id) })", "divided: false) { model.boardDelete(row.item.id) })", BOARD),
+    ("Board note Add to Later does nothing", A + "BoardView.swift", "{ model.boardMakeTask(fromNote: note.id, in: .later) }", "{ }", BOARD),
+    ("Board Month note lines no menu", A + "BoardView.swift", "        if let note = line.note {", "        if false, let note = line.note {", BOARD),
+    ("Board Month lines one line", A + "BoardView.swift", "            .lineLimit(lines)\n", "            .lineLimit(1)\n", BOARD),
     ("Board cell click stays", A + "BoardView.swift", "            model.boardWeek = day.weekStart\n            model.boardScope = .week\n", "            model.boardWeek = day.weekStart\n", BOARD),
     ("Board cell opens today's week", A + "BoardView.swift", "            model.boardWeek = day.weekStart\n", "            model.boardWeek = today?.weekStart\n", BOARD),
     ("Board month All lists tasks", A + "BoardView.swift", "if part == .tasks || (part == .all && day.when == .later) {", "if part.showsTasks {", BOARD),
@@ -277,10 +285,17 @@ M = [
     ("Board picker marks tomorrow", A + "BoardMoving.swift", "first: first, marksSelection: hasDay)", "first: first, marksSelection: true)", BOARD),
     ("Board picker own day moves", A + "BoardMoving.swift", "            guard TaskPlace.day(picked) != from else { return }\n", "", BOARD),
     ("Board menu offers where it is", A + "BoardMoving.swift", "        if from != .today { items.append(.today) }", "        items.append(.today)", BOARD),
-    ("Board month lines never move", A + "BoardView.swift", "        if let row = line.row {", "        if false, let row = line.row {", BOARD),
+    ("Board month lines never move", A + "BoardView.swift", "        } else if let row = line.row {", "        } else if false, let row = line.row {", BOARD),
     ("Board Diary box not taller", A + "BoardView.swift", "minLines: part == .diary ? 8 : 3", "minLines: 3", BOARD),
-    ("Board note task to Later", A + "AppModel.swift", "_ = try $0.makeTask(fromNote: id, in: .today)", "_ = try $0.makeTask(fromNote: id, in: .later)", BOARD),
-    ("Board made note keeps its button", A + "BoardView.swift", "            if note.isOpen {", "            if true {", BOARD),
+    ("Board note task to Later", A + "BoardView.swift", "{ model.boardMakeTask(fromNote: note.id, in: .today) }", "{ model.boardMakeTask(fromNote: note.id, in: .later) }", BOARD),
+    ("Board made note offers Add", A + "BoardView.swift", "        if note.isOpen {\n            items.append(BoardMenuItem(id: \"Add to Today\"", "        if true {\n            items.append(BoardMenuItem(id: \"Add to Today\"", BOARD),
+    ("Board task card has no Delete", A + "BoardMoving.swift", "            items.append(BoardMenuItem(id: \"Delete\", title: \"Delete\", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })\n", "", BOARD),
+    ("Board note has no Delete", A + "BoardView.swift", "        items.append(BoardMenuItem(id: \"Delete\", title: \"Delete\", destructive: true, divided: !items.isEmpty) { model.boardDeleteNote(note.id) })\n", "", BOARD),
+    ("Board no Undo after a delete", A + "BoardView.swift", "                if let deleted = model.lastDeleted, !deleted.isStep {", "                if false, let deleted = model.lastDeleted, !deleted.isStep {", BOARD),
+    ("Board no Undo after a note delete", A + "BoardView.swift", "                if model.lastDeletedNote != nil {", "                if false {", BOARD),
+    ("Board month diary four lines", A + "BoardView.swift", ".lineLimit(max(1, Int(g.size.height / Self.fontLine)))", ".lineLimit(4)", BOARD),
+    ("Board month notes one line", A + "BoardView.swift", "        return Swift.max(1, Swift.min(max, Int((h / fontLine).rounded(.up))))", "        return 1", BOARD),
+    ("Board month line over the grid", A + "BoardView.swift", "                    .layoutPriority(-1)\n                    .debugFrame(\"boardMonthLine\")", "                    .layoutPriority(-1)\n                    .frame(height: 60)\n                    .debugFrame(\"boardMonthLine\")", BOARD),
     ("Board make up does nothing", A + "BoardView.swift", "{ model.boardMakeUp(id, day: day.day) }", "{ }", BOARD),
     ("Board take back does nothing", A + "BoardView.swift", "{ model.boardTakeBack(id, day: day.day) }", "{ }", BOARD),
     ("Board past tasks clickable", A + "BoardView.swift", "            guard row.item.kind == .habit, model.makeUpDays(row.item)?.contains(day.day) == true else { return nil }\n", "", BOARD),
@@ -765,7 +780,7 @@ def run(check: str) -> list[str]:
     """What noticed the mutation: FAIL lines, a crash or a hang. Empty: nothing did."""
     try:
         result = subprocess.run([str(binary)], env={"HOME": str(pathlib.Path.home()), check: "1"},
-                                capture_output=True, text=True, timeout=150)
+                                capture_output=True, text=True, timeout=240)  # as run-app-checks.sh's longest (CLEW_BOARD_TEST)
     except subprocess.TimeoutExpired:
         return ["TIMEOUT"]
     fails = [l for l in result.stdout.splitlines() if l.startswith("FAIL")]
