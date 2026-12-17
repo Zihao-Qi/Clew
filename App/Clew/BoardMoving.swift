@@ -216,7 +216,8 @@ extension View {
         .onChange(of: model.boardMenuPick) { _, pick in
             guard let pick, pick.key == key else { return }
             model.boardMenuPick = nil
-            model.boardMenuOffered = items.map(\.id)
+            // Its line and red as well as its name (Delete's), so the check sees them.
+            model.boardMenuOffered = items.map { ($0.divided ? "— " : "") + $0.id + ($0.destructive ? " !" : "") }
             items.first { $0.id == pick.item }?.action()
         }
         #endif
@@ -266,7 +267,10 @@ struct BoardMovable<Content: View>: View {
                 }
             }
         }
-        items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.delete(row.item.id) })
+        // Not one deleted already (a past day keeps its card): it is in Trash (review).
+        if row.item.deletedAt == nil {
+            items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })
+        }
         return items
     }
 

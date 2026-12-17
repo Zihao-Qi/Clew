@@ -74,10 +74,10 @@ struct BoardView: View {
             VStack(spacing: 6) {
                 if let deleted = model.lastDeleted, !deleted.isStep {
                     undoLine(Text("Deleted “\(deleted.title)”"), label: Text("Undo deleting \(deleted.title)"),
-                             key: "boardUndo:\(deleted.title)") { model.undoDelete() }
+                             key: "boardUndo:\(deleted.title)") { model.boardUndoDelete() }
                 }
                 if model.lastDeletedNote != nil {
-                    undoLine(Text("Deleted note"), label: Text("Undo deleting the note"), key: "boardUndoNote") { model.undoDeleteNote() }
+                    undoLine(Text("Deleted note"), label: Text("Undo deleting the note"), key: "boardUndoNote") { model.boardUndoDeleteNote() }
                 }
                 if let refusal = model.boardRefusal {
                     Text(verbatim: refusal)
@@ -750,8 +750,9 @@ struct BoardMonthCell: View {
 
     static let lineHeight: CGFloat = 15
     static let font = NSFont.systemFont(ofSize: 11.5)
-    /// One line of wrapped text at that size.
-    static let fontLine = NSLayoutManager().defaultLineHeight(for: font)
+    /// One line of wrapped text at that size, as SwiftUI draws it (14 points; the text
+    /// system's default line height is a point less, which clipped the last line; review).
+    static let fontLine = (font.ascender - font.descender + font.leading).rounded(.up)
 
     /// How many lines `text` takes at `width`, up to `max`.
     static func lineCount(_ text: String, width: CGFloat, max: Int) -> Int {
@@ -785,6 +786,7 @@ struct BoardMonthCell: View {
                                 .debugFrame("boardCellWords:\(day.day)")
                         }
                     }
+                    .debugFrame("boardCellWordsBox:\(day.day)")
                     .clipped()
                 } else {
                     fitting
@@ -824,9 +826,10 @@ struct BoardMonthCell: View {
             let all = lines
             let heights = all.map { Self.lineCount($0.text, width: g.size.width, max: $0.maxLines) }
             let fit = max(0, Int(g.size.height / Self.lineHeight))
-            let shown = Self.shown(heights, fit: fit)
+            let allotted = Self.allot(heights, fit: fit)
+            let shown = allotted.count
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(zip(all.prefix(shown), heights)), id: \.0.id) { line, n in
+                ForEach(Array(zip(all.prefix(shown), allotted)), id: \.0.id) { line, n in
                     lineView(line, lines: n)
                         .debugFrame("boardLine:\(day.day):\(line.key)")
                 }
@@ -844,17 +847,23 @@ struct BoardMonthCell: View {
         .clipped()
     }
 
-    /// How many lines are shown, given each one's height in lines and the cell's room:
-    /// all when they fit, else as many as fit with one line left for "+N more".
-    static func shown(_ heights: [Int], fit: Int) -> Int {
-        if heights.reduce(0, +) <= fit { return heights.count }
-        var used = 0, count = 0
-        for h in heights {
-            if used + h > fit - 1 { break }
-            used += h
-            count += 1
+    /// The lines each shown line gets, given each one's height in lines and the cell's
+    /// room: all when they fit; else in order, one line kept for "+N more" while others
+    /// follow, the last one shown cut to the room left (a short cell shows the start of
+    /// a long note, not only "+1 more"; review).
+    static func allot(_ heights: [Int], fit: Int) -> [Int] {
+        if heights.reduce(0, +) <= fit { return heights }
+        var out: [Int] = []
+        var used = 0
+        for (i, h) in heights.enumerated() {
+            let room = fit - used - (i == heights.count - 1 ? 0 : 1)
+            if room < 1 { break }
+            let n = min(h, room)
+            out.append(n)
+            used += n
+            if n < h { break }
         }
-        return count
+        return out
     }
 
     @ViewBuilder
@@ -864,6 +873,7 @@ struct BoardMonthCell: View {
             .foregroundStyle(line.style)
             .lineLimit(lines)
             .truncationMode(.tail)
+            .debugFrame("boardLineText:\(day.day):\(line.key)")
             .frame(height: Self.lineHeight * CGFloat(lines), alignment: .topLeading)
         if let note = line.note {
             text.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -1068,7 +1078,7 @@ private struct BoardNoteCard: View {
             items.append(BoardMenuItem(id: "Add to Today", title: "Add to Today") { model.boardMakeTask(fromNote: note.id, in: .today) })
             items.append(BoardMenuItem(id: "Add to Later", title: "Add to Later") { model.boardMakeTask(fromNote: note.id, in: .later) })
         }
-        items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.deleteNote(note.id) })
+        items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDeleteNote(note.id) })
         return items
     }
 }

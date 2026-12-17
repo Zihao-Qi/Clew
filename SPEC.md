@@ -1014,22 +1014,24 @@ stopped daily use, not adding features.
     before the 1st and after the last are blank. Each day a cell: its date (today's in
     the accent colour, its cell tinted; later days' grey), on the right the same mark as
     Week (All: the ring with the face inside; Tasks: the ring alone; Diary: the face
-    alone; Notes: neither; later days: none), then by part: **All** the words' first
-    line and the planned tasks of a later day, and at the cell's foot a count line
+    alone; Notes: neither; later days: none), then by part: **All** the words and the
+    planned tasks of a later day, and at the cell's foot a count line
     ("4/6 done · 1 note", each half only when more than 0); **Diary** the words, as
     many lines as the cell holds, the last cut with … ; **Notes** each note; **Tasks**
     each task as "✓ Title" or "○ Title", done first (a later day: its planned tasks,
     "○ Title"). The words and each note wrap to up to three lines and tasks are one
     line, each cut with … (*user*, 2026-12-17: "a lot of space to show more text").
     When a cell's lines do not fit, it shows what fits and then "+N more" (*user*,
-    2026-12-16). Clicking a day shows Week on that day's week.
+    2026-12-16); a long line that does not fit whole shows its start, cut with … ,
+    rather than going into "+N more" alone. Clicking a day shows Week on that day's week.
     Switching to Month shows today's month when today's week is shown, else the month of
     the shown week's Monday; switching to Week shows today's week when today's month is
     shown, else the month's first week. VoiceOver reads each cell as its Week head
     ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
     that shows its week.
   - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
-    design review):** In Month a click shows the week, and cards only move (step 5). In Week, the
+    design review):** In Month a click shows the week; Month's lines are only moved and right-clicked
+    (steps 5 and after, below). In Week, the
     Board calls the same Clew actions as the menu, Reflect, Make up and Notes, and shows
     their own refusal texts; what it adds is said here.
     - **Today's tasks** (Tasks and All): a card's circle does what the row's circle
@@ -1074,7 +1076,7 @@ stopped daily use, not adding features.
         they were (the rows a day had do not change). **Active days do not drop:** a
         tick made on its day counts there even when undone or taken back later (see
         Progress, *user*, 2026-12-16).
-    - **A note's right-click** (Notes and All, any day; *user*, 2026-12-17: the → Task
+    - **A note's right-click** (a Week note card or a Month note line, any day; *user*, 2026-12-17: the → Task
       button took too much room, and the Board offers what the menu bar does): as the
       Notes page, **Add to Today** and **Add to Later** on an open note, then, below a
       line, **Delete** on any note; the same are its VoiceOver actions. A deleted note
@@ -1090,7 +1092,7 @@ stopped daily use, not adding features.
       "Add one to Read, 3 of 30", reached "Read, reached"; a past habit's "Make up Walk
       for Tue, Dec 8" / "Take back Walk on Tue, Dec 8"; a circle that cannot be clicked
       is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
-      Dec 17", its box the same. A note's button: "Make a task on Today". The faces as
+      Dec 17", its box the same. The faces as
       Reflect's. Each card stays one element with its circle a separate button.
   - **Moving (step 5, *user* 2026-12-16; Gemini Neon design review):** a task moves to
     another day by dragging its card, in Week and in Month, or by right-clicking it.
@@ -1149,7 +1151,9 @@ stopped daily use, not adding features.
       task card and Month task line, habits and goals too and on any day, as the menu's
       Edit: the task goes to Trash, and the window's foot shows "Deleted “Title” · Undo"
       for a few seconds, as the menu does (*user*, 2026-12-17: "everything as edit", the
-      Board has the menu bar's functions). Delete is also a card's VoiceOver action.
+      Board has the menu bar's functions). Delete is also a Week card's VoiceOver action.
+      A task deleted already (a past day keeps its card) has no Delete; Delete's and
+      Undo's refusals show at the Board's foot.
     - **Move to a Day…:** a popover from the card with the calendar the menu's "On a
       day" uses: days after today, opening on the month of the task's day (marked) or
       tomorrow's. A click picks a day and closes it; its own day does nothing. Esc, a
