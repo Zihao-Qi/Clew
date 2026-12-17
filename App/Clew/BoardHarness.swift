@@ -225,6 +225,63 @@ extension Snapshot {
                 try await type("!")
                 try await Task.sleep(for: .milliseconds(900))
                 report("today's words typed on the Board are saved", words() == "Rain\nSun!")
+                // Today's words box, as in the real window (sized by SwiftUI, today's column
+                // long enough to scroll; *user*, 2026-12-17: "trembling when I am typing"):
+                // the text never scrolls inside the box as it wraps, the box grows instead.
+                do {
+                    let errands = try (1...14).map { try clew.addItem(NewItem(title: "Errand \($0)", shape: .today)).id }
+                    model.boardScope = .week
+                    model.boardPart = .all
+                    model.boardWeek = today.weekStart
+                    model.refresh()
+                    let host = NSHostingController(rootView: BoardView(model: model))
+                    host.sizingOptions = [.minSize]
+                    window.contentViewController = host
+                    window.setContentSize(NSSize(width: 1180, height: 700))
+                    try await Task.sleep(for: .milliseconds(800))
+                    try await press("boardDiaryBox")
+                    try await type(String(UnicodeScalar(0xF703)!), code: 124, flags: [.command, .numericPad, .function])  // to the end
+                    var maxClip: CGFloat = 0
+                    let startHeight = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
+                    for c in " The river was high today and we walked the long way round by the old mill" {
+                        try await type(String(c), settle: false)
+                        for _ in 0..<6 {
+                            let clip = ((window.firstResponder as? NSTextView)?.enclosingScrollView?.contentView.bounds.origin.y) ?? 0
+                            maxClip = max(maxClip, abs(clip))
+                            try await Task.sleep(for: .milliseconds(5))
+                        }
+                    }
+                    let grew = (DebugFrames.frames["boardDiaryBox"]?.height ?? 0) > startHeight + 10
+                    report("typing in today's words box: the box grows as the words wrap, the text never jumps (scrolled \(maxClip))",
+                           grew && maxClip == 0)
+                    // While typing: "Esc to finish", then "Saved · Esc to finish"; Esc finishes at
+                    // once: the words saved, the box lets go of the keyboard (*user*, 2026-12-17).
+                    let typingHint = has("boardDiaryHint:typing")
+                    try await Task.sleep(for: .milliseconds(900))
+                    let savedHint = has("boardDiaryHint:saved")
+                    try await type("!", settle: false)
+                    try await type("\u{1B}", code: 53, settle: false)
+                    try await Task.sleep(for: .milliseconds(150))
+                    report("while typing it says how to finish; Esc saves at once and lets go",
+                           typingHint && savedHint && words()?.hasSuffix("mill!") == true
+                               && !(window.firstResponder is NSTextView) && !has("boardDiaryHint:typing") && !has("boardDiaryHint:saved"))
+                    // A click anywhere else finishes too.
+                    try await press("boardDiaryBox")
+                    try await type("?", settle: false)
+                    try await press("boardPeriod")
+                    try await Task.sleep(for: .milliseconds(150))
+                    // (The click put the caret where it landed: the "?" is inside the words.)
+                    report("a click elsewhere saves at once and lets go",
+                           words()?.contains("?") == true && !(window.firstResponder is NSTextView))
+                    // As it was, for the steps after.
+                    for id in errands { try clew.deleteItem(itemId: id) }
+                    _ = try clew.setDiary("Evening.", on: today)
+                    window.contentViewController = nil
+                    window.contentView = NSHostingView(rootView: BoardView(model: model).frame(width: 1180, height: 700))
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(800))
+                }
+
                 // Then changed in Reflect: the box going away writes nothing over them (review).
                 _ = try clew.setDiary("Evening", on: today)
                 model.refresh()

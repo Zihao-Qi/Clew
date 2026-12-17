@@ -299,6 +299,7 @@ private struct BoardColumn: View {
 
     /// Today's words as typed, until saved and read back.
     @State private var diaryDraft: String?
+    @State private var diaryFocused = false
     @State private var diarySave: Task<Void, Never>?
     @State private var newTask = ""
     @FocusState private var addFocused: Bool
@@ -469,16 +470,34 @@ private struct BoardColumn: View {
                             maxLines: part == .diary ? 20 : 8, maxLength: DayDiary.maxLength,
                             font: NSFont.systemFont(ofSize: 12.5),
                             returnMakesNewLine: true, takesFocus: false, minLines: part == .diary ? 8 : 3,
-                            onSubmit: {}, onCancel: {})
+                            onSubmit: {},
+                            // Esc finishes: the box lets go of the keyboard, and the words save.
+                            onCancel: { NSApp.keyWindow?.makeFirstResponder(nil) },
+                            onFocus: { focused in
+                                diaryFocused = focused
+                                if !focused { saveDiary() }
+                            },
+                            endsOnClickAway: true)
                 .padding(6)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .accessibilityLabel(Text("A few words about today"))
                 .debugFrame("boardDiaryBox")
-            if text.utf16.count >= DayDiary.maxLength - 100 {
-                Text(verbatim: "\(text.utf16.count)/\(DayDiary.maxLength)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+            // Always there, so it showing nothing never moves what is below (*user*,
+            // 2026-12-17): how to finish while typing, and the count near the end.
+            HStack(spacing: 6) {
+                if diaryFocused {
+                    (diaryDraft == nil ? Text("Saved · Esc to finish") : Text("Esc to finish"))
+                        .debugFrame("boardDiaryHint:\(diaryDraft == nil ? "saved" : "typing")")
+                }
+                Spacer(minLength: 0)
+                if text.utf16.count >= DayDiary.maxLength - 100 {
+                    Text(verbatim: "\(text.utf16.count)/\(DayDiary.maxLength)")
+                        .monospacedDigit()
+                }
             }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(height: 13)
         }
         .onDisappear { saveDiary() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveDiary() }
