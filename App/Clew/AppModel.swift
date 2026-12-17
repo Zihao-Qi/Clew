@@ -302,8 +302,11 @@ final class AppModel {
     /// The day whose + Add task box is open: one in the window at a time (SPEC "Board").
     var boardAdding: LocalDay?
     #if DEBUG
-    /// The Board check opens a card's Move to a Day… ("<day>:<item id>").
-    var boardOpenDayPicker: String?
+    /// The Board check picks a right-click item ("<day>:<task or note id>", "Delete"):
+    /// a right-click menu cannot be driven. What that menu offered, after a pick.
+    var boardMenuPick: BoardMenuPick?
+    var boardMenuOffered: [String] = []
+    struct BoardMenuPick: Equatable { let key: String; let item: String }
     #endif
 
     func refresh() {
@@ -821,10 +824,10 @@ final class AppModel {
         return false
     }
 
-    /// A note's → Task: a task on Today (*user*), as the Notes page's Make a task.
-    func boardMakeTask(fromNote id: UUID) {
+    /// A note's Add to Today / Add to Later, as the Notes page's (SPEC "Board").
+    func boardMakeTask(fromNote id: UUID, in place: QuickNote.MadeTo) {
         let made = boardRun(said: { $0 == .notAllowed ? String(localized: "This note has changed.") : nil }) {
-            _ = try $0.makeTask(fromNote: id, in: .today)
+            _ = try $0.makeTask(fromNote: id, in: place)
         }
         // Changed elsewhere: the board reads again, so the note shows as it is (SPEC).
         if !made { refresh() }

@@ -69,20 +69,32 @@ struct BoardView: View {
             }
         }
         // Refusals (SPEC "Board", step 4): a short line at the foot that goes by itself.
+        // A delete can be taken back for a few seconds, as in the menu and on the Notes page.
         .overlay(alignment: .bottom) {
-            if let refusal = model.boardRefusal {
-                Text(verbatim: refusal)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 14)
-                    .transition(.opacity)
-                    .debugFrame("boardRefusal")
+            VStack(spacing: 6) {
+                if let deleted = model.lastDeleted, !deleted.isStep {
+                    undoLine(Text("Deleted “\(deleted.title)”"), label: Text("Undo deleting \(deleted.title)"),
+                             key: "boardUndo:\(deleted.title)") { model.undoDelete() }
+                }
+                if model.lastDeletedNote != nil {
+                    undoLine(Text("Deleted note"), label: Text("Undo deleting the note"), key: "boardUndoNote") { model.undoDeleteNote() }
+                }
+                if let refusal = model.boardRefusal {
+                    Text(verbatim: refusal)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.regularMaterial, in: Capsule())
+                        .transition(.opacity)
+                        .debugFrame("boardRefusal")
+                }
             }
+            .padding(.bottom, 14)
         }
         .animation(.easeOut(duration: 0.2), value: model.boardRefusal)
+        .animation(.easeOut(duration: 0.2), value: model.lastDeleted?.id)
+        .animation(.easeOut(duration: 0.2), value: model.lastDeletedNote)
         .frame(minWidth: 900, minHeight: 560)
         // Not restored at launch, as Settings: a menu bar app shows no window then.
         .background(NonRestorableWindow(ref: ownWindow))
@@ -93,6 +105,23 @@ struct BoardView: View {
         .onChange(of: model.refreshGeneration) { _, _ in read() }
         // The + Add task box closes at the rollover (SPEC "Board", step 4).
         .onChange(of: model.today?.day) { _, _ in model.boardAdding = nil }
+    }
+
+    private func undoLine(_ text: Text, label: Text, key: String, undo: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            text.lineLimit(1).truncationMode(.middle)
+            Button("Undo", action: undo)
+                .buttonStyle(.borderless)
+                .accessibilityLabel(label)
+                .debugFrame(key)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+        .frame(maxWidth: 420)
+        .transition(.opacity)
     }
 
     // MARK: - The top bar
@@ -109,8 +138,20 @@ struct BoardView: View {
                 .debugFrame("boardScope")
             Text(verbatim: period)
                 .font(.headline)
+                .fixedSize()
                 .debugFrame("boardPeriod")
-            Spacer()
+            // Month's line, here so the grid never moves with the part (*user*, 2026-12-17);
+            // the first thing cut when the bar is narrow.
+            if isMonth, model.boardPart.showsTasks, let monthLine {
+                Text(verbatim: monthLine)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(-1)
+                    .debugFrame("boardMonthLine")
+            }
+            Spacer(minLength: 8)
             Picker(selection: Binding(get: { model.boardPart }, set: { model.boardPart = $0 })) {
                 ForEach(BoardPart.allCases) { part in
                     Text(part.title).tag(part).debugFrame("boardPart:\(part.rawValue)")
@@ -158,8 +199,7 @@ struct BoardView: View {
     private var month: some View {
         BoardMonthGrid(model: model, dragger: dragger,
                        month: model.boardMonth ?? MonthGrid.month(of: today ?? LocalDay(year: 2000, month: 1, day: 1)!),
-                       days: days, part: model.boardPart, today: today,
-                       line: model.boardPart.showsTasks ? monthLine : nil) { day in
+                       days: days, part: model.boardPart, today: today) { day in
             // A day's cell shows its week (SPEC "Board": Month).
             model.boardWeek = day.weekStart
             model.boardScope = .week
@@ -373,7 +413,8 @@ private struct BoardColumn: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if part == .all { sectionTitle(Text("Notes")) }
                     ForEach(day.notes) { note in
-                        BoardNoteCard(note: note) { model.boardMakeTask(fromNote: note.id) }
+                        BoardNoteCard(note: note)
+                            .boardMenu(BoardNoteMenu.items(note, model: model), key: "\(day.day):\(note.id)", actions: true, model: model)
                             .debugFrame("boardNote:\(day.day):\(note.text)")
                     }
                 }
@@ -620,7 +661,6 @@ struct BoardMonthGrid: View {
     let days: [BoardDay]
     let part: BoardPart
     let today: LocalDay?
-    let line: String?
     let open: (LocalDay) -> Void
 
     private var rows: [[LocalDay?]] {
@@ -632,13 +672,6 @@ struct BoardMonthGrid: View {
     var body: some View {
         let byDay = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
         VStack(spacing: 0) {
-            if let line {
-                Text(verbatim: line)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 8)
-                    .debugFrame("boardMonthLine")
-            }
             HStack(spacing: 0) {
                 ForEach(Self.weekdayNames, id: \.self) { name in
                     Text(verbatim: name)
@@ -690,7 +723,7 @@ struct BoardMonthGrid: View {
 
 /// One day of the month: its date and mark, then one-line lines for the part, "+N more"
 /// when they do not fit (*user*, 2026-12-16). A click shows its week.
-private struct BoardMonthCell: View {
+struct BoardMonthCell: View {
     let model: AppModel
     let dragger: BoardDragger
     let day: BoardDay
@@ -709,9 +742,25 @@ private struct BoardMonthCell: View {
         let style: AnyShapeStyle
         /// A task's line: it can move as its card does.
         var row: DayDetail.Row? = nil
+        /// A note's line: its right-click, as its card's.
+        var note: QuickNote? = nil
+        /// The words and notes wrap to three lines; tasks are one (*user*, 2026-12-17).
+        var maxLines = 1
     }
 
     static let lineHeight: CGFloat = 15
+    static let font = NSFont.systemFont(ofSize: 11.5)
+    /// One line of wrapped text at that size.
+    static let fontLine = NSLayoutManager().defaultLineHeight(for: font)
+
+    /// How many lines `text` takes at `width`, up to `max`.
+    static func lineCount(_ text: String, width: CGFloat, max: Int) -> Int {
+        guard max > 1, width > 0 else { return 1 }
+        let h = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                attributes: [.font: font]).height
+        return Swift.max(1, Swift.min(max, Int((h / fontLine).rounded(.up))))
+    }
 
     var body: some View {
         Button(action: open) {
@@ -725,15 +774,18 @@ private struct BoardMonthCell: View {
                 }
                 .frame(height: 22)
                 if part == .diary {
-                    if let words = day.diary {
-                        Text(verbatim: words)
-                            .font(.system(size: 11.5))
-                            .lineLimit(4)
-                            .truncationMode(.tail)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .debugFrame("boardCellWords:\(day.day)")
+                    // As many lines as the cell holds, the last cut with … (*user*, 2026-12-17).
+                    GeometryReader { g in
+                        if let words = day.diary {
+                            Text(verbatim: words)
+                                .font(.system(size: 11.5))
+                                .lineLimit(max(1, Int(g.size.height / Self.fontLine)))
+                                .truncationMode(.tail)
+                                .frame(width: g.size.width, alignment: .topLeading)
+                                .debugFrame("boardCellWords:\(day.day)")
+                        }
                     }
-                    Spacer(minLength: 0)
+                    .clipped()
                 } else {
                     fitting
                     if let counts = countLine {
@@ -770,11 +822,12 @@ private struct BoardMonthCell: View {
     private var fitting: some View {
         GeometryReader { g in
             let all = lines
+            let heights = all.map { Self.lineCount($0.text, width: g.size.width, max: $0.maxLines) }
             let fit = max(0, Int(g.size.height / Self.lineHeight))
-            let shown = all.count <= fit ? all.count : max(0, fit - 1)
+            let shown = Self.shown(heights, fit: fit)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(all.prefix(shown)), id: \.id) { line in
-                    lineView(line)
+                ForEach(Array(zip(all.prefix(shown), heights)), id: \.0.id) { line, n in
+                    lineView(line, lines: n)
                         .debugFrame("boardLine:\(day.day):\(line.key)")
                 }
                 // Not even "+N more" fits in a cell this short: nothing (review).
@@ -791,15 +844,31 @@ private struct BoardMonthCell: View {
         .clipped()
     }
 
+    /// How many lines are shown, given each one's height in lines and the cell's room:
+    /// all when they fit, else as many as fit with one line left for "+N more".
+    static func shown(_ heights: [Int], fit: Int) -> Int {
+        if heights.reduce(0, +) <= fit { return heights.count }
+        var used = 0, count = 0
+        for h in heights {
+            if used + h > fit - 1 { break }
+            used += h
+            count += 1
+        }
+        return count
+    }
+
     @ViewBuilder
-    private func lineView(_ line: Line) -> some View {
+    private func lineView(_ line: Line, lines: Int) -> some View {
         let text = Text(verbatim: line.text)
             .font(.system(size: 11.5))
             .foregroundStyle(line.style)
-            .lineLimit(1)
+            .lineLimit(lines)
             .truncationMode(.tail)
-            .frame(height: Self.lineHeight, alignment: .leading)
-        if let row = line.row {
+            .frame(height: Self.lineHeight * CGFloat(lines), alignment: .topLeading)
+        if let note = line.note {
+            text.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .boardMenu(BoardNoteMenu.items(note, model: model), key: "\(day.day):\(note.id)", actions: false, model: model)
+        } else if let row = line.row {
             // Only visible task lines move; the cell stays one button for VoiceOver.
             BoardMovable(model: model, dragger: dragger, row: row, day: day, actions: false) {
                 text.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -813,8 +882,7 @@ private struct BoardMonthCell: View {
     private var lines: [Line] {
         var out: [Line] = []
         if part == .all, let words = day.diary {
-            let first = words.split(whereSeparator: \.isNewline).first.map(String.init) ?? words
-            out.append(Line(id: "words", key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
+            out.append(Line(id: "words", key: "words", text: words, spoken: words, style: AnyShapeStyle(.primary), maxLines: 3))
         }
         if part == .tasks || (part == .all && day.when == .later) {
             for row in day.when == .later ? day.rows : day.cards {
@@ -826,8 +894,8 @@ private struct BoardMonthCell: View {
         }
         if part == .notes {
             for note in day.notes {
-                let first = note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? note.text
-                out.append(Line(id: note.id.uuidString, key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
+                out.append(Line(id: note.id.uuidString, key: note.text, text: note.text, spoken: note.text,
+                                style: AnyShapeStyle(.primary), note: note, maxLines: 3))
             }
         }
         return out
@@ -950,8 +1018,6 @@ struct BoardTaskCard: View {
 /// A note on the board: its text, then its time and what it was written during.
 private struct BoardNoteCard: View {
     let note: QuickNote
-    /// → Task: a task on Today (SPEC "Board", step 4).
-    let makeTask: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
@@ -967,13 +1033,7 @@ private struct BoardNoteCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: note.text + ", " + line))
             Spacer(minLength: 0)
-            if note.isOpen {
-                Button(action: makeTask) { Text(verbatim: "→ ") + Text("Task") }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 11))
-                    .accessibilityLabel(Text("Make a task on Today"))
-                    .debugFrame("boardMakeTask:\(note.text)")
-            } else if let state {
+            if let state {
                 state.font(.system(size: 11)).foregroundStyle(.tertiary).debugFrame("boardNoteState:\(note.text)")
             }
         }
@@ -997,6 +1057,19 @@ private struct BoardNoteCard: View {
         let time = note.createdAt.formatted(date: .omitted, time: .shortened)
         guard let during = note.duringTitle else { return time }
         return time + " · " + String(localized: "During: \(during)")
+    }
+}
+
+/// A note's right-click, as the Notes page's (SPEC "Board": a note's right-click).
+@MainActor enum BoardNoteMenu {
+    static func items(_ note: QuickNote, model: AppModel) -> [BoardMenuItem] {
+        var items: [BoardMenuItem] = []
+        if note.isOpen {
+            items.append(BoardMenuItem(id: "Add to Today", title: "Add to Today") { model.boardMakeTask(fromNote: note.id, in: .today) })
+            items.append(BoardMenuItem(id: "Add to Later", title: "Add to Later") { model.boardMakeTask(fromNote: note.id, in: .later) })
+        }
+        items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.deleteNote(note.id) })
+        return items
     }
 }
 

@@ -298,17 +298,43 @@ extension Snapshot {
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(3_300))
 
-                // A note's → Task: a task on Today; the note then reads → Today.
-                try await press("boardMakeTask:Check train times")
-                report("a note's → Task makes a task on Today",
-                       model.today?.rows.contains { $0.item.title == "Check train times" } == true
-                           && has("boardNoteState:Check train times") && !has("boardMakeTask:Check train times"))
+                // A note's right-click, as the Notes page's (user, 2026-12-17): Add to Today
+                // makes a task on Today, and the note then reads → Today; no → Task button.
+                @MainActor func pick(_ key: String, _ item: String) async throws {
+                    model.boardMenuOffered = []
+                    model.boardMenuPick = .init(key: key, item: item)
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                @MainActor func note(_ text: String, on day: LocalDay) -> UUID? {
+                    model.board(from: day, through: day)?.first?.notes.first { $0.text == text }?.id
+                }
+                let train = note("Check train times", on: today)
+                try await pick("\(today):\(train?.uuidString ?? "")", "Add to Today")
+                let trainOffered = model.boardMenuOffered
+                report("a note's right-click: Add to Today, Add to Later, Delete; Add to Today makes a task on Today",
+                       trainOffered == ["Add to Today", "Add to Later", "Delete"]
+                           && model.today?.rows.contains { $0.item.title == "Check train times" } == true
+                           && has("boardNoteState:Check train times"))
+                // A note made a task: only Delete; deleted, "Deleted note · Undo", and Undo brings it back.
+                try await pick("\(today):\(train?.uuidString ?? "")", "Delete")
+                let trainGone = model.boardMenuOffered == ["Delete"] && !has("boardNote:\(today):Check train times") && has("boardUndoNote")
+                try await press("boardUndoNote")
+                report("a note made a task offers Delete only; deleted, then Undo at the foot brings it back",
+                       trainGone && has("boardNote:\(today):Check train times"))
+                // Every task card has Delete, as the menu's Edit, a done habit's too (no place):
+                // "Deleted “Walk” · Undo" at the foot, and Undo brings it back.
+                try await pick("\(today):\(walk)", "Delete")
+                let walkGone = model.boardMenuOffered == ["Delete"] && !has("boardTask:\(today):Walk") && has("boardUndo:Walk")
+                try await press("boardUndo:Walk")
+                let walkBack = try clew.item(id: walk)
+                report("a done habit's card offers Delete; deleted, then Undo at the foot brings it back",
+                       walkGone && has("boardTask:\(today):Walk") && walkBack != nil && walkBack?.deletedAt == nil)
                 // A note changed first elsewhere: refused, and the board reads again (SPEC).
                 let gone = try clew.addNote("Book the table")
                 try clew.setNoteDone(id: gone.id, true)
                 try await Task.sleep(for: .milliseconds(400))
                 let readsBefore = model.refreshes
-                model.boardMakeTask(fromNote: gone.id)
+                model.boardMakeTask(fromNote: gone.id, in: .today)
                 report("a note changed elsewhere: \"This note has changed.\", and the board reads again",
                        model.boardRefusal == String(localized: "This note has changed.") && model.refreshes == readsBefore + 1)
                 try await Task.sleep(for: .milliseconds(3_300))
@@ -421,6 +447,11 @@ extension Snapshot {
                 report("a drop after the rollover is refused", rolled && titled("Book flights"))
                 // The menu's items: never where it is now (SPEC "Board": Right-click).
                 let tomorrowPlace = TaskPlace.day(l1)
+                // On the card: the moves, then Delete below a line.
+                try await pick("\(today):\(flights)", "")
+                let cardOffered = model.boardMenuOffered
+                report("a task card's right-click: its moves, then Delete",
+                       cardOffered == ["Move to Tomorrow", "Move to a Day…", "Move to Later", "Delete"])
                 report("the Move menu leaves out where the task is",
                        BoardMoveItem.items(from: .today, seen: today) == [.tomorrow, .aDay, .later]
                            && BoardMoveItem.items(from: tomorrowPlace, seen: today) == [.today, .aDay, .later]
@@ -513,14 +544,14 @@ extension Snapshot {
                 }
                 @MainActor func chosen() -> [String] { DebugFrames.frames.keys.filter { $0.hasPrefix("calendarChosen:") }.sorted() }
                 try await showDays(from: today.adding(days: -2))
-                model.boardOpenDayPicker = "\(today):\(flights)"
+                model.boardMenuPick = .init(key: "\(today):\(flights)", item: "Move to a Day…")
                 try await Task.sleep(for: .milliseconds(800))
                 let opened = popover() != nil && has("boardDayPicker") && chosen().isEmpty
                 try await pressInPopover("calendarDay:\(l1)")
                 let pickedDay = try clew.laterDay(itemId: flights)
                 report("Move to a Day… marks no day for a task on Today; a day moves it and closes",
                        opened && pickedDay == l1 && popover() == nil)
-                model.boardOpenDayPicker = "\(l1):\(flights)"
+                model.boardMenuPick = .init(key: "\(l1):\(flights)", item: "Move to a Day…")
                 try await Task.sleep(for: .milliseconds(800))
                 let marked = chosen() == ["calendarChosen:\(l1)"]
                 try await pressInPopover("calendarDay:\(l1)")
@@ -533,6 +564,43 @@ extension Snapshot {
                 report("its own day is marked and does nothing; a change of part closes it",
                        marked && still && closed && keptDay == l1)
                 try await press("boardToday")
+
+                // Month's cells show more text when there is room (user, 2026-12-17): the
+                // diary fills its cell; the words and notes wrap to three lines; what does not
+                // fit, "+N more". A cell on its own, 160 points square, so any month works.
+                do {
+                    let river = Array(repeating: "A long day by the river, then the town and the train home late.", count: 6).joined(separator: " ")
+                    @MainActor func cellWindow(_ d: BoardDay, _ part: BoardPart) async throws -> NSWindow {
+                        let w = NSWindow(contentRect: NSRect(x: -10_000, y: -9_000, width: 160, height: 160),
+                                         styleMask: [.titled], backing: .buffered, defer: false)
+                        w.isReleasedWhenClosed = false
+                        w.contentView = NSHostingView(rootView: BoardMonthCell(model: model, dragger: BoardDragger(), day: d,
+                                                                               part: part, today: today) {}.frame(width: 160, height: 160))
+                        w.orderFront(nil)
+                        try await Task.sleep(for: .milliseconds(600))
+                        return w
+                    }
+                    let d1 = LocalDay(year: 2030, month: 1, day: 15)!, d2 = LocalDay(year: 2030, month: 1, day: 16)!
+                    var w = try await cellWindow(BoardDay(day: d1, when: .past, diary: river), .diary)
+                    let words = DebugFrames.frames["boardCellWords:\(d1)"], wordsCell = DebugFrames.frames["boardCell:\(d1)"]
+                    w.close()
+                    report("Month Diary: the words fill the cell, not four lines (\(words.map { "\($0)" } ?? "none"))",
+                           (words?.height ?? 0) > 6 * BoardMonthCell.fontLine
+                               && (words.flatMap { t in wordsCell.map { t.maxY <= $0.maxY } } ?? false))
+                    w = try await cellWindow(BoardDay(day: d1, when: .past, diary: river), .all)
+                    let allWords = DebugFrames.frames["boardLine:\(d1):words"]
+                    w.close()
+                    let notes = (0..<4).map { QuickNote(id: UUID(), text: "Note \($0): " + river, createdAt: Date(), updatedAt: Date()) }
+                    let short = QuickNote(id: UUID(), text: "Milk", createdAt: Date(), updatedAt: Date())
+                    w = try await cellWindow(BoardDay(day: d2, when: .past, notes: [short] + notes), .notes)
+                    let shortLine = DebugFrames.frames["boardLine:\(d2):Milk"]
+                    let longLine = DebugFrames.frames["boardLine:\(d2):\(notes[0].text)"]
+                    let moreNotes = DebugFrames.frames.keys.first { $0.hasPrefix("boardMore:\(d2):") }
+                    w.close()
+                    report("Month: the words and a note wrap to three lines, a short note one, then +N more",
+                           allWords?.height == 3 * BoardMonthCell.lineHeight && longLine?.height == 3 * BoardMonthCell.lineHeight
+                               && shortLine?.height == BoardMonthCell.lineHeight && moreNotes == "boardMore:\(d2):2")
+                }
 
                 // The menu's calendar button, right before the gear.
                 let menu = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 340, height: 900),
@@ -584,7 +652,11 @@ extension Snapshot {
                            DebugFrames.frames["boardCell:\(monday)"].map { abs(n.minX - $0.minX) < 1 } } ?? false)
                 let pastMonth = MonthGrid.month(of: past)
                 if pastMonth != thisMonth { try await press("boardPrev") }
-                report("the month's line, as History's", model.boardMonth == pastMonth && has("boardMonthLine"))
+                // In the top bar, so the grid stays put when the part changes (user, 2026-12-17).
+                let pastCellAll = DebugFrames.frames["boardCell:\(past)"]
+                report("the month's line, as History's, in the top bar",
+                       model.boardMonth == pastMonth
+                           && (DebugFrames.frames["boardMonthLine"].flatMap { l in DebugFrames.frames["boardPeriod"].map { abs(l.midY - $0.midY) < 4 && l.minX > $0.maxX } } ?? false))
                 report("All: the ring with the face, the words' first line, the counts",
                        has("boardCellRing:\(past)") && has("boardCellFace:\(past)") && has("boardLine:\(past):words")
                            && has("boardCellCounts:\(past)") && !has("boardLine:\(past):Plan the trip"))
@@ -597,6 +669,8 @@ extension Snapshot {
                            && (postLine.flatMap { p in bankLine.map { p.minY < $0.minY } } ?? false)
                            && has("boardMonthLine") && !has("boardCellCounts:\(past)"))
                 try await show(.diary)
+                report("the grid does not move when the part changes",
+                       pastCellAll != nil && DebugFrames.frames["boardCell:\(past)"] == pastCellAll)
                 report("Diary: the face alone and the words",
                        has("boardCellWords:\(past)") && has("boardCellFace:\(past)") && !has("boardCellRing:\(past)")
                            && lines(past).isEmpty && !has("boardMonthLine"))

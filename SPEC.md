@@ -1006,19 +1006,23 @@ stopped daily use, not adding features.
   - **Month (step 3):** **Week | Month** at the top bar's left, before the period
     ("December 2026"); ‹ › go by month ("Previous month", "Next month"), ‹ stopping at
     the first month with anything, and Today comes back to today's month. A month grid,
-    weeks from Monday, the weekday names above it, the month's line above that as
-    History writes it, from History's own counts ("5 days all done · 7 priorities";
-    Tasks and All only; none when both are 0). The days of the month only: the cells
+    weeks from Monday, the weekday names above it. The month's line, as History writes
+    it from History's own counts ("5 days all done · 7 priorities"; Tasks and All only;
+    none when both are 0), sits in the top bar after the period, grey, and is the first
+    to be cut with … when the bar is narrow (*user*, 2026-12-17: over the grid it moved
+    the grid when the part changed). The days of the month only: the cells
     before the 1st and after the last are blank. Each day a cell: its date (today's in
     the accent colour, its cell tinted; later days' grey), on the right the same mark as
     Week (All: the ring with the face inside; Tasks: the ring alone; Diary: the face
     alone; Notes: neither; later days: none), then by part: **All** the words' first
     line and the planned tasks of a later day, and at the cell's foot a count line
-    ("4/6 done · 1 note", each half only when more than 0); **Diary** up to four lines
-    of the words; **Notes** each note's first line; **Tasks** each task as "✓ Title" or
-    "○ Title", done first (a later day: its planned tasks, "○ Title"). Every line is
-    one line, cut with … . When a cell's lines do not fit, it shows what fits and then
-    "+N more" (*user*, 2026-12-16). Clicking a day shows Week on that day's week.
+    ("4/6 done · 1 note", each half only when more than 0); **Diary** the words, as
+    many lines as the cell holds, the last cut with … ; **Notes** each note; **Tasks**
+    each task as "✓ Title" or "○ Title", done first (a later day: its planned tasks,
+    "○ Title"). The words and each note wrap to up to three lines and tasks are one
+    line, each cut with … (*user*, 2026-12-17: "a lot of space to show more text").
+    When a cell's lines do not fit, it shows what fits and then "+N more" (*user*,
+    2026-12-16). Clicking a day shows Week on that day's week.
     Switching to Month shows today's month when today's week is shown, else the month of
     the shown week's Monday; switching to Week shows today's week when today's month is
     shown, else the month's first week. VoiceOver reads each cell as its Week head
@@ -1070,10 +1074,13 @@ stopped daily use, not adding features.
         they were (the rows a day had do not change). **Active days do not drop:** a
         tick made on its day counts there even when undone or taken back later (see
         Progress, *user*, 2026-12-16).
-    - **A note's → Task** (Notes and All, any day): on an open note, always shown; it
-      makes the note a task on Today (*user*; as the Notes page's Make a task). A note
-      made a task reads "→ Today" or "→ Later" there instead, faint, as on the Notes
-      page; a note done without a task reads "Done", faint. If the note changed
+    - **A note's right-click** (Notes and All, any day; *user*, 2026-12-17: the → Task
+      button took too much room, and the Board offers what the menu bar does): as the
+      Notes page, **Add to Today** and **Add to Later** on an open note, then, below a
+      line, **Delete** on any note; the same are its VoiceOver actions. A deleted note
+      shows "Deleted note · Undo" at the window's foot for a few seconds, as on the
+      Notes page. A note made a task reads "→ Today" or "→ Later", faint, as on the
+      Notes page; a note done without a task reads "Done", faint. If the note changed
       elsewhere first: "This note has changed." and the board reads again.
     - **Refusals** say why in a short line at the window's foot that goes by itself after
       3 s, never red, and VoiceOver announces it.
@@ -1138,7 +1145,11 @@ stopped daily use, not adding features.
       (another month, or tomorrow on a month's last day), are right-click and
       VoiceOver only: the Board has no Later to drop on, and does not turn weeks while
       dragging (*user*). (The menu bar list keeps its own right-click menu without
-      days, 2026-11-18; this is the Board's.)
+      days, 2026-11-18; this is the Board's.) Then, below a line, **Delete** on every
+      task card and Month task line, habits and goals too and on any day, as the menu's
+      Edit: the task goes to Trash, and the window's foot shows "Deleted “Title” · Undo"
+      for a few seconds, as the menu does (*user*, 2026-12-17: "everything as edit", the
+      Board has the menu bar's functions). Delete is also a card's VoiceOver action.
     - **Move to a Day…:** a popover from the card with the calendar the menu's "On a
       day" uses: days after today, opening on the month of the task's day (marked) or
       tomorrow's. A click picks a day and closes it; its own day does nothing. Esc, a
