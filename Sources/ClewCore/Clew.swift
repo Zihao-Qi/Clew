@@ -34,6 +34,9 @@ public enum ClewError: Error, Equatable, Sendable {
     /// A past tick recorded by a block on that day's timeline: past timelines stay read
     /// only (SPEC "Board", step 4).
     case tickedOnTimeline
+    /// A task the Board saw in one place is no longer there (ticked, deleted, moved
+    /// elsewhere), or the day rolled over first (SPEC "Board", step 5).
+    case taskChanged
 }
 
 /// What the user chose in `+ add`. Each case is a valid shape, so invalid

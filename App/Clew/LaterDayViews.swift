@@ -40,6 +40,9 @@ struct MonthCalendar: View {
     @Binding var selection: LocalDay
     let first: LocalDay
     var last: LocalDay? = nil
+    /// The selection drawn as chosen; false: it only picks the month shown (the
+    /// Board's Move to a Day… for a task with no day, review).
+    var marksSelection = true
 
     /// The first of the month shown.
     @State private var month: LocalDay?
@@ -114,7 +117,7 @@ struct MonthCalendar: View {
     }
 
     private func dayButton(_ day: LocalDay) -> some View {
-        let chosen = day == selection
+        let chosen = marksSelection && day == selection
         let allowed = day >= first && last.map { day <= $0 } ?? true
         return Button { selection = day } label: {
             Text(verbatim: "\(day.day)")
@@ -123,7 +126,8 @@ struct MonthCalendar: View {
                 // nearly vanished in dark mode).
                 .foregroundStyle(chosen ? Color.white : allowed ? Color.primary : Color.secondary)
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(chosen ? Color.accentColor : Color.clear))
+                .background(Circle().fill(chosen ? Color.accentColor : Color.clear)
+                    .debugFrame(chosen ? "calendarChosen:\(day)" : "calendarPlain:\(day)"))
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }

@@ -46,6 +46,9 @@ struct BoardView: View {
     @State private var monthLine: String?
     @State private var firstMonth: LocalDay?
     @State private var ownWindow = WindowRef()
+    /// Moving (SPEC "Board", step 5): the places read with the days, and the drag.
+    @State private var dragger = BoardDragger()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,6 +57,15 @@ struct BoardView: View {
             switch model.boardScope {
             case .week: week
             case .month: month
+            }
+        }
+        .coordinateSpace(name: BoardDragger.space)
+        .onPreferenceChange(BoardTargetsKey.self) { targets in MainActor.assumeIsolated { dragger.targets = targets } }
+        .onPreferenceChange(BoardSlotKey.self) { slot in MainActor.assumeIsolated { dragger.slot = slot } }
+        // The card being dragged, over everything (SPEC "Board": the feel).
+        .overlay(alignment: .topLeading) {
+            if let drag = dragger.drag, let seen = dragger.seen {
+                BoardLiftedCard(drag: drag, landing: dragger.landing.flatMap(dragger.place(for:)), today: seen)
             }
         }
         // Refusals (SPEC "Board", step 4): a short line at the foot that goes by itself.
@@ -134,7 +146,7 @@ struct BoardView: View {
         HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element.day) { i, day in
                 if i > 0 { Divider() }
-                BoardColumn(model: model, day: day, part: model.boardPart, today: today ?? day.day)
+                BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -144,7 +156,8 @@ struct BoardView: View {
     // MARK: - The month
 
     private var month: some View {
-        BoardMonthGrid(month: model.boardMonth ?? MonthGrid.month(of: today ?? LocalDay(year: 2000, month: 1, day: 1)!),
+        BoardMonthGrid(model: model, dragger: dragger,
+                       month: model.boardMonth ?? MonthGrid.month(of: today ?? LocalDay(year: 2000, month: 1, day: 1)!),
                        days: days, part: model.boardPart, today: today,
                        line: model.boardPart.showsTasks ? monthLine : nil) { day in
             // A day's cell shows its week (SPEC "Board": Month).
@@ -192,6 +205,11 @@ struct BoardView: View {
     }
 
     private func read() {
+        if let read = model.boardTaskPlaces() {
+            dragger.places = read.places
+            dragger.seen = read.today
+            dragger.reread(model: model)
+        }
         // Every read: a restored backup or the oldest note emptied from Trash moves it
         // (review); four small queries.
         firstMonth = model.boardFirstMonth()
@@ -234,6 +252,7 @@ struct BoardView: View {
 /// One day of the week (SPEC "Board": Week).
 private struct BoardColumn: View {
     let model: AppModel
+    let dragger: BoardDragger
     let day: BoardDay
     let part: BoardPart
     let today: LocalDay
@@ -261,6 +280,16 @@ private struct BoardColumn: View {
             .scrollIndicators(.automatic)
         }
         .background(isToday ? Color.accentColor.opacity(0.06) : .clear)
+        // The day the dragged card would land on: a soft accent tint (SPEC "Board": Moving).
+        .overlay {
+            if dragger.landing == day.day {
+                Rectangle().fill(Color.accentColor.opacity(0.10))
+                    .overlay(Rectangle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2))
+                    .allowsHitTesting(false)
+                    .debugFrame("boardLanding:\(day.day)")
+            }
+        }
+        .boardTarget(day.day)
         .debugFrame("boardColumn:\(day.day)")
     }
 
@@ -319,9 +348,22 @@ private struct BoardColumn: View {
             VStack(alignment: .leading, spacing: 4) {
                 sectionTitle(day.when == .later ? Text("Planned") : Text("Tasks"))
                 ForEach(day.cards) { row in
-                    BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best,
-                                  goal: goalCount(row), circle: circle(for: row))
-                        .debugFrame("boardTask:\(day.day):\(row.item.title)")
+                    BoardMovable(model: model, dragger: dragger, row: row, day: day) {
+                        BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best,
+                                      goal: goalCount(row), circle: circle(for: row), trailing: movedOn(row))
+                    }
+                    .debugFrame("boardTask:\(day.day):\(row.item.title)")
+                }
+                // Where the dragged card will land: at the end (SPEC "Board": the feel).
+                if dragger.landing == day.day, let drag = dragger.drag {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .frame(height: drag.size.height)
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: BoardSlotKey.self, value: g.frame(in: .named(BoardDragger.space)))
+                        })
+                        .accessibilityHidden(true)
+                        .debugFrame("boardSlot:\(day.day)")
                 }
                 if day.when != .past { adding }
             }
@@ -474,6 +516,15 @@ private struct BoardColumn: View {
     }
 
     /// A goal's count on today's card (shown "3/30", read "3 of 30").
+    /// A past "Not done" card whose task is now on Today or waiting for a day: where,
+    /// quiet, at its end (SPEC "Board": Moving).
+    private func movedOn(_ row: DayDetail.Row) -> BoardTaskCard.Trailing? {
+        guard day.when == .past, !row.done, let place = dragger.places[row.item.id], place != .later,
+              let seen = dragger.seen else { return nil }
+        let name = BoardDayName.short(place, today: seen)
+        return .init(text: "→ " + name, accent: false, key: "boardMovedOn:\(day.day):\(row.item.title):\(name)")
+    }
+
     private func goalCount(_ row: DayDetail.Row) -> BoardTaskCard.Goal? {
         guard isToday, row.item.kind == .goal, let target = row.item.progress.target,
               let live = model.row(row.item.id) else { return nil }
@@ -542,12 +593,17 @@ private struct BoardMark: View {
     let part: BoardPart
     /// The debug frames' prefix ("board", "boardCell").
     let tag: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if day.when != .later {
             if part.showsTasks {
+                // A task moved on or off: the ring crossfades to its new count (step 5).
                 DayRingMark(counts: day.counts.total > 0 ? day.counts : nil, level: part == .all ? day.level : nil,
                             day: day.day, tag: tag)
+                    .id("\(day.counts.done)/\(day.counts.total)")
+                    .transition(.opacity)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: "\(day.counts.done)/\(day.counts.total)")
             } else if part == .diary, let level = day.level {
                 FeelingFace(level: level, size: 18).frame(width: 22, height: 22).debugFrame("\(tag)Face:\(day.day)")
             }
@@ -558,6 +614,8 @@ private struct BoardMark: View {
 /// The month (SPEC "Board": Month, step 3): the month's line, the weekday names from
 /// Monday, then the month's days in rows of seven; the cells outside it blank.
 struct BoardMonthGrid: View {
+    let model: AppModel
+    let dragger: BoardDragger
     let month: LocalDay
     let days: [BoardDay]
     let part: BoardPart
@@ -603,7 +661,8 @@ struct BoardMonthGrid: View {
                             if j > 0 { Divider() }
                             Group {
                                 if let d = row[j], let day = byDay[d] {
-                                    BoardMonthCell(day: day, part: part, today: today ?? d) { open(d) }
+                                    BoardMonthCell(model: model, dragger: dragger, day: day, part: part, today: today ?? d) { open(d) }
+                                        .boardTarget(d)
                                 } else {
                                     Color.clear
                                 }
@@ -632,17 +691,24 @@ struct BoardMonthGrid: View {
 /// One day of the month: its date and mark, then one-line lines for the part, "+N more"
 /// when they do not fit (*user*, 2026-12-16). A click shows its week.
 private struct BoardMonthCell: View {
+    let model: AppModel
+    let dragger: BoardDragger
     let day: BoardDay
     let part: BoardPart
     let today: LocalDay
     let open: () -> Void
 
     struct Line {
+        /// Who it is: the task's or note's id ("words" for the words), so a line keeps
+        /// its identity (and a drag its task) when the lines change (review).
+        let id: String
         /// Its debug key ("words", or the task's or note's text; two may share one).
         let key: String
         let text: String
         let spoken: String
         let style: AnyShapeStyle
+        /// A task's line: it can move as its card does.
+        var row: DayDetail.Row? = nil
     }
 
     static let lineHeight: CGFloat = 15
@@ -683,6 +749,14 @@ private struct BoardMonthCell: View {
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(day.when == .today ? Color.accentColor.opacity(0.06) : .clear)
+            .overlay {
+                if dragger.landing == day.day {
+                    Rectangle().fill(Color.accentColor.opacity(0.10))
+                        .overlay(Rectangle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 2))
+                        .allowsHitTesting(false)
+                        .debugFrame("boardLanding:\(day.day)")
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -699,13 +773,8 @@ private struct BoardMonthCell: View {
             let fit = max(0, Int(g.size.height / Self.lineHeight))
             let shown = all.count <= fit ? all.count : max(0, fit - 1)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(all.prefix(shown).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line.text)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(line.style)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(height: Self.lineHeight, alignment: .leading)
+                ForEach(Array(all.prefix(shown)), id: \.id) { line in
+                    lineView(line)
                         .debugFrame("boardLine:\(day.day):\(line.key)")
                 }
                 // Not even "+N more" fits in a cell this short: nothing (review).
@@ -722,25 +791,43 @@ private struct BoardMonthCell: View {
         .clipped()
     }
 
+    @ViewBuilder
+    private func lineView(_ line: Line) -> some View {
+        let text = Text(verbatim: line.text)
+            .font(.system(size: 11.5))
+            .foregroundStyle(line.style)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(height: Self.lineHeight, alignment: .leading)
+        if let row = line.row {
+            // Only visible task lines move; the cell stays one button for VoiceOver.
+            BoardMovable(model: model, dragger: dragger, row: row, day: day, actions: false) {
+                text.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+        } else {
+            text
+        }
+    }
+
     /// What the part lists, one line each (SPEC "Board": Month).
     private var lines: [Line] {
         var out: [Line] = []
         if part == .all, let words = day.diary {
             let first = words.split(whereSeparator: \.isNewline).first.map(String.init) ?? words
-            out.append(Line(key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
+            out.append(Line(id: "words", key: "words", text: first, spoken: words, style: AnyShapeStyle(.primary)))
         }
         if part == .tasks || (part == .all && day.when == .later) {
             for row in day.when == .later ? day.rows : day.cards {
                 let style = row.done ? AnyShapeStyle(.secondary) : day.when == .past ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
                 let state = day.when == .later ? "" : ", " + (row.done ? String(localized: "done") : String(localized: "not done"))
-                out.append(Line(key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
-                                spoken: row.item.title + state, style: style))
+                out.append(Line(id: row.item.id.uuidString, key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
+                                spoken: row.item.title + state, style: style, row: row))
             }
         }
         if part == .notes {
             for note in day.notes {
                 let first = note.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? note.text
-                out.append(Line(key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
+                out.append(Line(id: note.id.uuidString, key: note.text, text: first, spoken: note.text, style: AnyShapeStyle(.primary)))
             }
         }
         return out
@@ -785,6 +872,14 @@ struct BoardTaskCard: View {
     }
     var goal: Goal? = nil
     var circle: Circle? = nil
+    /// Quiet text at the card's end: where a past task went, or where a dragged card
+    /// would go (in the accent colour).
+    struct Trailing {
+        let text: String
+        let accent: Bool
+        let key: String
+    }
+    var trailing: Trailing? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -805,6 +900,14 @@ struct BoardTaskCard: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: spoken))
             Spacer(minLength: 0)
+            if let trailing {
+                Text(verbatim: trailing.text)
+                    .font(.system(size: 11))
+                    .foregroundStyle(trailing.accent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .debugFrame(trailing.key)
+            }
             if row.item.kind == .habit {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 9.5))
@@ -839,6 +942,7 @@ struct BoardTaskCard: View {
         if isBest { parts.append(String(localized: "best")) }
         if row.item.kind == .habit { parts.append(String(localized: "habit")) }
         if when != .later { parts.append(row.done ? String(localized: "done") : String(localized: "not done")) }
+        if let trailing, !trailing.accent { parts.append(trailing.text) }
         return parts.joined(separator: ", ")
     }
 }
