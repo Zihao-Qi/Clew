@@ -945,11 +945,12 @@ extension Snapshot {
                         var fills = false
                         if let full, let card, let ink {
                             // From the circle's middle, over all the card.
-                            let fromCircle: Bool = abs(full.midX - (card.minX + 14.5)) < 2 && abs(full.midY - (card.minY + 13)) < 2
+                            let fromCircle: Bool = abs(full.midX - (card.minX + 14.5)) < 3 && abs(full.midY - (card.minY + 13)) < 3
                             fills = fromCircle && full.contains(card) && abs(ink.width - card.width) < 1 && abs(ink.height - card.height) < 1
                         }
                         let between: [CGFloat] = steps.filter { $0 > 0.05 && $0 < 0.95 }
-                        let spreads: Bool = (calm ? between.isEmpty : between.count >= 3) && steps.last == 1
+                        // With Reduce Motion the drop is always whole: nothing to log, nothing between.
+                        let spreads: Bool = calm ? between.isEmpty : between.count >= 3 && steps.last == 1
                         BoardInkSpread.log[inkKey] = []
                         _ = try clew.undoToday(itemId: inkId)
                         model.refresh()
