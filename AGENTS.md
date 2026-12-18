@@ -45,8 +45,8 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
   `scripts/app_checks_map.py`; files that the model or the menu list share, and files
   the map doesn't name, run every check. Not all checks each time (user); CI runs them all.
 - Mutations for what changed: `python3 -I scripts/mutation-check.py . --changed` and
-  `python3 -I scripts/mutation-check-app.py . --changed` (`--list` names them without
-  running). Add entries for new rules first; for a check you weakened or rewrote, also
+  `python3 -I scripts/mutation-check-app.py . --changed` (each picks the entries whose
+  code line this branch changed; `--list` names them without running). Add entries for new rules first; for a check you weakened or rewrote, also
   run its entries by name (`--only`).
 - Run only the relevant tests locally (`swift test --filter`, `run-app-checks.sh
   --only`); CI runs everything (user).
