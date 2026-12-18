@@ -225,6 +225,13 @@ extension Snapshot {
                 try await type("!")
                 try await Task.sleep(for: .milliseconds(900))
                 report("today's words typed on the Board are saved", words() == "Rain\nSun!")
+                // Then changed in Reflect: the box going away writes nothing over them (review).
+                _ = try clew.setDiary("Evening", on: today)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(300))
+                try await show(.notes)
+                try await show(.all)
+                report("words saved elsewhere later are not written over", words() == "Evening")
                 // Today's words box, as in the real window (sized by SwiftUI, today's column
                 // long enough to scroll; *user*, 2026-12-17: "trembling when I am typing"):
                 // the text never scrolls inside the box as it wraps, the box grows instead.
@@ -239,8 +246,11 @@ extension Snapshot {
                     window.contentViewController = host
                     window.setContentSize(NSSize(width: 1180, height: 700))
                     try await Task.sleep(for: .milliseconds(800))
+                    let walkBefore = DebugFrames.frames["boardTask:\(today):Walk"]  // waited: 0.8 s after the window was set
                     try await press("boardDiaryBox")
-                    try await type(String(UnicodeScalar(0xF703)!), code: 124, flags: [.command, .numericPad, .function])  // to the end
+                    let walkFocused = DebugFrames.frames["boardTask:\(today):Walk"]
+                    let firstHint = has("boardDiaryHint:typing") && !has("boardDiaryHint:saved")
+                    try await type(String(UnicodeScalar(0xF701)!), code: 125, flags: [.command, .numericPad, .function])  // to the end
                     var maxClip: CGFloat = 0
                     let startHeight = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
                     for c in " The river was high today and we walked the long way round by the old mill" {
@@ -260,35 +270,41 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(900))
                     let savedHint = has("boardDiaryHint:saved")
                     try await type("!", settle: false)
+                    try await Task.sleep(for: .milliseconds(200))
+                    let walkTyped = DebugFrames.frames["boardTask:\(today):Walk"]  // waited: laid out, before the 0.5 s save
                     try await type("\u{1B}", code: 53, settle: false)
                     try await Task.sleep(for: .milliseconds(150))
-                    report("while typing it says how to finish; Esc saves at once and lets go",
-                           typingHint && savedHint && words()?.hasSuffix("mill!") == true
+                    let walkAfter = DebugFrames.frames["boardTask:\(today):Walk"]  // waited: Esc lays out in its own turn
+                    report("taking and letting go of the keyboard moves nothing below the box",
+                           walkBefore != nil && walkBefore == walkFocused && walkTyped != nil && walkTyped == walkAfter)
+                    report("while typing it says how to finish (\"Saved\" only once saved); Esc saves at once and lets go",
+                           firstHint && typingHint && savedHint && words()?.hasSuffix("mill!") == true
                                && !(window.firstResponder is NSTextView) && !has("boardDiaryHint:typing") && !has("boardDiaryHint:saved"))
-                    // A click anywhere else finishes too.
+                    // A click anywhere else finishes too, saving at once (well before the 0.5 s save).
                     try await press("boardDiaryBox")
                     try await type("?", settle: false)
-                    try await press("boardPeriod")
-                    try await Task.sleep(for: .milliseconds(150))
+                    if let r = DebugFrames.frames["boardPeriod"] {
+                        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            number += 1
+                            NSApp.postEvent(NSEvent.mouseEvent(with: kind, location: NSPoint(x: r.midX, y: window.frame.height - r.midY),
+                                                               modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                               windowNumber: window.windowNumber, context: nil, eventNumber: number,
+                                                               clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0)!, atStart: false)
+                        }
+                    }
+                    try await Task.sleep(for: .milliseconds(120))
                     // (The click put the caret where it landed: the "?" is inside the words.)
                     report("a click elsewhere saves at once and lets go",
                            words()?.contains("?") == true && !(window.firstResponder is NSTextView))
                     // As it was, for the steps after.
                     for id in errands { try clew.deleteItem(itemId: id) }
-                    _ = try clew.setDiary("Evening.", on: today)
+                    _ = try clew.setDiary("Evening", on: today)
                     window.contentViewController = nil
                     window.contentView = NSHostingView(rootView: BoardView(model: model).frame(width: 1180, height: 700))
                     model.refresh()
                     try await Task.sleep(for: .milliseconds(800))
                 }
 
-                // Then changed in Reflect: the box going away writes nothing over them (review).
-                _ = try clew.setDiary("Evening", on: today)
-                model.refresh()
-                try await Task.sleep(for: .milliseconds(300))
-                try await show(.notes)
-                try await show(.all)
-                report("words saved elsewhere later are not written over", words() == "Evening")
                 // Typed, then All → Diary: the box is taller there, the words kept (review).
                 try await press("boardDiaryBox")
                 try await type(String(UnicodeScalar(0xF701)!), code: 125, flags: [.command, .numericPad, .function])

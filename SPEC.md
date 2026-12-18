@@ -1049,7 +1049,7 @@ stopped daily use, not adding features.
       grows with the words in the same moment as they wrap, so the text never scrolls
       inside it and drops back (*user*, 2026-12-17: "trembling when I am typing"). While
       typing, a quiet line under the box says "Esc to finish", and "Saved · Esc to
-      finish" once saved; Esc or a click anywhere else in the window finishes: the words
+      finish" once a save has taken (a refused one says why at the foot instead); Esc or a click anywhere else in the window finishes: the words
       save at once and the box lets go of the keyboard (*user*, 2026-12-17). The words
       are plain text: no Markdown (*user*, 2026-12-17). The
       best (★) is shown, picked only in Reflect (*user*). If Clew refuses (the clock set

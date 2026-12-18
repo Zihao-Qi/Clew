@@ -41,7 +41,7 @@ COVERS = {
     "App/Clew/AIPlumbing.swift": {AI}, "App/Clew/AISettings.swift": {AI}, "App/Clew/WeekCardView.swift": {AI},
     "App/Clew/NoteTasks.swift": {AI, NOTES},
     # Notes.
-    "App/Clew/NoteBox.swift": {NOTES}, "App/Clew/NotesHarness.swift": {NOTES}, "App/Clew/NotesModel.swift": {NOTES, AI},
+    "App/Clew/NoteBox.swift": {NOTES, FEELING, BOARD}, "App/Clew/NotesHarness.swift": {NOTES}, "App/Clew/NotesModel.swift": {NOTES, AI},
     # Steps, details.
     "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS, MAKEUP}, "App/Clew/MakeUpViews.swift": {MAKEUP},
     "App/Clew/MakeUpHarness.swift": {MAKEUP}, "App/Clew/ArticlesHarness.swift": {ARTICLES},

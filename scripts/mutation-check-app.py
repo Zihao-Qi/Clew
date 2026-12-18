@@ -242,6 +242,7 @@ M = [
     ("Board diary Esc does nothing", A + "BoardView.swift", "onCancel: { NSApp.keyWindow?.makeFirstResponder(nil) },", "onCancel: {},", BOARD),
     ("Board diary click away keeps typing", A + "NoteBox.swift", "if !inside { window.makeFirstResponder(nil) }", "if false { window.makeFirstResponder(nil) }", BOARD),
     ("Board diary finishing does not save", A + "BoardView.swift", "if !focused { saveDiary() }", "if false { saveDiary() }", BOARD),
+    ("Board diary Saved before a save", A + "BoardView.swift", "let saved = diarySaved && diaryDraft == nil\n", "let saved = diaryDraft == nil\n", BOARD),
     ("Board diary no hint", A + "BoardView.swift", "                if diaryFocused {", "                if false {", BOARD),
     ("Board Undo refusal goes to the menu", A + "BoardView.swift", "{ model.boardUndoDelete() }", "{ model.undoDelete() }", BOARD),
     ("Board short cell hides a long note", A + "BoardView.swift", "            if room < 1 { break }\n            let n = min(h, room)", "            if room < h { break }\n            let n = min(h, room)", BOARD),
@@ -271,8 +272,8 @@ M = [
     ("Board later add goes to Today", A + "AppModel.swift", "        let new = day == today\n", "        let new = day != today\n", BOARD),
     ("Board refusal stays", A + "AppModel.swift", "            self?.boardRefusal = nil\n", "", BOARD),
     ("Board refusal not shown", A + "AppModel.swift", "        boardRefusal = text\n        AccessibilityNotification", "        AccessibilityNotification", BOARD),
-    ("Board saved draft kept", A + "BoardView.swift", "        if diaryDraft == text { diaryDraft = nil }\n", "", BOARD),
-    ("Board words on the clock's day", A + "BoardView.swift", "        model.boardSaveDiary(text, on: day.day)", "        model.boardSaveDiary(text, on: model.currentDay ?? day.day)", BOARD),
+    ("Board saved draft kept", A + "BoardView.swift", "            diaryDraft = nil\n            diarySaved = saved\n", "            diarySaved = saved\n", BOARD),
+    ("Board words on the clock's day", A + "BoardView.swift", "model.boardSaveDiary(text, on: day.day)", "model.boardSaveDiary(text, on: model.currentDay ?? day.day)", BOARD),
     ("Board add box stays at rollover", A + "BoardView.swift", ".onChange(of: model.today?.day) { _, _ in model.boardAdding = nil }", ".onChange(of: model.today?.day) { _, _ in }", BOARD),
     ("Board changed note not read again", A + "AppModel.swift", "        if !made { refresh() }\n", "", BOARD),
     # Moving (SPEC "Board", step 5, 2026-12-16)

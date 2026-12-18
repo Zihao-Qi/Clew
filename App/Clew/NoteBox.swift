@@ -370,7 +370,8 @@ final class NoteTextView: NSTextView {
                 clickAway = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                     guard let self, let window = self.window, event.window === window,
                           window.firstResponder === self else { return event }
-                    let inside = self.enclosingScrollView.map { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
+                    // What shows of it (scrolled partly out of its column, the rest is not it).
+                    let inside = self.enclosingScrollView.map { $0.visibleRect.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
                     if !inside { window.makeFirstResponder(nil) }
                     return event
                 }
@@ -389,12 +390,23 @@ final class NoteTextView: NSTextView {
         return gave
     }
 
+    /// Taken away while it has the keyboard (AppKit tells no resign then): let go too.
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil, let clickAway {
-            NSEvent.removeMonitor(clickAway)
-            self.clickAway = nil
+        if newWindow == nil, window?.firstResponder === self {
+            if let clickAway { NSEvent.removeMonitor(clickAway) }
+            clickAway = nil
+            focusChanged?(false)
         }
         super.viewWillMove(toWindow: newWindow)
+    }
+
+    /// Told when its width changes (SwiftUI set its frame): the field measures again
+    /// there, so its height is the drawn one before the next keystroke (review).
+    var widthChanged: (() -> Void)?
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = abs(newSize.width - frame.width) > 0.5
+        super.setFrameSize(newSize)
+        if changed { widthChanged?() }
     }
     override func keyDown(with event: NSEvent) {
         shiftHeld = event.modifierFlags.contains(.shift)
@@ -736,6 +748,10 @@ struct NoteEditorField: NSViewRepresentable {
         let view = NoteTextView(frame: start)
         view.endsOnClickAway = endsOnClickAway
         view.focusChanged = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus($0) }
+        view.widthChanged = { [weak coordinator = context.coordinator, weak view] in
+            guard let coordinator, let view else { return }
+            coordinator.measure(view)
+        }
         view.minSize = NSSize(width: 0, height: floorHeight)
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
@@ -759,6 +775,7 @@ struct NoteEditorField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
+        (view as? NoteTextView)?.endsOnClickAway = endsOnClickAway
         if view.string != text { view.string = text; view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0)) }
         context.coordinator.updatePlaceholder(view)
         if takesFocus, context.coordinator.focused != focusRequest {
@@ -825,9 +842,12 @@ struct NoteEditorField: NSViewRepresentable {
         /// later. Late, the taller text was drawn for a frame in the box's old height and
         /// the first line jumped (user, 2026-11-30).
         func measure(_ view: NSTextView, now: Bool = false) {
-            guard let layout = view.layoutManager, let container = view.textContainer else { return }
+            // Not laid out yet (no width: AppKit would wrap nothing): nothing to measure.
+            guard view.frame.width >= 1, let layout = view.layoutManager, let container = view.textContainer else { return }
             layout.ensureLayout(for: container)
-            let line = layout.defaultLineHeight(for: view.font ?? .systemFont(ofSize: 15))
+            // The field's font (not the text's first glyph's: an emoji's is taller), as
+            // sizeThatFits measures (review).
+            let line = layout.defaultLineHeight(for: parent.font)
             let used = max(line, layout.usedRect(for: container).height)
             let next = min(used, line * CGFloat(parent.maxLines)).rounded(.up)
             guard abs(next - height) > 0.5 else { return }

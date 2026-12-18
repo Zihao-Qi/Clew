@@ -300,6 +300,8 @@ private struct BoardColumn: View {
     /// Today's words as typed, until saved and read back.
     @State private var diaryDraft: String?
     @State private var diaryFocused = false
+    /// The last save since the box took the keyboard took (its hint says "Saved").
+    @State private var diarySaved = false
     @State private var diarySave: Task<Void, Never>?
     @State private var newTask = ""
     @FocusState private var addFocused: Bool
@@ -475,6 +477,7 @@ private struct BoardColumn: View {
                             onCancel: { NSApp.keyWindow?.makeFirstResponder(nil) },
                             onFocus: { focused in
                                 diaryFocused = focused
+                                diarySaved = false
                                 if !focused { saveDiary() }
                             },
                             endsOnClickAway: true)
@@ -486,20 +489,29 @@ private struct BoardColumn: View {
             // 2026-12-17): how to finish while typing, and the count near the end.
             HStack(spacing: 6) {
                 if diaryFocused {
-                    (diaryDraft == nil ? Text("Saved · Esc to finish") : Text("Esc to finish"))
-                        .debugFrame("boardDiaryHint:\(diaryDraft == nil ? "saved" : "typing")")
+                    // "Saved" only after a save that took, since the box took the keyboard.
+                    let saved = diarySaved && diaryDraft == nil
+                    (saved ? Text("Saved · Esc to finish") : Text("Esc to finish"))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .debugFrame("boardDiaryHint:\(saved ? "saved" : "typing")")
                 }
                 Spacer(minLength: 0)
                 if text.utf16.count >= DayDiary.maxLength - 100 {
                     Text(verbatim: "\(text.utf16.count)/\(DayDiary.maxLength)")
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
             .frame(height: 13)
         }
-        .onDisappear { saveDiary() }
+        .onDisappear {
+            saveDiary()
+            diaryFocused = false
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveDiary() }
         // Made again when its height changes (Diary ↔ All): the field keeps its least
         // height from when it was made. Last, so the old one's onDisappear saves (review).
@@ -515,6 +527,7 @@ private struct BoardColumn: View {
     private func type(_ text: String) {
         guard DayDiary.fits(text) else { return }
         diaryDraft = text
+        diarySaved = false
         diarySave?.cancel()
         diarySave = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
@@ -527,10 +540,13 @@ private struct BoardColumn: View {
         diarySave?.cancel()
         diarySave = nil
         guard let text = diaryDraft else { return }
-        model.boardSaveDiary(text, on: day.day)
+        let saved = model.boardSaveDiary(text, on: day.day)
         // Saved or refused, the draft goes: the box shows what is stored (review: a draft
         // left behind wrote over words saved later in Reflect). Typed since: kept.
-        if diaryDraft == text { diaryDraft = nil }
+        if diaryDraft == text {
+            diaryDraft = nil
+            diarySaved = saved
+        }
     }
 
     /// + Add task: one box in the window at a time; Return adds and keeps it open,
