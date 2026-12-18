@@ -1047,10 +1047,16 @@ stopped daily use, not adding features.
       44 pt) and springs back. A mostly upright swipe scrolls a column as before; a mouse
       wheel and the swipe's momentum do nothing (as the timeline's swipe); a card being
       dragged takes no swipe.
-    - **Reduce Motion** (System Settings): every switch is a short plain fade, and the swipe
-      turns without following the fingers.
-    - Next (written before it is built): the parts glide, the part selector's pill glides,
-      and ticking a task spreads blue ink over its card (*user*).
+    - **Reduce Motion** (System Settings): every switch is a short plain fade, the swipe
+      turns without following the fingers, and the blue fades in instead of spreading.
+    - **The parts glide:** choosing Diary, Notes, Tasks or All, what stays moves to its new
+      place, and what goes or comes fades and drifts a little (6 pt) down (about 0.3 s). The
+      selectors stay macOS's own (*user*, 2026-12-18: their highlight moves at once; a
+      hand-made gliding one was offered and declined).
+    - **The ink drop (*user*):** a done task's card is the menu bar's blue (its progress
+      fill: the accent colour at 18%). Ticked, the blue spreads from the circle across the
+      card and stays, and the circle fills with its check; unticked, the blue fades. No line
+      through a done task, as in the menu. A done card is blue on every day, past ones too.
   - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
     design review):** In Month a click shows the week; Month's lines are only moved and right-clicked
     (steps 5 and after, below). In Week, the

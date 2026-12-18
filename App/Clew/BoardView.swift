@@ -191,7 +191,14 @@ struct BoardView: View {
                     .debugFrame("boardMonthLine")
             }
             Spacer(minLength: 8)
-            Picker(selection: Binding(get: { model.boardPart }, set: { model.boardPart = $0 })) {
+            Picker(selection: Binding(get: { model.boardPart }, set: { part in
+                // The parts glide (SPEC "Board": Motion): what stays moves to its place, what goes
+            // or comes fades and drifts a little. With Reduce Motion a plain fade.
+            Self.note("part")
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.18 * Self.motionScale) : .smooth(duration: 0.32 * Self.motionScale)) {
+                model.boardPart = part
+            }
+            })) {
                 ForEach(BoardPart.allCases) { part in
                     Text(part.title).tag(part).debugFrame("boardPart:\(part.rawValue)")
                 }
@@ -475,11 +482,19 @@ private struct BoardColumn: View {
     @FocusState private var addFocused: Bool
 
     private var isToday: Bool { day.when == .today }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A part's block coming or going (SPEC "Board": Motion): it fades and drifts down a
+    /// little; with Reduce Motion it only fades.
+    private var partFade: AnyTransition {
+        reduceMotion ? .opacity
+            : .opacity.combined(with: .offset(y: 6)).combined(with: .scale(scale: 0.97, anchor: .topLeading))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             head
-            if isToday, part.showsDiary { faces }
+            if isToday, part.showsDiary { faces.transition(partFade) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     content
@@ -539,6 +554,7 @@ private struct BoardColumn: View {
     @ViewBuilder
     private var content: some View {
         if part.showsDiary {
+            // Today's box is swapped at once (its own .transition(.identity)), not glided.
             if isToday {
                 diaryBox
             } else if let words = day.diary {
@@ -550,8 +566,9 @@ private struct BoardColumn: View {
                     .padding(7)
                     .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .debugFrame("boardDiary:\(day.day)")
+                    .transition(partFade)
             } else if part == .diary, day.when == .past {
-                quiet(Text("No words this day."))
+                quiet(Text("No words this day.")).transition(partFade)
             }
         }
         // Today and later days always: + Add task is there (SPEC "Board", step 4).
@@ -578,6 +595,7 @@ private struct BoardColumn: View {
                 }
                 if day.when != .past { adding }
             }
+            .transition(partFade)
         }
         if part.showsNotes {
             if !day.notes.isEmpty {
@@ -589,8 +607,9 @@ private struct BoardColumn: View {
                             .debugFrame("boardNote:\(day.day):\(note.text)")
                     }
                 }
+                .transition(partFade)
             } else if part == .notes, day.when == .past {
-                quiet(Text("No notes."))
+                quiet(Text("No notes.")).transition(partFade)
             }
         }
         if part.showsTasks, day.focusMinutes > 0 {
@@ -598,9 +617,10 @@ private struct BoardColumn: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .debugFrame("boardFocus:\(day.day)")
+                .transition(partFade)
         }
         if part == .all, day.when == .past, day.isEmpty {
-            quiet(Text("Nothing recorded."))
+            quiet(Text("Nothing recorded.")).transition(partFade)
         }
     }
 
@@ -684,6 +704,9 @@ private struct BoardColumn: View {
         // Made again when its height changes (Diary ↔ All): the field keeps its least
         // height from when it was made. Last, so the old one's onDisappear saves (review).
         .id(part == .diary)
+        // Swapped at once even as the parts glide: the old box fading out would end
+        // later and let go of the keyboard in the new one (review).
+        .transition(.identity)
     }
 
     /// The words as stored: the model's, set at once when the Board saves (no flash of
@@ -1214,14 +1237,22 @@ struct BoardTaskCard: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BoardCardBackground())
+        .background {
+            BoardCardBackground()
+            BoardInk(done: row.done, key: circle.map { $0.key.replacingOccurrences(of: "boardCircle:", with: "boardInk:") } ?? "")
+        }
         .accessibilityElement(children: .contain)
     }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var mark: some View {
         Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
             .font(.system(size: 12))
             .foregroundStyle(row.priority ? PriorityGold.color : row.done ? Color.accentColor : Color.secondary)
+            // The circle fills with its check as the ink drops (SPEC "Board": Motion).
+            .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+            .animation(.smooth(duration: 0.3 * BoardView.motionScale), value: row.done)
     }
 
     private var spoken: String {
@@ -1295,6 +1326,65 @@ private struct BoardNoteCard: View {
         }
         items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDeleteNote(note.id) })
         return items
+    }
+}
+
+/// The ink drop (SPEC "Board": Motion; *user*, 2026-12-17): a done task's card is the menu
+/// bar's blue (its progress fill: the accent colour at 18%). Ticked, the blue spreads from
+/// the circle across the card and stays; unticked, it fades. With Reduce Motion it fades in.
+private struct BoardInk: View {
+    let done: Bool
+    /// "boardInk:<day>:<title>" on a card whose circle acts, for the checks.
+    let key: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the circle's middle sits on the card (its padding and the 12 pt symbol).
+    static let from = CGPoint(x: 14.5, y: 13)
+
+    var body: some View {
+        let k = BoardView.motionScale
+        GeometryReader { g in
+            let reach = 2 * hypot(max(g.size.width - Self.from.x, Self.from.x), max(g.size.height - Self.from.y, Self.from.y))
+            Circle()
+                .fill(Color.accentColor.opacity(0.18))
+                .frame(width: reach, height: reach)
+                .background { if !key.isEmpty { Color.clear.debugFrame(key + ":drop") } }
+                .modifier(BoardInkSpread(amount: done || reduceMotion ? 1 : 0, key: key))
+                // Spreads on a tick. On an untick it holds its size while the blue fades
+                // (0.18 s), then is ready again: a curve that stays near its start until the
+                // end (a zero-length step ignores its delay and shrank it at once).
+                .animation(done ? .smooth(duration: 0.56 * k) : .timingCurve(1, 0, 1, 0, duration: 0.27 * k), value: done)
+                .position(Self.from)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .opacity(done ? 1 : 0)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2 * k) : done ? .easeOut(duration: 0.12 * k) : .easeOut(duration: 0.18 * k), value: done)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        // No branch around the ink: a branch would remake it on each tick, and the blue
+        // would appear at once instead of spreading (review).
+        .background { if done, !key.isEmpty { Color.clear.debugFrame(key) } }
+    }
+}
+
+/// The drop's size, 0 (at the circle) to 1 (over the card). Its body runs at each step of
+/// an animation, so the checks can log the spread (`BoardInkSpread.log`).
+struct BoardInkSpread: ViewModifier, Animatable {
+    var amount: CGFloat
+    let key: String
+    nonisolated var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+    #if DEBUG
+    static var log: [String: [CGFloat]] = [:]
+    #endif
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        // Only for a key a check asked for: nothing piles up in everyday Debug use (review).
+        Self.log[key]?.append(amount)
+        #endif
+        return content.scaleEffect(max(amount, 0.001))
     }
 }
 
