@@ -6,7 +6,7 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
 ## How work is done
 
 - **One pull request per usable step.** Each step must leave the app usable on its
-  own. Never push directly to `main`.
+  own. Never push directly to `main` (GitHub refuses it).
 - **Builder and reviewer are different models.** One builds; a second one is briefed
   to *falsify* named claims, not to "review generally". Refuting a review comment
   is a fine outcome when the code supports it.
@@ -23,8 +23,8 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
 3. **Never change documented behaviour to make a test pass.** If the spec and the
    code disagree, stop and report; do not pick a side silently.
 4. **Layering is enforced by SwiftPM targets.** Never add a dependency to
-   `ClewDomain` (Foundation only) or `ClewCore`.
-5. **Domain code never reads the clock or the time zone directly.** Inject them.
+   `ClewDomain` (Foundation only) or `ClewCore` (lint checks it).
+5. **Domain code never reads the clock or the time zone directly.** Inject them (lint checks Domain and Core).
 6. **Facts are never updated in substance or deleted.** Corrections are voids;
    the mutable fields and their merge rules are listed in ARCHITECTURE §4.2 / §8.
 7. **The agent never changes user data.** Swift validates every agent output
@@ -39,18 +39,19 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
 - Read every commit SHA from real command output; never guess one.
 - Before a commit, compare `git diff --stat` with the files you meant to change (a
   multi-file edit can fail halfway and leave a partial change).
-- Before a PR: `python3 -I scripts/lint.py .` (also in CI); for app changes,
-  `scripts/run-app-checks.sh --changed` after a Debug build: only the checks that cover
-  what the branch changed (`--list` names them; the map is `scripts/app_checks_map.py`, and what the model or
-  the list uses runs them all;
-  user, 2026-12-01: not all of them each time). CI runs them all. And the mutations for
-  what changed: `python3 -I scripts/mutation-check.py . --changed` and
-  `python3 -I scripts/mutation-check-app.py . --changed` (each picks the entries whose
-  code line this branch changed; `--list` names them without running). Add entries for
-  new rules first. A check you weakened or rewrote: also run its entries by name
-  (`--only`). Run only the relevant tests locally (`swift test --filter`,
-  `run-app-checks.sh --only`); CI runs everything (user, 2026-11-25).
+- Before a PR: `python3 -I scripts/lint.py .` (also in CI).
+- For app changes, after a Debug build: `scripts/run-app-checks.sh --changed` runs only
+  the checks that cover what the branch changed (`--list` names them). The map is
+  `scripts/app_checks_map.py`; files that the model or the menu list share, and files
+  the map doesn't name, run every check. Not all checks each time (user); CI runs them all.
+- Mutations for what changed: `python3 -I scripts/mutation-check.py . --changed` and
+  `python3 -I scripts/mutation-check-app.py . --changed` (`--list` names them without
+  running). Add entries for new rules first; for a check you weakened or rewrote, also
+  run its entries by name (`--only`).
+- Run only the relevant tests locally (`swift test --filter`, `run-app-checks.sh
+  --only`); CI runs everything (user).
 - Run the app's checks only through `scripts/run-app-checks.sh` (`--changed`, or `--only
   CLEW_NOTES_TEST` for one), never the Debug binary by hand: it refuses an app older than the sources,
   which is what a failed build leaves behind.
-- Keep agent replies short (≤ 20 lines) unless asked; long output scrolls away.
+- Keep replies short enough to read without scrolling (long terminal output scrolls
+  away); go longer only when asked.

@@ -27,6 +27,13 @@ Checks:
            app file that imports ClewAI or ClewAgent (they build jobs' input), except
            AppModel.swift, which holds the diary for the panel.
            (`DayDiary` lives in ClewCore, which those two targets cannot import.)
+  layers   ClewDomain depends on nothing and imports only Foundation; ClewCore depends
+           on and imports only ClewDomain (and Foundation), in Package.swift and in
+           every source file (AGENTS.md rule 4).
+  clock    ClewDomain and ClewCore never read the clock or the time zone themselves:
+           no Date(), Date.now, timeIntervalSinceNow, CFAbsoluteTimeGetCurrent,
+           TimeZone/Calendar .current or .autoupdatingCurrent. They use the injected
+           Clock (`clock.now()`) and zone (AGENTS.md rule 5).
 """
 import pathlib
 import re
@@ -257,7 +264,7 @@ def check_a11y(files: dict[str, str]) -> list[str]:
 
 def repo_files(root: pathlib.Path) -> dict[str, str]:
     files = {}
-    for pattern in ["Sources/**/*.swift", "App/**/*.swift", "Tests/**/*.swift", "docs/*.md", "SPEC.md", "AGENTS.md",
+    for pattern in ["Sources/**/*.swift", "App/**/*.swift", "Tests/**/*.swift", "docs/*.md", "SPEC.md", "AGENTS.md", "Package.swift",
                     "scripts/*.py", "scripts/*.sh", ".github/workflows/*.yml"]:
         for p in root.glob(pattern):
             if p.name == "lint.py":
@@ -290,6 +297,68 @@ def check_diary(files: dict[str, str]) -> list[str]:
         for line_no, line in enumerate(text.splitlines(), 1):
             if DIARY.search(code(line)):
                 found.append(f"{path}:{line_no}: the AI's code reads the diary (user: AI never reads it)")
+    return found
+
+
+# --- layers -----------------------------------------------------------------------
+
+LAYERS = {"ClewDomain": set(), "ClewCore": {"ClewDomain"}}
+IMPORT = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(\w+)")
+
+
+def target_deps(package: str, name: str) -> set[str] | None:
+    """The quoted names in a target's `dependencies: [...]`, or None if there is no
+    such target. A `.product(name: "X", package: "Y")` counts as both X and Y."""
+    m = re.search(r'\.target\(\s*name:\s*"' + re.escape(name) + r'"', package)
+    if not m:
+        return None
+    end = balanced(package, m.start() + len(".target"))
+    call = package[m.start():end]
+    d = re.search(r"dependencies:\s*\[", call)
+    if not d:
+        return set()
+    deps = call[d.end() - 1:balanced(call, d.end() - 1, "[", "]")]
+    return set(re.findall(r'"([^"]+)"', deps))
+
+
+def check_layers(files: dict[str, str]) -> list[str]:
+    found = []
+    package = files.get("Package.swift")
+    if package is None:
+        return ["Package.swift: not found (the layers check reads it)"]
+    for target, allowed in LAYERS.items():
+        deps = target_deps(package, target)
+        if deps is None:
+            found.append(f"Package.swift: no target {target}")
+        elif deps - allowed:
+            found.append(f"Package.swift: {target} depends on {sorted(deps - allowed)} "
+                         f"(AGENTS.md rule 4: {target} may depend on {', '.join(sorted(allowed)) or 'nothing'})")
+        for path, text in files.items():
+            if not (path.startswith(f"Sources/{target}/") and path.endswith(".swift")):
+                continue
+            for line_no, line in enumerate(text.splitlines(), 1):
+                m = IMPORT.match(code(line))
+                if m and m.group(1) not in allowed | {"Foundation"}:
+                    found.append(f"{path}:{line_no}: {target} imports {m.group(1)} (AGENTS.md rule 4)")
+    return found
+
+
+# --- clock ------------------------------------------------------------------------
+
+CLOCK = re.compile(r"\bDate\(\s*\)|\bDate\.now\b|timeIntervalSinceNow|CFAbsoluteTimeGetCurrent"
+                   r"|\b(?:TimeZone|Calendar)\.(?:current|autoupdatingCurrent)\b")
+
+
+def check_clock(files: dict[str, str]) -> list[str]:
+    found = []
+    for path, text in files.items():
+        if not (path.startswith(("Sources/ClewDomain/", "Sources/ClewCore/")) and path.endswith(".swift")):
+            continue
+        for line_no, line in enumerate(text.splitlines(), 1):
+            m = CLOCK.search(code(line))
+            if m:
+                found.append(f"{path}:{line_no}: reads the clock or time zone ({m.group(0)}); "
+                             "use the injected Clock and zone (AGENTS.md rule 5)")
     return found
 
 
@@ -327,11 +396,15 @@ def lint(root: pathlib.Path) -> list[str]:
     sys.path.insert(0, str(root / "scripts"))
     from app_checks_map import covering
     return (check_docrefs(files, docs) + check_harness(files) + check_a11y(files) + check_switches(files)
-            + check_waits(files) + check_appmap(app_paths(root), covering) + check_diary(files))
+            + check_waits(files) + check_appmap(app_paths(root), covering) + check_diary(files)
+            + check_layers(files) + check_clock(files))
 
 
 def self_test() -> int:
     """Each check must flag its bad samples and pass its good ones."""
+    pkg = ('let package = Package(targets: [\n  .target(name: "ClewDomain"),\n'
+           '  .target(name: "ClewCore", dependencies: ["ClewDomain"]),\n'
+           '  .target(name: "ClewStore", dependencies: ["ClewCore", .product(name: "GRDB", package: "GRDB.swift")]),\n])\n')
     docs = {"AGENT": "## 1. P\n1. a\n2. b\n3. c\n4. d\n## 7. Memory\n", "ARCHITECTURE": "## 4. Data\n### 4.2 Entities\n## 8. Sync\n"}
     cases = [
         ("docrefs bad", check_docrefs({"a.swift": "// docs/AGENT.md §9"}, docs), 1),
@@ -441,6 +514,25 @@ def self_test() -> int:
             "import ClewAgent\nlet input = model.feeling?.diary"}), 1),
         ("diary in the model that holds it", check_diary({"App/Clew/AppModel.swift":
             "import ClewAgent\nvar diaryText: String"}), 0),
+        ("layers good", check_layers({"Package.swift": pkg, "Sources/ClewCore/A.swift": "import Foundation\nimport ClewDomain",
+                                      "Sources/ClewStore/S.swift": "import GRDB"}), 0),
+        ("layers domain dependency", check_layers({"Package.swift": pkg.replace('name: "ClewDomain")',
+                                                   'name: "ClewDomain", dependencies: ["ClewAI"])')}), 1),
+        ("layers core product", check_layers({"Package.swift": pkg.replace('dependencies: ["ClewDomain"]',
+            'dependencies: [\n    "ClewDomain",\n    .product(name: "GRDB", package: "GRDB.swift"),\n  ]')}), 1),
+        ("layers no target", check_layers({"Package.swift": pkg.replace('"ClewCore", dependencies', '"ClewKernel", dependencies')}), 1),
+        ("layers core import", check_layers({"Package.swift": pkg, "Sources/ClewCore/A.swift": "import ClewDomain\nimport GRDB"}), 1),
+        ("layers domain imports core", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "@testable import ClewCore"}), 1),
+        ("layers domain imports AppKit", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "import struct AppKit.NSColor"}), 1),
+        ("layers commented import", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "// import ClewCore"}), 0),
+        ("clock Date()", check_clock({"Sources/ClewDomain/A.swift": "let t = Date()"}), 1),
+        ("clock Date.now", check_clock({"Sources/ClewCore/A.swift": "if x < .init() || y > Date.now {"}), 1),
+        ("clock since now", check_clock({"Sources/ClewCore/A.swift": "let d = Date(timeIntervalSinceNow: -60)"}), 1),
+        ("clock zone", check_clock({"Sources/ClewDomain/A.swift": "var c = Calendar.current; c.timeZone = TimeZone.autoupdatingCurrent"}), 1),
+        ("clock injected", check_clock({"Sources/ClewCore/A.swift": "let now = clock.now()\nlet z = zones.current()\n"
+                                        "let d = Date(timeIntervalSince1970: 0)"}), 0),
+        ("clock comment", check_clock({"Sources/ClewDomain/A.swift": "/// Domain never calls `Date()`."}), 0),
+        ("clock elsewhere", check_clock({"Sources/ClewStore/A.swift": "let t = Date()", "App/Clew/V.swift": "Date.now"}), 0),
     ]
     failed = 0
     for name, found, expected in cases:
