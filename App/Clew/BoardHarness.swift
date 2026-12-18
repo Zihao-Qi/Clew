@@ -313,8 +313,10 @@ extension Snapshot {
                 try await type(".", settle: false)
                 let shortBox = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
                 try await show(.diary)
-                report("switching to Diary keeps the words typed and makes the box taller",
-                       words() == "Evening." && (DebugFrames.frames["boardDiaryBox"]?.height ?? 0) > shortBox)
+                let tallBox: CGFloat = DebugFrames.frames["boardDiaryBox"]?.height ?? 0
+                let typed: String = words() ?? "nil"
+                report("switching to Diary keeps the words typed and makes the box taller (\(typed), \(shortBox) → \(tallBox))",
+                       typed == "Evening." && tallBox > shortBox)
                 try await show(.all)
                 try await Task.sleep(for: .milliseconds(600))
 
@@ -789,11 +791,14 @@ extension Snapshot {
                        model.boardScope == .month && model.boardMonth == thisMonth && cells().count == daysInMonth
                            && has("boardCell:\(thisMonth)") && has("boardCell:\(today)"))
                 // Each weekday's name over its column: Monday's over the month's first Monday.
-                let monday = (0..<7).map { thisMonth.adding(days: $0) }.first { $0.weekStart == $0 }!
-                let mondayName = BoardMonthGrid.weekdayNames[0]
-                report("the weekday names sit over their columns, Monday first",
-                       DebugFrames.frames["boardWeekday:\(mondayName)"].flatMap { n in
-                           DebugFrames.frames["boardCell:\(monday)"].map { abs(n.minX - $0.minX) < 1 } } ?? false)
+                let monthDays: [LocalDay] = (0..<7).map { thisMonth.adding(days: $0) }
+                let monday: LocalDay = monthDays.first(where: { $0.weekStart == $0 }) ?? thisMonth
+                let mondayName: String = BoardMonthGrid.weekdayNames[0]
+                var overColumn = false
+                if let n = DebugFrames.frames["boardWeekday:\(mondayName)"], let c = DebugFrames.frames["boardCell:\(monday)"] {
+                    overColumn = abs(n.minX - c.minX) < 1
+                }
+                report("the weekday names sit over their columns, Monday first", overColumn)
                 let pastMonth = MonthGrid.month(of: past)
                 if pastMonth != thisMonth { try await press("boardPrev") }
                 // In the top bar, so the grid stays put when the part changes (user, 2026-12-17).
@@ -880,8 +885,59 @@ extension Snapshot {
                     BoardView.motionScale = 8
                     @MainActor func colX(_ d: LocalDay) -> CGFloat? { DebugFrames.frames["boardColumn:\(d)"]?.minX }
                     @MainActor func near(_ a: CGFloat?, _ b: CGFloat) -> Bool { a.map { abs($0 - b) < 1 } ?? false }
+                    // The parts glide and the ink drop: a function of its own, so the compiler
+                    // checks it apart from this long closure.
+                    @MainActor func glideAndInk() async throws {
+                        // The parts glide: a part that goes fades and drifts down, not gone at once.
+                        _ = try clew.addNote("Glide")
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                        let noteKey = "boardNote:\(today):Glide"
+                        try await show(.notes)   // the notes at the top: all in the window
+                        try await Task.sleep(for: .milliseconds(3000))
+                        let noteY: CGFloat = DebugFrames.frames[noteKey]?.minY ?? -99  // waited: settled 3 s
+                        BoardView.motionLog = []
+                        try await show(.tasks)
+                        let midY: CGFloat? = DebugFrames.frames[noteKey]?.minY  // waited: mid-glide (2.6 s at 8×)
+                        try await Task.sleep(for: .milliseconds(3000))
+                        var drifted = false
+                        if let midY {
+                            let moved: CGFloat = midY - noteY
+                            if calm { drifted = abs(moved) < 1 } else { drifted = moved > 0.5 }
+                        }
+                        let gone: Bool = !has(noteKey)
+                        let oneGlide: Bool = BoardView.motionLog == ["part"]
+                        report("Notes → Tasks: the notes fade and drift down, then go (\(noteY) → \(String(describing: midY)), reduce motion \(calm))",
+                               drifted && gone && oneGlide)
+                        try await show(.all)
+                        try await Task.sleep(for: .milliseconds(3000))
+                        // The ink drop: a ticked card turns the menu's blue, all of it; unticked, not.
+                        _ = try clew.addItem(NewItem(title: "Ink", shape: .today))
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                        let inkKey = "boardInk:\(today):Ink"
+                        let before = has(inkKey)
+                        let inkRow: TodayRow? = model.today?.rows.first(where: { $0.item.title == "Ink" })
+                        let inkId: UUID = inkRow?.item.id ?? UUID()
+                        _ = try clew.checkIn(itemId: inkId)   // as from the menu: the card may be below the window
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(4600))
+                        let ink: CGRect? = DebugFrames.frames[inkKey]  // waited: 4.6 s
+                        let card: CGRect? = DebugFrames.frames["boardTask:\(today):Ink"]  // waited: 4.6 s
+                        var fills = false
+                        if let ink, let card {
+                            fills = abs(ink.minX - card.minX) < 1 && abs(ink.width - card.width) < 1 && abs(ink.height - card.height) < 1
+                        }
+                        _ = try clew.undoToday(itemId: inkId)
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(2000))
+                        let inkGone: Bool = !has(inkKey)
+                        report("ticking a card spreads the blue over all of it; unticking takes it away (\(String(describing: ink)) on \(String(describing: card)))",
+                               !before && fills && inkGone)
+                    }
+                    try await glideAndInk()
                     let w0 = model.boardWeek ?? today.weekStart
-                    let x0 = colX(w0) ?? -99  // waited: settled 0.6 s
+                    let x0 = colX(w0) ?? -99  // waited: settled
                     // ›: the week drifts left and fades, the next comes in from the right.
                     BoardView.motionLog = []
                     try await press("boardNext")
