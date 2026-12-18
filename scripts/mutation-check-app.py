@@ -246,6 +246,11 @@ M = [
     ("Board swipe no rubber band", A + "BoardView.swift", "shift = wall ? give : fingers }", "shift = wall ? 0 : fingers }", BOARD),
     ("Board swipe never springs back", A + "BoardView.swift", "withAnimation(.smooth(duration: 0.34 * Self.motionScale)) { shift = 0 }", "_ = 0", BOARD),
     ("Board swipe never turns", A + "BoardView.swift", "if !wall, abs(fingers) >= Self.swipeTurn {", "if false {", BOARD),
+    ("Board Today ignores the slide", A + "BoardView.swift", ".disabled(aimsAtToday)", ".disabled(isMonth ? isTodaysMonth : isTodaysWeek)", BOARD),
+    ("Board reversed clicks come in backwards", A + "BoardView.swift", "let forward = showing.map { target == $0 ? click : target > $0 } ?? click", "let forward = click", BOARD),
+    ("Board swipe acts while a slide comes in", A + "BoardView.swift", "guard !sliding, turning == nil, dragger.drag == nil else {", "guard turning == nil, dragger.drag == nil else {", BOARD),
+    ("Board swipe begun in a slide acts later", A + "BoardView.swift", "            swipeIgnored = true\n            return\n", "            return\n", BOARD),
+    ("Board lost swipe end stays", A + "BoardView.swift", "                // The last swipe's end never came (review): it ends now.\n                if following { onEnd?() }\n", "", BOARD),
     ("Note field re-wraps itself to measure", A + "NoteBox.swift", "        let string = (nsView.documentView as? NSTextView)?.string ?? text\n", "        if let view = nsView.documentView as? NSTextView { view.setFrameSize(NSSize(width: width, height: view.frame.height)); context.coordinator.height = -1; context.coordinator.measure(view) }\n        let string = (nsView.documentView as? NSTextView)?.string ?? text\n", BOARD),
     ("Board diary Esc does nothing", A + "BoardView.swift", "onCancel: { NSApp.keyWindow?.makeFirstResponder(nil) },", "onCancel: {},", BOARD),
     ("Board diary click away keeps typing", A + "NoteBox.swift", "if !inside { window.makeFirstResponder(nil) }", "if false { window.makeFirstResponder(nil) }", BOARD),
@@ -794,7 +799,7 @@ def run(check: str) -> list[str]:
     """What noticed the mutation: FAIL lines, a crash or a hang. Empty: nothing did."""
     try:
         result = subprocess.run([str(binary)], env={"HOME": str(pathlib.Path.home()), check: "1"},
-                                capture_output=True, text=True, timeout=240)  # as run-app-checks.sh's longest (CLEW_BOARD_TEST)
+                                capture_output=True, text=True, timeout=300)  # as run-app-checks.sh's longest (CLEW_BOARD_TEST)
     except subprocess.TimeoutExpired:
         return ["TIMEOUT"]
     fails = [l for l in result.stdout.splitlines() if l.startswith("FAIL")]

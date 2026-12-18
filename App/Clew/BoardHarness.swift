@@ -831,7 +831,11 @@ extension Snapshot {
                 try await press("boardNext")
                 // Every day of a month: this one's or the next's has more than 28 (review).
                 let nextMonth = MonthGrid.adding(1, to: thisMonth)
-                report("Month: › shows the next month, all its days",
+                // Waited for, not read at once: under load (the mutation runs) it once came late.
+                for _ in 0..<20 where !(model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year)) {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                report("Month: › shows the next month, all its days (\(model.boardMonth.map(String.init(describing:)) ?? "nil"), \(cells().count) cells: \(cells().filter { !$0.hasPrefix("boardCell:\(nextMonth.year)-\(String(format: "%02d", nextMonth.month))") }.prefix(3)))",
                        model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year))
                 try await press("boardToday")
 
@@ -962,6 +966,46 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(3200))
                     report("where ‹ stops, a swipe gives a little and springs back (gave \(gave))",
                            model.boardWeek == first && (calm ? abs(gave) < 1 : gave > 20 && gave <= 44) && near(colX(first), xf))
+                    // A swipe whose end never came (⌘Tab, a lost event) ends with the next one.
+                    try await swipe(Array(repeating: 10, count: 5), end: false)
+                    try await swipe([0], end: true)
+                    try await Task.sleep(for: .milliseconds(3200))
+                    report("a swipe whose end was lost springs back at the next swipe", near(colX(first), xf))
+                    // Today during a slide away from today goes back (review: it stayed dimmed).
+                    try await press("boardToday")
+                    try await Task.sleep(for: .milliseconds(3500))
+                    let home = today.weekStart
+                    BoardView.motionLog = []
+                    try await press("boardNext")
+                    try await press("boardToday")
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("Today during a slide away goes back to today's week",
+                           model.boardWeek == home && BoardView.motionLog.filter { $0 == "in" }.count == 1)
+                    // ›, ›, ‹ ends a week on: it comes in from the right (review).
+                    let xh = colX(home) ?? -99  // waited: settled 3.5 s
+                    var fromRight: [CGFloat] = []
+                    for key in ["boardNext", "boardNext", "boardPrev"] { try await press(key) }
+                    for _ in 0..<150 {
+                        if let x = colX(home.adding(days: 7)) { fromRight.append(x) }
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    try await Task.sleep(for: .milliseconds(2500))
+                    report("›, ›, ‹ quickly: one week on, in from the right",
+                           model.boardWeek == home.adding(days: 7)
+                               && (calm || fromRight.contains { abs($0 - (xh + 28)) < 1 }))
+                    // No swipe acts while a slide comes in, nor one begun during a slide.
+                    let w2 = model.boardWeek ?? home
+                    try await press("boardNext")
+                    try await Task.sleep(for: .milliseconds(900))              // the days swapped, coming in
+                    try await swipe(Array(repeating: 12, count: 9), end: true)
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("a swipe while a slide comes in does nothing", model.boardWeek == w2.adding(days: 7))
+                    BoardView.motionScale = 2
+                    let w3 = model.boardWeek ?? home
+                    try await press("boardNext")
+                    try await swipe(Array(repeating: 12, count: 40), end: true)  // on past the slide's end
+                    try await Task.sleep(for: .milliseconds(1500))
+                    report("a swipe begun during a slide does nothing, even after it", model.boardWeek == w3.adding(days: 7))
                     BoardView.motionScale = 0.25
                     try await press("boardToday")
                 }

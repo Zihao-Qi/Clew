@@ -63,6 +63,12 @@ struct BoardView: View {
     @State private var countsDown = false
     /// This swipe turned already: one week (or month) per swipe.
     @State private var swipeTurned = false
+    /// A slide runs, from its start until it has come in: no swipe acts.
+    @State private var sliding = false
+    @State private var slideCount = 0
+    /// This swipe began while a slide ran or a card was held: it does nothing until the
+    /// fingers lift (review).
+    @State private var swipeIgnored = false
 
     /// How many times slower the motion runs: checks set it to look mid-flight.
     static var motionScale: Double = 1
@@ -123,6 +129,12 @@ struct BoardView: View {
         // Not restored at launch, as Settings: a menu bar app shows no window then.
         .background(NonRestorableWindow(ref: ownWindow))
         .onAppear { open() }
+        // Closed mid-slide or mid-swipe: nothing left half-done for the next opening (review).
+        .onDisappear {
+            landTurn()
+            swipeTurned = false
+            swipeIgnored = false
+        }
         // Fresh (SPEC "Board"): every refresh: Clew watches the store, so any change (the
         // menu, another Mac) and the rollover refresh the model; a window brought forward is
         // already current, so it needs no read of its own.
@@ -200,7 +212,7 @@ struct BoardView: View {
             }
             .buttonStyle(.borderless)
             Button("Today") { goToday() }
-                .disabled(isMonth ? isTodaysMonth : isTodaysWeek)
+                .disabled(aimsAtToday)
                 .accessibilityLabel(Text("Back to today"))
                 .debugFrame("boardToday")
         }
@@ -264,6 +276,12 @@ struct BoardView: View {
     private var shown: LocalDay? { model.boardWeek }
     private var isTodaysWeek: Bool { shown == today?.weekStart }
     private var isTodaysMonth: Bool { today.map { model.boardMonth == MonthGrid.month(of: $0) } ?? false }
+    /// Today is dimmed when today's week (or month) is shown, or the slide in flight ends
+    /// there (review: a click on Today during a slide away was dropped).
+    private var aimsAtToday: Bool {
+        guard let today else { return true }
+        return aim == (isMonth ? MonthGrid.month(of: today) : today.weekStart)
+    }
     /// The week's Monday (Week) or the month's 1st (Month) shown, or where the slide in
     /// flight ends.
     private var aim: LocalDay? { turning ?? (isMonth ? model.boardMonth : shown) }
@@ -345,9 +363,16 @@ struct BoardView: View {
     /// The slide (SPEC "Board": Motion): out toward the side it leaves, the days swapped
     /// unseen, in from the other side; Reduce Motion: a fade out and in. A click while it
     /// runs only moves where it ends.
-    private func turn(to target: LocalDay, forward: Bool, from drag: CGFloat) {
+    private func turn(to target: LocalDay, forward click: Bool, from drag: CGFloat) {
+        // Which way: from what shows, not from where an earlier click aimed (review: ›, ›, ‹
+        // ends a week on, so it comes in from the right and rolls up).
+        let showing = isMonth ? model.boardMonth : shown
+        let forward = showing.map { target == $0 ? click : target > $0 } ?? click
         turning = target
         rolls = true
+        sliding = true
+        slideCount += 1
+        let count = slideCount
         let k = Self.motionScale, calm = reduceMotion, way: CGFloat = forward ? 1 : -1
         turnTask?.cancel()
         Self.note(forward ? "out +" : "out -")
@@ -365,13 +390,16 @@ struct BoardView: View {
             Self.note("in")
             withTransaction(Transaction(animation: nil)) { shift = calm ? 0 : way * 28 }
             // Drawn there first, then in.
-            try? await Task.sleep(for: .milliseconds(20))
+            try? await Task.sleep(for: .seconds(max(0.02, 0.02 * k)))
             guard !Task.isCancelled else { return }
             withAnimation(calm ? .easeOut(duration: 0.15 * k) : .smooth(duration: 0.26 * k)) {
                 shift = 0
                 fade = 1
             }
             turnTask = nil
+            // Come in: swipes act again (timed, so it can never stay on).
+            try? await Task.sleep(for: .seconds(0.26 * k))
+            if count == slideCount { sliding = false }
         }
     }
 
@@ -386,13 +414,18 @@ struct BoardView: View {
         }
         shift = 0
         fade = 1
+        sliding = false
     }
 
     /// The swipe (SPEC "Board": Motion): the days follow the fingers (+ to the right), and
     /// turn once past `swipeTurn`; where ‹ stops they give a little. Reduce Motion: they
     /// turn without following.
     private func swiped(_ fingers: CGFloat) {
-        guard !swipeTurned, turning == nil, dragger.drag == nil else { return }
+        guard !swipeTurned, !swipeIgnored else { return }
+        guard !sliding, turning == nil, dragger.drag == nil else {
+            swipeIgnored = true
+            return
+        }
         let forward = fingers < 0
         let wall = !forward && !canGoBack
         if !wall, abs(fingers) >= Self.swipeTurn {
@@ -407,8 +440,11 @@ struct BoardView: View {
 
     /// The fingers lifted: unless it turned, the days spring back.
     private func swipeEnded() {
-        defer { swipeTurned = false }
-        guard !swipeTurned, turning == nil, shift != 0 else { return }
+        defer {
+            swipeTurned = false
+            swipeIgnored = false
+        }
+        guard !swipeTurned, !swipeIgnored, !sliding, turning == nil, shift != 0 else { return }
         Self.note("back")
         withAnimation(.smooth(duration: 0.34 * Self.motionScale)) { shift = 0 }
     }
@@ -1313,6 +1349,8 @@ struct BoardSwipeWatch: NSViewRepresentable {
         private var upDown: CGFloat = 0
         private var following = false
 
+        private var away: Any?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
@@ -1321,6 +1359,17 @@ struct BoardSwipeWatch: NSViewRepresentable {
                 MainActor.assumeIsolated { self?.handle(event) }
                 return event
             }
+            // ⌘Tab mid-swipe: its end goes to another app, so it ends here (review).
+            away = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lift() }
+            }
+        }
+
+        /// The fingers are gone, whatever told it.
+        private func lift() {
+            if following { onEnd?() }
+            following = false
         }
 
         private func handle(_ event: NSEvent) {
@@ -1332,6 +1381,8 @@ struct BoardSwipeWatch: NSViewRepresentable {
                 return
             }
             if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+                // The last swipe's end never came (review): it ends now.
+                if following { onEnd?() }
                 sideways = 0
                 upDown = 0
                 following = false
@@ -1356,8 +1407,11 @@ struct BoardSwipeWatch: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         func stop() {
+            lift()
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            if let away { NotificationCenter.default.removeObserver(away) }
+            away = nil
         }
     }
 }
