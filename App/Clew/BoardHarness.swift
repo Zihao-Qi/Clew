@@ -959,6 +959,7 @@ extension Snapshot {
                         let noShrink: Bool = fading.allSatisfy { $0 >= 0.95 }
                         try await Task.sleep(for: .milliseconds(2500))
                         let inkGone: Bool = !has(inkKey)
+                        BoardInkSpread.log[inkKey] = nil
                         report("ticking a card spreads the blue from its circle over all of it; unticked it fades whole (\(between.count) steps between, last \(steps.last ?? -1), fading min \(fading.min() ?? -1), fills \(fills): \(String(describing: full)) on \(String(describing: card)), ink \(String(describing: ink)), reduce motion \(calm))",
                                !before && spreads && fills && noShrink && inkGone)
                     }

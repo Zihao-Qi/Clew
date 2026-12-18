@@ -1381,7 +1381,8 @@ struct BoardInkSpread: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         #if DEBUG
-        if !key.isEmpty { Self.log[key, default: []].append(amount) }
+        // Only for a key a check asked for: nothing piles up in everyday Debug use (review).
+        Self.log[key]?.append(amount)
         #endif
         return content.scaleEffect(max(amount, 0.001))
     }
