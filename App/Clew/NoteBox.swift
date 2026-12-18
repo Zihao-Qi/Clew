@@ -355,6 +355,59 @@ final class NoteBox: NSObject, NSWindowDelegate {
 /// Knows whether ⇧ was held for the key being handled, however the key arrived.
 final class NoteTextView: NSTextView {
     private(set) var shiftHeld = false
+    /// Told when it takes or lets go of the keyboard.
+    var focusChanged: ((Bool) -> Void)?
+    /// While it has the keyboard: a click elsewhere in its window lets go (the Board's
+    /// diary: Esc or a click away finishes, *user* 2026-12-17).
+    var endsOnClickAway = false
+    private var clickAway: Any?
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took {
+            focusChanged?(true)
+            if endsOnClickAway, clickAway == nil {
+                clickAway = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                    guard let self, let window = self.window, event.window === window,
+                          window.firstResponder === self else { return event }
+                    // What shows of it (scrolled partly out of its column, the rest is not it).
+                    let inside = self.enclosingScrollView.map { $0.visibleRect.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
+                    if !inside { window.makeFirstResponder(nil) }
+                    return event
+                }
+            }
+        }
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        if gave {
+            if let clickAway { NSEvent.removeMonitor(clickAway) }
+            clickAway = nil
+            focusChanged?(false)
+        }
+        return gave
+    }
+
+    /// Taken away while it has the keyboard (AppKit tells no resign then): let go too.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, window?.firstResponder === self {
+            if let clickAway { NSEvent.removeMonitor(clickAway) }
+            clickAway = nil
+            focusChanged?(false)
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    /// Told when its width changes (SwiftUI set its frame): the field measures again
+    /// there, so its height is the drawn one before the next keystroke (review).
+    var widthChanged: (() -> Void)?
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = abs(newSize.width - frame.width) > 0.5
+        super.setFrameSize(newSize)
+        if changed { widthChanged?() }
+    }
     override func keyDown(with event: NSEvent) {
         shiftHeld = event.modifierFlags.contains(.shift)
         defer { shiftHeld = false }
@@ -655,6 +708,10 @@ struct NoteEditorField: NSViewRepresentable {
     var onHeight: () -> Void = {}
     /// Typing changed the field's height by this much: told at once, before any layout.
     var onGrow: (CGFloat) -> Void = { _ in }
+    /// Told when it takes or lets go of the keyboard.
+    var onFocus: (Bool) -> Void = { _ in }
+    /// A click elsewhere in the window lets go of the keyboard.
+    var endsOnClickAway = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -689,6 +746,12 @@ struct NoteEditorField: NSViewRepresentable {
         scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
         let view = NoteTextView(frame: start)
+        view.endsOnClickAway = endsOnClickAway
+        view.focusChanged = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus($0) }
+        view.widthChanged = { [weak coordinator = context.coordinator, weak view] in
+            guard let coordinator, let view else { return }
+            coordinator.measure(view)
+        }
         view.minSize = NSSize(width: 0, height: floorHeight)
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.isVerticallyResizable = true
@@ -712,6 +775,7 @@ struct NoteEditorField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
+        (view as? NoteTextView)?.endsOnClickAway = endsOnClickAway
         if view.string != text { view.string = text; view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0)) }
         context.coordinator.updatePlaceholder(view)
         if takesFocus, context.coordinator.focused != focusRequest {
@@ -726,16 +790,29 @@ struct NoteEditorField: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
-        // Wrapped at the width it is given (the Notes page is narrower than the box).
-        if let width = proposal.width, width.isFinite, width > 0, let view = nsView.documentView as? NSTextView,
-           abs(view.frame.width - width) > 0.5 {
-            nsView.setFrameSize(NSSize(width: width, height: nsView.frame.height))
-            view.setFrameSize(NSSize(width: width, height: view.frame.height))
-            context.coordinator.height = -1
-            context.coordinator.measure(view)
-        }
+        // Measured on a copy of the text, never by resizing the field: SwiftUI asks at
+        // several trial widths while it lays out, and the field re-wrapping its own text
+        // at each one scrolled it up a line and back as the user typed (the Board's
+        // "trembling", *user* 2026-12-17). The field takes the width it is given when
+        // SwiftUI sets its frame.
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 412
-        return CGSize(width: width, height: max(context.coordinator.height, floorHeight))
+        let string = (nsView.documentView as? NSTextView)?.string ?? text
+        return CGSize(width: width, height: max(Self.height(of: string, width: width, font: font, maxLines: maxLines), floorHeight))
+    }
+
+    /// The height `string` takes wrapped at `width`, at most `maxLines` lines (as the
+    /// field lays it out: no padding, the line after a last newline counted).
+    static func height(of string: String, width: CGFloat, font: NSFont, maxLines: Int) -> CGFloat {
+        let storage = NSTextStorage(string: string, attributes: [.font: font])
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: max(width, 1), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        let line = layout.defaultLineHeight(for: font)
+        let used = max(line, layout.usedRect(for: container).height)
+        return min(used, line * CGFloat(maxLines)).rounded(.up)
     }
 
     @MainActor
@@ -765,9 +842,12 @@ struct NoteEditorField: NSViewRepresentable {
         /// later. Late, the taller text was drawn for a frame in the box's old height and
         /// the first line jumped (user, 2026-11-30).
         func measure(_ view: NSTextView, now: Bool = false) {
-            guard let layout = view.layoutManager, let container = view.textContainer else { return }
+            // Not laid out yet (no width: AppKit would wrap nothing): nothing to measure.
+            guard view.frame.width >= 1, let layout = view.layoutManager, let container = view.textContainer else { return }
             layout.ensureLayout(for: container)
-            let line = layout.defaultLineHeight(for: view.font ?? .systemFont(ofSize: 15))
+            // The field's font (not the text's first glyph's: an emoji's is taller), as
+            // sizeThatFits measures (review).
+            let line = layout.defaultLineHeight(for: parent.font)
             let used = max(line, layout.usedRect(for: container).height)
             let next = min(used, line * CGFloat(parent.maxLines)).rounded(.up)
             guard abs(next - height) > 0.5 else { return }
