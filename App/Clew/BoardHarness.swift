@@ -922,8 +922,20 @@ extension Snapshot {
                            model.boardScope == .week && column > 0 && (calm ? abs(midColumn - column) < 1 : midColumn < column - 100))
                     // The swipe: the days follow two fingers, spring back when let go early,
                     // turn past 90 pt, and give a little where ‹ stops.
-                    @MainActor func swipe(_ moves: [Int32], end: Bool) async throws {
-                        guard let col = DebugFrames.frames["boardColumn:\(model.boardWeek ?? today)"] else { report("found a column", false); return }
+                    @MainActor func swipe(_ moves: [Int32], end: Bool, line: Int = #line) async throws {
+                        // Any column of the week on screen: a slide can have just swapped the week,
+                        // whose columns come with the next layout (CI's slower Mac, Reduce Motion on).
+                        var found: CGRect?
+                        for _ in 0..<20 {
+                            let week = turnedWeek()
+                            found = (0..<7).lazy.compactMap { DebugFrames.frames["boardColumn:\(week.adding(days: $0))"] }.first  // waited: polled
+                            if found != nil { break }
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        guard let col = found else {
+                            report("found a column for the swipe at line \(line) (\(DebugFrames.frames.keys.filter { $0.hasPrefix("boardColumn:") }.sorted().prefix(2)))", false)
+                            return
+                        }
                         let screen = window.convertPoint(toScreen: NSPoint(x: col.maxX + 40, y: window.frame.height - col.midY))
                         let top = NSScreen.screens.first?.frame.height ?? 0
                         let phases: [(Int64, Int32)] = moves.enumerated().map { ($0.offset == 0 ? 1 : 2, $0.element) } + (end ? [(4, 0)] : [])
@@ -938,6 +950,7 @@ extension Snapshot {
                         }
                         try await Task.sleep(for: .milliseconds(150))
                     }
+                    @MainActor func turnedWeek() -> LocalDay { model.boardWeek ?? today.weekStart }
                     try await focus(window)
                     let w1 = model.boardWeek ?? today.weekStart
                     let x1 = colX(w1) ?? -99  // waited: settled 3.5 s
