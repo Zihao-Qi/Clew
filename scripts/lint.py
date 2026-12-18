@@ -33,7 +33,8 @@ Checks:
            as written names in one literal array; anything else there is reported.
   clock    ClewDomain and ClewCore never read the clock or the time zone themselves:
            no Date()/NSDate()/Date.init/DateInterval(), Date.now or an implicit .now,
-           isDateInToday/Yesterday/Tomorrow, timeIntervalSinceNow,
+           isDateInToday/Yesterday/Tomorrow, a TimeZone's date-less secondsFromGMT()
+           and the like (they mean now), timeIntervalSinceNow,
            CFAbsoluteTimeGetCurrent, TimeZone/Calendar .current (or implicit), uptime or
            Swift clocks or C time calls; a new Calendar(identifier:) sets its timeZone
            on the next line. They use the injected Clock (`clock.now()`) and zone
@@ -449,7 +450,9 @@ def check_layers(files: dict[str, str]) -> list[str]:
 # An implicit member (`= .now`, `(.current`) is one not after a name, `)`, `]`, `?` or `!`.
 IMPLICIT = r"(?<![\w)\]?!])\."
 CLOCK = re.compile(r"\b(?:NS)?Date\s*(?:\.init\s*)?\(\s*\)|\bDate\s*=\s*\.init\s*\(\s*\)|\b(?:NS)?Date\.init\b(?!\s*\()|\bDateInterval\s*(?:\.init\s*)?\(\s*\)"
-                   r"|\bisDateIn(?:Today|Yesterday|Tomorrow)\b|\bDate\.now\b|" + IMPLICIT + r"now\b"
+                   r"|\bisDateIn(?:Today|Yesterday|Tomorrow)\b"
+                   r"|\.(?:secondsFromGMT|abbreviation|isDaylightSavingTime|daylightSavingTimeOffset)\s*\(\s*\)"
+                   r"|\.nextDaylightSavingTimeTransition\b(?!\s*\()|\bDate\.now\b|" + IMPLICIT + r"now\b"
                    r"|\btimeIntervalSinceNow\b|\b(?:NS)?Date\.timeIntervalSinceReferenceDate\b|\bCFAbsoluteTimeGetCurrent\b"
                    r"|\b(?:time|gettimeofday|clock_gettime|mach_absolute_time|mach_continuous_time)\s*\("
                    r"|\b(?:NS)?(?:TimeZone|Calendar)\.(?:current|autoupdatingCurrent|local|system|default)\b"
@@ -503,6 +506,20 @@ def appmap_sample() -> list[str]:
         (app / "AppModel.swift").write_text("")
         (app / "Unknown.swift").write_text("")
         return check_appmap(app_paths(pathlib.Path(tmp)), covering)
+
+
+def wiring_sample() -> list[str]:
+    """lint() over a made-up repo whose Domain imports AppKit and reads Date(): both
+    checks are wired in (the samples above only call them directly)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        for path, text in {"docs/AGENT.md": "", "docs/ARCHITECTURE.md": "", "App/Clew/.keep": "",
+                           "Package.swift": '.target(name: "ClewDomain"),\n.target(name: "ClewCore", dependencies: ["ClewDomain"]),\n',
+                           "Sources/ClewDomain/A.swift": "import AppKit\nlet t = Date()\n"}.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        return [f for f in lint(root) if "Sources/ClewDomain/" in f]
 
 
 def lint(root: pathlib.Path) -> list[str]:
@@ -603,6 +620,7 @@ def self_test() -> int:
         ("appmap missing", check_appmap(["App/Clew/A.swift", "App/Clew/B.swift"], lambda p: {"x"} if p.endswith("A.swift") else None), 1),
         ("appmap none is fine", check_appmap(["App/Clew/A.swift"], lambda p: set()), 0),
         ("appmap real map", appmap_sample(), 2),
+        ("layers and clock run in lint()", wiring_sample(), ["imports AppKit", "reads the clock"]),
         ("switches commented out", check_switches({SWITCHES_FILE: '"CLEW_A"\n// "CLEW_B"', "App/Clew/X.swift": 'env["CLEW_B"]'}), 1),
         ("waits frame after sleep", check_waits({"App/Clew/XHarness.swift":
             "try await Task.sleep(for: .milliseconds(120))\nlet f = DebugFrames.frames[\"a\"]\n"}), 1),
@@ -721,6 +739,16 @@ def self_test() -> int:
             "let z = Foundation.Calendar(identifier: .gregorian).timeZone"}), ["a new Calendar"]),
         ("clock Foundation calendar, zone set", check_clock({"Sources/ClewDomain/A.swift":
             "var c = Foundation.Calendar(identifier: .gregorian)\nc.timeZone = zone"}), 0),
+        ("clock zone offset now", check_clock({"Sources/ClewCore/A.swift": "let o = zone.secondsFromGMT()"}), [".secondsFromGMT()"]),
+        ("clock zone abbreviation now", check_clock({"Sources/ClewCore/A.swift": "let a = zone.abbreviation()"}), [".abbreviation()"]),
+        ("clock zone DST now", check_clock({"Sources/ClewCore/A.swift": "if zone.isDaylightSavingTime() {"}), [".isDaylightSavingTime()"]),
+        ("clock zone DST offset now", check_clock({"Sources/ClewCore/A.swift": "let o = zone.daylightSavingTimeOffset()"}),
+         [".daylightSavingTimeOffset()"]),
+        ("clock next transition now", check_clock({"Sources/ClewCore/A.swift": "let t = zone.nextDaylightSavingTimeTransition"}),
+         [".nextDaylightSavingTimeTransition"]),
+        ("clock zone at a date", check_clock({"Sources/ClewCore/A.swift": "let o = zone.secondsFromGMT(for: d)\n"
+            "let a = zone.abbreviation(for: d)\nlet s = zone.isDaylightSavingTime(for: d)\n"
+            "let f = zone.daylightSavingTimeOffset(for: d)\nlet t = zone.nextDaylightSavingTimeTransition(after: d)"}), 0),
         ("clock Date.now", check_clock({"Sources/ClewCore/A.swift": "if y > Date.now {"}), ["Date.now"]),
         ("clock implicit now", check_clock({"Sources/ClewCore/A.swift": "let d: Date = .now"}), [".now"]),
         ("clock since now", check_clock({"Sources/ClewCore/A.swift": "let d = Date(timeIntervalSinceNow: -60)"}),
