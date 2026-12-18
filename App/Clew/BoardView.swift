@@ -554,8 +554,7 @@ private struct BoardColumn: View {
     @ViewBuilder
     private var content: some View {
         if part.showsDiary {
-            // Today's box stays in every part that shows it: no transition (with one, the
-            // box lost its frame after a switch to Diary, though it still showed).
+            // Today's box is swapped at once (its own .transition(.identity)), not glided.
             if isToday {
                 diaryBox
             } else if let words = day.diary {
@@ -705,6 +704,9 @@ private struct BoardColumn: View {
         // Made again when its height changes (Diary ↔ All): the field keeps its least
         // height from when it was made. Last, so the old one's onDisappear saves (review).
         .id(part == .diary)
+        // Swapped at once even as the parts glide: the old box fading out would end
+        // later and let go of the keyboard in the new one (review).
+        .transition(.identity)
     }
 
     /// The words as stored: the model's, set at once when the Board saves (no flash of
@@ -1345,9 +1347,12 @@ private struct BoardInk: View {
             Circle()
                 .fill(Color.accentColor.opacity(0.18))
                 .frame(width: reach, height: reach)
-                .scaleEffect(done || reduceMotion ? 1 : 0.001)
-                // Spreads on a tick; on an untick it waits for the fade, then is ready again.
-                .animation(done ? .smooth(duration: 0.56 * k) : .linear(duration: 0).delay(0.18 * k), value: done)
+                .background { if !key.isEmpty { Color.clear.debugFrame(key + ":drop") } }
+                .modifier(BoardInkSpread(amount: done || reduceMotion ? 1 : 0, key: key))
+                // Spreads on a tick. On an untick it holds its size while the blue fades
+                // (0.18 s), then is ready again: a curve that stays near its start until the
+                // end (a zero-length step ignores its delay and shrank it at once).
+                .animation(done ? .smooth(duration: 0.56 * k) : .timingCurve(1, 0, 1, 0, duration: 0.27 * k), value: done)
                 .position(Self.from)
         }
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -1355,15 +1360,30 @@ private struct BoardInk: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.2 * k) : done ? .easeOut(duration: 0.12 * k) : .easeOut(duration: 0.18 * k), value: done)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .modifier(BoardInkKey(key: done ? key : ""))
+        // No branch around the ink: a branch would remake it on each tick, and the blue
+        // would appear at once instead of spreading (review).
+        .background { if done, !key.isEmpty { Color.clear.debugFrame(key) } }
     }
 }
 
-/// The ink's debug key, only on a done card whose circle acts.
-private struct BoardInkKey: ViewModifier {
+/// The drop's size, 0 (at the circle) to 1 (over the card). Its body runs at each step of
+/// an animation, so the checks can log the spread (`BoardInkSpread.log`).
+struct BoardInkSpread: ViewModifier, Animatable {
+    var amount: CGFloat
     let key: String
+    nonisolated var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+    #if DEBUG
+    static var log: [String: [CGFloat]] = [:]
+    #endif
+
     func body(content: Content) -> some View {
-        if key.isEmpty { content } else { content.debugFrame(key) }
+        #if DEBUG
+        if !key.isEmpty { Self.log[key, default: []].append(amount) }
+        #endif
+        return content.scaleEffect(max(amount, 0.001))
     }
 }
 

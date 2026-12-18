@@ -274,32 +274,42 @@ struct BoardMovable<Content: View>: View {
         return items
     }
 
-    @ViewBuilder
+    /// One view whether it can move or not, so a tick that makes it unmovable (a once task
+    /// done) keeps the card and lets its ink spread (review): the gesture is off instead.
     private var movable: some View {
-        if let from, let seen {
-            content()
-                .opacity(isLifted ? 0.35 : 1)
-                .background(GeometryReader { g in
-                    Color.clear.onChange(of: g.frame(in: .named(BoardDragger.space)), initial: true) { _, f in frame = f }
-                })
-                .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(BoardDragger.space))
-                    .updating($dragging) { _, state, _ in state = true }
-                    .onChanged { dragger.changed(row, from: from, on: day.day, frame: frame, $0) }
-                    .onEnded { _ in dragger.ended(model: model, reduceMotion: reduceMotion) })
-                .onChange(of: dragging) { _, now in if !now { dragger.gestureOver(row, on: day.day) } }
-                // Gone mid-drag (no longer movable, or pushed under "+N more" in Month): its
-                // gesture ends with it, so nothing is left lifted or refused (review).
-                .onDisappear { dragger.gestureOver(row, on: day.day) }
-                .popover(isPresented: $pickingDay, arrowEdge: .trailing) { picker(from: from, seen: seen) }
-                // Closed at the rollover and when the board shows something else (SPEC).
-                .onChange(of: model.today?.day) { pickingDay = false }
-                .onChange(of: model.boardScope) { pickingDay = false }
-                .onChange(of: model.boardPart) { pickingDay = false }
-                .onChange(of: model.boardWeek) { pickingDay = false }
-                .onChange(of: model.boardMonth) { pickingDay = false }
-        } else {
-            content()
-        }
+        let canMove = from != nil && seen != nil
+        return content()
+            .opacity(isLifted ? 0.35 : 1)
+            .background(GeometryReader { g in
+                Color.clear.onChange(of: g.frame(in: .named(BoardDragger.space)), initial: true) { _, f in frame = f }
+            })
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(BoardDragger.space))
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { value in
+                    guard let from else { return }
+                    dragger.changed(row, from: from, on: day.day, frame: frame, value)
+                }
+                .onEnded { _ in dragger.ended(model: model, reduceMotion: reduceMotion) },
+                including: canMove ? .all : .subviews)
+            .onChange(of: dragging) { _, now in if !now { dragger.gestureOver(row, on: day.day) } }
+            // Gone mid-drag (pushed under "+N more" in Month), or no longer movable: its
+            // gesture ends with it, so nothing is left lifted or refused (review).
+            .onDisappear { dragger.gestureOver(row, on: day.day) }
+            .onChange(of: canMove) { _, now in
+                if !now {
+                    dragger.gestureOver(row, on: day.day)
+                    pickingDay = false
+                }
+            }
+            .popover(isPresented: $pickingDay, arrowEdge: .trailing) {
+                if let from, let seen { picker(from: from, seen: seen) }
+            }
+            // Closed at the rollover and when the board shows something else (SPEC).
+            .onChange(of: model.today?.day) { pickingDay = false }
+            .onChange(of: model.boardScope) { pickingDay = false }
+            .onChange(of: model.boardPart) { pickingDay = false }
+            .onChange(of: model.boardWeek) { pickingDay = false }
+            .onChange(of: model.boardMonth) { pickingDay = false }
     }
 
     private func picker(from: TaskPlace, seen: LocalDay) -> some View {
