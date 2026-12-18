@@ -49,15 +49,45 @@ struct BoardView: View {
     /// Moving (SPEC "Board", step 5): the places read with the days, and the drag.
     @State private var dragger = BoardDragger()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Motion (SPEC "Board": Motion): the zoom's days, one in Week and in Month.
+    @Namespace private var zoomSpace
+    /// The slide: the days' sideways shift (the swipe's too) and fade.
+    @State private var shift: CGFloat = 0
+    @State private var fade: Double = 1
+    /// Where the slide in flight ends (the week's Monday, the month's 1st): a click while it
+    /// runs moves this, so clicks never queue.
+    @State private var turning: LocalDay?
+    @State private var turnTask: Task<Void, Never>?
+    /// The period rolls on a slide only (up going forward, down going back).
+    @State private var rolls = false
+    @State private var countsDown = false
+    /// This swipe turned already: one week (or month) per swipe.
+    @State private var swipeTurned = false
+    /// A slide runs, from its start until it has come in: no swipe acts.
+    @State private var sliding = false
+    @State private var slideCount = 0
+    /// This swipe began while a slide ran or a card was held: it does nothing until the
+    /// fingers lift (review).
+    @State private var swipeIgnored = false
+
+    /// How many times slower the motion runs: checks set it to look mid-flight.
+    static var motionScale: Double = 1
+    /// The swipe turns once the fingers have moved this far; where ‹ stops it gives this much.
+    static let swipeTurn: CGFloat = 90
+    static let swipeGive: CGFloat = 44
+    #if DEBUG
+    /// What moved, in order ("out +", "in", "zoom", "fade", "back"), for the checks.
+    static var motionLog: [String] = []
+    static func note(_ what: String) { motionLog.append(what) }
+    #else
+    static func note(_ what: String) {}
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
             topBar
             Divider()
-            switch model.boardScope {
-            case .week: week
-            case .month: month
-            }
+            shownDays
         }
         .coordinateSpace(name: BoardDragger.space)
         .onPreferenceChange(BoardTargetsKey.self) { targets in MainActor.assumeIsolated { dragger.targets = targets } }
@@ -99,6 +129,12 @@ struct BoardView: View {
         // Not restored at launch, as Settings: a menu bar app shows no window then.
         .background(NonRestorableWindow(ref: ownWindow))
         .onAppear { open() }
+        // Closed mid-slide or mid-swipe: nothing left half-done for the next opening (review).
+        .onDisappear {
+            landTurn()
+            swipeTurned = false
+            swipeIgnored = false
+        }
         // Fresh (SPEC "Board"): every refresh: Clew watches the store, so any change (the
         // menu, another Mac) and the rollover refresh the model; a window brought forward is
         // already current, so it needs no read of its own.
@@ -138,6 +174,9 @@ struct BoardView: View {
                 .debugFrame("boardScope")
             Text(verbatim: period)
                 .font(.headline)
+                // On a slide only the characters that change roll (SPEC "Board": Motion).
+                .contentTransition(.numericText(countsDown: countsDown))
+                .animation(rolls && !reduceMotion ? .smooth(duration: 0.3 * Self.motionScale) : nil, value: period)
                 .fixedSize()
                 .debugFrame("boardPeriod")
             // Month's line, here so the grid never moves with the part (*user*, 2026-12-17);
@@ -173,13 +212,34 @@ struct BoardView: View {
             }
             .buttonStyle(.borderless)
             Button("Today") { goToday() }
-                .disabled(isMonth ? isTodaysMonth : isTodaysWeek)
+                .disabled(aimsAtToday)
                 .accessibilityLabel(Text("Back to today"))
                 .debugFrame("boardToday")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
+
+    // MARK: - The days
+
+    /// Week or Month, sliding and fading as a whole (SPEC "Board": Motion); the swipe is
+    /// watched over them, where they stand.
+    private var shownDays: some View {
+        ZStack {
+            switch model.boardScope {
+            case .week: week
+            case .month: month
+            }
+        }
+        .offset(x: shift)
+        .opacity(fade)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .background(BoardSwipeWatch(onMove: swiped, onEnd: swipeEnded))
+    }
+
+    /// The zoom's shared days; none with Reduce Motion (a plain fade).
+    private var zoom: Namespace.ID? { reduceMotion ? nil : zoomSpace }
 
     // MARK: - The week
 
@@ -189,6 +249,7 @@ struct BoardView: View {
                 if i > 0 { Divider() }
                 BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(ZoomedDay(day: day.day, space: zoom))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -199,11 +260,12 @@ struct BoardView: View {
     private var month: some View {
         BoardMonthGrid(model: model, dragger: dragger,
                        month: model.boardMonth ?? MonthGrid.month(of: today ?? LocalDay(year: 2000, month: 1, day: 1)!),
-                       days: days, part: model.boardPart, today: today) { day in
-            // A day's cell shows its week (SPEC "Board": Month).
-            model.boardWeek = day.weekStart
-            model.boardScope = .week
-            read()
+                       days: days, part: model.boardPart, today: today, zoom: zoom) { day in
+            // A day's cell shows its week (SPEC "Board": Month), zooming into it (Motion).
+            zoomed {
+                model.boardWeek = day.weekStart
+                model.boardScope = .week
+            }
         }
     }
 
@@ -214,13 +276,20 @@ struct BoardView: View {
     private var shown: LocalDay? { model.boardWeek }
     private var isTodaysWeek: Bool { shown == today?.weekStart }
     private var isTodaysMonth: Bool { today.map { model.boardMonth == MonthGrid.month(of: $0) } ?? false }
+    /// Today is dimmed when today's week (or month) is shown, or the slide in flight ends
+    /// there (review: a click on Today during a slide away was dropped).
+    private var aimsAtToday: Bool {
+        guard let today else { return true }
+        return aim == (isMonth ? MonthGrid.month(of: today) : today.weekStart)
+    }
+    /// The week's Monday (Week) or the month's 1st (Month) shown, or where the slide in
+    /// flight ends.
+    private var aim: LocalDay? { turning ?? (isMonth ? model.boardMonth : shown) }
     /// ‹ stops at the week (or the month) holding the first of the first month with
     /// anything to show.
     private var canGoBack: Bool {
-        guard let firstMonth else { return false }
-        if isMonth { return (model.boardMonth.map { $0 > firstMonth }) ?? false }
-        guard let shown else { return false }
-        return shown > firstMonth.weekStart
+        guard let firstMonth, let aim else { return false }
+        return isMonth ? aim > firstMonth : aim > firstMonth.weekStart
     }
 
     /// Opening: the week (or month) last shown while Clew runs, else today's.
@@ -234,14 +303,29 @@ struct BoardView: View {
     /// week's Monday's month, or the shown month's first week.
     private func show(_ scope: BoardScope) {
         guard scope != model.boardScope, let today else { return }
-        switch scope {
-        case .month:
-            model.boardMonth = MonthGrid.month(of: isTodaysWeek ? today : (shown ?? today))
-        case .week:
-            model.boardWeek = isTodaysMonth ? today.weekStart : (model.boardMonth ?? today).weekStart
+        zoomed {
+            switch scope {
+            case .month:
+                model.boardMonth = MonthGrid.month(of: isTodaysWeek ? today : (shown ?? today))
+            case .week:
+                model.boardWeek = isTodaysMonth ? today.weekStart : (model.boardMonth ?? today).weekStart
+            }
+            model.boardScope = scope
         }
-        model.boardScope = scope
-        read()
+    }
+
+    /// Week ⇄ Month (SPEC "Board": Motion): each day of the shown week moves between its
+    /// column and its month cell while the rest fades; Reduce Motion: a plain fade. A slide
+    /// in flight lands first.
+    private func zoomed(_ change: () -> Void) {
+        landTurn()
+        rolls = false
+        let k = Self.motionScale
+        Self.note(reduceMotion ? "fade" : "zoom")
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.18 * k) : .smooth(duration: 0.4 * k)) {
+            change()
+            read()
+        }
     }
 
     private func read() {
@@ -264,21 +348,105 @@ struct BoardView: View {
         }
     }
 
-    private func go(_ n: Int) {
-        if n < 0, !canGoBack { return }
-        if isMonth {
-            guard let m = model.boardMonth else { return }
-            model.boardMonth = MonthGrid.adding(n, to: m)
-        } else {
-            guard let shown else { return }
-            model.boardWeek = shown.adding(days: 7 * n)
-        }
-        read()
+    private func go(_ n: Int, from drag: CGFloat = 0) {
+        guard let aim, n > 0 || canGoBack else { return }
+        turn(to: isMonth ? MonthGrid.adding(n, to: aim) : aim.adding(days: 7 * n), forward: n > 0, from: drag)
     }
 
     private func goToday() {
-        if isMonth { model.boardMonth = today.map(MonthGrid.month(of:)) } else { model.boardWeek = today?.weekStart }
-        read()
+        guard let today, let aim else { return }
+        let target = isMonth ? MonthGrid.month(of: today) : today.weekStart
+        guard target != aim else { return }
+        turn(to: target, forward: target > aim, from: 0)
+    }
+
+    /// The slide (SPEC "Board": Motion): out toward the side it leaves, the days swapped
+    /// unseen, in from the other side; Reduce Motion: a fade out and in. A click while it
+    /// runs only moves where it ends.
+    private func turn(to target: LocalDay, forward click: Bool, from drag: CGFloat) {
+        // Which way: from what shows, not from where an earlier click aimed (review: ›, ›, ‹
+        // ends a week on, so it comes in from the right and rolls up).
+        let showing = isMonth ? model.boardMonth : shown
+        let forward = showing.map { target == $0 ? click : target > $0 } ?? click
+        turning = target
+        rolls = true
+        sliding = true
+        slideCount += 1
+        let count = slideCount
+        let k = Self.motionScale, calm = reduceMotion, way: CGFloat = forward ? 1 : -1
+        turnTask?.cancel()
+        Self.note(forward ? "out +" : "out -")
+        withAnimation(.easeIn(duration: 0.14 * k)) {
+            shift = calm ? 0 : drag - way * 28
+            fade = 0
+        }
+        turnTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.14 * k))
+            guard !Task.isCancelled, let target = turning else { return }
+            countsDown = !forward
+            if isMonth { model.boardMonth = target } else { model.boardWeek = target }
+            turning = nil
+            read()
+            Self.note("in")
+            withTransaction(Transaction(animation: nil)) { shift = calm ? 0 : way * 28 }
+            // Drawn there first, then in.
+            try? await Task.sleep(for: .seconds(max(0.02, 0.02 * k)))
+            guard !Task.isCancelled else { return }
+            withAnimation(calm ? .easeOut(duration: 0.15 * k) : .smooth(duration: 0.26 * k)) {
+                shift = 0
+                fade = 1
+            }
+            turnTask = nil
+            // Come in: swipes act again (timed, so it can never stay on).
+            try? await Task.sleep(for: .seconds(0.26 * k))
+            if count == slideCount { sliding = false }
+        }
+    }
+
+    /// A slide in flight ends at once (before a zoom).
+    private func landTurn() {
+        turnTask?.cancel()
+        turnTask = nil
+        if let target = turning {
+            if isMonth { model.boardMonth = target } else { model.boardWeek = target }
+            turning = nil
+            read()
+        }
+        shift = 0
+        fade = 1
+        sliding = false
+    }
+
+    /// The swipe (SPEC "Board": Motion): the days follow the fingers (+ to the right), and
+    /// turn once past `swipeTurn`; where ‹ stops they give a little. Reduce Motion: they
+    /// turn without following.
+    private func swiped(_ fingers: CGFloat) {
+        guard !swipeTurned, !swipeIgnored else { return }
+        guard !sliding, turning == nil, dragger.drag == nil else {
+            swipeIgnored = true
+            return
+        }
+        let forward = fingers < 0
+        let wall = !forward && !canGoBack
+        if !wall, abs(fingers) >= Self.swipeTurn {
+            swipeTurned = true
+            go(forward ? 1 : -1, from: reduceMotion ? 0 : shift)
+            return
+        }
+        guard !reduceMotion else { return }
+        let give = (fingers < 0 ? -1 : 1) * min(Self.swipeGive, abs(fingers) * 0.3)
+        withTransaction(Transaction(animation: nil)) { shift = wall ? give : fingers }
+    }
+
+    /// The fingers lifted: unless it turned, the days spring back.
+    private func swipeEnded() {
+        defer {
+            swipeTurned = false
+            swipeIgnored = false
+        }
+        guard !swipeTurned, !swipeIgnored, !sliding, turning == nil, shift != 0 else { return }
+        Self.note("back")
+        withAnimation(.smooth(duration: 0.34 * Self.motionScale)) { shift = 0 }
     }
 
     /// "Dec 14 – 20, 2026", as the system writes a range of days; "December 2026".
@@ -696,6 +864,8 @@ struct BoardMonthGrid: View {
     let days: [BoardDay]
     let part: BoardPart
     let today: LocalDay?
+    /// The zoom's shared days (SPEC "Board": Motion); nil with Reduce Motion.
+    let zoom: Namespace.ID?
     let open: (LocalDay) -> Void
 
     private var rows: [[LocalDay?]] {
@@ -736,6 +906,9 @@ struct BoardMonthGrid: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            // A blank cell is its day too, so a week across the month's edge
+                            // zooms whole.
+                            .modifier(ZoomedDay(day: Self.day(in: row, at: j), space: zoom))
                         }
                     }
                 }
@@ -747,6 +920,13 @@ struct BoardMonthGrid: View {
             .padding(.bottom, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The day at `j` in a row of the grid, the blank cells' too (a row always holds a day).
+    static func day(in row: [LocalDay?], at j: Int) -> LocalDay {
+        if let d = row[j] { return d }
+        let (i, d) = row.enumerated().first { $0.element != nil }.map { ($0.offset, $0.element!) } ?? (0, LocalDay(year: 2000, month: 1, day: 1)!)
+        return d.adding(days: j - i)
     }
 
     /// The short weekday names, Monday first, as the system writes them.
@@ -1125,5 +1305,113 @@ private struct BoardCardBackground: View {
             .fill(Color(nsColor: .controlBackgroundColor))
             .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+    }
+}
+
+/// The zoom (SPEC "Board": Motion): a day's column and its month cell are one, so Week ⇄
+/// Month moves each from one to the other. None with Reduce Motion (a plain fade).
+private struct ZoomedDay: ViewModifier {
+    let day: LocalDay
+    let space: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let space { content.matchedGeometryEffect(id: day, in: space) } else { content }
+    }
+}
+
+/// The Board's swipe (SPEC "Board": Motion): a trackpad's two-finger sideways swipe over the
+/// days, told as it goes (how far the fingers have moved sideways, + to the right) and when
+/// they lift. A mostly upright swipe, a mouse wheel and the swipe's momentum tell nothing
+/// (as the timeline's `SwipeWatch`).
+struct BoardSwipeWatch: NSViewRepresentable {
+    let onMove: (CGFloat) -> Void
+    let onEnd: () -> Void
+
+    func makeNSView(context: Context) -> WatchView {
+        let view = WatchView()
+        view.onMove = onMove
+        view.onEnd = onEnd
+        return view
+    }
+
+    func updateNSView(_ view: WatchView, context: Context) {
+        view.onMove = onMove
+        view.onEnd = onEnd
+    }
+
+    static func dismantleNSView(_ view: WatchView, coordinator: ()) { view.stop() }
+
+    final class WatchView: NSView {
+        var onMove: ((CGFloat) -> Void)?
+        var onEnd: (() -> Void)?
+        private var monitor: Any?
+        private var sideways: CGFloat = 0
+        private var upDown: CGFloat = 0
+        private var following = false
+
+        private var away: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                MainActor.assumeIsolated { self?.handle(event) }
+                return event
+            }
+            // ⌘Tab mid-swipe: its end goes to another app, so it ends here (review).
+            away = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.lift() }
+            }
+        }
+
+        /// The fingers are gone, whatever told it.
+        private func lift() {
+            if following { onEnd?() }
+            following = false
+        }
+
+        private func handle(_ event: NSEvent) {
+            // A trackpad's own swipe only: it has a phase; its momentum does not count.
+            guard let mine = window, event.momentumPhase.isEmpty, !event.phase.isEmpty else { return }
+            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+                if following { onEnd?() }
+                following = false
+                return
+            }
+            if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+                // The last swipe's end never came (review): it ends now.
+                if following { onEnd?() }
+                sideways = 0
+                upDown = 0
+                following = false
+            }
+            // A trackpad's swipe has its window; one made in code has none and a screen
+            // location: it counts while this window shows and the location is on the days.
+            let windowless = event.window == nil
+            guard event.window === mine || (windowless && mine.isVisible) else { return }
+            let inWindow = windowless ? mine.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
+            guard following || bounds.contains(convert(inWindow, from: nil)) else { return }
+            // The fingers' own direction, whatever the natural-scrolling setting.
+            sideways += event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+            upDown += abs(event.scrollingDeltaY)
+            if !following {
+                guard abs(sideways) >= 4, abs(sideways) > 2 * upDown else { return }
+                following = true
+            }
+            onMove?(sideways)
+        }
+
+        /// Only watches: clicks and scrolls go to the days above it.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func stop() {
+            lift()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            if let away { NotificationCenter.default.removeObserver(away) }
+            away = nil
+        }
     }
 }

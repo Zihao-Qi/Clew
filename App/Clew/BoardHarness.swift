@@ -79,6 +79,8 @@ extension Snapshot {
                 window.contentView = NSHostingView(rootView: BoardView(model: model).frame(width: 1180, height: 700))
                 try await focus(window)
                 try await Task.sleep(for: .milliseconds(Int(NSEvent.doubleClickInterval * 1000) + 600))
+                // Quick motion for the other steps; the motion's own steps slow it down.
+                BoardView.motionScale = 0.25
 
                 @MainActor func click(_ p: NSPoint) async throws {
                     try await focus(window)
@@ -829,7 +831,11 @@ extension Snapshot {
                 try await press("boardNext")
                 // Every day of a month: this one's or the next's has more than 28 (review).
                 let nextMonth = MonthGrid.adding(1, to: thisMonth)
-                report("Month: › shows the next month, all its days",
+                // Waited for, not read at once: under load (the mutation runs) it once came late.
+                for _ in 0..<20 where !(model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year)) {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                report("Month: › shows the next month, all its days (\(model.boardMonth.map(String.init(describing:)) ?? "nil"), \(cells().count) cells: \(cells().filter { !$0.hasPrefix("boardCell:\(nextMonth.year)-\(String(format: "%02d", nextMonth.month))") }.prefix(3)))",
                        model.boardMonth == nextMonth && cells().count == LocalDay.daysIn(month: nextMonth.month, year: nextMonth.year))
                 try await press("boardToday")
 
@@ -864,6 +870,158 @@ extension Snapshot {
                 report("Week → Month shows the shown week's month", model.boardMonth == MonthGrid.month(of: away) && away < thisMonth)
                 try await scope(.week)
                 report("Month → Week shows that month's first week", shows(MonthGrid.month(of: away)))
+                // Motion (SPEC "Board": Motion), slowed 8× to look mid-flight. With Reduce Motion
+                // (CI's Mac) every switch is a plain fade: nothing moves, and the swipe does not
+                // follow the fingers.
+                do {
+                    let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                    try await press("boardToday")
+                    try await Task.sleep(for: .milliseconds(600))
+                    BoardView.motionScale = 8
+                    @MainActor func colX(_ d: LocalDay) -> CGFloat? { DebugFrames.frames["boardColumn:\(d)"]?.minX }
+                    @MainActor func near(_ a: CGFloat?, _ b: CGFloat) -> Bool { a.map { abs($0 - b) < 1 } ?? false }
+                    let w0 = model.boardWeek ?? today.weekStart
+                    let x0 = colX(w0) ?? -99  // waited: settled 0.6 s
+                    // ›: the week drifts left and fades, the next comes in from the right.
+                    BoardView.motionLog = []
+                    try await press("boardNext")
+                    let outX = colX(w0)  // waited: mid-slide (out takes 1.1 s at 8×)
+                    var seen: [CGFloat] = []
+                    for _ in 0..<200 {
+                        if let x = colX(w0.adding(days: 7)) { seen.append(x) }
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    try await Task.sleep(for: .milliseconds(1500))
+                    let slid = calm ? near(outX, x0) && seen.allSatisfy { abs($0 - x0) < 1 }
+                                    : near(outX, x0 - 28) && seen.contains { abs($0 - (x0 + 28)) < 1 } && near(seen.last, x0)
+                    report("› slides: out to the left, in from the right; with Reduce Motion a fade (out \(outX ?? -1), in \(seen.first ?? -1), reduce motion \(calm))",
+                           slid && model.boardWeek == w0.adding(days: 7) && near(colX(w0.adding(days: 7)), x0)
+                               && BoardView.motionLog == ["out +", "in"])
+                    // Three quick › never queue: one slide, to the third week.
+                    BoardView.motionLog = []
+                    for _ in 0..<3 { try await press("boardNext") }
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("three quick › end on the third week, in one slide",
+                           model.boardWeek == w0.adding(days: 28) && BoardView.motionLog.filter { $0 == "in" }.count == 1
+                               && BoardView.motionLog.filter { $0 == "out +" }.count == 3)
+                    // Week → Month zooms: the week's days shrink into their row. Month → Week
+                    // grows them back.
+                    let monday = w0.adding(days: 28)
+                    try await scope(.month)
+                    let midCell = DebugFrames.frames["boardCell:\(monday)"]?.height ?? -1  // waited: mid-zoom (3.2 s at 8×)
+                    try await Task.sleep(for: .milliseconds(3500))
+                    let cell = DebugFrames.frames["boardCell:\(monday)"]?.height ?? -1  // waited: settled
+                    report("Week → Month zooms each day of the week into its cell (cell \(midCell) → \(cell), reduce motion \(calm))",
+                           model.boardScope == .month && cell > 0 && (calm ? abs(midCell - cell) < 1 : midCell > cell + 100))
+                    try await scope(.week)
+                    let shownMonday = model.boardWeek ?? today.weekStart
+                    let midColumn = DebugFrames.frames["boardColumn:\(shownMonday)"]?.height ?? -1  // waited: mid-zoom
+                    try await Task.sleep(for: .milliseconds(3500))
+                    let column = DebugFrames.frames["boardColumn:\(shownMonday)"]?.height ?? -1  // waited: settled
+                    report("Month → Week grows them back into the columns (column \(midColumn) → \(column))",
+                           model.boardScope == .week && column > 0 && (calm ? abs(midColumn - column) < 1 : midColumn < column - 100))
+                    // The swipe: the days follow two fingers, spring back when let go early,
+                    // turn past 90 pt, and give a little where ‹ stops.
+                    @MainActor func swipe(_ moves: [Int32], end: Bool, line: Int = #line) async throws {
+                        // Any column of the week on screen: a slide can have just swapped the week,
+                        // whose columns come with the next layout (CI's slower Mac, Reduce Motion on).
+                        var found: CGRect?
+                        for _ in 0..<20 {
+                            let week = turnedWeek()
+                            found = (0..<7).lazy.compactMap { DebugFrames.frames["boardColumn:\(week.adding(days: $0))"] }.first  // waited: polled
+                            if found != nil { break }
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        guard let col = found else {
+                            report("found a column for the swipe at line \(line) (\(DebugFrames.frames.keys.filter { $0.hasPrefix("boardColumn:") }.sorted().prefix(2)))", false)
+                            return
+                        }
+                        let screen = window.convertPoint(toScreen: NSPoint(x: col.maxX + 40, y: window.frame.height - col.midY))
+                        let top = NSScreen.screens.first?.frame.height ?? 0
+                        let phases: [(Int64, Int32)] = moves.enumerated().map { ($0.offset == 0 ? 1 : 2, $0.element) } + (end ? [(4, 0)] : [])
+                        for (phase, dx) in phases {
+                            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                                   wheel1: 0, wheel2: dx, wheel3: 0) else { continue }
+                            cg.location = CGPoint(x: screen.x, y: top - screen.y)
+                            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                            if let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false) }
+                            try await Task.sleep(for: .milliseconds(30))
+                        }
+                        try await Task.sleep(for: .milliseconds(150))
+                    }
+                    @MainActor func turnedWeek() -> LocalDay { model.boardWeek ?? today.weekStart }
+                    try await focus(window)
+                    let w1 = model.boardWeek ?? today.weekStart
+                    let x1 = colX(w1) ?? -99  // waited: settled 3.5 s
+                    BoardView.motionLog = []
+                    try await swipe(Array(repeating: 10, count: 5), end: false)          // fingers 50 pt left
+                    let following = colX(w1)  // waited: the days follow at once, unanimated
+                    try await swipe([], end: true)
+                    try await Task.sleep(for: .milliseconds(3200))
+                    report("a short swipe: the days follow the fingers, then spring back (at \(following ?? -1))",
+                           (calm ? near(following, x1) : near(following, x1 - 50)) && near(colX(w1), x1)
+                               && model.boardWeek == w1 && !BoardView.motionLog.contains("in"))
+                    try await swipe(Array(repeating: 12, count: 9), end: true)          // 108 pt left
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("a swipe past 90 pt turns one week", model.boardWeek == w1.adding(days: 7)
+                           && BoardView.motionLog.filter { $0 == "in" }.count == 1 && near(colX(w1.adding(days: 7)), x1))
+                    // Where ‹ stops: toward earlier days it gives at most 44 pt, and springs back.
+                    let first = (model.boardFirstMonth() ?? today).weekStart
+                    model.boardWeek = first
+                    model.refresh()
+                    try await Task.sleep(for: .milliseconds(800))
+                    let xf = colX(first) ?? -99  // waited: 0.8 s after the read
+                    BoardView.motionLog = []
+                    try await swipe(Array(repeating: -15, count: 8), end: false)        // 120 pt right
+                    let gave = (colX(first) ?? -99) - xf  // waited: the days follow at once
+                    try await swipe([], end: true)
+                    try await Task.sleep(for: .milliseconds(3200))
+                    report("where ‹ stops, a swipe gives a little and springs back (gave \(gave))",
+                           model.boardWeek == first && (calm ? abs(gave) < 1 : gave > 20 && gave <= 44) && near(colX(first), xf))
+                    // A swipe whose end never came (⌘Tab, a lost event) ends with the next one.
+                    try await swipe(Array(repeating: 10, count: 5), end: false)
+                    try await swipe([0], end: true)
+                    try await Task.sleep(for: .milliseconds(3200))
+                    report("a swipe whose end was lost springs back at the next swipe", near(colX(first), xf))
+                    // Today during a slide away from today goes back (review: it stayed dimmed).
+                    try await press("boardToday")
+                    try await Task.sleep(for: .milliseconds(3500))
+                    let home = today.weekStart
+                    BoardView.motionLog = []
+                    try await press("boardNext")
+                    try await press("boardToday")
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("Today during a slide away goes back to today's week",
+                           model.boardWeek == home && BoardView.motionLog.filter { $0 == "in" }.count == 1)
+                    // ›, ›, ‹ ends a week on: it comes in from the right (review).
+                    let xh = colX(home) ?? -99  // waited: settled 3.5 s
+                    var fromRight: [CGFloat] = []
+                    for key in ["boardNext", "boardNext", "boardPrev"] { try await press(key) }
+                    for _ in 0..<150 {
+                        if let x = colX(home.adding(days: 7)) { fromRight.append(x) }
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    try await Task.sleep(for: .milliseconds(2500))
+                    report("›, ›, ‹ quickly: one week on, in from the right",
+                           model.boardWeek == home.adding(days: 7)
+                               && (calm || fromRight.contains { abs($0 - (xh + 28)) < 1 }))
+                    // No swipe acts while a slide comes in, nor one begun during a slide.
+                    let w2 = model.boardWeek ?? home
+                    try await press("boardNext")
+                    try await Task.sleep(for: .milliseconds(900))              // the days swapped, coming in
+                    try await swipe(Array(repeating: 12, count: 9), end: true)
+                    try await Task.sleep(for: .milliseconds(3500))
+                    report("a swipe while a slide comes in does nothing", model.boardWeek == w2.adding(days: 7))
+                    BoardView.motionScale = 2
+                    let w3 = model.boardWeek ?? home
+                    try await press("boardNext")
+                    try await swipe(Array(repeating: 12, count: 40), end: true)  // on past the slide's end
+                    try await Task.sleep(for: .milliseconds(1500))
+                    report("a swipe begun during a slide does nothing, even after it", model.boardWeek == w3.adding(days: 7))
+                    BoardView.motionScale = 0.25
+                    try await press("boardToday")
+                }
 
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
