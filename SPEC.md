@@ -1029,6 +1029,28 @@ stopped daily use, not adding features.
     shown, else the month's first week. VoiceOver reads each cell as its Week head
     ("Today, Wednesday, December 16: 2 of 3 done, Happy"), then what it shows, as a button
     that shows its week.
+  - **Motion (*user*, 2026-12-17; a clickable mock reviewed by the user): switching never
+    jumps.** Each later part below is written here before it is built.
+    - **Week ⇄ Month zooms:** the shown week's seven days grow out of their row of the month
+      into the columns while the rest of the month fades; back to Month they shrink into
+      their row and the other days fade in. A click on a day of the month zooms into its
+      week. About 0.4 s, no bounce.
+    - **‹ ›, Today and the swipe slide:** the shown week (or month) drifts a little toward
+      the side it leaves and fades, and the next comes in from the other side (about 0.4 s in
+      all). In the period only the characters that change roll: up going forward, down going
+      back. Clicks during a slide never queue: it ends on the last one (three quick › show
+      the third week, once).
+    - **The swipe (*user*: "rubber band"):** two fingers sideways on a trackpad over the days.
+      The days follow the fingers; once they have moved 90 pt the week (or month) turns, one
+      per swipe, the next when the fingers move left (as pages move); let go before, and the
+      days spring back. Where ‹ stops, a swipe toward earlier days gives a little (at most
+      44 pt) and springs back. A mostly upright swipe scrolls a column as before; a mouse
+      wheel and the swipe's momentum do nothing (as the timeline's swipe); a card being
+      dragged takes no swipe.
+    - **Reduce Motion** (System Settings): every switch is a short plain fade, and the swipe
+      turns without following the fingers.
+    - Next (written before it is built): the parts glide, the part selector's pill glides,
+      and ticking a task spreads blue ink over its card (*user*).
   - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
     design review):** In Month a click shows the week; Month's lines are only moved and right-clicked
     (steps 5 and after, below). In Week, the
