@@ -28,15 +28,18 @@ Checks:
            AppModel.swift, which holds the diary for the panel.
            (`DayDiary` lives in ClewCore, which those two targets cannot import.)
   layers   ClewDomain depends on nothing and imports only Foundation; ClewCore depends
-           on and imports only ClewDomain (and Foundation), in Package.swift (a literal
-           array only; anything else is reported) and in every source file, any import
-           form (AGENTS.md rule 4).
+           on and imports only ClewDomain (and Foundation), in Package.swift and in every
+           source file, any import form (AGENTS.md rule 4). Package.swift is read only
+           as written names in one literal array; anything else there is reported.
   clock    ClewDomain and ClewCore never read the clock or the time zone themselves:
            no Date()/NSDate(), Date.now or an implicit .now, timeIntervalSinceNow,
            CFAbsoluteTimeGetCurrent, TimeZone/Calendar .current (or implicit), uptime or
-           Swift clocks. They use the injected Clock (`clock.now()`) and zone (AGENTS.md
-           rule 5). Comments and strings are skipped; interpolations are code. Not caught:
-           a typealias of TimeZone/Calendar (rare enough for review).
+           Swift clocks or C time calls; a new Calendar(identifier:) sets its timeZone
+           on the next line. They use the injected Clock (`clock.now()`) and zone
+           (AGENTS.md rule 5). Comments, strings and #/regex/# are skipped;
+           interpolations are code. These catch slips, not code written to dodge them;
+           left to review: typealiases, `.init()` without a written Date type, and bare
+           /regex/ literals (none in Domain or Core), which can confuse the lexer.
 """
 import pathlib
 import re
@@ -305,7 +308,8 @@ def check_diary(files: dict[str, str]) -> list[str]:
 
 # --- layers -----------------------------------------------------------------------
 
-STRING_START = re.compile(r'(#*)("""|")')
+STRING_START = re.compile(r'(#*)("""(?=[ \t]*\n)|")')
+REGEX_START = re.compile(r"(#+)/")
 
 
 def swift_code(text: str, keep_strings: bool = False) -> str:
@@ -335,6 +339,13 @@ def swift_code(text: str, keep_strings: bool = False) -> str:
                     else:
                         j += 1
                 out.append(blank(text[i:j])); i = j; continue
+            r = REGEX_START.match(text, i)
+            if r:   # #/…/# : no comments, strings or interpolation inside
+                j = text.find("/" + r.group(1), r.end())
+                j = n if j < 0 else j + 1 + len(r.group(1))
+                body = text[r.end():j - 1 - len(r.group(1))]
+                out.append(r.group(0) + (body if keep_strings else blank(body)) + text[j - 1 - len(r.group(1)):j])
+                i = j; continue
             m = STRING_START.match(text, i)
             if m:
                 out.append(m.group(0)); i = m.end()
@@ -366,8 +377,12 @@ def swift_code(text: str, keep_strings: bool = False) -> str:
 
 
 LAYERS = {"ClewDomain": set(), "ClewCore": {"ClewDomain"}}
-IMPORT = re.compile(r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private)\s+)*import\s+"
-                    r"(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(\w+)")
+IMPORT = re.compile(r"(?:^|;)[ \t]*(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private)\s+)*import\s+"
+                    r"(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?`?(\w+)", re.MULTILINE)
+
+
+def line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1   # Swift's lines: only \n (and \r\n) end one
 DEPENDENCIES = re.compile(r"\bdependencies\s*:\s*")
 
 
@@ -381,6 +396,8 @@ def package_deps(package: str, name: str) -> tuple[set[str], str | None]:
     for d in DEPENDENCIES.finditer(code_):
         if code_[d.end():d.end() + 1] == "[":
             refs.append((d.end(), balanced(code_, d.end(), "[", "]")))
+    if re.search(r"\.dependencies\b", code_):
+        return set(), "dependencies changed after a declaration (.dependencies)"
     decls = [m for m in re.finditer(r'\.target\s*\(\s*name\s*:\s*"' + re.escape(name) + r'"', text)
              if not any(a <= m.start() < b for a, b in refs)]
     if len(decls) != 1:
@@ -395,7 +412,12 @@ def package_deps(package: str, name: str) -> tuple[set[str], str | None]:
     end = balanced(code_, d.end(), "[", "]")
     if not re.match(r"\s*[,)]", code_[end:]):
         return set(), f"{name}'s dependencies are not a literal array"
-    return set(re.findall(r'"([^"]+)"', text[d.end():end])), None
+    array = text[d.end() + 1:end - 1]
+    rest = re.sub(r'\s*(?:"[^"\n]*"|\.(?:target|byName)\s*\(\s*name\s*:\s*"[^"\n]*"\s*\)'
+                  r'|\.product\s*\(\s*name\s*:\s*"[^"\n]*"\s*,\s*package\s*:\s*"[^"\n]*"\s*\))\s*(?:,|$)', "", array)
+    if rest.strip():
+        return set(), f"{name}'s dependencies hold something other than names ({rest.strip()[:40]})"
+    return set(re.findall(r'"([^"]+)"', array)), None
 
 
 def check_layers(files: dict[str, str]) -> list[str]:
@@ -413,11 +435,10 @@ def check_layers(files: dict[str, str]) -> list[str]:
         for path, text in files.items():
             if not (path.startswith(f"Sources/{target}/") and path.endswith(".swift")):
                 continue
-            for line_no, line in enumerate(swift_code(text).splitlines(), 1):
-                for statement in line.split(";"):
-                    m = IMPORT.match(statement)
-                    if m and m.group(1) not in allowed | {"Foundation"}:
-                        found.append(f"{path}:{line_no}: {target} imports {m.group(1)} (AGENTS.md rule 4)")
+            code_ = swift_code(text)
+            for m in IMPORT.finditer(code_):
+                if m.group(1) not in allowed | {"Foundation"}:
+                    found.append(f"{path}:{line_of(code_, m.start(1))}: {target} imports {m.group(1)} (AGENTS.md rule 4)")
     return found
 
 
@@ -425,11 +446,15 @@ def check_layers(files: dict[str, str]) -> list[str]:
 
 # An implicit member (`= .now`, `(.current`) is one not after a name, `)`, `]`, `?` or `!`.
 IMPLICIT = r"(?<![\w)\]?!])\."
-CLOCK = re.compile(r"\b(?:NS)?Date\s*(?:\.init\s*)?\(\s*\)|\bDate\.now\b|" + IMPLICIT + r"now\b"
-                   r"|\btimeIntervalSinceNow\b|\bDate\.timeIntervalSinceReferenceDate\b|\bCFAbsoluteTimeGetCurrent\b"
+CLOCK = re.compile(r"\b(?:NS)?Date\s*(?:\.init\s*)?\(\s*\)|\bDate\s*=\s*\.init\s*\(\s*\)|\bDate\.now\b|" + IMPLICIT + r"now\b"
+                   r"|\btimeIntervalSinceNow\b|\b(?:NS)?Date\.timeIntervalSinceReferenceDate\b|\bCFAbsoluteTimeGetCurrent\b"
+                   r"|\b(?:time|gettimeofday|clock_gettime|mach_absolute_time|mach_continuous_time)\s*\("
                    r"|\b(?:NS)?(?:TimeZone|Calendar)\.(?:current|autoupdatingCurrent|local|system|default)\b"
                    r"|" + IMPLICIT + r"(?:current|autoupdatingCurrent)\b"
-                   r"|\bsystemUptime\b|\bDispatchTime\.now\b|\b(?:Continuous|Suspending)Clock\b")
+                   r"|\bsystemUptime\b|\bDispatch(?:Wall)?Time\.now\b|\b(?:Continuous|Suspending)Clock\b")
+
+
+NEW_CALENDAR = re.compile(r"(?:\bvar\s+\w+\s*=\s*|\b)(?<!\.)Calendar\s*\(\s*identifier\b")
 
 
 def check_clock(files: dict[str, str]) -> list[str]:
@@ -437,10 +462,15 @@ def check_clock(files: dict[str, str]) -> list[str]:
     for path, text in files.items():
         if not (path.startswith(("Sources/ClewDomain/", "Sources/ClewCore/")) and path.endswith(".swift")):
             continue
-        for line_no, line in enumerate(swift_code(text).splitlines(), 1):
-            for m in CLOCK.finditer(line):
-                found.append(f"{path}:{line_no}: reads the clock or time zone ({m.group(0).strip()}); "
-                             "use the injected Clock and zone (AGENTS.md rule 5)")
+        code_ = swift_code(text)
+        for m in CLOCK.finditer(code_):
+            found.append(f"{path}:{line_of(code_, m.start())}: reads the clock or time zone ({' '.join(m.group(0).split())}); "
+                         "use the injected Clock and zone (AGENTS.md rule 5)")
+        for m in NEW_CALENDAR.finditer(code_):
+            if not re.match(r"var\s+(\w+)\s*=\s*Calendar\s*\(\s*identifier\s*:[^()]*(?:\([^()]*\))?[^()]*\)[ \t]*\n\s*\1\.timeZone\s*=",
+                            code_[m.start():]):
+                found.append(f"{path}:{line_of(code_, m.start())}: a new Calendar keeps this Mac's zone until its "
+                             "timeZone is set: `var c = Calendar(identifier:)`, then `c.timeZone = zone` on the next line (AGENTS.md rule 5)")
     return found
 
 
@@ -603,7 +633,16 @@ def self_test() -> int:
         ("layers spaced colon", check_layers({"Package.swift": pkg.replace('name: "ClewDomain")',
                                               'name: "ClewDomain", dependencies : ["ClewAI"])')}), ["['ClewAI']"]),
         ("layers core product", check_layers({"Package.swift": pkg.replace('dependencies: ["ClewDomain"]',
-            'dependencies: [\n    "ClewDomain",\n    .product(name: "GRDB", package: "GRDB.swift"),\n  ]')}), ["GRDB"]),
+            'dependencies: [\n    "ClewDomain",\n    .product(name: "Collections", package: "swift-collections"),\n  ]')}),
+         ["depends on ['Collections', 'swift-collections']"]),
+        ("layers target reference", check_layers({"Package.swift": pkg.replace('name: "ClewDomain")',
+            'name: "ClewDomain", dependencies: [.target(name: "ClewAI")])')}), ["depends on ['ClewAI']"]),
+        ("layers a name in a variable", check_layers({"Package.swift": pkg.replace('dependencies: ["ClewDomain"]',
+            'dependencies: ["ClewDomain", ai]')}), ["something other than names (ai)"]),
+        ("layers a product named by a variable", check_layers({"Package.swift": pkg.replace('dependencies: ["ClewDomain"]',
+            'dependencies: ["ClewDomain", .product(name: grdb, package: "GRDB.swift")]')}), ["something other than names"]),
+        ("layers appended later", check_layers({"Package.swift": pkg + 'package.targets[0].dependencies.append("ClewAI")\n'}),
+         ["(.dependencies)", "(.dependencies)"]),
         ("layers by name", check_layers({"Package.swift": pkg.replace('dependencies: ["ClewDomain"]',
             'dependencies: [.target(name: "ClewDomain"), .byName(name: "ClewAI")]')}), ["['ClewAI']"]),
         ("layers a reference is not the declaration", check_layers({"Package.swift":
@@ -636,6 +675,10 @@ def self_test() -> int:
         ("layers every kind", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "\n".join(
             f"import {k} AppKit.X" for k in ["class", "enum", "protocol", "func", "var", "let", "typealias"])}),
          ["imports AppKit"] * 7),
+        ("layers module on the next line", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift":
+                                                         "import Foundation\nimport\n  AppKit"}), ["A.swift:3: ClewDomain imports AppKit"]),
+        ("layers backticked module", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "import `AppKit`"}),
+         ["imports AppKit"]),
         ("layers two on a line", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift": "import Foundation; import AppKit"}),
          ["imports AppKit"]),
         ("layers comment before the module", check_layers({"Package.swift": pkg, "Sources/ClewDomain/A.swift":
@@ -646,6 +689,24 @@ def self_test() -> int:
         ("clock Date()", check_clock({"Sources/ClewDomain/A.swift": "let t = Date()"}), ["Date()"]),
         ("clock Date.init()", check_clock({"Sources/ClewDomain/A.swift": "let t = Date.init()"}), ["Date.init()"]),
         ("clock NSDate()", check_clock({"Sources/ClewDomain/A.swift": "let t = NSDate()"}), ["NSDate()"]),
+        ("clock Date( on two lines", check_clock({"Sources/ClewDomain/A.swift": "let t = Date(\n)"}), ["A.swift:1: reads the clock or time zone (Date( )"]),
+        ("clock implicit init", check_clock({"Sources/ClewDomain/A.swift": "let t: Date = .init()"}), ["Date = .init()"]),
+        ("clock NS reference date", check_clock({"Sources/ClewCore/A.swift": "let s = NSDate.timeIntervalSinceReferenceDate"}),
+         ["NSDate.timeIntervalSinceReferenceDate"]),
+        ("clock C time", check_clock({"Sources/ClewCore/A.swift": "let t = time(nil)"}), ["time("]),
+        ("clock C gettimeofday", check_clock({"Sources/ClewCore/A.swift": "gettimeofday(&tv, nil)"}), ["gettimeofday("]),
+        ("clock C clock_gettime", check_clock({"Sources/ClewCore/A.swift": "clock_gettime(CLOCK_REALTIME, &ts)"}), ["clock_gettime("]),
+        ("clock mach absolute", check_clock({"Sources/ClewCore/A.swift": "let t = mach_absolute_time()"}), ["mach_absolute_time("]),
+        ("clock mach continuous", check_clock({"Sources/ClewCore/A.swift": "let t = mach_continuous_time()"}), ["mach_continuous_time("]),
+        ("clock wall time", check_clock({"Sources/ClewCore/A.swift": "let t = DispatchWallTime.now()"}), ["DispatchWallTime.now"]),
+        ("clock new calendar, zone set", check_clock({"Sources/ClewDomain/A.swift":
+            "var calendar = Calendar(identifier: .gregorian)\n    calendar.timeZone = zone"}), 0),
+        ("clock new calendar, zone later", check_clock({"Sources/ClewDomain/A.swift":
+            "var calendar = Calendar(identifier: .gregorian)\nlet x = 1\ncalendar.timeZone = zone"}), ["A.swift:1: a new Calendar"]),
+        ("clock new calendar, another's zone", check_clock({"Sources/ClewDomain/A.swift":
+            "var calendar = Calendar(identifier: .gregorian)\nother.timeZone = zone"}), ["a new Calendar"]),
+        ("clock new calendar, let", check_clock({"Sources/ClewDomain/A.swift":
+            "let z = Calendar(identifier: .gregorian).timeZone"}), ["a new Calendar"]),
         ("clock Date.now", check_clock({"Sources/ClewCore/A.swift": "if y > Date.now {"}), ["Date.now"]),
         ("clock implicit now", check_clock({"Sources/ClewCore/A.swift": "let d: Date = .now"}), [".now"]),
         ("clock since now", check_clock({"Sources/ClewCore/A.swift": "let d = Date(timeIntervalSinceNow: -60)"}),
@@ -671,6 +732,11 @@ def self_test() -> int:
         ("clock in an interpolation", check_clock({"Sources/ClewCore/A.swift": 'let s = "at \\(Date())"'}), ["Date()"]),
         ("clock after a // in a string", check_clock({"Sources/ClewCore/A.swift": 'let sep = "//"; let d = Date()'}), ["Date()"]),
         ("clock after a raw string", check_clock({"Sources/ClewCore/A.swift": 'let r = #"a"b"#; let d = Date()'}), ["Date()"]),
+        ("clock after a one-quote raw string", check_clock({"Sources/ClewCore/A.swift": 'let q = #"""#; let d = Date()'}), ["Date()"]),
+        ("clock after a regex literal", check_clock({"Sources/ClewCore/A.swift": 'let r = #/https?://x/#; let d = Date()'}), ["Date()"]),
+        ("clock in a regex literal", check_clock({"Sources/ClewCore/A.swift": 'let r = #/Date()/#'}), 0),
+        ("clock quote in a regex literal", check_clock({"Sources/ClewCore/A.swift": 'let r = #/"/#; let s = "Date()"'}), 0),
+        ("clock after a form feed", check_clock({"Sources/ClewCore/A.swift": "let a = 1\n\x0c let d = Date()"}), ["A.swift:2:"]),
         ("clock injected", check_clock({"Sources/ClewCore/A.swift": "let now = clock.now()\nlet z = zones.current()\n"
                                         "let d = Date(timeIntervalSince1970: 0)\nself.now = now\nlet x = a?.now\n"
                                         "let y = f().now\nlet w = xs[0].now\nlet v = a!.now"}), 0),
