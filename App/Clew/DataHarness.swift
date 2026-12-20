@@ -19,7 +19,7 @@ extension Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             AppModel.foldDefaults = UserDefaults(suiteName: "clew-data-test")!
-            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt", "backupPrunePending"] { AppModel.foldDefaults.removeObject(forKey: key) }
+            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt", "backupPrunePending", "backupSavePending"] { AppModel.foldDefaults.removeObject(forKey: key) }
             var failures = 0
             var lostFront = false
             var number = 0
@@ -264,7 +264,8 @@ extension Snapshot {
                        && !fm.fileExists(atPath: locked2.path))
 
                 // 6. Today's copy already there (the day went back): a save failure stays,
-                // an unreadable-folder one goes once the folder reads.
+                // also behind an unreadable-folder one since; an unreadable-folder one alone
+                // goes once the folder reads; a save that works clears a save failure.
                 let saved = try make("saved", ["E"])
                 let savedStore = try SQLiteStore.open(at: saved, copyBeforeUpdate: nil)
                 let savedDay = Clew(store: savedStore, clock: SystemClock(), zones: SystemTimeZone()).currentDay()
@@ -272,13 +273,45 @@ extension Snapshot {
                 try savedStore.close()
                 struct Why: Error {}
                 AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: "backupFailure")
+                AppModel.foldDefaults.set(true, forKey: "backupSavePending")
                 let notSaved = AppModel(databaseAt: saved, notify: false)
                 try await Task.sleep(for: .milliseconds(800))
                 report("a save failure isn't cleared without a save", notSaved.backupFailure?.kind == .couldNotSave)
                 AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.folderUnreadable, Why())), forKey: "backupFailure")
+                let masked = AppModel(databaseAt: saved, notify: false)
+                try await Task.sleep(for: .milliseconds(800))
+                report("nor behind an unreadable folder since", masked.backupFailure != nil)
+                AppModel.foldDefaults.removeObject(forKey: "backupSavePending")
                 let readable = AppModel(databaseAt: saved, notify: false)
                 try await waitFor { readable.backupFailure == nil }
-                report("an unreadable folder is cleared once it reads", readable.backupFailure == nil)
+                report("an unreadable folder alone is cleared once it reads", readable.backupFailure == nil)
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: "backupFailure")
+                AppModel.foldDefaults.set(true, forKey: "backupSavePending")
+                try fm.removeItem(at: Backups(databaseURL: saved).directory)   // so a new copy is made
+                let savesNow = AppModel(databaseAt: saved, notify: false)
+                try await waitFor { savesNow.backupFailure == nil }
+                report("a save that works clears a save failure", savesNow.backupFailure == nil
+                       && AppModel.foldDefaults.object(forKey: "backupSavePending") == nil)
+
+                // 7. A real save failure (a read-only Backups folder), then today's copy there
+                // by another way (the day went back): the save is still owed.
+                let unsaved = try make("unsaved", ["F"])
+                let unsavedBackups = Backups(databaseURL: unsaved)
+                try fm.createDirectory(at: unsavedBackups.directory, withIntermediateDirectories: true)
+                try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: unsavedBackups.directory.path)
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: unsavedBackups.directory.path) }
+                let cantSave = AppModel(databaseAt: unsaved, notify: false)
+                try await waitFor { cantSave.backupFailure != nil }
+                report("a copy that can't be saved is told apart", cantSave.backupFailure?.kind == .couldNotSave)
+                let unsavedStore = try SQLiteStore.open(at: unsaved, copyBeforeUpdate: nil)
+                let unsavedDay = Clew(store: unsavedStore, clock: SystemClock(), zones: SystemTimeZone()).currentDay()
+                try unsavedStore.close()
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: unsavedBackups.directory.path)
+                try Data("old".utf8).write(to: unsavedBackups.directory.appendingPathComponent("clew-\(unsavedDay).backup"))
+                try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: unsavedBackups.directory.path)
+                cantSave.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("and still owed when today's copy is there another way", cantSave.backupFailure != nil)
             } catch {
                 report("ran without error: \(error)", false)
             }

@@ -483,19 +483,20 @@ final class AppModel {
 
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
     /// says so once a day (SPEC 12). Kept on this Mac, outside the data.
-    /// `made`: a new copy saved and old ones pruned. Otherwise the folder was read
-    /// (today's copy exists), and `prunedAgain` says a pending prune worked; neither
-    /// proves a copy can be saved, so a save failure stays (GPT review).
+    /// What is still owed is kept per Mac: a save (a copy failed to save) until a new
+    /// copy is made, a prune until pruning works. A warning goes only when the folder was
+    /// read (no failure this time) and nothing is owed, so no other failure in between
+    /// can hide one still owed (GPT review).
     func recordBackup(failure: BackupFailure?, made: Bool, prunedAgain: Bool, today: LocalDay) {
-        if prunedAgain || made { Self.foldDefaults.removeObject(forKey: Self.prunePendingKey) }
-        if failure?.kind == .couldNotPrune { Self.foldDefaults.set(true, forKey: Self.prunePendingKey) }
-        let fixed: Bool
-        switch backupFailure?.kind {
-        case _ where made: fixed = true
-        case .couldNotPrune?: fixed = prunedAgain
-        case .folderUnreadable?: fixed = !Self.foldDefaults.bool(forKey: Self.prunePendingKey)
-        case .couldNotSave?, nil: fixed = false
-        }
+        // Nothing failed now or before: nothing to record or clear (what is owed is only
+        // ever set with a failure on record).
+        guard failure != nil || backupFailure != nil else { return }
+        let d = Self.foldDefaults
+        if made { d.removeObject(forKey: Self.savePendingKey) }
+        if made || prunedAgain { d.removeObject(forKey: Self.prunePendingKey) }
+        if failure?.kind == .couldNotSave { d.set(true, forKey: Self.savePendingKey) }
+        if failure?.kind == .couldNotPrune { d.set(true, forKey: Self.prunePendingKey) }
+        let fixed = failure == nil && !d.bool(forKey: Self.savePendingKey) && !d.bool(forKey: Self.prunePendingKey)
         if let failure {
             backupFailedAt = Date()
             Self.foldDefaults.set(backupFailedAt, forKey: Self.backupFailedAtKey)   // a relaunch waits too
@@ -520,6 +521,7 @@ final class AppModel {
     private static let backupNoticeKey = "backupFailureNoticedOn"
     private static let backupFailedAtKey = "backupFailedAt"
     private static let prunePendingKey = "backupPrunePending"
+    private static let savePendingKey = "backupSavePending"
     private static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
     private static func loadBackupFailure() -> BackupFailure? {
         foldDefaults.data(forKey: backupFailureKey).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }

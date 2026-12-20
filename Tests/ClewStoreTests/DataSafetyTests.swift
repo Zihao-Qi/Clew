@@ -266,6 +266,18 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try store.close()
     }
 
+    @Test func theDailyPruneLeavesOldUpdateCopies() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        try box.backups.updateCopy(from: store.writer, today: day("2025-01-01"), applied: 18, target: 19)
+        // Nine older weeks (the rotation keeps eight), then today.
+        for week in 0..<9 { try box.backups.backUpIfNeeded(store, today: day("2026-09-01").adding(days: 7 * week)) }
+        try box.backups.backUpIfNeeded(store, today: day("2026-12-20"))
+        #expect(box.updateCopies().map(\.day) == [day("2025-01-01")])
+        try store.close()
+    }
+
     // MARK: Recovery when the data won't open
 
     @Test func recoveryBringsABackupBackAndKeepsTheFilesThatWouldntOpen() throws {

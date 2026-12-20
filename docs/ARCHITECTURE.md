@@ -1001,7 +1001,10 @@ evidence-integrity rules.
   unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
   shows it in Settings › Data until a backup succeeds, says so in the menu once a day,
   and tries again after 10 minutes (the time is kept, so a relaunch waits too), not at
-  every refresh; after "could not prune" it prunes again, as today's copy exists.
+  every refresh. What is still owed is kept per Mac too: a save (until a new copy is
+  made) and a prune (until pruning works; retried once today's copy exists). The
+  warning goes only when the folder reads and nothing is owed, so a later failure of
+  another kind can't hide one.
 - **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
   without migrating. A database with a migration this build doesn't know
   (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a
