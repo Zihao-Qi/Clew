@@ -1,0 +1,214 @@
+#if DEBUG
+import AppKit
+import ClewCore
+import ClewDomain
+import ClewStore
+import SQLite3
+import SwiftUI
+
+extension Snapshot {
+    /// `CLEW_DATA_TEST=1`: data safety (SPEC 12) through the app model, on temporary
+    /// databases (never the user's). Data that won't open shows what failed and the
+    /// backups in the menu; Restore then Replace (real clicks) brings one back, keeps the
+    /// file that wouldn't open and leaves a working model. Data from a newer Clew is
+    /// refused and left alone. A failed copy before an update leaves the data unmigrated
+    /// until Try again succeeds. A failed daily backup is shown, told once a day in the
+    /// menu, and cleared by the next backup that works.
+    /// `CLEW_DATA_RENDER=1` also prints the error screen as PNG, for a visual review.
+    static func startDataTest() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            AppModel.foldDefaults = UserDefaults(suiteName: "clew-data-test")!
+            for key in ["backupFailure", "backupFailureNoticedOn"] { AppModel.foldDefaults.removeObject(forKey: key) }
+            var failures = 0
+            var lostFront = false
+            var number = 0
+            @MainActor func report(_ name: String, _ ok: Bool) {
+                if !ok { failures += 1 }
+                print(ok ? "PASS" : "FAIL", name, !ok && lostFront ? "(another app took the front during the run)" : "")
+                fflush(stdout)
+            }
+            @MainActor func waitFor(_ ok: () -> Bool) async throws {
+                for _ in 0..<40 where !ok() { try await Task.sleep(for: .milliseconds(100)) }
+            }
+            let fm = FileManager.default
+            let root = fm.temporaryDirectory.appendingPathComponent("clew-data-test-\(UUID().uuidString)")
+            defer { try? fm.removeItem(at: root) }
+            /// A database at today's schema with these tasks, closed; with a daily backup
+            /// if asked.
+            func make(_ name: String, _ titles: [String], backup: Bool = false) throws -> URL {
+                let url = root.appendingPathComponent(name).appendingPathComponent("clew.sqlite")
+                let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+                let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
+                for t in titles { _ = try clew.addItem(NewItem(title: t, shape: .habit(.daily))) }
+                if backup { try Backups(databaseURL: url).backUpIfNeeded(store, today: LocalDay(string: "2026-12-01")!) }
+                try store.close()
+                return url
+            }
+            func sql(_ url: URL, _ text: String) {
+                var db: OpaquePointer?
+                guard sqlite3_open(url.path, &db) == SQLITE_OK else { return }
+                sqlite3_exec(db, text, nil, nil, nil)
+                sqlite3_close(db)
+            }
+            func applied(_ url: URL) -> [String] {
+                var db: OpaquePointer?
+                var out: [String] = []
+                guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [] }
+                var st: OpaquePointer?
+                sqlite3_prepare_v2(db, "SELECT identifier FROM grdb_migrations", -1, &st, nil)
+                while sqlite3_step(st) == SQLITE_ROW { out.append(String(cString: sqlite3_column_text(st, 0))) }
+                sqlite3_finalize(st)
+                sqlite3_close(db)
+                return out
+            }
+            @MainActor func titles(_ model: AppModel) -> [String] { (model.today?.rows ?? []).map(\.item.title).sorted() }
+            do {
+                // 1. Data that won't open, then a recovery from the menu.
+                let url = try make("damaged", ["Water plants"], backup: true)
+                let junk = Data(repeating: 0x41, count: 8192)
+                for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: url.path + suffix) }
+                try junk.write(to: url)
+                let model = AppModel(databaseAt: url, notify: false)
+                if case .cannotOpen = model.dataTrouble?.reason {
+                    report("data that won't open says so instead of showing the list", true)
+                } else {
+                    report("data that won't open says so instead of showing the list", false)
+                }
+                let window = NSWindow(contentRect: NSRect(x: -10_000, y: -7_000, width: 340, height: 420),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+                window.contentView = NSHostingView(rootView: RootView(model: model)
+                    .frame(width: 340, height: 420, alignment: .top))
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                let backup = model.troubleBackups().first?.url.lastPathComponent ?? "none"
+                @MainActor func frame(_ key: String) -> CGRect? { DebugFrames.frames[key] }
+                try await waitFor { frame("troubleRestore:\(backup)") != nil }
+                report("the menu lists the backup with Restore", frame("troubleRestore:\(backup)") != nil
+                       && frame("troubleExplanation") != nil)
+                if ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil {
+                    try await renderData(window)
+                    exit(0)
+                }
+                @MainActor func press(_ key: String) async throws {
+                    guard let r = frame(key) else { report("found \(key)", false); return }
+                    for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
+                        lostFront = true
+                        NSApp.activate(ignoringOtherApps: true)
+                        window.makeKeyAndOrderFront(nil)
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    let p = NSPoint(x: r.midX, y: window.frame.height - r.midY)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        number += 1
+                        NSApp.postEvent(NSEvent.mouseEvent(with: type, location: p, modifierFlags: [],
+                                                           timestamp: ProcessInfo.processInfo.systemUptime,
+                                                           windowNumber: window.windowNumber, context: nil,
+                                                           eventNumber: number, clickCount: 1,
+                                                           pressure: type == .leftMouseDown ? 1 : 0)!, atStart: false)
+                        if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
+                    }
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+                try await press("troubleRestore:\(backup)")
+                report("Restore asks before replacing anything", frame("troubleReplace:\(backup)") != nil
+                       && model.dataTrouble != nil)
+                try await press("troubleReplace:\(backup)")
+                try await waitFor { model.dataTrouble == nil }
+                report("Replace brings the backup back and the list returns",
+                       model.dataTrouble == nil && titles(model) == ["Water plants"])
+                let kept = (try? fm.contentsOfDirectory(at: Backups(databaseURL: url).unopenedDirectory,
+                                                       includingPropertiesForKeys: nil)) ?? []
+                report("the file that wouldn't open is kept",
+                       kept.count == 1 && (try? Data(contentsOf: kept[0].appendingPathComponent("clew.sqlite"))) == junk)
+                _ = model.add(NewItem(title: "Call mum", shape: .habit(.daily)))
+                report("the recovered data takes a change", titles(model) == ["Call mum", "Water plants"])
+                window.orderOut(nil)
+
+                // 2. Data from a newer Clew: refused, nothing changed, nothing copied.
+                let newer = try make("newer", ["A"])
+                sql(newer, "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')")
+                let before = try Data(contentsOf: newer)
+                let refused = AppModel(databaseAt: newer, notify: false)
+                report("data from a newer Clew is refused", refused.dataTrouble?.reason == .newerVersion)
+                report("and left as it was, with no copy",
+                       (try? Data(contentsOf: newer)) == before
+                       && !Backups(databaseURL: newer).list().contains { $0.kind == .beforeUpdate })
+
+                // 3. An update whose copy fails: not migrated until Try again works.
+                let old = try make("update", ["B"])
+                sql(old, "DROP TABLE dayDiary; DELETE FROM grdb_migrations WHERE identifier = 'v19-day-diaries'")
+                let backups = Backups(databaseURL: old)
+                try Data("in the way".utf8).write(to: backups.directory)
+                let blocked = AppModel(databaseAt: old, notify: false)
+                if case .updateCopyFailed = blocked.dataTrouble?.reason {
+                    report("a copy that fails before an update says so", true)
+                } else {
+                    report("a copy that fails before an update says so", false)
+                }
+                report("and the data isn't migrated", !applied(old).contains("v19-day-diaries"))
+                try fm.removeItem(at: backups.directory)
+                blocked.tryAgain()
+                report("Try again copies, then migrates",
+                       blocked.dataTrouble == nil && applied(old).contains("v19-day-diaries")
+                       && backups.list().contains { $0.kind == .beforeUpdate } && titles(blocked) == ["B"])
+
+                // 4. A daily backup that fails: shown until one works, told once a day.
+                AppModel.backupRetryDelay = 0
+                defer { AppModel.backupRetryDelay = 600 }
+                let daily = try make("daily", ["C"])
+                let dailyBackups = Backups(databaseURL: daily)
+                try Data("in the way".utf8).write(to: dailyBackups.directory)
+                let noisy = AppModel(databaseAt: daily, notify: false)
+                try await waitFor { noisy.backupFailure != nil }
+                report("a failed backup is recorded, with the step that failed",
+                       noisy.backupFailure?.kind == .folderUnreadable
+                       && AppModel.foldDefaults.data(forKey: "backupFailure") != nil)
+                report("the menu says so", noisy.notice?.contains("backup") == true)
+                let settings = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
+                                        styleMask: [.titled], backing: .buffered, defer: false)
+                settings.contentView = NSHostingView(rootView: SettingsView(model: noisy, pane: .data))
+                settings.orderFront(nil)
+                try await waitFor { frame("backupFailure") != nil }
+                report("Settings › Data shows it", frame("backupFailure") != nil)
+                noisy.notice = nil
+                noisy.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("once a day, not at every refresh", noisy.notice == nil && noisy.backupFailure != nil)
+                try fm.removeItem(at: dailyBackups.directory)
+                noisy.refresh()
+                try await waitFor { noisy.backupFailure == nil }
+                report("a backup that works clears it",
+                       noisy.backupFailure == nil && AppModel.foldDefaults.data(forKey: "backupFailure") == nil
+                       && dailyBackups.list().contains { $0.kind == .daily })
+                try await waitFor { frame("backupFailure") == nil }
+                report("and Settings › Data stops showing it", frame("backupFailure") == nil)
+                settings.orderOut(nil)
+            } catch {
+                report("ran without error: \(error)", false)
+            }
+            print(failures == 0 ? "data check passed" : "data check: \(failures) failed")
+            exit(failures == 0 ? 0 : 1)
+        }
+    }
+
+    /// `CLEW_DATA_RENDER=1`: the menu's error screen, light then dark, as PNG.
+    @MainActor private static func renderData(_ w: NSWindow) async throws {
+        guard let v = w.contentView else { return }
+        for look in [NSAppearance.Name.aqua, .darkAqua] {
+            w.appearance = NSAppearance(named: look)
+            v.wantsLayer = true
+            v.effectiveAppearance.performAsCurrentDrawingAppearance {
+                v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            guard let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: bitmap)
+            if let png = bitmap.representation(using: .png, properties: [:]) {
+                print("PNG data-trouble-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
+                fflush(stdout)
+            }
+        }
+    }
+}
+#endif

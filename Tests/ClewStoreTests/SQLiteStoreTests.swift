@@ -186,10 +186,10 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         let url = dir.appendingPathComponent("clew.sqlite")
         let item = sampleItem()
         do {
-            let store = try SQLiteStore.open(at: url)
+            let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
             try store.write { try $0.insert(item) }
         }
-        let reopened = try SQLiteStore.open(at: url)
+        let reopened = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
         #expect(try reopened.read { try $0.item(id: item.id) } == item)
     }
 }

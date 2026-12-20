@@ -31,8 +31,18 @@ DARUMA = "CLEW_DARUMA_TEST"
 MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 FEELING = "CLEW_FEELING_TEST"
 BOARD = "CLEW_BOARD_TEST"
+DATA = "CLEW_DATA_TEST"
 
 M = [
+    # Data safety (SPEC 12)
+    ("Data trouble not shown", A + "ClewApp.swift", "if let trouble = model.dataTrouble {", "if let trouble = model.dataTrouble, false {", DATA),
+    ("Data recovery doesn't reopen", A + "AppModel.swift", "        tryAgain()\n        return nil\n", "        return nil\n", DATA),
+    ("Data Try again does nothing", A + "AppModel.swift", "        guard clew == nil else { return }\n        reopen?()\n", "        guard clew == nil else { return }\n", DATA),
+    ("Data Restore without asking", A + "DataTroubleView.swift", "Button(\"Restore\") { confirming = entry }", "Button(\"Restore\") { message = model.recover(entry); reload() }", DATA),
+    ("Data backup failure not recorded", A + "AppModel.swift", "                self?.recordBackup(failure: failure, made: made, today: today)\n", "", DATA),
+    ("Data backup notice every refresh", A + "AppModel.swift", "if Self.foldDefaults.string(forKey: Self.backupNoticeKey) != today.description {", "if true {", DATA),
+    ("Data backup failure never cleared", A + "AppModel.swift", "        } else if made {\n            backupFailedAt = nil", "        } else if false {\n            backupFailedAt = nil", DATA),
+    ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",
      "                tick: UUID? = nil) {\n        guard isReady else { return }\n", "                tick: UUID? = nil) {\n", AI),

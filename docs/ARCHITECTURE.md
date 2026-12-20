@@ -997,6 +997,31 @@ evidence-integrity rules.
   chosen file is read: never by the daily pass, as one may be picked in Restore while it
   runs. A future-dated safety copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a single-file journal and
   LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
+  A failed daily backup throws `BackupFailure` (could not save, could not prune, folder
+  unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
+  shows it in Settings › Data until a backup succeeds, says so in the menu once a day,
+  and tries again after 10 minutes, not at every refresh.
+- **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
+  without migrating. A database with a migration this build doesn't know
+  (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), untouched. One with
+  migrations applied and more to run is first copied from the un-migrated pool
+  (`clew-<day>-before-update-NNN-from-<applied>.backup`); if that fails nothing migrates
+  (`StoreOpenError.updateCopyFailed`). No second copy is made while the newest has the
+  same applied count (a launch that fails to migrate wrote nothing else), so repeated
+  failed launches never push out the first; a partial migration makes one more. Update
+  copies have their own rotation (as safety copies: newest 3, the last 7 days, at most
+  10), never counted as daily or safety copies.
+- **Recovery when the data won't open.** The menu shows `DataTroubleView`: what failed,
+  the backups, Restore (asks first), Try again, Show in Finder. `Backups.recover` needs no
+  open store: it unpacks the backup to `clew.sqlite.recovering`, checks it, refuses a
+  newer one and migrates it on its own; then writes the marker `clew.sqlite.recovery`
+  naming a new folder `Backups/Unopened/<day>-<id>/`, moves the current files (with
+  -wal/-shm) there, moves the backup in and removes the marker. Clew never deletes
+  `Unopened`. `SQLiteStore.open` first finishes an interrupted recovery: with the
+  candidate still there, the originals go back; without it, the swap was done and only
+  the marker goes. After a recovery the app opens the data the way launch does
+  (notifications, observation, browser, AI, shortcuts). A Restore whose reopen fails
+  shows the same screen.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
   (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup
   and verifies it (`PRAGMA integrity_check` and Clew's tables), pauses imports (waiting

@@ -1,0 +1,334 @@
+import ClewCore
+import ClewDomain
+@testable import ClewStore
+import Foundation
+import GRDB
+import Testing
+
+/// SPEC 12 (data safety): the copy before an update, refusing a newer database,
+/// recovery when the data won't open, and failed backups that say why.
+private func day(_ s: String) -> LocalDay { LocalDay(string: s)! }
+
+private struct Box {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-safety-\(UUID().uuidString)")
+    var db: URL { dir.appendingPathComponent("clew.sqlite") }
+    var backups: Backups { Backups(databaseURL: db) }
+
+    func clew(_ store: SQLiteStore) -> Clew {
+        struct C: ClewDomain.Clock { func now() -> Date { Date(timeIntervalSince1970: 1_800_000_000) } }
+        struct Z: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "UTC")! } }
+        return Clew(store: store, clock: C(), zones: Z())
+    }
+
+    /// A database at today's schema holding the given task titles, closed.
+    func make(_ titles: [String]) throws {
+        let store = try SQLiteStore.open(at: db, copyBeforeUpdate: nil)
+        for t in titles { _ = try clew(store).addItem(NewItem(title: t, shape: .habit(.daily))) }
+        try store.close()
+    }
+
+    func titles(at url: URL) throws -> [String] {
+        let q = try DatabaseQueue(path: url.path)
+        defer { try? q.close() }
+        return try q.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") }
+    }
+
+    /// An unpacked copy of a backup file, to look inside.
+    func unpacked(_ entry: Backups.Entry) throws -> URL {
+        let url = dir.appendingPathComponent("look-\(UUID().uuidString).sqlite")
+        try Backups.decompress(try Data(contentsOf: entry.url)).write(to: url)
+        return url
+    }
+
+    func applied(at url: URL) throws -> Set<String> {
+        let q = try DatabaseQueue(path: url.path)
+        defer { try? q.close() }
+        return try q.read { try String.fetchSet($0, sql: "SELECT identifier FROM grdb_migrations") }
+    }
+
+    func updateCopies() -> [Backups.Entry] { backups.list().filter { $0.kind == .beforeUpdate } }
+
+    /// The file can't be opened as a database (and has no side files).
+    func damage() throws {
+        for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: db.path + suffix) }
+        try Data(repeating: 0x41, count: 8192).write(to: db)
+    }
+}
+
+/// Today's migrations plus more: the database then has migrations still to run.
+private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
+    var m = Schema.migrator
+    for (name, works) in extra {
+        m.registerMigration(name) { db in
+            guard works else { throw DatabaseError(resultCode: .SQLITE_ERROR, message: "made to fail") }
+            try db.create(table: name.replacingOccurrences(of: "-", with: "_")) { t in t.column("x", .integer) }
+        }
+    }
+    return m
+}
+
+@Suite struct DataSafetyTests {
+    // MARK: The copy before an update
+
+    @Test func anUpdateCopyHoldsTheDataAsItWasBeforeMigrating() throws {
+        let box = Box()
+        try box.make(["A", "B"])
+        let known = try box.applied(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"),
+                                         migrator: migrator(adding: [("zz-new", true)]))
+        try store.close()
+        let copy = try #require(box.updateCopies().first)
+        #expect(copy.day == day("2026-12-20") && box.updateCopies().count == 1)
+        let inside = try box.unpacked(copy)
+        #expect(try box.applied(at: inside) == known)                    // the old schema
+        #expect(try box.titles(at: inside) == ["A", "B"])                // and its rows
+        #expect(try box.applied(at: box.db) == known.union(["zz-new"]))  // the live one migrated
+    }
+
+    @Test func noUpdateCopyForANewOrUpToDateDatabase() throws {
+        let box = Box()
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))   // new: nothing to save
+        try store.close()
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))       // up to date
+        try store.close()
+        #expect(box.updateCopies().isEmpty)
+    }
+
+    @Test func aFailedUpdateCopyMigratesNothing() throws {
+        let box = Box()
+        try box.make(["A"])
+        let known = try box.applied(at: box.db)
+        try Data("in the way".utf8).write(to: box.backups.directory)     // Backups can't be a folder
+        #expect(throws: StoreOpenError.self) {
+            try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"),
+                                 migrator: migrator(adding: [("zz-new", true)]))
+        }
+        #expect(try box.applied(at: box.db) == known)                    // not migrated
+    }
+
+    @Test func aDatabaseFromANewerClewIsRefusedAndLeftAlone() throws {
+        let box = Box()
+        try box.make(["A"])
+        let q = try DatabaseQueue(path: box.db.path)
+        try q.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        try q.close()
+        let before = try box.applied(at: box.db)
+        #expect(throws: StoreOpenError.newerVersion) {
+            try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"),
+                                 migrator: migrator(adding: [("zz-new", true)]))
+        }
+        #expect(try box.applied(at: box.db) == before)                   // nothing migrated
+        #expect(box.updateCopies().isEmpty)                              // nor copied
+    }
+
+    @Test func repeatedFailingLaunchesKeepTheFirstUpdateCopy() throws {
+        let box = Box()
+        try box.make(["A"])
+        let failing = migrator(adding: [("zz-fails", false)])
+        for _ in 0..<12 {
+            #expect(throws: (any Error).self) {
+                try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"), migrator: failing)
+            }
+        }
+        let copies = box.updateCopies()
+        #expect(copies.count == 1 && Backups.safetyNumber(copies[0].url) == 1)
+    }
+
+    @Test func aPartialMigrationMakesASecondCopyAndKeepsTheFirst() throws {
+        let box = Box()
+        try box.make(["A"])
+        let known = try box.applied(at: box.db)
+        let halfway = migrator(adding: [("zz-works", true), ("zz-fails", false)])
+        for _ in 0..<2 {
+            #expect(throws: (any Error).self) {
+                try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"), migrator: halfway)
+            }
+        }
+        let copies = box.updateCopies().sorted { Backups.safetyNumber($0.url) < Backups.safetyNumber($1.url) }
+        #expect(copies.count == 2)
+        #expect(try box.applied(at: box.unpacked(copies[0])) == known)                         // before the update
+        #expect(try box.applied(at: box.unpacked(copies[1])) == known.union(["zz-works"]))     // the half-way state
+    }
+
+    @Test func updateCopiesHaveTheirOwnRotation() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        try box.backups.safetyCopy(store, today: day("2026-12-20"))
+        for applied in 1...12 { try box.backups.updateCopy(from: store.writer, today: day("2026-12-20"), applied: applied) }
+        let numbers = Set(box.updateCopies().map { Backups.safetyNumber($0.url) })
+        #expect(numbers == Set(3...12))                                         // at most 10, the newest
+        #expect(box.backups.list().filter(\.isSafetyCopy).count == 1)           // a restore's copy untouched
+        #expect(try box.backups.backUpIfNeeded(store, today: day("2026-12-20")) != nil)   // today's daily still made
+        try store.close()
+    }
+
+    // MARK: Recovery when the data won't open
+
+    @Test func recoveryBringsABackupBackAndKeepsTheFilesThatWouldntOpen() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        try box.damage()
+        try Data("side".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20")) }
+        try box.backups.recover(backup, today: day("2026-12-20"))
+        let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
+        #expect(try reopened.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
+        try reopened.close()
+        let kept = try FileManager.default.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil)
+        #expect(kept.count == 1)
+        let folder = try #require(kept.first)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite")) == Data(repeating: 0x41, count: 8192))
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("clew.sqlite-wal").path))
+    }
+
+    @Test func twoRecoveriesInARowKeepBothSetsOfFiles() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        for _ in 0..<2 {
+            try box.damage()
+            try box.backups.recover(backup, today: day("2026-12-20"))
+        }
+        let kept = try FileManager.default.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil)
+        #expect(kept.count == 2)
+        for folder in kept { #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("clew.sqlite").path)) }
+    }
+
+    @Test func recoveryMigratesTheBackupFirstAndChangesNothingIfThatFails() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        try box.damage()
+        #expect(throws: (any Error).self) {
+            try box.backups.recover(backup, today: day("2026-12-20"), migrator: migrator(adding: [("zz-fails", false)]))
+        }
+        #expect(try Data(contentsOf: box.db) == Data(repeating: 0x41, count: 8192))       // untouched
+        #expect(!FileManager.default.fileExists(atPath: box.backups.unopenedDirectory.path))
+        try box.backups.recover(backup, today: day("2026-12-20"), migrator: migrator(adding: [("zz-new", true)]))
+        #expect(try box.applied(at: box.db).contains("zz-new"))                           // migrated before the swap
+    }
+
+    @Test func aDamagedOrNewerBackupIsRefusedAndNothingChanges() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.writer.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        let newer = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-20")))
+        try store.close()
+        try box.damage()
+        try Data("not compressed".utf8).write(to: backup.url)
+        #expect(throws: BackupError.damaged) { try box.backups.recover(backup, today: day("2026-12-21")) }
+        #expect(throws: BackupError.newerVersion) { try box.backups.recover(newer, today: day("2026-12-21")) }
+        #expect(try Data(contentsOf: box.db) == Data(repeating: 0x41, count: 8192))
+        #expect(!FileManager.default.fileExists(atPath: box.backups.unopenedDirectory.path))
+    }
+
+    @Test func aRecoveryStoppedBeforeTheSwapIsUndoneAtTheNextOpen() throws {
+        let box = Box()
+        try box.make(["Original"])
+        let fm = FileManager.default
+        // The state after the original was moved aside, before the backup was moved in.
+        let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
+        try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
+        try Data("half-made".utf8).write(to: box.backups.recoveringURL)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Original"])
+        try store.close()
+        #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
+        #expect(!fm.fileExists(atPath: box.backups.recoveringURL.path))
+        #expect(!fm.fileExists(atPath: folder.path))                     // emptied, so removed
+    }
+
+    @Test func aRecoveryStoppedAfterTheSwapIsKeptAtTheNextOpen() throws {
+        let box = Box()
+        try box.make(["Recovered"])
+        let fm = FileManager.default
+        let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 0x41, count: 8192).write(to: folder.appendingPathComponent("clew.sqlite"))
+        try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Recovered"])
+        try store.close()
+        #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
+        #expect(fm.fileExists(atPath: folder.appendingPathComponent("clew.sqlite").path))   // the unopened file stays
+    }
+
+    @Test func aRestoreOfABackupFromANewerClewIsRefusedBeforeAnythingChanges() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        try store.writer.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        let newer = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.writer.write { try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v99-from-the-future'") }
+        #expect(throws: BackupError.newerVersion) {
+            try box.backups.stageRestore(newer, current: store, today: day("2026-12-20")) {}
+        }
+        #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))   // nothing staged
+        #expect(box.backups.list().filter(\.isSafetyCopy).isEmpty)                              // nor copied
+        try store.close()
+    }
+
+    // MARK: Failed backups say why
+
+    @Test func aBackupFolderThatCantBeReadIsReported() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        try Data("in the way".utf8).write(to: box.backups.directory)
+        #expect(throws: BackupFailure.self) { try box.backups.backUpIfNeeded(store, today: day("2026-12-20")) }
+        do { try box.backups.backUpIfNeeded(store, today: day("2026-12-20")) } catch let f as BackupFailure {
+            #expect(f.kind == .folderUnreadable)
+        }
+        try store.close()
+    }
+
+    @Test func aBackupThatCantBeWrittenIsReported() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let fm = FileManager.default
+        try fm.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: box.backups.directory.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path) }
+        var kind: BackupFailure.Kind?
+        do { try box.backups.backUpIfNeeded(store, today: day("2026-12-20")) } catch let f as BackupFailure { kind = f.kind }
+        #expect(kind == .couldNotSave)
+        try store.close()
+    }
+
+    @Test func oldBackupsThatCantBeRemovedAreReported() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let fm = FileManager.default
+        // Eight weekly copies the retention keeps, and an older one past them that can't
+        // be deleted: a folder holding a read-only folder with a file in it.
+        try fm.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
+        for week in 1...8 {
+            try Data("w".utf8).write(to: box.backups.directory.appendingPathComponent("clew-\(day("2025-01-01").adding(days: 7 * week)).backup"))
+        }
+        let old = box.backups.directory.appendingPathComponent("clew-2025-01-01.backup", isDirectory: true)
+        let locked = old.appendingPathComponent("locked", isDirectory: true)
+        try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: locked.appendingPathComponent("f"))
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        var kind: BackupFailure.Kind?
+        do { try box.backups.backUpIfNeeded(store, today: day("2026-12-20")) } catch let f as BackupFailure { kind = f.kind }
+        #expect(kind == .couldNotPrune)
+        #expect(box.backups.list().contains { $0.day == day("2026-12-20") && $0.kind == .daily })   // today's was made
+        try store.close()
+    }
+}

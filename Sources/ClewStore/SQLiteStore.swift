@@ -8,19 +8,57 @@ public enum StoreError: Error, Equatable {
 }
 
 /// The GRDB implementation of `ClewStore`. One process owns the database (ADR-1).
+/// Why the database didn't open, when Clew itself refused (SPEC 12).
+public enum StoreOpenError: Error, Equatable {
+    /// Written by a newer Clew: it has applied migrations this build doesn't know.
+    /// Nothing was changed.
+    case newerVersion
+    /// The copy before an update couldn't be made, so the data wasn't changed.
+    case updateCopyFailed(String)
+}
+
 public final class SQLiteStore: ClewStore {
     let writer: any DatabaseWriter
 
     /// Opens (creating if needed) the database at `url` in WAL mode and migrates it.
     /// A staged restore is applied first, before any connection is open (ARCHITECTURE §7).
-    public static func open(at url: URL) throws -> SQLiteStore {
+    /// Opens (and migrates) the database at `url`. With `copyBeforeUpdate`, a database
+    /// that has data and migrations still to run is first copied into Backups as it is
+    /// (SPEC 12); if that copy fails, nothing is migrated (`StoreOpenError.updateCopyFailed`).
+    /// A database written by a newer Clew is refused before anything touches it
+    /// (`StoreOpenError.newerVersion`). Pass nil only where the data is known to be a
+    /// copy already (just restored from a backup).
+    public static func open(at url: URL, copyBeforeUpdate day: LocalDay?) throws -> SQLiteStore {
+        try open(at: url, copyBeforeUpdate: day, migrator: Schema.migrator)
+    }
+
+    static func open(at url: URL, copyBeforeUpdate day: LocalDay?, migrator: DatabaseMigrator) throws -> SQLiteStore {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Backups.finishInterruptedRecovery(databaseURL: url)
         do {
             try Backups.applyPendingRestore(databaseURL: url)
         } catch BackupError.damaged {
             // The staged copy was bad and has been discarded; the current data stays.
         }
-        return try SQLiteStore(writer: DatabasePool(path: url.path))
+        let pool = try DatabasePool(path: url.path)
+        do {
+            let (superseded, applied, done) = try pool.read { db in
+                (try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db).count,
+                 try migrator.hasCompletedMigrations(db))
+            }
+            if superseded { throw StoreOpenError.newerVersion }
+            if let day, applied > 0, !done {
+                do {
+                    try Backups(databaseURL: url).updateCopy(from: pool, today: day, applied: applied)
+                } catch {
+                    throw StoreOpenError.updateCopyFailed((error as NSError).localizedDescription)
+                }
+            }
+            return try SQLiteStore(writer: pool, migrator: migrator)
+        } catch {
+            try? pool.close()
+            throw error
+        }
     }
 
     /// Closes every connection. The store cannot be used afterwards; a restore swaps the
@@ -35,9 +73,9 @@ public final class SQLiteStore: ClewStore {
         try SQLiteStore(writer: DatabaseQueue())
     }
 
-    init(writer: any DatabaseWriter) throws {
+    init(writer: any DatabaseWriter, migrator: DatabaseMigrator = Schema.migrator) throws {
         self.writer = writer
-        try Schema.migrator.migrate(writer)
+        try migrator.migrate(writer)
     }
 
     public func read<T>(_ body: (any StoreReader) throws -> T) throws -> T {
