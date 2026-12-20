@@ -119,7 +119,9 @@ struct ClewApp: App {
             Snapshot.startFeelingTest()
             return
         }
-        if ProcessInfo.processInfo.environment["CLEW_DATA_TEST"] != nil {
+        // The render alone runs the check too, never the real app (GPT review).
+        if ProcessInfo.processInfo.environment["CLEW_DATA_TEST"] != nil
+            || ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startDataTest()
             return

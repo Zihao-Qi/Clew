@@ -45,6 +45,8 @@ M = [
     ("Data retry not throttled", A + "AppModel.swift", "        if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }\n", "", DATA),
     ("Data retry time not kept", A + "AppModel.swift", "        backupFailedAt = Self.foldDefaults.object(forKey: Self.backupFailedAtKey) as? Date\n", "", DATA),
     ("Data prune not retried", A + "AppModel.swift", "if failure == nil, !made, retryPrune {", "if false {", DATA),
+    ("Data retry at once", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 0", DATA),
+    ("Data notice kept after it works", A + "AppModel.swift", "            if notice == Self.backupNotice { notice = nil }", "", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",

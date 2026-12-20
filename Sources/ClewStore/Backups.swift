@@ -155,9 +155,12 @@ public final class Backups: Sendable {
         let n = (copies.map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
         let url = try backUp(reader, name: String(format: "clew-%@-before-update-%03d-from-%d-to-%d.backup",
                                                   today.description, n, applied, target))
-        let first = list().filter { $0.kind == .beforeUpdate && Self.targetCount($0.url) == target }
-            .min { Self.safetyNumber($0.url) < Self.safetyNumber($1.url) }
-        pruneCopies(.beforeUpdate, today: today, keeping: first?.url.lastPathComponent)
+        // Pruned only when the first copy for this update is known: a listing that failed
+        // here must not leave it unprotected (GPT review).
+        if let first = (try? listing())?.filter({ $0.kind == .beforeUpdate && Self.targetCount($0.url) == target })
+            .min(by: { Self.safetyNumber($0.url) < Self.safetyNumber($1.url) }) {
+            pruneCopies(.beforeUpdate, today: today, keeping: first.url.lastPathComponent)
+        }
         return url
     }
 
@@ -289,9 +292,6 @@ public final class Backups: Sendable {
         let fm = FileManager.default
         try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
         if fm.fileExists(atPath: recoveringURL.path) { try fm.removeItem(at: recoveringURL) }
-        // A restore staged earlier and never applied would replace this one at the next
-        // open: the choice made now wins (GPT review).
-        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: recoveringURL, options: .atomic)
         do {
@@ -309,6 +309,9 @@ public final class Backups: Sendable {
             try? fm.removeItem(at: recoveringURL)
             throw error
         }
+        // A restore staged earlier and never applied would replace this one at the next
+        // open: the choice made now wins (GPT review). Only once this backup passed.
+        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let folder = unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -322,14 +325,19 @@ public final class Backups: Sendable {
             try fm.moveItem(at: recoveringURL, to: databaseURL)
             try fm.removeItem(at: recoveryMarkerURL)
         } catch {
-            try? Self.finishInterruptedRecovery(databaseURL: databaseURL)   // put the originals back now
+            try? Self.finishInterruptedRecovery(databaseURL: databaseURL)   // settle it now
             throw error
         }
     }
 
-    /// At open, before anything else: a recovery that stopped part-way is put right. If
-    /// the backup hadn't been moved in yet, the original files go back where they were
-    /// (the attempt is undone); if it had, the swap was done and only the marker is left.
+    /// At open, before anything else: a recovery that stopped part-way is settled. The
+    /// candidate was checked and migrated before the marker was written, so a swap that
+    /// had begun is finished, never undone: undoing would need the kept files back, and
+    /// a folder that can't be read then would leave no data at all (GPT review). The
+    /// main file moves first, so with it still in place nothing had moved yet and the
+    /// candidate is dropped. Otherwise side files still in place (-wal, -shm) join the
+    /// kept ones first, never left beside the backup, and then the backup moves in. If
+    /// that can't be done, this throws and nothing else is touched.
     static func finishInterruptedRecovery(databaseURL: URL) throws {
         let fm = FileManager.default
         let marker = databaseURL.appendingPathExtension("recovery")
@@ -337,24 +345,41 @@ public final class Backups: Sendable {
         let recovering = databaseURL.appendingPathExtension("recovering")
         if fm.fileExists(atPath: recovering.path) {
             let folder = URL(fileURLWithPath: try String(contentsOf: marker, encoding: .utf8), isDirectory: true)
-            for suffix in ["", "-wal", "-shm"] {
-                let kept = folder.appendingPathComponent(databaseURL.lastPathComponent + suffix)
-                let place = URL(fileURLWithPath: databaseURL.path + suffix)
-                if fm.fileExists(atPath: kept.path), !fm.fileExists(atPath: place.path) {
-                    try fm.moveItem(at: kept, to: place)
+            if fm.fileExists(atPath: databaseURL.path) {
+                try fm.removeItem(at: recovering)
+                if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
+            } else {
+                for suffix in ["-wal", "-shm"] {
+                    let place = URL(fileURLWithPath: databaseURL.path + suffix)
+                    if fm.fileExists(atPath: place.path) {
+                        try fm.moveItem(at: place, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
+                    }
                 }
+                try fm.moveItem(at: recovering, to: databaseURL)
             }
-            if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
-            try fm.removeItem(at: recovering)
         }
         try fm.removeItem(at: marker)
     }
 
     /// The file has a migration applied that this Clew doesn't know.
+    /// Read only: closing a writable connection can checkpoint a WAL left by that newer
+    /// Clew into the file (GPT review). A WAL-mode file without its -shm can't be opened
+    /// that way (SQLITE_CANTOPEN), so then a plain connection reads it:
+    /// refusing to open the data would be worse, and a newer Clew's unsaved WAL with its
+    /// -shm gone is the only case it can't keep apart.
     static func isFromANewerClew(_ url: URL, migrator: DatabaseMigrator) throws -> Bool {
-        let queue = try DatabaseQueue(path: url.path)
-        defer { try? queue.close() }
-        return try queue.read { try migrator.hasBeenSuperseded($0) }
+        func check(readonly: Bool) throws -> Bool {
+            var config = Configuration()
+            config.readonly = readonly
+            let queue = try DatabaseQueue(path: url.path, configuration: config)
+            defer { try? queue.close() }
+            return try queue.read { try migrator.hasBeenSuperseded($0) }
+        }
+        do {
+            return try check(readonly: true)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
+            return try check(readonly: false)
+        }
     }
 
     static func isHealthyClewDatabase(_ url: URL) -> Bool {

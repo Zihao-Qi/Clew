@@ -41,13 +41,11 @@ public final class SQLiteStore: ClewStore {
         } catch BackupError.damaged {
             // The staged copy was bad and has been discarded; the current data stays.
         }
-        // Checked on a plain connection first: setting up a pool can write (WAL mode),
+        // Checked on a read-only connection first: setting up a pool can write (WAL mode),
         // and data from a newer Clew must not be written at all (GPT review).
-        if FileManager.default.fileExists(atPath: url.path) {
-            let probe = try DatabaseQueue(path: url.path)
-            let superseded = try probe.read { try migrator.hasBeenSuperseded($0) }
-            try probe.close()
-            if superseded { throw StoreOpenError.newerVersion }
+        if FileManager.default.fileExists(atPath: url.path),
+           try Backups.isFromANewerClew(url, migrator: migrator) {
+            throw StoreOpenError.newerVersion
         }
         let pool = try DatabasePool(path: url.path)
         do {

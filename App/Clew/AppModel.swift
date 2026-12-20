@@ -490,13 +490,14 @@ final class AppModel {
             Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: Self.backupFailureKey)
             if Self.foldDefaults.string(forKey: Self.backupNoticeKey) != today.description {
                 Self.foldDefaults.set(today.description, forKey: Self.backupNoticeKey)
-                notice = String(localized: "Today's backup failed. Settings › Data says why.")
+                notice = Self.backupNotice
             }
         } else if made {
             backupFailedAt = nil
             backupFailure = nil
             Self.foldDefaults.removeObject(forKey: Self.backupFailureKey)
             Self.foldDefaults.removeObject(forKey: Self.backupFailedAtKey)
+            if notice == Self.backupNotice { notice = nil }   // not told after it works (GPT review)
         }
     }
     /// Seconds before a failed backup is tried again (the data check sets 0).
@@ -504,6 +505,7 @@ final class AppModel {
     private static let backupFailureKey = "backupFailure"
     private static let backupNoticeKey = "backupFailureNoticedOn"
     private static let backupFailedAtKey = "backupFailedAt"
+    private static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
     private static func loadBackupFailure() -> BackupFailure? {
         foldDefaults.data(forKey: backupFailureKey).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
     }

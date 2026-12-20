@@ -46,6 +46,14 @@ private struct Box {
         return try q.read { try String.fetchSet($0, sql: "SELECT identifier FROM grdb_migrations") }
     }
 
+    /// Everything in the main file, so it can be copied alone.
+    func checkpoint() throws {
+        let q = try DatabaseQueue(path: db.path)
+        try q.writeWithoutTransaction { try $0.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)") }
+        try q.close()
+        for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: db.path + suffix) }
+    }
+
     func updateCopies() -> [Backups.Entry] { backups.list().filter { $0.kind == .beforeUpdate } }
 
     /// The file can't be opened as a database (and has no side files).
@@ -123,6 +131,38 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         let after = try DatabaseQueue(path: box.db.path)
         #expect(try after.read { try Int.fetchOne($0, sql: "PRAGMA schema_version") } == cookie)   // nor its schema touched
         try after.close()
+    }
+
+    @Test func aNewerClewsUncheckpointedWALIsLeftAlone() throws {
+        // A newer Clew stopped with committed writes still in its WAL.
+        let box = Box()
+        let other = Box()
+        try other.make(["A"])
+        let pool = try DatabasePool(path: other.db.path)
+        try pool.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        try FileManager.default.createDirectory(at: box.dir, withIntermediateDirectories: true)
+        for suffix in ["", "-wal", "-shm"] {
+            try FileManager.default.copyItem(atPath: other.db.path + suffix, toPath: box.db.path + suffix)
+        }
+        try pool.close()
+        let main = try Data(contentsOf: box.db)
+        let wal = try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal"))
+        #expect(!wal.isEmpty)
+        #expect(throws: StoreOpenError.newerVersion) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20")) }
+        #expect(try Data(contentsOf: box.db) == main)                    // not checkpointed into the file
+        #expect(try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")) == wal)
+    }
+
+    @Test func aWALDatabaseWithoutItsSideFilesStillOpens() throws {
+        let box = Box()
+        let other = Box()
+        try other.make(["A"])
+        try FileManager.default.createDirectory(at: box.dir, withIntermediateDirectories: true)
+        try other.checkpoint()
+        try FileManager.default.copyItem(at: other.db, to: box.db)        // the main file alone
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
+        try store.close()
     }
 
     @Test func repeatedFailingLaunchesKeepTheFirstUpdateCopy() throws {
@@ -237,6 +277,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try box.damage()
         try Data("side".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
         #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20")) }
+        try Data("shared".utf8).write(to: URL(fileURLWithPath: box.db.path + "-shm"))
         try box.backups.recover(backup, today: day("2026-12-20"))
         let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
         #expect(try reopened.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
@@ -245,7 +286,8 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(kept.count == 1)
         let folder = try #require(kept.first)
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite")) == Data(repeating: 0x41, count: 8192))
-        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("clew.sqlite-wal").path))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-wal")) == Data("side".utf8))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-shm")) == Data("shared".utf8))
     }
 
     @Test func twoRecoveriesInARowKeepBothSetsOfFiles() throws {
@@ -311,6 +353,20 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try reopened.close()
     }
 
+    @Test func aRefusedRecoveryKeepsAStagedRestore() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let older = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-18")))
+        try store.writer.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        let newer = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.writer.write { try $0.execute(sql: "DELETE FROM grdb_migrations WHERE identifier = 'v99-from-the-future'") }
+        try box.backups.stageRestore(older, current: store, today: day("2026-12-20")) {}
+        try store.close()
+        #expect(throws: BackupError.newerVersion) { try box.backups.recover(newer, today: day("2026-12-20")) }
+        #expect(FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
+    }
+
     @Test func aWellCompressedFileThatIsntClewsIsNotRecovered() throws {
         let box = Box()
         try box.make(["A"])
@@ -326,22 +382,68 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(try Data(contentsOf: box.db) == Data(repeating: 0x41, count: 8192))
     }
 
-    @Test func aRecoveryStoppedBeforeTheSwapIsUndoneAtTheNextOpen() throws {
+    /// A checked backup at the recovery's candidate place, made by another box.
+    private func candidate(_ box: Box, titled title: String) throws {
+        let other = Box()
+        try other.make([title])
+        try other.checkpoint()
+        try FileManager.default.copyItem(at: other.db, to: box.backups.recoveringURL)
+    }
+
+    @Test func aRecoveryStoppedMidSwapIsFinishedAtTheNextOpen() throws {
+        let box = Box()
+        try box.make(["Original"])
+        try box.checkpoint()                                             // its data in the main file
+        let fm = FileManager.default
+        // The main file moved aside, its -wal not yet, the backup not yet moved in.
+        let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try candidate(box, titled: "Recovered")
+        try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
+        try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
+        try Data("left behind".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Recovered"])
+        try store.close()
+        #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
+        #expect(!fm.fileExists(atPath: box.backups.recoveringURL.path))
+        let look = box.dir.appendingPathComponent("look.sqlite")                       // without the junk -wal
+        try fm.copyItem(at: folder.appendingPathComponent("clew.sqlite"), to: look)
+        #expect(try box.titles(at: look) == ["Original"])                                     // kept
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-wal")) == Data("left behind".utf8))
+    }
+
+    @Test func aRecoveryStoppedBeforeAnythingMovedKeepsTheData() throws {
         let box = Box()
         try box.make(["Original"])
         let fm = FileManager.default
-        // The state after the original was moved aside, before the backup was moved in.
         let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try candidate(box, titled: "Recovered")
         try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
-        try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
-        try Data("half-made".utf8).write(to: box.backups.recoveringURL)
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Original"])
         try store.close()
         #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
         #expect(!fm.fileExists(atPath: box.backups.recoveringURL.path))
-        #expect(!fm.fileExists(atPath: folder.path))                     // emptied, so removed
+        #expect(!fm.fileExists(atPath: folder.path))                     // empty, so removed
+    }
+
+    @Test func aRecoveryThatCantBeFinishedNeverStartsEmpty() throws {
+        let box = Box()
+        try box.make(["Original"])
+        let fm = FileManager.default
+        let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try candidate(box, titled: "Recovered")
+        try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
+        try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
+        try Data("left behind".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)   // the -wal can't join it
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(!fm.fileExists(atPath: box.db.path))                     // no empty database made
+        #expect(fm.fileExists(atPath: box.backups.recoveryMarkerURL.path) && fm.fileExists(atPath: box.backups.recoveringURL.path))
     }
 
     @Test func aRecoveryStoppedAfterTheSwapIsKeptAtTheNextOpen() throws {

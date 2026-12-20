@@ -154,7 +154,7 @@ extension Snapshot {
                        && backups.list().contains { $0.kind == .beforeUpdate } && titles(blocked) == ["B"])
 
                 // 4. A daily backup that fails: shown until one works, told once a day.
-                AppModel.backupRetryDelay = 0
+                // The retry wait as shipped first, then none (the check can't wait 10 minutes).
                 defer { AppModel.backupRetryDelay = 600 }
                 let daily = try make("daily", ["C"])
                 let dailyBackups = Backups(databaseURL: daily)
@@ -171,12 +171,7 @@ extension Snapshot {
                 settings.orderFront(nil)
                 try await waitFor { frame("backupFailure") != nil }
                 report("Settings › Data shows it", frame("backupFailure") != nil)
-                noisy.notice = nil
-                noisy.refresh()
-                try await Task.sleep(for: .milliseconds(800))
-                report("once a day, not at every refresh", noisy.notice == nil && noisy.backupFailure != nil)
                 try fm.removeItem(at: dailyBackups.directory)
-                AppModel.backupRetryDelay = 600
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("not tried again within ten minutes",
@@ -186,6 +181,12 @@ extension Snapshot {
                 report("nor after a relaunch",
                        relaunched.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
                 AppModel.backupRetryDelay = 0
+                try Data("in the way".utf8).write(to: dailyBackups.directory)
+                noisy.notice = nil
+                noisy.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("once a day, not at every failure", noisy.notice == nil && noisy.backupFailure != nil)
+                try fm.removeItem(at: dailyBackups.directory)
                 noisy.refresh()
                 try await waitFor { noisy.backupFailure == nil }
                 report("a backup that works clears it",
@@ -208,14 +209,17 @@ extension Snapshot {
                 try Data("x".utf8).write(to: locked.appendingPathComponent("f"))
                 try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
                 defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+                AppModel.foldDefaults.removeObject(forKey: "backupFailureNoticedOn")   // as on a new day
                 let stuck = AppModel(databaseAt: pruned, notify: false)
                 try await waitFor { stuck.backupFailure != nil }
-                report("old backups that couldn't be removed are told apart", stuck.backupFailure?.kind == .couldNotPrune)
+                report("old backups that couldn't be removed are told apart",
+                       stuck.backupFailure?.kind == .couldNotPrune && stuck.notice != nil)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
                 stuck.refresh()
                 try await waitFor { stuck.backupFailure == nil }
                 report("removing them again the same day clears it", stuck.backupFailure == nil
                        && !fm.fileExists(atPath: locked.path))
+                report("and the menu no longer says it failed", stuck.notice == nil)
             } catch {
                 report("ran without error: \(error)", false)
             }

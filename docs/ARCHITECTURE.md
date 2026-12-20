@@ -1004,8 +1004,10 @@ evidence-integrity rules.
   every refresh; after "could not prune" it prunes again, as today's copy exists.
 - **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
   without migrating. A database with a migration this build doesn't know
-  (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a plain
-  `DatabaseQueue` before the pool opens (setting up a pool can write). One with
+  (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a
+  read-only `DatabaseQueue` before the pool opens (setting up a pool can write, and
+  closing a writable connection can checkpoint that Clew's WAL); a WAL file without its
+  -shm can't be opened read-only (SQLITE_CANTOPEN) and is read on a plain connection. One with
   migrations applied and more to run is first copied from the un-migrated pool
   (`clew-<day>-before-update-NNN-from-<applied>-to-<target>.backup`), at every such
   launch (the data may have changed in between, e.g. back in an older Clew); if that
@@ -1021,9 +1023,13 @@ evidence-integrity rules.
   made now wins); then writes the marker `clew.sqlite.recovery`
   naming a new folder `Backups/Unopened/<day>-<id>/`, moves the current files (with
   -wal/-shm) there, moves the backup in and removes the marker. Clew never deletes
-  `Unopened`. `SQLiteStore.open` first finishes an interrupted recovery: with the
-  candidate still there, the originals go back; without it, the swap was done and only
-  the marker goes. After a recovery the app opens the data the way launch does
+  `Unopened`. `SQLiteStore.open` first settles an interrupted recovery, never undoing a
+  begun swap (that would need the kept files back, and an unreadable folder then would
+  leave no data): with the main file still in place nothing had moved, so the
+  candidate goes; otherwise side files still in place join the kept ones and the
+  candidate (already checked and migrated) moves in; if that can't be done, open fails
+  and nothing else is touched. Without a candidate the swap was done and only the
+  marker goes. After a recovery the app opens the data the way launch does
   (notifications, observation, browser, AI, shortcuts), starting those only once: after
   a failed Restore it attaches the data to the ones running. A Restore whose reopen fails
   shows the same screen.
