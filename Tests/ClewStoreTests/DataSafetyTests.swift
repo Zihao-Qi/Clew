@@ -111,6 +111,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try box.make(["A"])
         let q = try DatabaseQueue(path: box.db.path)
         try q.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v99-from-the-future')") }
+        let cookie = try q.read { try Int.fetchOne($0, sql: "PRAGMA schema_version") }
         try q.close()
         let before = try box.applied(at: box.db)
         #expect(throws: StoreOpenError.newerVersion) {
@@ -119,19 +120,81 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         }
         #expect(try box.applied(at: box.db) == before)                   // nothing migrated
         #expect(box.updateCopies().isEmpty)                              // nor copied
+        let after = try DatabaseQueue(path: box.db.path)
+        #expect(try after.read { try Int.fetchOne($0, sql: "PRAGMA schema_version") } == cookie)   // nor its schema touched
+        try after.close()
     }
 
     @Test func repeatedFailingLaunchesKeepTheFirstUpdateCopy() throws {
         let box = Box()
         try box.make(["A"])
+        let known = try box.applied(at: box.db)
         let failing = migrator(adding: [("zz-fails", false)])
         for _ in 0..<12 {
             #expect(throws: (any Error).self) {
                 try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"), migrator: failing)
             }
         }
-        let copies = box.updateCopies()
-        #expect(copies.count == 1 && Backups.safetyNumber(copies[0].url) == 1)
+        let numbers = box.updateCopies().map { Backups.safetyNumber($0.url) }
+        #expect(numbers.contains(1) && numbers.count == 11)              // the first, and the newest ten
+        let first = try #require(box.updateCopies().first { Backups.safetyNumber($0.url) == 1 })
+        #expect(try box.applied(at: box.unpacked(first)) == known)
+    }
+
+    @Test func dataChangedBetweenFailedUpdatesIsCopiedAgain() throws {
+        let box = Box()
+        try box.make(["A"])
+        let failing = migrator(adding: [("zz-fails", false)])
+        #expect(throws: (any Error).self) {
+            try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"), migrator: failing)
+        }
+        // Back in the older Clew, a task added; then the update tried again.
+        let older = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        _ = try box.clew(older).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        try older.close()
+        #expect(throws: (any Error).self) {
+            try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-21"), migrator: failing)
+        }
+        let newest = try #require(box.updateCopies().max { Backups.safetyNumber($0.url) < Backups.safetyNumber($1.url) })
+        #expect(try box.titles(at: box.unpacked(newest)) == ["A", "B"])
+    }
+
+    @Test func theFirstCopyOfAnUpdateOutlastsSlowPartialMigrations() throws {
+        let box = Box()
+        try box.make(["A"])
+        let known = try box.applied(at: box.db)
+        final class Flag: @unchecked Sendable { var failAt = 0 }
+        let flag = Flag()
+        var m = Schema.migrator
+        for j in 1...4 {
+            m.registerMigration("zz-\(j)") { db in
+                if j == flag.failAt { throw DatabaseError(resultCode: .SQLITE_ERROR, message: "made to fail") }
+                try db.create(table: "zz\(j)") { t in t.column("x", .integer) }
+            }
+        }
+        // Each launch, days apart, gets one migration further before failing; the last works.
+        for (launch, d) in ["2026-12-01", "2026-12-05", "2026-12-09"].enumerated() {
+            flag.failAt = launch + 2
+            #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day(d), migrator: m) }
+        }
+        flag.failAt = 0
+        try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-15"), migrator: m).close()
+        let first = try #require(box.updateCopies().first { Backups.safetyNumber($0.url) == 1 })
+        #expect(try box.applied(at: box.unpacked(first)) == known)       // from before the update began
+    }
+
+    @Test func aRestoreAppliedAtLaunchNeedsNoSecondCopy() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try box.backups.stageRestore(backup, current: store, today: day("2026-12-20")) {}
+        try store.close()                                                // quit before the swap
+        let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"),
+                                            migrator: migrator(adding: [("zz-new", true)]))
+        try reopened.close()
+        #expect(box.updateCopies().isEmpty)
+        #expect(try box.applied(at: box.db).contains("zz-new"))
     }
 
     @Test func aPartialMigrationMakesASecondCopyAndKeepsTheFirst() throws {
@@ -155,7 +218,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try box.make(["A"])
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         try box.backups.safetyCopy(store, today: day("2026-12-20"))
-        for applied in 1...12 { try box.backups.updateCopy(from: store.writer, today: day("2026-12-20"), applied: applied) }
+        for applied in 1...12 { try box.backups.updateCopy(from: store.writer, today: day("2026-12-20"), applied: applied, target: applied + 1) }
         let numbers = Set(box.updateCopies().map { Backups.safetyNumber($0.url) })
         #expect(numbers == Set(3...12))                                         // at most 10, the newest
         #expect(box.backups.list().filter(\.isSafetyCopy).count == 1)           // a restore's copy untouched
@@ -230,6 +293,37 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(throws: BackupError.newerVersion) { try box.backups.recover(newer, today: day("2026-12-21")) }
         #expect(try Data(contentsOf: box.db) == Data(repeating: 0x41, count: 8192))
         #expect(!FileManager.default.fileExists(atPath: box.backups.unopenedDirectory.path))
+    }
+
+    @Test func recoveryWinsOverARestoreStagedEarlier() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let older = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-18")))
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        let newer = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try box.backups.stageRestore(older, current: store, today: day("2026-12-20")) {}
+        try store.close()                                                // the swap never happened
+        try box.damage()
+        try box.backups.recover(newer, today: day("2026-12-20"))
+        let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
+        #expect(try reopened.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title).sorted() == ["A", "B"])
+        try reopened.close()
+    }
+
+    @Test func aWellCompressedFileThatIsntClewsIsNotRecovered() throws {
+        let box = Box()
+        try box.make(["A"])
+        try box.damage()
+        let other = box.dir.appendingPathComponent("other.sqlite")
+        let queue = try DatabaseQueue(path: other.path)
+        try queue.write { try $0.execute(sql: "CREATE TABLE notes (text TEXT)") }
+        try queue.close()
+        try FileManager.default.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
+        try Backups.compress(try Data(contentsOf: other)).write(to: box.backups.directory.appendingPathComponent("clew-2026-12-19.backup"))
+        let entry = try #require(box.backups.list().first)
+        #expect(throws: BackupError.damaged) { try box.backups.recover(entry, today: day("2026-12-20")) }
+        #expect(try Data(contentsOf: box.db) == Data(repeating: 0x41, count: 8192))
     }
 
     @Test func aRecoveryStoppedBeforeTheSwapIsUndoneAtTheNextOpen() throws {

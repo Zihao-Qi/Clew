@@ -35,21 +35,30 @@ public final class SQLiteStore: ClewStore {
     static func open(at url: URL, copyBeforeUpdate day: LocalDay?, migrator: DatabaseMigrator) throws -> SQLiteStore {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Backups.finishInterruptedRecovery(databaseURL: url)
+        var restored = false
         do {
-            try Backups.applyPendingRestore(databaseURL: url)
+            restored = try Backups.applyPendingRestore(databaseURL: url)
         } catch BackupError.damaged {
             // The staged copy was bad and has been discarded; the current data stays.
         }
+        // Checked on a plain connection first: setting up a pool can write (WAL mode),
+        // and data from a newer Clew must not be written at all (GPT review).
+        if FileManager.default.fileExists(atPath: url.path) {
+            let probe = try DatabaseQueue(path: url.path)
+            let superseded = try probe.read { try migrator.hasBeenSuperseded($0) }
+            try probe.close()
+            if superseded { throw StoreOpenError.newerVersion }
+        }
         let pool = try DatabasePool(path: url.path)
         do {
-            let (superseded, applied, done) = try pool.read { db in
-                (try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db).count,
-                 try migrator.hasCompletedMigrations(db))
+            let (applied, done) = try pool.read { db in
+                (try migrator.appliedIdentifiers(db).count, try migrator.hasCompletedMigrations(db))
             }
-            if superseded { throw StoreOpenError.newerVersion }
-            if let day, applied > 0, !done {
+            // A restore just applied is a backup already (as a Restore in the running app).
+            if let day, !restored, applied > 0, !done {
                 do {
-                    try Backups(databaseURL: url).updateCopy(from: pool, today: day, applied: applied)
+                    try Backups(databaseURL: url).updateCopy(from: pool, today: day, applied: applied,
+                                                             target: migrator.migrations.count)
                 } catch {
                     throw StoreOpenError.updateCopyFailed((error as NSError).localizedDescription)
                 }

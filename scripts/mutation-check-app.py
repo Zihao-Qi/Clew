@@ -42,6 +42,9 @@ M = [
     ("Data backup failure not recorded", A + "AppModel.swift", "                self?.recordBackup(failure: failure, made: made, today: today)\n", "", DATA),
     ("Data backup notice every refresh", A + "AppModel.swift", "if Self.foldDefaults.string(forKey: Self.backupNoticeKey) != today.description {", "if true {", DATA),
     ("Data backup failure never cleared", A + "AppModel.swift", "        } else if made {\n            backupFailedAt = nil", "        } else if false {\n            backupFailedAt = nil", DATA),
+    ("Data retry not throttled", A + "AppModel.swift", "        if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }\n", "", DATA),
+    ("Data retry time not kept", A + "AppModel.swift", "        backupFailedAt = Self.foldDefaults.object(forKey: Self.backupFailedAtKey) as? Date\n", "", DATA),
+    ("Data prune not retried", A + "AppModel.swift", "if failure == nil, !made, retryPrune {", "if false {", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",

@@ -176,6 +176,16 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(800))
                 report("once a day, not at every refresh", noisy.notice == nil && noisy.backupFailure != nil)
                 try fm.removeItem(at: dailyBackups.directory)
+                AppModel.backupRetryDelay = 600
+                noisy.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("not tried again within ten minutes",
+                       noisy.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
+                let relaunched = AppModel(databaseAt: daily, notify: false)
+                try await Task.sleep(for: .milliseconds(800))
+                report("nor after a relaunch",
+                       relaunched.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
+                AppModel.backupRetryDelay = 0
                 noisy.refresh()
                 try await waitFor { noisy.backupFailure == nil }
                 report("a backup that works clears it",
@@ -184,6 +194,28 @@ extension Snapshot {
                 try await waitFor { frame("backupFailure") == nil }
                 report("and Settings › Data stops showing it", frame("backupFailure") == nil)
                 settings.orderOut(nil)
+
+                // 5. Old backups that couldn't be removed: removed again the same day.
+                let pruned = try make("prune", ["D"])
+                let pruneBackups = Backups(databaseURL: pruned)
+                try fm.createDirectory(at: pruneBackups.directory, withIntermediateDirectories: true)
+                let start = LocalDay(string: "2025-01-01")!
+                for week in 1...8 {   // eight weeks the rotation keeps; an older one past them
+                    try Data("w".utf8).write(to: pruneBackups.directory.appendingPathComponent("clew-\(start.adding(days: 7 * week)).backup"))
+                }
+                let locked = pruneBackups.directory.appendingPathComponent("clew-2025-01-01.backup/locked", isDirectory: true)
+                try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+                try Data("x".utf8).write(to: locked.appendingPathComponent("f"))
+                try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+                let stuck = AppModel(databaseAt: pruned, notify: false)
+                try await waitFor { stuck.backupFailure != nil }
+                report("old backups that couldn't be removed are told apart", stuck.backupFailure?.kind == .couldNotPrune)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+                stuck.refresh()
+                try await waitFor { stuck.backupFailure == nil }
+                report("removing them again the same day clears it", stuck.backupFailure == nil
+                       && !fm.fileExists(atPath: locked.path))
             } catch {
                 report("ran without error: \(error)", false)
             }

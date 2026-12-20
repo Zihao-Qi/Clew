@@ -1000,27 +1000,32 @@ evidence-integrity rules.
   A failed daily backup throws `BackupFailure` (could not save, could not prune, folder
   unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
   shows it in Settings › Data until a backup succeeds, says so in the menu once a day,
-  and tries again after 10 minutes, not at every refresh.
+  and tries again after 10 minutes (the time is kept, so a relaunch waits too), not at
+  every refresh; after "could not prune" it prunes again, as today's copy exists.
 - **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
   without migrating. A database with a migration this build doesn't know
-  (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), untouched. One with
+  (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a plain
+  `DatabaseQueue` before the pool opens (setting up a pool can write). One with
   migrations applied and more to run is first copied from the un-migrated pool
-  (`clew-<day>-before-update-NNN-from-<applied>.backup`); if that fails nothing migrates
-  (`StoreOpenError.updateCopyFailed`). No second copy is made while the newest has the
-  same applied count (a launch that fails to migrate wrote nothing else), so repeated
-  failed launches never push out the first; a partial migration makes one more. Update
-  copies have their own rotation (as safety copies: newest 3, the last 7 days, at most
-  10), never counted as daily or safety copies.
+  (`clew-<day>-before-update-NNN-from-<applied>-to-<target>.backup`), at every such
+  launch (the data may have changed in between, e.g. back in an older Clew); if that
+  fails nothing migrates (`StoreOpenError.updateCopyFailed`). A restore applied at that
+  open is a backup already: no copy. Update copies have their own rotation (as safety
+  copies: newest 3, the last 7 days, at most 10) plus the first copy for the update
+  being made (its target), so failed launches never push it out; never counted as
+  daily or safety copies.
 - **Recovery when the data won't open.** The menu shows `DataTroubleView`: what failed,
   the backups, Restore (asks first), Try again, Show in Finder. `Backups.recover` needs no
   open store: it unpacks the backup to `clew.sqlite.recovering`, checks it, refuses a
-  newer one and migrates it on its own; then writes the marker `clew.sqlite.recovery`
+  newer one and migrates it on its own, and drops a restore staged earlier (the choice
+  made now wins); then writes the marker `clew.sqlite.recovery`
   naming a new folder `Backups/Unopened/<day>-<id>/`, moves the current files (with
   -wal/-shm) there, moves the backup in and removes the marker. Clew never deletes
   `Unopened`. `SQLiteStore.open` first finishes an interrupted recovery: with the
   candidate still there, the originals go back; without it, the swap was done and only
   the marker goes. After a recovery the app opens the data the way launch does
-  (notifications, observation, browser, AI, shortcuts). A Restore whose reopen fails
+  (notifications, observation, browser, AI, shortcuts), starting those only once: after
+  a failed Restore it attaches the data to the ones running. A Restore whose reopen fails
   shows the same screen.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
   (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup

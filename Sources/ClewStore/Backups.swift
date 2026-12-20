@@ -92,8 +92,8 @@ public final class Backups: Sendable {
         .sorted { ($0.day, $0.kind.rawValue, $0.url.lastPathComponent) > ($1.day, $1.kind.rawValue, $1.url.lastPathComponent) }
     }
 
-    /// A copy's number (`…-before-restore-007` and `…-before-update-007-from-19` are 7);
-    /// 0 if it has none.
+    /// A copy's number (`…-before-restore-007` and `…-before-update-007-from-18-to-19`
+    /// are 7); 0 if it has none.
     static func safetyNumber(_ url: URL) -> Int {
         let name = url.deletingPathExtension().lastPathComponent
         for kind in [Kind.beforeRestore, .beforeUpdate] {
@@ -104,15 +104,18 @@ public final class Backups: Sendable {
         return 0
     }
 
-    /// The migrations applied when an update copy was made (`…-from-19` is 19).
-    static func fromCount(_ url: URL) -> Int? {
+    /// The migrations the update would bring the data to (`…-from-18-to-19` is 19): which
+    /// update a copy was made for.
+    static func targetCount(_ url: URL) -> Int? {
         let name = url.deletingPathExtension().lastPathComponent
-        guard let r = name.range(of: "-from-", options: .backwards) else { return nil }
-        return Int(name[r.upperBound...])
+        guard let from = name.range(of: "-from-", options: .backwards),
+              let to = name.range(of: "-to-", range: from.upperBound..<name.endIndex),
+              Int(name[from.upperBound..<to.lowerBound]) != nil else { return nil }
+        return Int(name[to.upperBound...])
     }
 
     /// `clew-2026-11-09.backup`, `clew-2026-11-09-before-restore-007.backup` or
-    /// `clew-2026-11-09-before-update-001-from-19.backup`.
+    /// `clew-2026-11-09-before-update-001-from-18-to-19.backup`.
     static func parse(_ name: String) -> (LocalDay, Kind)? {
         guard name.hasPrefix("clew-"), name.hasSuffix(".backup") else { return nil }
         let core = name.dropFirst("clew-".count).dropLast(".backup".count)
@@ -120,7 +123,7 @@ public final class Backups: Sendable {
         let rest = core.dropFirst(10)
         if rest.isEmpty { return (day, .daily) }
         if rest.hasPrefix("-before-restore") { return (day, .beforeRestore) }
-        if rest.hasPrefix("-before-update-"), fromCount(URL(fileURLWithPath: name)) != nil { return (day, .beforeUpdate) }
+        if rest.hasPrefix("-before-update-"), targetCount(URL(fileURLWithPath: name)) != nil { return (day, .beforeUpdate) }
         return nil
     }
 
@@ -142,18 +145,19 @@ public final class Backups: Sendable {
 
     /// The copy made just before an update changes the data (SPEC 12), from the database
     /// as it is before migrating (`reader` is the un-migrated pool), with `applied`
-    /// migrations already in it. Not made again for the same state: if the newest update
-    /// copy was taken with as many migrations applied, it already holds this data (a
-    /// launch that fails to migrate writes nothing else), so repeated failing launches
-    /// never push the first copy out. Returns the copy, or nil if it already existed.
+    /// migrations already in it, for the update to `target` migrations. Made at every
+    /// launch that has migrations to run (the data may have changed in between, e.g. in
+    /// an older Clew). The first copy for this update is never pruned while it is the
+    /// update being made, so failing launches never push it out.
     @discardableResult
-    func updateCopy(from reader: any DatabaseReader, today: LocalDay, applied: Int) throws -> URL? {
+    func updateCopy(from reader: any DatabaseReader, today: LocalDay, applied: Int, target: Int) throws -> URL {
         let copies = try listing().filter { $0.kind == .beforeUpdate }
-            .sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
-        if let newest = copies.first, Self.fromCount(newest.url) == applied { return nil }
-        let n = (copies.first.map { Self.safetyNumber($0.url) } ?? 0) + 1
-        let url = try backUp(reader, name: String(format: "clew-%@-before-update-%03d-from-%d.backup", today.description, n, applied))
-        pruneCopies(.beforeUpdate, today: today)
+        let n = (copies.map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
+        let url = try backUp(reader, name: String(format: "clew-%@-before-update-%03d-from-%d-to-%d.backup",
+                                                  today.description, n, applied, target))
+        let first = list().filter { $0.kind == .beforeUpdate && Self.targetCount($0.url) == target }
+            .min { Self.safetyNumber($0.url) < Self.safetyNumber($1.url) }
+        pruneCopies(.beforeUpdate, today: today, keeping: first?.url.lastPathComponent)
         return url
     }
 
@@ -173,10 +177,11 @@ public final class Backups: Sendable {
     /// Copies of one kind (before a restore, or before an update) past the newest few
     /// and older than the last week, and any past the newest `safetyCopiesMax` (disk use
     /// stays bounded). Each kind has its own rotation: one never pushes out the other.
-    func pruneCopies(_ kind: Kind, today: LocalDay) {
+    /// `keeping` names one copy never removed (the first copy for the update being made).
+    func pruneCopies(_ kind: Kind, today: LocalDay, keeping protected: String? = nil) {
         let safety = list().filter { $0.kind == kind }.sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
         let recent = today.adding(days: -Self.safetyCopyDays)    // the last 7 days are after this
-        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept {
+        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept && old.url.lastPathComponent != protected {
             guard old.day <= recent || i >= Self.safetyCopiesMax else { continue }
             try? FileManager.default.removeItem(at: old.url)
         }
@@ -284,6 +289,9 @@ public final class Backups: Sendable {
         let fm = FileManager.default
         try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
         if fm.fileExists(atPath: recoveringURL.path) { try fm.removeItem(at: recoveringURL) }
+        // A restore staged earlier and never applied would replace this one at the next
+        // open: the choice made now wins (GPT review).
+        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: recoveringURL, options: .atomic)
         do {

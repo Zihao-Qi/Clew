@@ -269,8 +269,8 @@ private struct Sandbox {
     @Test func onlyClewBackupNamesAreListed() {
         #expect(Backups.parse("clew-2026-11-09.backup")! == (day("2026-11-09"), .daily))
         #expect(Backups.parse("clew-2026-11-09-before-restore-2.backup")! == (day("2026-11-09"), .beforeRestore))
-        #expect(Backups.parse("clew-2026-11-09-before-update-001-from-19.backup")! == (day("2026-11-09"), .beforeUpdate))
-        #expect(Backups.parse("clew-2026-11-09-before-update-001.backup") == nil)   // no "from": not one of Clew's
+        #expect(Backups.parse("clew-2026-11-09-before-update-001-from-18-to-19.backup")! == (day("2026-11-09"), .beforeUpdate))
+        #expect(Backups.parse("clew-2026-11-09-before-update-001-from-19.backup") == nil)   // no target: not one of Clew's
         #expect(Backups.parse("clew-2026-13-09.backup") == nil)
         #expect(Backups.parse("other-2026-11-09.backup") == nil)
         #expect(Backups.parse("clew-2026-11-09.sqlite") == nil)

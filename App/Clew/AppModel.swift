@@ -45,7 +45,9 @@ final class AppModel {
     /// instead of the list (SPEC 12).
     private(set) var dataTrouble: DataTrouble?
     /// The last daily backup failed, and why; kept on this Mac until one succeeds (SPEC 12).
-    private(set) var backupFailure: BackupFailure? = AppModel.loadBackupFailure()
+    /// Read when the data opens (a debug check's placeholder model never reads this
+    /// Mac's record).
+    private(set) var backupFailure: BackupFailure?
     /// A short, transient message for a rejected action.
     var notice: String?
     /// Goals whose "goal reached" line was closed with Done. UI-only; the goal leaves
@@ -78,6 +80,9 @@ final class AppModel {
     @ObservationIgnored private var backupFailedAt: Date?
     /// How the data is opened again: Try again, and after a recovery.
     @ObservationIgnored private var reopen: (() -> Void)?
+    /// The browser, AI, shortcuts and update check started (once: a reopen after a failed
+    /// Restore only attaches the data again).
+    @ObservationIgnored private var liveStarted = false
     @ObservationIgnored private var notifications: NotificationsAdapter?
     @ObservationIgnored private var observation: (any StoreObservation)?
     @ObservationIgnored private var rolloverTimer: Timer?
@@ -236,6 +241,13 @@ final class AppModel {
             return
         }
         guard openData(at: url, notify: true), let clew else { return }
+        if liveStarted {
+            browser?.use(clew)
+            try? clew.settleWriteNoteShortcut()
+            refresh()
+            return
+        }
+        liveStarted = true
         browser = BrowserConnection(clew: clew)
         ai = AIModel()
         if let ai { watchNotesAccess(ai) }
@@ -261,6 +273,8 @@ final class AppModel {
     /// it; on failure says why and offers the backups instead (SPEC 12).
     @discardableResult
     private func openData(at url: URL, notify: Bool) -> Bool {
+        backupFailure = Self.loadBackupFailure()
+        backupFailedAt = Self.foldDefaults.object(forKey: Self.backupFailedAtKey) as? Date
         do {
             let store = try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
             let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
@@ -447,11 +461,17 @@ final class AppModel {
         let today = clew.currentDay()
         // After a failure, once in ten minutes (each attempt copies the whole database).
         if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
+        let retryPrune = backupFailure?.kind == .couldNotPrune
         backupTask = Task.detached(priority: .utility) { [weak self] in
             var failure: BackupFailure?
             var made = false
             do { made = try backups.backUpIfNeeded(store, today: today) != nil } catch {
                 failure = error as? BackupFailure ?? BackupFailure(.couldNotSave, error)
+            }
+            // Today's copy exists but old ones couldn't be removed: removing them again is
+            // what clears the warning (GPT review).
+            if failure == nil, !made, retryPrune {
+                do { try backups.prune(today: today); made = true } catch { failure = BackupFailure(.couldNotPrune, error) }
             }
             await MainActor.run { [failure, made] in
                 self?.backupTask = nil
@@ -465,6 +485,7 @@ final class AppModel {
     func recordBackup(failure: BackupFailure?, made: Bool, today: LocalDay) {
         if let failure {
             backupFailedAt = Date()
+            Self.foldDefaults.set(backupFailedAt, forKey: Self.backupFailedAtKey)   // a relaunch waits too
             backupFailure = failure
             Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: Self.backupFailureKey)
             if Self.foldDefaults.string(forKey: Self.backupNoticeKey) != today.description {
@@ -475,12 +496,14 @@ final class AppModel {
             backupFailedAt = nil
             backupFailure = nil
             Self.foldDefaults.removeObject(forKey: Self.backupFailureKey)
+            Self.foldDefaults.removeObject(forKey: Self.backupFailedAtKey)
         }
     }
     /// Seconds before a failed backup is tried again (the data check sets 0).
     static var backupRetryDelay: TimeInterval = 600
     private static let backupFailureKey = "backupFailure"
     private static let backupNoticeKey = "backupFailureNoticedOn"
+    private static let backupFailedAtKey = "backupFailedAt"
     private static func loadBackupFailure() -> BackupFailure? {
         foldDefaults.data(forKey: backupFailureKey).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
     }
