@@ -495,7 +495,10 @@ final class AppModel {
         if made { d.removeObject(forKey: Self.savePendingKey) }
         if made || prunedAgain { d.removeObject(forKey: Self.prunePendingKey) }
         if failure?.kind == .couldNotSave { d.set(true, forKey: Self.savePendingKey) }
-        if failure?.kind == .couldNotPrune { d.set(true, forKey: Self.prunePendingKey) }
+        if failure?.kind == .couldNotPrune {
+            d.removeObject(forKey: Self.savePendingKey)   // pruning comes after the copy saved (GPT review)
+            d.set(true, forKey: Self.prunePendingKey)
+        }
         let fixed = failure == nil && !d.bool(forKey: Self.savePendingKey) && !d.bool(forKey: Self.prunePendingKey)
         if let failure {
             backupFailedAt = Date()

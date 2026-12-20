@@ -56,6 +56,9 @@ M = [
     ("Data retry after a minute", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 60", DATA),
     ("Data retry after an hour", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 3600", DATA),
     ("Data notice again when the day goes back", A + "AppModel.swift", ".map({ today > $0 }) ?? true {", ".map({ today != $0 }) ?? true {", DATA),
+    ("Data save owed kept after the copy saved", A + "AppModel.swift", "            d.removeObject(forKey: Self.savePendingKey)   // pruning comes after", "            // pruning comes after", DATA),
+    ("Data save owed overwritten by any failure", A + "AppModel.swift", "        if failure?.kind == .couldNotSave { d.set(true, forKey: Self.savePendingKey) }", "        if let failure { d.set(failure.kind == .couldNotSave, forKey: Self.savePendingKey) }", DATA),
+    ("Data first failure's step kept", A + "AppModel.swift", "            backupFailure = failure\n", "            backupFailure = backupFailure ?? failure\n", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",

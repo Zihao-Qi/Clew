@@ -256,6 +256,7 @@ extension Snapshot {
                 defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path) }
                 stuck2.refresh()
                 try await waitFor { stuck2.backupFailure?.kind == .folderUnreadable }
+                report("a later failure of another kind is shown as that kind", stuck2.backupFailure?.kind == .folderUnreadable)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked2.path)
                 stuck2.refresh()
@@ -303,6 +304,11 @@ extension Snapshot {
                 let cantSave = AppModel(databaseAt: unsaved, notify: false)
                 try await waitFor { cantSave.backupFailure != nil }
                 report("a copy that can't be saved is told apart", cantSave.backupFailure?.kind == .couldNotSave)
+                // Then the folder can't be read for a while.
+                try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unsavedBackups.directory.path)
+                cantSave.refresh()
+                try await waitFor { cantSave.backupFailure?.kind == .folderUnreadable }
+                report("an unreadable folder after it is shown", cantSave.backupFailure?.kind == .folderUnreadable)
                 let unsavedStore = try SQLiteStore.open(at: unsaved, copyBeforeUpdate: nil)
                 let unsavedDay = Clew(store: unsavedStore, clock: SystemClock(), zones: SystemTimeZone()).currentDay()
                 try unsavedStore.close()
@@ -312,6 +318,23 @@ extension Snapshot {
                 cantSave.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("and still owed when today's copy is there another way", cantSave.backupFailure != nil)
+
+                // 8. A save failure, then the copy saves but old ones can't be removed, then
+                // they can: all settled.
+                let (savedLater, laterBackups, laterLocked) = try lockedOld("savedlater")
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterLocked.path) }
+                try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: laterBackups.directory.path)
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterBackups.directory.path) }
+                let settles = AppModel(databaseAt: savedLater, notify: false)
+                try await waitFor { settles.backupFailure?.kind == .couldNotSave }
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterBackups.directory.path)
+                settles.refresh()
+                try await waitFor { settles.backupFailure?.kind == .couldNotPrune }
+                report("a copy saved but old ones kept is shown as that", settles.backupFailure?.kind == .couldNotPrune)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterLocked.path)
+                settles.refresh()
+                try await waitFor { settles.backupFailure == nil }
+                report("and removing them settles everything", settles.backupFailure == nil)
             } catch {
                 report("ran without error: \(error)", false)
             }
