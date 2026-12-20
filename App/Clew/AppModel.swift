@@ -527,7 +527,7 @@ final class AppModel {
     private static let backupFailedAtKey = "backupFailedAt"
     private static let prunePendingKey = "backupPrunePending"
     private static let savePendingKey = "backupSavePending"
-    private static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
+    static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
     /// Backup records are kept per data file (the app has one; the data check opens
     /// several at once, and their records must not mix).
     static func backupKey(_ name: String, for url: URL) -> String { "\(name):\(url.path)" }
@@ -769,6 +769,11 @@ final class AppModel {
         renamingStep = nil
         closeWeekCard()
         // A refusal line never greets the next opening or the next day (SPEC 2026-11-17).
+        // A backup warning seen counts for the day it was seen (it may have been told
+        // before a rollover), so it isn't told again that day (GPT review).
+        if notice == Self.backupNotice, let clew {
+            Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
+        }
         notice = nil
         stopDaruma()
     }

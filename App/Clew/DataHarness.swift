@@ -170,7 +170,7 @@ extension Snapshot {
                 settings.orderFront(nil)
                 try await waitFor { frame("backupFailure") != nil }
                 report("Settings › Data shows it", frame("backupFailure") != nil
-                       && frame("backupFailureText:" + SettingsView.backupFailureText(.folderUnreadable)) != nil)
+                       && frame("backupFailureText:" + String(localized: "The Backups folder couldn't be read.")) != nil)
                 try fm.removeItem(at: dailyBackups.directory)
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
@@ -186,6 +186,19 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(800))
                 report("still waiting five minutes on",
                        fiveLater.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
+                // Eleven minutes on and failing again: tried, and the wait starts over.
+                let failedAtKey = AppModel.backupKey("backupFailedAt", for: daily)
+                @MainActor func failedAgo() -> TimeInterval { -((AppModel.foldDefaults.object(forKey: failedAtKey) as? Date)?.timeIntervalSinceNow ?? -9999) }
+                try Data("in the way".utf8).write(to: dailyBackups.directory)
+                AppModel.foldDefaults.set(Date().addingTimeInterval(-660), forKey: failedAtKey)
+                let failsAgain = AppModel(databaseAt: daily, notify: false)
+                try await waitFor { failedAgo() < 60 }
+                report("a retry that fails starts the wait over", failedAgo() < 60)
+                try fm.removeItem(at: dailyBackups.directory)
+                failsAgain.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("so the next look waits too",
+                       failsAgain.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
                 AppModel.foldDefaults.set(Date().addingTimeInterval(-660), forKey: AppModel.backupKey("backupFailedAt", for: daily))
                 let elevenLater = AppModel(databaseAt: daily, notify: false)
                 try await waitFor { elevenLater.backupFailure == nil }
@@ -198,6 +211,14 @@ extension Snapshot {
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("once a day, not at every failure", noisy.notice == nil && noisy.backupFailure != nil)
+                // Told before a rollover, seen after it: counts for the day it was seen.
+                let noticedKey = AppModel.backupKey("backupFailureNoticedOn", for: daily)
+                let toldOn = AppModel.foldDefaults.string(forKey: noticedKey)
+                AppModel.foldDefaults.set("2000-01-01", forKey: noticedKey)
+                noisy.notice = AppModel.backupNotice
+                noisy.menuClosed()
+                report("a warning seen counts for the day it was seen",
+                       AppModel.foldDefaults.string(forKey: noticedKey) == toldOn && toldOn != nil)
                 // Travelled west: the Clew day went back. Told already, so not again.
                 let later = LocalDay(string: AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) ?? "")?.adding(days: 1)
                 AppModel.foldDefaults.set(later?.description, forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily))

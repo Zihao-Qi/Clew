@@ -62,6 +62,9 @@ M = [
     ("Data first failure's step kept", A + "AppModel.swift", "            backupFailure = failure\n", "            backupFailure = backupFailure ?? failure\n", DATA),
     ("Data prune owed kept after a new copy", A + "AppModel.swift", "        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", "        if prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", DATA),
     ("Data Settings names the wrong step", A + "SettingsView.swift", "let text = Self.backupFailureText(failure.kind)", "let text = Self.backupFailureText(.couldNotSave)", DATA),
+    ("Data retry wait not started over", A + "AppModel.swift", "            backupFailedAt = Date()\n", "            backupFailedAt = backupFailedAt ?? Date()\n", DATA),
+    ("Data warning seen counts for the day told", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if false, notice == Self.backupNotice, let clew {", DATA),
+    ("Data Settings text for unreadable", A + "SettingsView.swift", "        case .folderUnreadable: String(localized: \"The Backups folder couldn't be read.\")", "        case .folderUnreadable: String(localized: \"The last backup couldn't be saved.\")", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",
