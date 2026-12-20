@@ -395,7 +395,8 @@ struct SettingsView: View {
                     if let failure = model.backupFailure {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(Self.backupFailureText(failure.kind))
+                                let text = Self.backupFailureText(failure.kind)
+                                Text(text).debugFrame("backupFailureText:\(text)")
                                 Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
                             }
                         } icon: {

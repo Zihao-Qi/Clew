@@ -60,6 +60,8 @@ M = [
     ("Data save owed paid by a prune retry", A + "AppModel.swift", "        if saved { d.removeObject(forKey: key(Self.savePendingKey)) }", "        if saved || failure?.kind == .couldNotPrune { d.removeObject(forKey: key(Self.savePendingKey)) }", DATA),
     ("Data save owed overwritten by any failure", A + "AppModel.swift", "        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }", "        if let failure { d.set(failure.kind == .couldNotSave, forKey: key(Self.savePendingKey)) }", DATA),
     ("Data first failure's step kept", A + "AppModel.swift", "            backupFailure = failure\n", "            backupFailure = backupFailure ?? failure\n", DATA),
+    ("Data prune owed kept after a new copy", A + "AppModel.swift", "        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", "        if prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", DATA),
+    ("Data Settings names the wrong step", A + "SettingsView.swift", "let text = Self.backupFailureText(failure.kind)", "let text = Self.backupFailureText(.couldNotSave)", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",

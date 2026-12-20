@@ -169,7 +169,8 @@ extension Snapshot {
                 settings.contentView = NSHostingView(rootView: SettingsView(model: noisy, pane: .data))
                 settings.orderFront(nil)
                 try await waitFor { frame("backupFailure") != nil }
-                report("Settings › Data shows it", frame("backupFailure") != nil)
+                report("Settings › Data shows it", frame("backupFailure") != nil
+                       && frame("backupFailureText:" + SettingsView.backupFailureText(.folderUnreadable)) != nil)
                 try fm.removeItem(at: dailyBackups.directory)
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
@@ -342,6 +343,12 @@ extension Snapshot {
                 let nextDay = AppModel(databaseAt: newDay, notify: false)
                 try await waitFor { nextDay.backupFailure == nil }
                 report("a new day's copy settles a prune still owed", nextDay.backupFailure == nil
+                       && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: newDay)) == nil)
+                // At once, with no refresh after it (none is due when nothing else changes).
+                let today = LocalDay(string: "2026-12-20")!   // only the notice uses the day
+                nextDay.recordBackup(failure: BackupFailure(.couldNotPrune, Why()), made: false, saved: true, prunedAgain: false, today: today)
+                nextDay.recordBackup(failure: nil, made: true, saved: true, prunedAgain: false, today: today.adding(days: 1))
+                report("at once, with no second look", nextDay.backupFailure == nil
                        && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: newDay)) == nil)
 
                 // 10. A save and a prune still owed, today's copy there another way: a prune

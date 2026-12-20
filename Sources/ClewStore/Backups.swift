@@ -139,8 +139,11 @@ public final class Backups: Sendable {
         let url: URL
         do { url = try backUp(store.writer, name: "clew-\(today).backup") } catch { throw BackupFailure(.couldNotSave, error) }
         do { try prune(today: today) } catch { throw BackupFailure(.couldNotPrune, error) }
-        // By name: listed URLs may differ in form (/var vs /private/var).
+        // By name: listed URLs may differ in form (/var vs /private/var). The copy is saved
+        // even if the folder can't be listed again now (GPT review).
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         return list().first { $0.url.lastPathComponent == url.lastPathComponent }
+            ?? Entry(url: url, day: today, kind: .daily, bytes: bytes)
     }
 
     /// The copy made just before an update changes the data (SPEC 12), from the database
