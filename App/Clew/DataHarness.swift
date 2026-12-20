@@ -19,7 +19,7 @@ extension Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             AppModel.foldDefaults = UserDefaults(suiteName: "clew-data-test")!
-            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt"] { AppModel.foldDefaults.removeObject(forKey: key) }
+            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt", "backupPrunePending"] { AppModel.foldDefaults.removeObject(forKey: key) }
             var failures = 0
             var lostFront = false
             var number = 0
@@ -215,35 +215,70 @@ extension Snapshot {
                 report("and Settings › Data stops showing it", frame("backupFailure") == nil)
                 settings.orderOut(nil)
 
-                // 5. Old backups that couldn't be removed: removed again the same day.
-                let pruned = try make("prune", ["D"])
-                let pruneBackups = Backups(databaseURL: pruned)
-                try fm.createDirectory(at: pruneBackups.directory, withIntermediateDirectories: true)
-                let start = LocalDay(string: "2025-01-01")!
-                for week in 1...8 {   // eight weeks the rotation keeps; an older one past them
-                    try Data("w".utf8).write(to: pruneBackups.directory.appendingPathComponent("clew-\(start.adding(days: 7 * week)).backup"))
+                // 5. Old backups that couldn't be removed: removed again the same day, after
+                // the lock goes, or after an unreadable folder in between.
+                /// A database whose Backups hold eight weeks the rotation keeps and an older
+                /// copy that can't be deleted (a folder holding a read-only folder).
+                func lockedOld(_ name: String) throws -> (URL, Backups, URL) {
+                    let url = try make(name, ["D"])
+                    let backups = Backups(databaseURL: url)
+                    try fm.createDirectory(at: backups.directory, withIntermediateDirectories: true)
+                    let start = LocalDay(string: "2025-01-01")!
+                    for week in 1...8 {
+                        try Data("w".utf8).write(to: backups.directory.appendingPathComponent("clew-\(start.adding(days: 7 * week)).backup"))
+                    }
+                    let locked = backups.directory.appendingPathComponent("clew-2025-01-01.backup/locked", isDirectory: true)
+                    try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+                    try Data("x".utf8).write(to: locked.appendingPathComponent("f"))
+                    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+                    return (url, backups, locked)
                 }
-                let locked = pruneBackups.directory.appendingPathComponent("clew-2025-01-01.backup/locked", isDirectory: true)
-                try fm.createDirectory(at: locked, withIntermediateDirectories: true)
-                try Data("x".utf8).write(to: locked.appendingPathComponent("f"))
-                try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+                // Told yesterday: a new day tells again.
+                AppModel.foldDefaults.set("2000-01-01", forKey: "backupFailureNoticedOn")
+                let (pruned, _, locked) = try lockedOld("prune")
                 defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
-                AppModel.foldDefaults.removeObject(forKey: "backupFailureNoticedOn")   // as on a new day
                 let stuck = AppModel(databaseAt: pruned, notify: false)
                 try await waitFor { stuck.backupFailure != nil }
-                report("old backups that couldn't be removed are told apart",
-                       stuck.backupFailure?.kind == .couldNotPrune && stuck.notice != nil)
-                // Then the folder can't be read for a while: another kind on record.
-                try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: pruneBackups.directory.path)
-                stuck.refresh()
-                try await waitFor { stuck.backupFailure?.kind == .folderUnreadable }
-                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pruneBackups.directory.path)
+                report("old backups that couldn't be removed are told apart", stuck.backupFailure?.kind == .couldNotPrune)
+                report("and a new day tells again", stuck.notice != nil)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
                 stuck.refresh()
                 try await waitFor { stuck.backupFailure == nil }
                 report("removing them again the same day clears it", stuck.backupFailure == nil
                        && !fm.fileExists(atPath: locked.path))
                 report("and the menu no longer says it failed", stuck.notice == nil)
+
+                let (pruned2, backups2, locked2) = try lockedOld("prune2")
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked2.path) }
+                let stuck2 = AppModel(databaseAt: pruned2, notify: false)
+                try await waitFor { stuck2.backupFailure?.kind == .couldNotPrune }
+                try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backups2.directory.path)
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path) }
+                stuck2.refresh()
+                try await waitFor { stuck2.backupFailure?.kind == .folderUnreadable }
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked2.path)
+                stuck2.refresh()
+                try await waitFor { stuck2.backupFailure == nil }
+                report("and after an unreadable folder in between", stuck2.backupFailure == nil
+                       && !fm.fileExists(atPath: locked2.path))
+
+                // 6. Today's copy already there (the day went back): a save failure stays,
+                // an unreadable-folder one goes once the folder reads.
+                let saved = try make("saved", ["E"])
+                let savedStore = try SQLiteStore.open(at: saved, copyBeforeUpdate: nil)
+                let savedDay = Clew(store: savedStore, clock: SystemClock(), zones: SystemTimeZone()).currentDay()
+                try Backups(databaseURL: saved).backUpIfNeeded(savedStore, today: savedDay)
+                try savedStore.close()
+                struct Why: Error {}
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: "backupFailure")
+                let notSaved = AppModel(databaseAt: saved, notify: false)
+                try await Task.sleep(for: .milliseconds(800))
+                report("a save failure isn't cleared without a save", notSaved.backupFailure?.kind == .couldNotSave)
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.folderUnreadable, Why())), forKey: "backupFailure")
+                let readable = AppModel(databaseAt: saved, notify: false)
+                try await waitFor { readable.backupFailure == nil }
+                report("an unreadable folder is cleared once it reads", readable.backupFailure == nil)
             } catch {
                 report("ran without error: \(error)", false)
             }

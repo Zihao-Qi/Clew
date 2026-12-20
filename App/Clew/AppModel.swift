@@ -461,30 +461,41 @@ final class AppModel {
         let today = clew.currentDay()
         // After a failure, once in ten minutes (each attempt copies the whole database).
         if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
-        // Any failure on record: with today's copy made, pruning again is what proves the
-        // backups work (a prune failure may have shown as another kind since; GPT review).
-        let retryPrune = backupFailure != nil
+        // Old copies that couldn't be removed are removed again once today's copy exists
+        // (no new copy then prunes them), even if another failure showed since (GPT review).
+        let retryPrune = Self.foldDefaults.bool(forKey: Self.prunePendingKey)
         backupTask = Task.detached(priority: .utility) { [weak self] in
             var failure: BackupFailure?
             var made = false
+            var prunedAgain = false
             do { made = try backups.backUpIfNeeded(store, today: today) != nil } catch {
                 failure = error as? BackupFailure ?? BackupFailure(.couldNotSave, error)
             }
-            // Today's copy exists but old ones couldn't be removed: removing them again is
-            // what clears the warning (GPT review).
             if failure == nil, !made, retryPrune {
-                do { try backups.prune(today: today); made = true } catch { failure = BackupFailure(.couldNotPrune, error) }
+                do { try backups.prune(today: today); prunedAgain = true } catch { failure = BackupFailure(.couldNotPrune, error) }
             }
-            await MainActor.run { [failure, made] in
+            await MainActor.run { [failure, made, prunedAgain] in
                 self?.backupTask = nil
-                self?.recordBackup(failure: failure, made: made, today: today)
+                self?.recordBackup(failure: failure, made: made, prunedAgain: prunedAgain, today: today)
             }
         }
     }
 
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
     /// says so once a day (SPEC 12). Kept on this Mac, outside the data.
-    func recordBackup(failure: BackupFailure?, made: Bool, today: LocalDay) {
+    /// `made`: a new copy saved and old ones pruned. Otherwise the folder was read
+    /// (today's copy exists), and `prunedAgain` says a pending prune worked; neither
+    /// proves a copy can be saved, so a save failure stays (GPT review).
+    func recordBackup(failure: BackupFailure?, made: Bool, prunedAgain: Bool, today: LocalDay) {
+        if prunedAgain || made { Self.foldDefaults.removeObject(forKey: Self.prunePendingKey) }
+        if failure?.kind == .couldNotPrune { Self.foldDefaults.set(true, forKey: Self.prunePendingKey) }
+        let fixed: Bool
+        switch backupFailure?.kind {
+        case _ where made: fixed = true
+        case .couldNotPrune?: fixed = prunedAgain
+        case .folderUnreadable?: fixed = !Self.foldDefaults.bool(forKey: Self.prunePendingKey)
+        case .couldNotSave?, nil: fixed = false
+        }
         if let failure {
             backupFailedAt = Date()
             Self.foldDefaults.set(backupFailedAt, forKey: Self.backupFailedAtKey)   // a relaunch waits too
@@ -495,7 +506,7 @@ final class AppModel {
                 Self.foldDefaults.set(today.description, forKey: Self.backupNoticeKey)
                 notice = Self.backupNotice
             }
-        } else if made {
+        } else if fixed {
             backupFailedAt = nil
             backupFailure = nil
             Self.foldDefaults.removeObject(forKey: Self.backupFailureKey)
@@ -508,6 +519,7 @@ final class AppModel {
     private static let backupFailureKey = "backupFailure"
     private static let backupNoticeKey = "backupFailureNoticedOn"
     private static let backupFailedAtKey = "backupFailedAt"
+    private static let prunePendingKey = "backupPrunePending"
     private static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
     private static func loadBackupFailure() -> BackupFailure? {
         foldDefaults.data(forKey: backupFailureKey).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
