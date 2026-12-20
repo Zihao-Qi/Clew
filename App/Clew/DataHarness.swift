@@ -19,7 +19,6 @@ extension Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             AppModel.foldDefaults = UserDefaults(suiteName: "clew-data-test")!
-            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt", "backupPrunePending", "backupSavePending"] { AppModel.foldDefaults.removeObject(forKey: key) }
             var failures = 0
             var lostFront = false
             var number = 0
@@ -163,7 +162,7 @@ extension Snapshot {
                 try await waitFor { noisy.backupFailure != nil }
                 report("a failed backup is recorded, with the step that failed",
                        noisy.backupFailure?.kind == .folderUnreadable
-                       && AppModel.foldDefaults.data(forKey: "backupFailure") != nil)
+                       && AppModel.foldDefaults.data(forKey: AppModel.backupKey("backupFailure", for: daily)) != nil)
                 report("the menu says so", noisy.notice?.contains("backup") == true)
                 let settings = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
                                         styleMask: [.titled], backing: .buffered, defer: false)
@@ -181,12 +180,12 @@ extension Snapshot {
                 report("nor after a relaunch",
                        relaunched.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
                 // The failure five minutes ago: still waiting. Eleven: tried, and it works.
-                AppModel.foldDefaults.set(Date().addingTimeInterval(-300), forKey: "backupFailedAt")
+                AppModel.foldDefaults.set(Date().addingTimeInterval(-300), forKey: AppModel.backupKey("backupFailedAt", for: daily))
                 let fiveLater = AppModel(databaseAt: daily, notify: false)
                 try await Task.sleep(for: .milliseconds(800))
                 report("still waiting five minutes on",
                        fiveLater.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
-                AppModel.foldDefaults.set(Date().addingTimeInterval(-660), forKey: "backupFailedAt")
+                AppModel.foldDefaults.set(Date().addingTimeInterval(-660), forKey: AppModel.backupKey("backupFailedAt", for: daily))
                 let elevenLater = AppModel(databaseAt: daily, notify: false)
                 try await waitFor { elevenLater.backupFailure == nil }
                 report("tried again after ten minutes",
@@ -199,17 +198,17 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(800))
                 report("once a day, not at every failure", noisy.notice == nil && noisy.backupFailure != nil)
                 // Travelled west: the Clew day went back. Told already, so not again.
-                let later = LocalDay(string: AppModel.foldDefaults.string(forKey: "backupFailureNoticedOn") ?? "")?.adding(days: 1)
-                AppModel.foldDefaults.set(later?.description, forKey: "backupFailureNoticedOn")
+                let later = LocalDay(string: AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) ?? "")?.adding(days: 1)
+                AppModel.foldDefaults.set(later?.description, forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily))
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("nor again when the day goes back", noisy.notice == nil
-                       && AppModel.foldDefaults.string(forKey: "backupFailureNoticedOn") == later?.description)
+                       && AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) == later?.description)
                 try fm.removeItem(at: dailyBackups.directory)
                 noisy.refresh()
                 try await waitFor { noisy.backupFailure == nil }
                 report("a backup that works clears it",
-                       noisy.backupFailure == nil && AppModel.foldDefaults.data(forKey: "backupFailure") == nil
+                       noisy.backupFailure == nil && AppModel.foldDefaults.data(forKey: AppModel.backupKey("backupFailure", for: daily)) == nil
                        && dailyBackups.list().contains { $0.kind == .daily })
                 try await waitFor { frame("backupFailure") == nil }
                 report("and Settings › Data stops showing it", frame("backupFailure") == nil)
@@ -234,8 +233,8 @@ extension Snapshot {
                     return (url, backups, locked)
                 }
                 // Told yesterday: a new day tells again.
-                AppModel.foldDefaults.set("2000-01-01", forKey: "backupFailureNoticedOn")
                 let (pruned, _, locked) = try lockedOld("prune")
+                AppModel.foldDefaults.set("2000-01-01", forKey: AppModel.backupKey("backupFailureNoticedOn", for: pruned))
                 defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
                 let stuck = AppModel(databaseAt: pruned, notify: false)
                 try await waitFor { stuck.backupFailure != nil }
@@ -273,26 +272,26 @@ extension Snapshot {
                 try Backups(databaseURL: saved).backUpIfNeeded(savedStore, today: savedDay)
                 try savedStore.close()
                 struct Why: Error {}
-                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: "backupFailure")
-                AppModel.foldDefaults.set(true, forKey: "backupSavePending")
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: AppModel.backupKey("backupFailure", for: saved))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: saved))
                 let notSaved = AppModel(databaseAt: saved, notify: false)
                 try await Task.sleep(for: .milliseconds(800))
                 report("a save failure isn't cleared without a save", notSaved.backupFailure?.kind == .couldNotSave)
-                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.folderUnreadable, Why())), forKey: "backupFailure")
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.folderUnreadable, Why())), forKey: AppModel.backupKey("backupFailure", for: saved))
                 let masked = AppModel(databaseAt: saved, notify: false)
                 try await Task.sleep(for: .milliseconds(800))
                 report("nor behind an unreadable folder since", masked.backupFailure != nil)
-                AppModel.foldDefaults.removeObject(forKey: "backupSavePending")
+                AppModel.foldDefaults.removeObject(forKey: AppModel.backupKey("backupSavePending", for: saved))
                 let readable = AppModel(databaseAt: saved, notify: false)
                 try await waitFor { readable.backupFailure == nil }
                 report("an unreadable folder alone is cleared once it reads", readable.backupFailure == nil)
-                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: "backupFailure")
-                AppModel.foldDefaults.set(true, forKey: "backupSavePending")
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())), forKey: AppModel.backupKey("backupFailure", for: saved))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: saved))
                 try fm.removeItem(at: Backups(databaseURL: saved).directory)   // so a new copy is made
                 let savesNow = AppModel(databaseAt: saved, notify: false)
                 try await waitFor { savesNow.backupFailure == nil }
                 report("a save that works clears a save failure", savesNow.backupFailure == nil
-                       && AppModel.foldDefaults.object(forKey: "backupSavePending") == nil)
+                       && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupSavePending", for: saved)) == nil)
 
                 // 7. A real save failure (a read-only Backups folder), then today's copy there
                 // by another way (the day went back): the save is still owed.
@@ -335,6 +334,38 @@ extension Snapshot {
                 settles.refresh()
                 try await waitFor { settles.backupFailure == nil }
                 report("and removing them settles everything", settles.backupFailure == nil)
+
+                // 9. A prune still owed, then a new day's copy saves and prunes: settled.
+                let newDay = try make("newday", ["G"])
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotPrune, Why())), forKey: AppModel.backupKey("backupFailure", for: newDay))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupPrunePending", for: newDay))
+                let nextDay = AppModel(databaseAt: newDay, notify: false)
+                try await waitFor { nextDay.backupFailure == nil }
+                report("a new day's copy settles a prune still owed", nextDay.backupFailure == nil
+                       && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: newDay)) == nil)
+
+                // 10. A save and a prune still owed, today's copy there another way: a prune
+                // retry, failing or working, never settles the save.
+                let (owed, owedBackups, owedLocked) = try lockedOld("owed")
+                defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: owedLocked.path) }
+                let owedStore = try SQLiteStore.open(at: owed, copyBeforeUpdate: nil)
+                let owedDay = Clew(store: owedStore, clock: SystemClock(), zones: SystemTimeZone()).currentDay()
+                try owedStore.close()
+                try Data("old".utf8).write(to: owedBackups.directory.appendingPathComponent("clew-\(owedDay).backup"))
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.couldNotSave, Why())),
+                                          forKey: AppModel.backupKey("backupFailure", for: owed))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: owed))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupPrunePending", for: owed))
+                let owing = AppModel(databaseAt: owed, notify: false)
+                try await waitFor { owing.backupFailure?.kind == .couldNotPrune }
+                report("a prune retry that fails keeps the save owed", owing.backupFailure?.kind == .couldNotPrune
+                       && AppModel.foldDefaults.bool(forKey: AppModel.backupKey("backupSavePending", for: owed)))
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: owedLocked.path)
+                owing.refresh()
+                try await waitFor { AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: owed)) == nil }
+                try await Task.sleep(for: .milliseconds(300))
+                report("and one that works still shows the failure", owing.backupFailure != nil
+                       && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: owed)) == nil)
             } catch {
                 report("ran without error: \(error)", false)
             }

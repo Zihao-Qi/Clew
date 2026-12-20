@@ -287,7 +287,10 @@ public final class Backups: Sendable {
         try recover(entry, today: today, migrator: Schema.migrator)
     }
 
-    func recover(_ entry: Entry, today: LocalDay, migrator: DatabaseMigrator) throws {
+    /// `interrupt` (tests only) stops the swap right after the main file moved, as a crash
+    /// there would.
+    func recover(_ entry: Entry, today: LocalDay, migrator: DatabaseMigrator,
+                 interrupt: (() throws -> Void)? = nil) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
         let fm = FileManager.default
         try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
@@ -320,6 +323,7 @@ public final class Backups: Sendable {
                 let current = URL(fileURLWithPath: databaseURL.path + suffix)
                 if fm.fileExists(atPath: current.path) {
                     try fm.moveItem(at: current, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
+                    if suffix.isEmpty { try interrupt?() }
                 }
             }
             try fm.moveItem(at: recoveringURL, to: databaseURL)

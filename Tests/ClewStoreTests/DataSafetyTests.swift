@@ -365,6 +365,22 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try reopened.close()
     }
 
+    @Test func aRecoveryStoppedAfterTheOriginalsMovedEndsWithTheBackup() throws {
+        let box = Box()
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        try box.damage()
+        struct Stop: Error {}
+        #expect(throws: Stop.self) {
+            try box.backups.recover(backup, today: day("2026-12-20"), migrator: Schema.migrator) { throw Stop() }
+        }
+        let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
+        #expect(try reopened.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
+        try reopened.close()
+    }
+
     @Test func aRefusedRecoveryKeepsAStagedRestore() throws {
         let box = Box()
         try box.make(["A"])

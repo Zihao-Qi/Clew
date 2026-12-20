@@ -78,6 +78,8 @@ final class AppModel {
     @ObservationIgnored private var backupTask: Task<Void, Never>?
     /// A failed backup is tried again after a while, not at every refresh.
     @ObservationIgnored private var backupFailedAt: Date?
+    /// The data file whose backup record is read and kept.
+    @ObservationIgnored private var backupRecordURL: URL?
     /// How the data is opened again: Try again, and after a recovery.
     @ObservationIgnored private var reopen: (() -> Void)?
     /// The browser, AI, shortcuts and update check started (once: a reopen after a failed
@@ -273,8 +275,9 @@ final class AppModel {
     /// it; on failure says why and offers the backups instead (SPEC 12).
     @discardableResult
     private func openData(at url: URL, notify: Bool) -> Bool {
-        backupFailure = Self.loadBackupFailure()
-        backupFailedAt = Self.foldDefaults.object(forKey: Self.backupFailedAtKey) as? Date
+        backupRecordURL = url
+        backupFailure = loadBackupFailure()
+        backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date
         do {
             let store = try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
             let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
@@ -463,20 +466,22 @@ final class AppModel {
         if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
         // Old copies that couldn't be removed are removed again once today's copy exists
         // (no new copy then prunes them), even if another failure showed since (GPT review).
-        let retryPrune = Self.foldDefaults.bool(forKey: Self.prunePendingKey)
+        let retryPrune = Self.foldDefaults.bool(forKey: key(Self.prunePendingKey))
         backupTask = Task.detached(priority: .utility) { [weak self] in
             var failure: BackupFailure?
             var made = false
             var prunedAgain = false
-            do { made = try backups.backUpIfNeeded(store, today: today) != nil } catch {
+            var saved = false   // a new copy saved, whether or not old ones were then removed
+            do { made = try backups.backUpIfNeeded(store, today: today) != nil; saved = made } catch {
                 failure = error as? BackupFailure ?? BackupFailure(.couldNotSave, error)
+                saved = failure?.kind == .couldNotPrune   // pruning runs only after the copy saved
             }
             if failure == nil, !made, retryPrune {
                 do { try backups.prune(today: today); prunedAgain = true } catch { failure = BackupFailure(.couldNotPrune, error) }
             }
-            await MainActor.run { [failure, made, prunedAgain] in
+            await MainActor.run { [failure, made, saved, prunedAgain] in
                 self?.backupTask = nil
-                self?.recordBackup(failure: failure, made: made, prunedAgain: prunedAgain, today: today)
+                self?.recordBackup(failure: failure, made: made, saved: saved, prunedAgain: prunedAgain, today: today)
             }
         }
     }
@@ -487,34 +492,31 @@ final class AppModel {
     /// copy is made, a prune until pruning works. A warning goes only when the folder was
     /// read (no failure this time) and nothing is owed, so no other failure in between
     /// can hide one still owed (GPT review).
-    func recordBackup(failure: BackupFailure?, made: Bool, prunedAgain: Bool, today: LocalDay) {
+    func recordBackup(failure: BackupFailure?, made: Bool, saved: Bool, prunedAgain: Bool, today: LocalDay) {
         // Nothing failed now or before: nothing to record or clear (what is owed is only
         // ever set with a failure on record).
         guard failure != nil || backupFailure != nil else { return }
         let d = Self.foldDefaults
-        if made { d.removeObject(forKey: Self.savePendingKey) }
-        if made || prunedAgain { d.removeObject(forKey: Self.prunePendingKey) }
-        if failure?.kind == .couldNotSave { d.set(true, forKey: Self.savePendingKey) }
-        if failure?.kind == .couldNotPrune {
-            d.removeObject(forKey: Self.savePendingKey)   // pruning comes after the copy saved (GPT review)
-            d.set(true, forKey: Self.prunePendingKey)
-        }
-        let fixed = failure == nil && !d.bool(forKey: Self.savePendingKey) && !d.bool(forKey: Self.prunePendingKey)
+        if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
+        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
+        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }
+        if failure?.kind == .couldNotPrune { d.set(true, forKey: key(Self.prunePendingKey)) }
+        let fixed = failure == nil && !d.bool(forKey: key(Self.savePendingKey)) && !d.bool(forKey: key(Self.prunePendingKey))
         if let failure {
             backupFailedAt = Date()
-            Self.foldDefaults.set(backupFailedAt, forKey: Self.backupFailedAtKey)   // a relaunch waits too
+            Self.foldDefaults.set(backupFailedAt, forKey: key(Self.backupFailedAtKey))   // a relaunch waits too
             backupFailure = failure
-            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: Self.backupFailureKey)
+            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))
             // A later day only: after travelling west the Clew day can go back (GPT review).
-            if Self.foldDefaults.string(forKey: Self.backupNoticeKey).flatMap(LocalDay.init(string:)).map({ today > $0 }) ?? true {
-                Self.foldDefaults.set(today.description, forKey: Self.backupNoticeKey)
+            if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ today > $0 }) ?? true {
+                Self.foldDefaults.set(today.description, forKey: key(Self.backupNoticeKey))
                 notice = Self.backupNotice
             }
         } else if fixed {
             backupFailedAt = nil
             backupFailure = nil
-            Self.foldDefaults.removeObject(forKey: Self.backupFailureKey)
-            Self.foldDefaults.removeObject(forKey: Self.backupFailedAtKey)
+            Self.foldDefaults.removeObject(forKey: key(Self.backupFailureKey))
+            Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
             if notice == Self.backupNotice { notice = nil }   // not told after it works (GPT review)
         }
     }
@@ -526,8 +528,12 @@ final class AppModel {
     private static let prunePendingKey = "backupPrunePending"
     private static let savePendingKey = "backupSavePending"
     private static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
-    private static func loadBackupFailure() -> BackupFailure? {
-        foldDefaults.data(forKey: backupFailureKey).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
+    /// Backup records are kept per data file (the app has one; the data check opens
+    /// several at once, and their records must not mix).
+    static func backupKey(_ name: String, for url: URL) -> String { "\(name):\(url.path)" }
+    private func key(_ name: String) -> String { backupRecordURL.map { Self.backupKey(name, for: $0) } ?? name }
+    private func loadBackupFailure() -> BackupFailure? {
+        Self.foldDefaults.data(forKey: key(Self.backupFailureKey)).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
     }
 
     /// The backups offered when the data can't be opened.
