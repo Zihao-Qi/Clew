@@ -402,6 +402,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
         try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
         try Data("left behind".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        try Data("shared".utf8).write(to: URL(fileURLWithPath: box.db.path + "-shm"))
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Recovered"])
         try store.close()
@@ -411,6 +412,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try fm.copyItem(at: folder.appendingPathComponent("clew.sqlite"), to: look)
         #expect(try box.titles(at: look) == ["Original"])                                     // kept
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-wal")) == Data("left behind".utf8))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-shm")) == Data("shared".utf8))
     }
 
     @Test func aRecoveryStoppedBeforeAnythingMovedKeepsTheData() throws {

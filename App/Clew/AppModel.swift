@@ -461,7 +461,9 @@ final class AppModel {
         let today = clew.currentDay()
         // After a failure, once in ten minutes (each attempt copies the whole database).
         if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
-        let retryPrune = backupFailure?.kind == .couldNotPrune
+        // Any failure on record: with today's copy made, pruning again is what proves the
+        // backups work (a prune failure may have shown as another kind since; GPT review).
+        let retryPrune = backupFailure != nil
         backupTask = Task.detached(priority: .utility) { [weak self] in
             var failure: BackupFailure?
             var made = false
@@ -488,7 +490,8 @@ final class AppModel {
             Self.foldDefaults.set(backupFailedAt, forKey: Self.backupFailedAtKey)   // a relaunch waits too
             backupFailure = failure
             Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: Self.backupFailureKey)
-            if Self.foldDefaults.string(forKey: Self.backupNoticeKey) != today.description {
+            // A later day only: after travelling west the Clew day can go back (GPT review).
+            if Self.foldDefaults.string(forKey: Self.backupNoticeKey).flatMap(LocalDay.init(string:)).map({ today > $0 }) ?? true {
                 Self.foldDefaults.set(today.description, forKey: Self.backupNoticeKey)
                 notice = Self.backupNotice
             }

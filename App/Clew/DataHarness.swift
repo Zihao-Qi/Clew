@@ -19,7 +19,7 @@ extension Snapshot {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             AppModel.foldDefaults = UserDefaults(suiteName: "clew-data-test")!
-            for key in ["backupFailure", "backupFailureNoticedOn"] { AppModel.foldDefaults.removeObject(forKey: key) }
+            for key in ["backupFailure", "backupFailureNoticedOn", "backupFailedAt"] { AppModel.foldDefaults.removeObject(forKey: key) }
             var failures = 0
             var lostFront = false
             var number = 0
@@ -180,12 +180,31 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(800))
                 report("nor after a relaunch",
                        relaunched.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
+                // The failure five minutes ago: still waiting. Eleven: tried, and it works.
+                AppModel.foldDefaults.set(Date().addingTimeInterval(-300), forKey: "backupFailedAt")
+                let fiveLater = AppModel(databaseAt: daily, notify: false)
+                try await Task.sleep(for: .milliseconds(800))
+                report("still waiting five minutes on",
+                       fiveLater.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
+                AppModel.foldDefaults.set(Date().addingTimeInterval(-660), forKey: "backupFailedAt")
+                let elevenLater = AppModel(databaseAt: daily, notify: false)
+                try await waitFor { elevenLater.backupFailure == nil }
+                report("tried again after ten minutes",
+                       elevenLater.backupFailure == nil && dailyBackups.list().contains { $0.kind == .daily })
+                try fm.removeItem(at: dailyBackups.directory)                    // so the next ones run again
                 AppModel.backupRetryDelay = 0
                 try Data("in the way".utf8).write(to: dailyBackups.directory)
                 noisy.notice = nil
                 noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("once a day, not at every failure", noisy.notice == nil && noisy.backupFailure != nil)
+                // Travelled west: the Clew day went back. Told already, so not again.
+                let later = LocalDay(string: AppModel.foldDefaults.string(forKey: "backupFailureNoticedOn") ?? "")?.adding(days: 1)
+                AppModel.foldDefaults.set(later?.description, forKey: "backupFailureNoticedOn")
+                noisy.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("nor again when the day goes back", noisy.notice == nil
+                       && AppModel.foldDefaults.string(forKey: "backupFailureNoticedOn") == later?.description)
                 try fm.removeItem(at: dailyBackups.directory)
                 noisy.refresh()
                 try await waitFor { noisy.backupFailure == nil }
@@ -214,6 +233,11 @@ extension Snapshot {
                 try await waitFor { stuck.backupFailure != nil }
                 report("old backups that couldn't be removed are told apart",
                        stuck.backupFailure?.kind == .couldNotPrune && stuck.notice != nil)
+                // Then the folder can't be read for a while: another kind on record.
+                try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: pruneBackups.directory.path)
+                stuck.refresh()
+                try await waitFor { stuck.backupFailure?.kind == .folderUnreadable }
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pruneBackups.directory.path)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
                 stuck.refresh()
                 try await waitFor { stuck.backupFailure == nil }
