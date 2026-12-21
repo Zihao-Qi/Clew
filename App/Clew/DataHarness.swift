@@ -82,6 +82,16 @@ extension Snapshot {
                 NSApp.activate(ignoringOtherApps: true)
                 let backup = model.troubleBackups().first?.url.lastPathComponent ?? "none"
                 @MainActor func frame(_ key: String) -> CGRect? { DebugFrames.frames[key] }
+                /// Settings › Data for `model` shows `text` as the backup warning.
+                @MainActor func settingsSays(_ model: AppModel, _ text: String) async throws {
+                    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
+                                          styleMask: [.titled], backing: .buffered, defer: false)
+                    window.contentView = NSHostingView(rootView: SettingsView(model: model, pane: .data))
+                    window.orderFront(nil)
+                    try await waitFor { frame("backupFailureText:" + text) != nil }
+                    report("Settings says: \(text)", frame("backupFailureText:" + text) != nil)
+                    window.orderOut(nil)
+                }
                 try await waitFor { frame("troubleRestore:\(backup)") != nil }
                 report("the menu lists the backup with Restore", frame("troubleRestore:\(backup)") != nil
                        && frame("troubleExplanation") != nil)
@@ -172,7 +182,7 @@ extension Snapshot {
                 report("Settings › Data shows it", frame("backupFailure") != nil
                        && frame("backupFailureText:" + String(localized: "The Backups folder couldn't be read.")) != nil)
                 try fm.removeItem(at: dailyBackups.directory)
-                noisy.refresh()
+                await noisy.backupSettled(); noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("not tried again within ten minutes",
                        noisy.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
@@ -195,7 +205,7 @@ extension Snapshot {
                 try await waitFor { failedAgo() < 60 }
                 report("a retry that fails starts the wait over", failedAgo() < 60)
                 try fm.removeItem(at: dailyBackups.directory)
-                failsAgain.refresh()
+                await failsAgain.backupSettled(); failsAgain.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("so the next look waits too",
                        failsAgain.backupFailure != nil && !dailyBackups.list().contains { $0.kind == .daily })
@@ -208,7 +218,7 @@ extension Snapshot {
                 AppModel.backupRetryDelay = 0
                 try Data("in the way".utf8).write(to: dailyBackups.directory)
                 noisy.notice = nil
-                noisy.refresh()
+                await noisy.backupSettled(); noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("once a day, not at every failure", noisy.notice == nil && noisy.backupFailure != nil)
                 // Told before a rollover, seen after it: counts for the day it was seen.
@@ -243,12 +253,12 @@ extension Snapshot {
                 // Travelled west: the Clew day went back. Told already, so not again.
                 let later = LocalDay(string: AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) ?? "")?.adding(days: 1)
                 AppModel.foldDefaults.set(later?.description, forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily))
-                noisy.refresh()
+                await noisy.backupSettled(); noisy.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("nor again when the day goes back", noisy.notice == nil
                        && AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) == later?.description)
                 try fm.removeItem(at: dailyBackups.directory)
-                noisy.refresh()
+                await noisy.backupSettled(); noisy.refresh()
                 try await waitFor { noisy.backupFailure == nil }
                 report("a backup that works clears it",
                        noisy.backupFailure == nil && AppModel.foldDefaults.data(forKey: AppModel.backupKey("backupFailure", for: daily)) == nil
@@ -284,7 +294,7 @@ extension Snapshot {
                 report("old backups that couldn't be removed are told apart", stuck.backupFailure?.kind == .couldNotPrune)
                 report("and a new day tells again", stuck.notice != nil)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
-                stuck.refresh()
+                await stuck.backupSettled(); stuck.refresh()
                 try await waitFor { stuck.backupFailure == nil }
                 report("removing them again the same day clears it", stuck.backupFailure == nil
                        && !fm.fileExists(atPath: locked.path))
@@ -296,14 +306,14 @@ extension Snapshot {
                 try await waitFor { stuck2.backupFailure?.kind == .couldNotPrune }
                 try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backups2.directory.path)
                 defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path) }
-                stuck2.refresh()
+                await stuck2.backupSettled(); stuck2.refresh()
                 try await waitFor { stuck2.backupFailure?.kind == .folderUnreadable }
                 report("a later failure of another kind is shown as that kind", stuck2.backupFailure?.kind == .folderUnreadable)
                 report("and kept as that kind for a relaunch",
                        AppModel(databaseAt: pruned2, notify: false).backupFailure?.kind == .folderUnreadable)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked2.path)
-                stuck2.refresh()
+                await stuck2.backupSettled(); stuck2.refresh()
                 try await waitFor { stuck2.backupFailure == nil }
                 report("and after an unreadable folder in between", stuck2.backupFailure == nil
                        && !fm.fileExists(atPath: locked2.path))
@@ -348,9 +358,10 @@ extension Snapshot {
                 let cantSave = AppModel(databaseAt: unsaved, notify: false)
                 try await waitFor { cantSave.backupFailure != nil }
                 report("a copy that can't be saved is told apart", cantSave.backupFailure?.kind == .couldNotSave)
+                try await settingsSays(cantSave, String(localized: "The last backup couldn't be saved."))
                 // Then the folder can't be read for a while.
                 try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unsavedBackups.directory.path)
-                cantSave.refresh()
+                await cantSave.backupSettled(); cantSave.refresh()
                 try await waitFor { cantSave.backupFailure?.kind == .folderUnreadable }
                 report("an unreadable folder after it is shown", cantSave.backupFailure?.kind == .folderUnreadable)
                 let unsavedStore = try SQLiteStore.open(at: unsaved, copyBeforeUpdate: nil)
@@ -359,7 +370,7 @@ extension Snapshot {
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: unsavedBackups.directory.path)
                 try Data("old".utf8).write(to: unsavedBackups.directory.appendingPathComponent("clew-\(unsavedDay).backup"))
                 try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: unsavedBackups.directory.path)
-                cantSave.refresh()
+                await cantSave.backupSettled(); cantSave.refresh()
                 try await Task.sleep(for: .milliseconds(800))
                 report("and still owed when today's copy is there another way", cantSave.backupFailure != nil)
 
@@ -372,11 +383,12 @@ extension Snapshot {
                 let settles = AppModel(databaseAt: savedLater, notify: false)
                 try await waitFor { settles.backupFailure?.kind == .couldNotSave }
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterBackups.directory.path)
-                settles.refresh()
+                await settles.backupSettled(); settles.refresh()
                 try await waitFor { settles.backupFailure?.kind == .couldNotPrune }
                 report("a copy saved but old ones kept is shown as that", settles.backupFailure?.kind == .couldNotPrune)
+                try await settingsSays(settles, String(localized: "Today's backup was saved, but old backups couldn't be removed."))
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterLocked.path)
-                settles.refresh()
+                await settles.backupSettled(); settles.refresh()
                 try await waitFor { settles.backupFailure == nil }
                 report("and removing them settles everything", settles.backupFailure == nil)
 
@@ -412,7 +424,7 @@ extension Snapshot {
                 report("a prune retry that fails keeps the save owed", owing.backupFailure?.kind == .couldNotPrune
                        && AppModel.foldDefaults.bool(forKey: AppModel.backupKey("backupSavePending", for: owed)))
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: owedLocked.path)
-                owing.refresh()
+                await owing.backupSettled(); owing.refresh()
                 try await waitFor { AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: owed)) == nil }
                 try await Task.sleep(for: .milliseconds(300))
                 report("and one that works still shows the failure", owing.backupFailure != nil

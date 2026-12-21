@@ -70,6 +70,8 @@ M = [
     ("Data any line counts as the warning shown", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if notice != nil, let clew {", DATA),
     ("Data first failure kept for a relaunch", A + "AppModel.swift", "            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))", "            if Self.foldDefaults.data(forKey: key(Self.backupFailureKey)) == nil { Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey)) }", DATA),
     ("Data Settings text for unreadable", A + "SettingsView.swift", "        case .folderUnreadable: String(localized: \"The Backups folder couldn't be read.\")", "        case .folderUnreadable: String(localized: \"The last backup couldn't be saved.\")", DATA),
+    ("Data Settings text for a failed save", A + "SettingsView.swift", "        case .couldNotSave: String(localized: \"The last backup couldn't be saved.\")", "        case .couldNotSave: String(localized: \"Today's backup was saved, but old backups couldn't be removed.\")", DATA),
+    ("Data Settings text for a failed prune", A + "SettingsView.swift", "        case .couldNotPrune: String(localized: \"Today's backup was saved, but old backups couldn't be removed.\")", "        case .couldNotPrune: String(localized: \"The last backup couldn't be saved.\")", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",

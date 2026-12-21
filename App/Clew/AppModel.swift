@@ -573,6 +573,11 @@ final class AppModel {
     /// data is taken and the backup staged, then the database is closed, swapped and
     /// reopened. Nothing is swapped under
     /// an open database. Returns a sentence for the user.
+    #if DEBUG
+    /// The data check: a backup still running ends first (a refresh meanwhile starts none).
+    func backupSettled() async { await backupTask?.value }
+    #endif
+
     func restore(_ entry: Backups.Entry) async -> String {
         // A backup still running would finish after the swap and save the old data as
         // today's backup; wait for it first.
