@@ -729,6 +729,12 @@ final class AppModel {
         // The one refresh of an opening, on any screen: the menu shows today as it is
         // now (SPEC 2026-11-19). Blocks settle first, so a Sunday block that ended counts.
         refresh()
+        // A backup warning shown counts for the day it is shown (it may have been told
+        // before a rollover), so it isn't told again that day (GPT review). One told while
+        // the menu is open is stored for that day when told.
+        if notice == Self.backupNotice, let clew {
+            Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
+        }
         guard onList, let clew else { return }
         guard let due = try? clew.weekCardDue() else { return }
         let notes = ai.map { $0.isReady ? Memory.noticed($0.memory.notes) : [] } ?? []
@@ -769,11 +775,6 @@ final class AppModel {
         renamingStep = nil
         closeWeekCard()
         // A refusal line never greets the next opening or the next day (SPEC 2026-11-17).
-        // A backup warning seen counts for the day it was seen (it may have been told
-        // before a rollover), so it isn't told again that day (GPT review).
-        if notice == Self.backupNotice, let clew {
-            Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
-        }
         notice = nil
         stopDaruma()
     }

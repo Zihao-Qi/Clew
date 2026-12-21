@@ -215,9 +215,16 @@ extension Snapshot {
                 let noticedKey = AppModel.backupKey("backupFailureNoticedOn", for: daily)
                 let toldOn = AppModel.foldDefaults.string(forKey: noticedKey)
                 AppModel.foldDefaults.set("2000-01-01", forKey: noticedKey)
-                noisy.notice = AppModel.backupNotice
+                noisy.notice = nil
+                noisy.menuOpened(onList: false)
                 noisy.menuClosed()
-                report("a warning seen counts for the day it was seen",
+                report("an opening without the warning counts nothing",
+                       AppModel.foldDefaults.string(forKey: noticedKey) == "2000-01-01")
+                noisy.notice = AppModel.backupNotice
+                noisy.menuOpened(onList: false)
+                noisy.notice = nil          // gone before closing, e.g. on Add
+                noisy.menuClosed()
+                report("a warning shown counts for the day it was shown",
                        AppModel.foldDefaults.string(forKey: noticedKey) == toldOn && toldOn != nil)
                 // Travelled west: the Clew day went back. Told already, so not again.
                 let later = LocalDay(string: AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) ?? "")?.adding(days: 1)
@@ -278,6 +285,8 @@ extension Snapshot {
                 stuck2.refresh()
                 try await waitFor { stuck2.backupFailure?.kind == .folderUnreadable }
                 report("a later failure of another kind is shown as that kind", stuck2.backupFailure?.kind == .folderUnreadable)
+                report("and kept as that kind for a relaunch",
+                       AppModel(databaseAt: pruned2, notify: false).backupFailure?.kind == .folderUnreadable)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: backups2.directory.path)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked2.path)
                 stuck2.refresh()

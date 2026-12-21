@@ -63,7 +63,9 @@ M = [
     ("Data prune owed kept after a new copy", A + "AppModel.swift", "        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", "        if prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", DATA),
     ("Data Settings names the wrong step", A + "SettingsView.swift", "let text = Self.backupFailureText(failure.kind)", "let text = Self.backupFailureText(.couldNotSave)", DATA),
     ("Data retry wait not started over", A + "AppModel.swift", "            backupFailedAt = Date()\n", "            backupFailedAt = backupFailedAt ?? Date()\n", DATA),
-    ("Data warning seen counts for the day told", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if false, notice == Self.backupNotice, let clew {", DATA),
+    ("Data warning shown counts for the day told", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if false, notice == Self.backupNotice, let clew {", DATA),
+    ("Data any opening counts as the warning shown", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if let clew {", DATA),
+    ("Data first failure kept for a relaunch", A + "AppModel.swift", "            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))", "            if Self.foldDefaults.data(forKey: key(Self.backupFailureKey)) == nil { Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey)) }", DATA),
     ("Data Settings text for unreadable", A + "SettingsView.swift", "        case .folderUnreadable: String(localized: \"The Backups folder couldn't be read.\")", "        case .folderUnreadable: String(localized: \"The last backup couldn't be saved.\")", DATA),
     ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
