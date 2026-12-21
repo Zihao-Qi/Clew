@@ -226,6 +226,20 @@ extension Snapshot {
                 noisy.menuClosed()
                 report("a warning shown counts for the day it was shown",
                        AppModel.foldDefaults.string(forKey: noticedKey) == toldOn && toldOn != nil)
+                AppModel.foldDefaults.set("2000-01-01", forKey: noticedKey)
+                noisy.notice = "Something else"
+                noisy.menuOpened(onList: false)
+                noisy.menuClosed()
+                report("another line shown counts nothing", AppModel.foldDefaults.string(forKey: noticedKey) == "2000-01-01")
+                // A backup started before a rollover fails with the menu open: told, and
+                // counted for the day it is told.
+                noisy.menuOpened(onList: false)
+                noisy.notice = nil
+                let yesterday = LocalDay(string: toldOn ?? "")?.adding(days: -1) ?? LocalDay(string: "2000-01-02")!
+                noisy.recordBackup(failure: BackupFailure(.couldNotSave, Why()), made: false, saved: false, prunedAgain: false, today: yesterday)
+                report("a failure with the menu open is told there, for the day it's told",
+                       noisy.notice == AppModel.backupNotice && AppModel.foldDefaults.string(forKey: noticedKey) == toldOn)
+                noisy.menuClosed()
                 // Travelled west: the Clew day went back. Told already, so not again.
                 let later = LocalDay(string: AppModel.foldDefaults.string(forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily)) ?? "")?.adding(days: 1)
                 AppModel.foldDefaults.set(later?.description, forKey: AppModel.backupKey("backupFailureNoticedOn", for: daily))

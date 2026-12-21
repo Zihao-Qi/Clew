@@ -508,8 +508,10 @@ final class AppModel {
             backupFailure = failure
             Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))
             // A later day only: after travelling west the Clew day can go back (GPT review).
-            if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ today > $0 }) ?? true {
-                Self.foldDefaults.set(today.description, forKey: key(Self.backupNoticeKey))
+            // The day it is told, which a backup started before a rollover isn't.
+            let toldOn = clew?.currentDay() ?? today
+            if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ toldOn > $0 }) ?? true {
+                Self.foldDefaults.set(toldOn.description, forKey: key(Self.backupNoticeKey))
                 notice = Self.backupNotice
             }
         } else if fixed {
