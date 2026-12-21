@@ -463,6 +463,9 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         let box = Box()
         try box.make(["Original"])
         let fm = FileManager.default
+        let opened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let other = try #require(try box.backups.backUpIfNeeded(opened, today: day("2026-12-19")))
+        try opened.close()
         let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try candidate(box, titled: "Recovered")
@@ -474,6 +477,12 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
         #expect(!fm.fileExists(atPath: box.db.path))                     // no empty database made
         #expect(fm.fileExists(atPath: box.backups.recoveryMarkerURL.path) && fm.fileExists(atPath: box.backups.recoveringURL.path))
+        // Choosing another backup then is refused too: the pending one is finished
+        // first, and the -wal stays beside its file's place, not in a second folder.
+        #expect(throws: (any Error).self) { try box.backups.recover(other, today: day("2026-12-20")) }
+        #expect(fm.fileExists(atPath: box.backups.recoveryMarkerURL.path) && fm.fileExists(atPath: box.backups.recoveringURL.path))
+        #expect(try fm.contentsOfDirectory(atPath: box.backups.unopenedDirectory.path) == ["2026-12-20-test"])
+        #expect(fm.fileExists(atPath: box.db.path + "-wal"))
     }
 
     @Test func aRecoveryStoppedAfterTheSwapIsKeptAtTheNextOpen() throws {
