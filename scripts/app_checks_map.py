@@ -5,7 +5,8 @@ AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STE
 MAKEUP, ARTICLES, DAYS, TRASH = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST"
 KEYS, LABELS, OTHERDAYS, DARUMA = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST", "CLEW_OTHERDAYS_TEST", "CLEW_DARUMA_TEST"
 MOMENT, FEELING, BOARD, DATA = "CLEW_DARUMA_MOMENT_TEST", "CLEW_FEELING_TEST", "CLEW_BOARD_TEST", "CLEW_DATA_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD, DATA}
+NOTIFY = "CLEW_NOTIFY_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD, DATA, NOTIFY}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -17,7 +18,8 @@ COVERS = {
     "App/Clew/Localizable.xcstrings": ALL, "scripts/run-app-checks.sh": ALL, "scripts/app_checks_map.py": ALL,
     "project.yml": ALL, "Package.swift": ALL, "Package.resolved": ALL,
     "App/Clew/Updates.swift": ALL, "App/Clew/OpenShortcutHotkey.swift": ALL,
-    "App/Clew/NotificationsAdapter.swift": ALL, "App/Clew/TitleFetcher.swift": ALL,
+    "App/Clew/NotificationsAdapter.swift": {NOTIFY}, "App/Clew/NotificationsHarness.swift": {NOTIFY},   # other checks run with notify: false
+    "App/Clew/TitleFetcher.swift": ALL,
     "App/Clew/BrowserConnection.swift": ALL, "App/Clew/WhatNextPanel.swift": ALL,
     "App/Clew/MenuBarRingImage.swift": ALL, "App/Clew/DarumaImage.swift": ALL,
     "App/Clew/SettingsView.swift": ALL,          # its window helpers are used by the model and the list

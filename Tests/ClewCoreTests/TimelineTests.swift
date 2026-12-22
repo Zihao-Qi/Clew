@@ -575,7 +575,7 @@ private let tuesday = LocalDay(string: "2026-11-10")!
             try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.block.") }
         }
         let planned = try alerts()
-        #expect(planned.count == 2 && planned.first?.fireAt == at(10, 10))
+        #expect(planned.count == 2 && planned.first?.fireAt == at(10, 10) && planned.allSatisfy { $0.timing == .moment })
         #expect(planned.first?.content == .blockStarts(itemId: id, title: "write", until: b.end))
         #expect(try clew.wantsNotifications())
         try clew.setBlockAlerts(false)

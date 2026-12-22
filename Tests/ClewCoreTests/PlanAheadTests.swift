@@ -121,7 +121,7 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         _ = try clew.planOnDay(itemId: try task("far"), day: tuesday.adding(days: 7), start: at(17, 9))
         let planned = try clew.plannedNotifications().filter { $0.id.contains("block.") }
         #expect(planned.map(\.id) == ["\(NotificationPlanner.idPrefix)block.\(near.id.uuidString)"])
-        #expect(planned.first?.fireAt == at(16, 9))
+        #expect(planned.first?.fireAt == at(16, 9) && planned.first?.timing == .moment)
     }
 
     @Test func draggedBackOntoTheListItDropsItsDay() throws {

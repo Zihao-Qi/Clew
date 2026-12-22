@@ -1,0 +1,186 @@
+#if DEBUG
+import ClewCore
+import ClewDomain
+import ClewStore
+import Foundation
+import UserNotifications
+
+/// Stands in for the system's notification center: no permission, nothing shown.
+@MainActor
+private final class FakeCenter: NotificationCenterPort {
+    var waiting: [String: UNNotificationRequest] = [:]
+    var listed: [String] = []
+    var refuses = false
+
+    func start(delegate: any UNUserNotificationCenterDelegate, categories: Set<UNNotificationCategory>) {}
+    func status() async -> UNAuthorizationStatus { .authorized }
+    func requestAuthorization() async -> Bool { true }
+    func pending() async -> [String: String] { waiting.mapValues { $0.content.userInfo["fp"] as? String ?? "" } }
+    func deliveredIds() async -> [String] { listed }
+    func add(_ request: UNNotificationRequest) async throws {
+        if refuses { throw CancellationError() }
+        waiting[request.identifier] = request
+    }
+    func removePending(_ ids: [String]) { ids.forEach { waiting[$0] = nil } }
+    func removeDelivered(_ ids: [String]) { listed.removeAll(where: ids.contains) }
+}
+
+extension Snapshot {
+    /// `CLEW_NOTIFY_TEST=1`: the requests the adapter builds, asked when the system would
+    /// fire them (`nextTriggerDate`) on both sides of the autumn clock change and after
+    /// travel; and what it sets again after a flight. In-memory data and its own
+    /// preferences; the real notification center is never touched.
+    static func startNotifyTest() {
+        Task { @MainActor in
+            var failures = 0
+            @MainActor func report(_ name: String, _ ok: Bool) {
+                if !ok { failures += 1 }
+                print(ok ? "PASS" : "FAIL", name)
+                fflush(stdout)
+            }
+            final class Setting: Clock, TimeZoneSource, @unchecked Sendable {
+                var date: Date
+                var zone: TimeZone
+                init(_ date: Date, _ zone: TimeZone) { self.date = date; self.zone = zone }
+                func now() -> Date { date }
+                func current() -> TimeZone { zone }
+            }
+            let suite = "clew-notify-test"
+            AppModel.foldDefaults = UserDefaults(suiteName: suite)!
+            AppModel.foldDefaults.removePersistentDomain(forName: suite)
+            let ny = TimeZone(identifier: "America/New_York")!
+            let chicago = TimeZone(identifier: "America/Chicago")!
+            func fires(_ request: UNNotificationRequest?) -> Date? {
+                (request?.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+            }
+            do {
+                // The next autumn change in New York: the hour before it comes twice.
+                var change = Date()
+                repeat { change = ny.nextDaylightSavingTimeTransition(after: change)! } while ny.isDaylightSavingTime(for: change)
+                let first = change.addingTimeInterval(-1_800), second = change.addingTimeInterval(1_800)
+                NSTimeZone.default = ny
+
+                // 1. Every moment, from the real plan, at the second 1:30.
+                let night = Setting(second.addingTimeInterval(-1_500), ny)
+                let clew = Clew(store: try SQLiteStore.inMemory(), clock: night, zones: night)
+                try clew.closeCalendarPrompt()
+                let task = try clew.addItem(NewItem(title: "Write", shape: .today)).id
+                try clew.startFocus(itemId: task, minutes: 25)
+                let focus = try clew.plannedNotifications().first { $0.id == "clew.focus" }
+                report("a focus timer ending at the second 1:30 fires then",
+                       focus?.fireAt == second && fires(focus.map(NotificationsAdapter.request(for:))) == second)
+                let id = UUID()
+                for (name, content) in [
+                    ("a focus end", PlannedContent.focusEnded(itemId: id, title: "x")), ("a break's end", .breakEnded(title: "x")),
+                    ("a block's start", .blockStarts(itemId: id, title: "x", until: second)),
+                    ("Done with X?", .slotAsks(blockId: id, itemId: id, title: "x", isGoal: false)),
+                ] {
+                    let dates = [first, second].map {
+                        fires(NotificationsAdapter.request(for: PlannedNotification(id: "clew.x", fireAt: $0, content: content, timing: .moment)))
+                    }
+                    report("\(name) fires at the right 1:30 of the two", dates == [first, second])
+                }
+
+                // 2. A reminder and the summaries keep their clock time, east and west; a
+                // moment keeps its instant.
+                var cal = Calendar(identifier: .gregorian)
+                cal.timeZone = ny
+                let morning = cal.date(bySettingHour: 8, minute: 0, second: 0, of: change.addingTimeInterval(10 * 86_400))!
+                let mac = Setting(morning, ny)
+                let day = Clew(store: try SQLiteStore.inMemory(), clock: mac, zones: mac)
+                try day.closeCalendarPrompt()
+                let item = try day.addItem(NewItem(title: "Stretch", shape: .habit(.daily))).id
+                let nine = TimeOfDay(hour: 9, minute: 0)!
+                try day.setReminder(itemId: item, time: nine)
+                try day.setSummaries(SummarySettings(morningEnabled: true, morningTime: nine,
+                                                     eveningEnabled: true, eveningTime: TimeOfDay(hour: 21, minute: 0)!))
+                let today = day.currentDay()
+                let ids = ["reminder.\(item.uuidString)", "morning", "evening"].map { "clew.\($0).\(today)" }
+                let center = FakeCenter()
+                /// A new adapter each time, as after a relaunch.
+                @MainActor func look() async throws {
+                    await NotificationsAdapter(center: center, now: { mac.date }, zone: { mac.zone }) { _ in }
+                        .applyNow(try day.plannedNotifications())
+                }
+                try await look()
+                let set = ids.compactMap { center.waiting[$0] }
+                let hour: TimeInterval = 3_600
+                func shifts(_ zone: TimeZone) -> [Date?] { NSTimeZone.default = zone; return set.map(fires) }
+                let home = [morning + hour, morning + hour, morning + 13 * hour]
+                report("9:00 and 21:00 where they were set", set.count == 3 && shifts(ny) == home)
+                report("still 9:00 and 21:00 an hour west", shifts(chicago) == home.map { $0 + hour })
+                report("and an hour east", shifts(TimeZone(identifier: "America/Halifax")!) == home.map { $0 - hour })
+                let moment = NotificationsAdapter.request(for: PlannedNotification(id: "clew.x", fireAt: morning + hour,
+                                                                                   content: .breakEnded(title: "x"), timing: .moment))
+                NSTimeZone.default = chicago
+                report("a moment doesn't move with the zone", fires(moment) == morning + hour)
+                NSTimeZone.default = ny
+
+                // 3. A link added later brings Open to a reminder already waiting.
+                let plain = center.waiting[ids[0]]?.content.categoryIdentifier
+                _ = try day.editItem(id: item, ItemEdit(title: "Stretch", url: URL(string: "https://a.example"), schedule: .daily))
+                try await look()
+                report("a link added later brings the Open button",
+                       plain == "clew.reminder" && center.waiting[ids[0]]?.content.categoryIdentifier == "clew.reminder.open")
+
+                // 4. Flying west with 9:00 still ahead: it waits, untouched.
+                mac.date = morning + hour / 2
+                mac.zone = chicago
+                let before = center.waiting
+                try await look()
+                report("travel alone replaces nothing", ids.allSatisfy { before[$0] != nil && center.waiting[$0] === before[$0] })
+                mac.zone = ny
+                try await look()                             // as every zone change does
+
+                // 5. 9:00 comes in New York and both are shown; 8:30 in Chicago after it.
+                mac.date = morning + hour + 60
+                ids.prefix(2).forEach { center.waiting[$0] = nil }
+                mac.zone = chicago
+                try await look()
+                report("9:00 shown at home isn't set again an hour west", ids.prefix(2).allSatisfy { center.waiting[$0] == nil })
+                report("the evening one still waits", center.waiting[ids[2]] != nil)
+                try await look()
+                report("nor at the next look, after a relaunch", ids.prefix(2).allSatisfy { center.waiting[$0] == nil })
+                try day.setReminder(itemId: item, time: TimeOfDay(hour: 9, minute: 30)!)
+                try await look()
+                report("a changed time sets it again", center.waiting[ids[0]] != nil && center.waiting[ids[1]] == nil)
+
+                // 6. One the system refused was never set, so its time passing is not a showing.
+                center.waiting = [:]
+                AppModel.foldDefaults.removePersistentDomain(forName: suite)
+                center.refuses = true
+                mac.zone = ny
+                mac.date = morning
+                try day.setReminder(itemId: item, time: nine)
+                try await look()
+                center.refuses = false
+                mac.date = morning + hour + 60
+                mac.zone = chicago
+                try await look()
+                report("one that couldn't be set is set when it can be", center.waiting[ids[0]] != nil)
+
+                // 7. Taken back before its time (ticked), then wanted again after it passed
+                // at home: not shown yet, so it is set.
+                center.waiting = [:]
+                AppModel.foldDefaults.removePersistentDomain(forName: suite)
+                mac.zone = ny
+                mac.date = morning
+                try await look()
+                try day.checkIn(itemId: item)
+                try await look()
+                let gone = center.waiting[ids[0]] == nil
+                try day.undoToday(itemId: item)
+                mac.date = morning + hour + 60
+                mac.zone = chicago
+                try await look()
+                report("one taken back by a tick is set again after Undo", gone && center.waiting[ids[0]] != nil)
+                AppModel.foldDefaults.removePersistentDomain(forName: suite)
+                exit(failures == 0 ? 0 : 1)
+            } catch {
+                print("FAIL ran without error:", error)
+                exit(1)
+            }
+        }
+    }
+}
+#endif

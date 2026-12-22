@@ -34,11 +34,13 @@ public struct PlannedNotification: Hashable, Sendable {
     public let id: String
     public let fireAt: Date
     public let content: PlannedContent
+    public let timing: NotificationTiming
 
-    public init(id: String, fireAt: Date, content: PlannedContent) {
+    public init(id: String, fireAt: Date, content: PlannedContent, timing: NotificationTiming) {
         self.id = id
         self.fireAt = fireAt
         self.content = content
+        self.timing = timing
     }
 }
 
@@ -69,10 +71,12 @@ public enum NotificationPlanner {
             // plan booked ahead, so the days after today have theirs (SPEC 2026-11-17).
             let list = todayList(items: items, facts: facts, on: day,
                                  planned: offset == 0 ? movedToday : moved(ahead, on: day))
-            func add(_ id: String, _ time: TimeOfDay, _ content: PlannedContent) {
+            func add(_ id: String, _ time: TimeOfDay, _ content: PlannedContent, choice: String = "") {
                 let fireAt = day.instant(at: time, in: zone, rolloverHour: rolloverHour)
                 guard fireAt > now else { return }
-                planned.append(PlannedNotification(id: "\(idPrefix)\(id).\(day)", fireAt: fireAt, content: content))
+                let clock = WallClock(fireAt, in: zone, choice: "\(time.hour):\(time.minute)\(choice)")
+                planned.append(PlannedNotification(id: "\(idPrefix)\(id).\(day)", fireAt: fireAt, content: content,
+                                                   timing: .wallClock(clock)))
             }
             if list.total > 0 {
                 if summaries.morningEnabled {
@@ -97,7 +101,7 @@ public enum NotificationPlanner {
                 let item = row.item
                 add("reminder.\(item.id.uuidString)", reminder.time, .reminder(
                     itemId: item.id, title: item.title, canOpen: item.url != nil
-                ))
+                ), choice: reminder.day == nil ? " every day" : " today")
             }
         }
         return Array(planned.sorted { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) }.prefix(maxPending))
@@ -147,8 +151,8 @@ public enum NotificationPlanner {
     }
 
     /// What to remove and add so that `pending` becomes `desired`. Each side maps a
-    /// notification id to a fingerprint of its time and text; ids outside Clew's
-    /// prefix are never touched.
+    /// notification id to a fingerprint (`PlannedNotification.fingerprint`); ids outside
+    /// Clew's prefix are never touched.
     public static func diff(desired: [String: String], pending: [String: String]) -> (remove: [String], add: [String]) {
         let ours = pending.filter { $0.key.hasPrefix(idPrefix) }
         let remove = ours.filter { desired[$0.key] != $0.value }.map(\.key).sorted()

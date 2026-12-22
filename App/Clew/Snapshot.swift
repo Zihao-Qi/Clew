@@ -54,13 +54,14 @@ enum Snapshot {
     /// center with far-future requests (year 2030, never shown), then removes them.
     static func reconcileTestAndExit() -> Never {
         Task { @MainActor in
+            AppModel.foldDefaults = UserDefaults(suiteName: "clew-reconcile-test")!
             let adapter = NotificationsAdapter { _ in }
             let fire = Date(timeIntervalSince1970: 1_900_000_000)
             func plan(_ titles: [String]) -> [PlannedNotification] {
                 titles.enumerated().map { i, t in
                     PlannedNotification(id: "clew.selftest.\(i)", fireAt: fire.addingTimeInterval(Double(i) * 60),
                                         content: .reminder(itemId: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(i)")!,
-                                                           title: t, canOpen: false))
+                                                           title: t, canOpen: false), timing: .moment)
                 }
             }
             let settings = await UNUserNotificationCenter.current().notificationSettings()
