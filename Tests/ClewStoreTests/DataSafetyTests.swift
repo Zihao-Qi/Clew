@@ -479,8 +479,11 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(fm.fileExists(atPath: box.backups.recoveryMarkerURL.path) && fm.fileExists(atPath: box.backups.recoveringURL.path))
         // Choosing another backup then is refused too: the pending one is finished
         // first, and the -wal stays beside its file's place, not in a second folder.
+        let pending = try Data(contentsOf: box.backups.recoveringURL)
+        let marker = try Data(contentsOf: box.backups.recoveryMarkerURL)
         #expect(throws: (any Error).self) { try box.backups.recover(other, today: day("2026-12-20")) }
-        #expect(fm.fileExists(atPath: box.backups.recoveryMarkerURL.path) && fm.fileExists(atPath: box.backups.recoveringURL.path))
+        #expect(try Data(contentsOf: box.backups.recoveringURL) == pending)       // the same one, untouched
+        #expect(try Data(contentsOf: box.backups.recoveryMarkerURL) == marker)
         #expect(try fm.contentsOfDirectory(atPath: box.backups.unopenedDirectory.path) == ["2026-12-20-test"])
         #expect(fm.fileExists(atPath: box.db.path + "-wal"))
     }
