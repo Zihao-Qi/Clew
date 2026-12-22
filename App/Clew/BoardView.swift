@@ -188,6 +188,7 @@ struct BoardView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(-1)
+                    .frame(height: 60)
                     .debugFrame("boardMonthLine")
             }
             Spacer(minLength: 8)

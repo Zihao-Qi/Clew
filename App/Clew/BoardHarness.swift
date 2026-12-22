@@ -818,8 +818,11 @@ extension Snapshot {
                            && (postLine.flatMap { p in bankLine.map { p.minY < $0.minY } } ?? false)
                            && has("boardMonthLine") && !has("boardCellCounts:\(past)"))
                 try await show(.diary)
+                // Within half a point: a row's height can be fractional (rounding differs).
                 report("the grid does not move when the part changes",
-                       pastCellAll != nil && DebugFrames.frames["boardCell:\(past)"] == pastCellAll)
+                       pastCellAll.flatMap { a in DebugFrames.frames["boardCell:\(past)"].map { b in
+                           abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5
+                               && abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5 } } ?? false)
                 report("Diary: the face alone and the words",
                        has("boardCellWords:\(past)") && has("boardCellFace:\(past)") && !has("boardCellRing:\(past)")
                            && lines(past).isEmpty && !has("boardMonthLine"))
