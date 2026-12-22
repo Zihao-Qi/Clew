@@ -4,8 +4,8 @@
 AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST"
 MAKEUP, ARTICLES, DAYS, TRASH = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST"
 KEYS, LABELS, OTHERDAYS, DARUMA = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST", "CLEW_OTHERDAYS_TEST", "CLEW_DARUMA_TEST"
-MOMENT, FEELING, BOARD = "CLEW_DARUMA_MOMENT_TEST", "CLEW_FEELING_TEST", "CLEW_BOARD_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD}
+MOMENT, FEELING, BOARD, DATA = "CLEW_DARUMA_MOMENT_TEST", "CLEW_FEELING_TEST", "CLEW_BOARD_TEST", "CLEW_DATA_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD, DATA}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -30,6 +30,7 @@ COVERS = {
     "App/Clew/DayFeelingViews.swift": {FEELING, BOARD}, "App/Clew/FeelingHarness.swift": {FEELING},
     "App/Clew/BoardView.swift": {BOARD}, "App/Clew/BoardHarness.swift": {BOARD}, "App/Clew/BoardMoving.swift": {BOARD},
     "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
+    "App/Clew/DataTroubleView.swift": {DATA}, "App/Clew/DataHarness.swift": {DATA},
     "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
     "App/Clew/OtherDaysHarness.swift": {OTHERDAYS},
     # The moment and the goal's Daruma are on the list and the details (SPEC "Daruma").

@@ -27,7 +27,7 @@ private struct Sandbox {
 @Suite struct BackupTests {
     @Test func oneCompressedBackupPerDay() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let entry = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-09")))
         #expect(entry.day == day("2026-11-09") && !entry.isSafetyCopy)
@@ -39,7 +39,7 @@ private struct Sandbox {
 
     @Test func pruningFollowsTheRetentionRule() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         let first = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-08-01")))
         let content = try Data(contentsOf: first.url)
         let today = day("2026-11-09")
@@ -55,7 +55,7 @@ private struct Sandbox {
     /// then undo the restore from the safety copy.
     @Test func restoreSwapsInTheBackupAndCanBeUndone() throws {
         let box = Sandbox()
-        var store = try SQLiteStore.open(at: box.db)
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
@@ -63,21 +63,21 @@ private struct Sandbox {
         try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {})
         #expect(try box.titles(store) == ["A", "B"])                       // nothing replaced while open
         try store.close()
-        store = try SQLiteStore.open(at: box.db)                             // applies the staged restore
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)                             // applies the staged restore
         #expect(try box.titles(store) == ["A"])
         #expect(FileManager.default.fileExists(atPath: box.db.path + ".replaced"))
 
         let safety = try #require(box.backups.list().first { $0.isSafetyCopy })
         try box.backups.stageRestore(safety, current: store, today: day("2026-11-09"), quiet: {})
         try store.close()
-        store = try SQLiteStore.open(at: box.db)
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A", "B"])
         #expect(box.backups.list().filter(\.isSafetyCopy).count == 2)
     }
 
     @Test func safetyCopiesNeverOverwriteEachOther() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let today = day("2026-11-09")
         var made: [String] = []
@@ -92,7 +92,7 @@ private struct Sandbox {
     /// the newest few stay.
     @Test func safetyCopiesFromTheLastWeekAreAllKept() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let first = try box.backups.safetyCopy(store, today: day("2026-11-03")).lastPathComponent
         for _ in 0..<4 { try box.backups.safetyCopy(store, today: day("2026-11-09")) }
@@ -108,7 +108,7 @@ private struct Sandbox {
     /// safety copy: one may be picked in Restore right now (GPT review 2026-12-07).
     @Test func safetyCopiesAreKeptSevenDaysAndNeverByTheDailyPass() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let gone = try box.backups.safetyCopy(store, today: day("2026-11-03")).lastPathComponent
         let edge = try box.backups.safetyCopy(store, today: day("2026-11-04")).lastPathComponent
@@ -123,7 +123,7 @@ private struct Sandbox {
     /// However recent, at most ten stay (disk use is bounded).
     @Test func atMostTenSafetyCopiesStay() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         var made: [String] = []
         for _ in 0..<12 { made.append(try box.backups.safetyCopy(store, today: day("2026-11-09")).lastPathComponent) }
@@ -135,7 +135,7 @@ private struct Sandbox {
     /// date; it is still the newest, and kept.
     @Test func theNewestSafetyCopyIsKeptWhenTheClockWentBack() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         for _ in 0..<3 { try box.backups.safetyCopy(store, today: day("2026-11-01")) }
         let made = try box.backups.safetyCopy(store, today: day("2026-10-25")).lastPathComponent   // set back
@@ -149,7 +149,7 @@ private struct Sandbox {
 
     @Test func aDamagedBackupIsRefusedAndNothingChanges() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         try FileManager.default.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
         let bad = box.backups.directory.appendingPathComponent("clew-2026-11-01.backup")
@@ -167,7 +167,7 @@ private struct Sandbox {
     /// be applied at the next launch, whatever happens to this restore.
     @Test func anOldStagedFileIsRemovedFirst() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         try Backups.decompress(try Data(contentsOf: backup.url)).write(to: box.backups.pendingRestoreURL)
@@ -180,7 +180,7 @@ private struct Sandbox {
     /// fourth and pruned the chosen one before reading it ("damaged").
     @Test func restoringTheOldestSafetyCopyWorks() throws {
         let box = Sandbox()
-        var store = try SQLiteStore.open(at: box.db)
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         let today = day("2026-11-09")
         for title in ["A", "B", "C"] {
             _ = try box.clew(store).addItem(NewItem(title: title, shape: .habit(.daily)))
@@ -191,7 +191,7 @@ private struct Sandbox {
         let oldest = try #require(safety.last)                               // newest first: holds A only
         try box.backups.stageRestore(oldest, current: store, today: today, quiet: {})
         try store.close()
-        store = try SQLiteStore.open(at: box.db)
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A"])
     }
 
@@ -199,7 +199,7 @@ private struct Sandbox {
     /// undoing the restore brings it back (GPT review 2026-12-02).
     @Test func aWriteFinishingWhileQuietingIsInTheSafetyCopy() throws {
         let box = Sandbox()
-        var store = try SQLiteStore.open(at: box.db)
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         let clew = box.clew(store)
@@ -211,12 +211,12 @@ private struct Sandbox {
         }
         #expect(!stagedTooEarly)
         try store.close()
-        store = try SQLiteStore.open(at: box.db)
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A"])
         let safety = try #require(box.backups.list().first { $0.isSafetyCopy })
         try box.backups.stageRestore(safety, current: store, today: day("2026-11-09"), quiet: {})
         try store.close()
-        store = try SQLiteStore.open(at: box.db)
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A", "Imported"])
     }
 
@@ -224,7 +224,7 @@ private struct Sandbox {
     /// apply a restore that cannot be undone.
     @Test func aFailedSafetyCopyStagesNothing() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         let dir = box.backups.directory.path
@@ -240,7 +240,7 @@ private struct Sandbox {
     /// integrity check can catch this one.
     @Test func aWellCompressedButWrongFileIsRefused() throws {
         let box = Sandbox()
-        let store = try SQLiteStore.open(at: box.db)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         try FileManager.default.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
         let other = box.dir.appendingPathComponent("other.sqlite")
@@ -257,18 +257,20 @@ private struct Sandbox {
 
     @Test func aDamagedStagedFileAtLaunchIsDiscardedAndTheAppStillOpens() throws {
         let box = Sandbox()
-        var store = try SQLiteStore.open(at: box.db)
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
         try store.close()
         try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL)
-        store = try SQLiteStore.open(at: box.db)
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A"])
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
     @Test func onlyClewBackupNamesAreListed() {
-        #expect(Backups.parse("clew-2026-11-09.backup")! == (day("2026-11-09"), false))
-        #expect(Backups.parse("clew-2026-11-09-before-restore-2.backup")! == (day("2026-11-09"), true))
+        #expect(Backups.parse("clew-2026-11-09.backup")! == (day("2026-11-09"), .daily))
+        #expect(Backups.parse("clew-2026-11-09-before-restore-2.backup")! == (day("2026-11-09"), .beforeRestore))
+        #expect(Backups.parse("clew-2026-11-09-before-update-001-from-18-to-19.backup")! == (day("2026-11-09"), .beforeUpdate))
+        #expect(Backups.parse("clew-2026-11-09-before-update-001-from-19.backup") == nil)   // no target: not one of Clew's
         #expect(Backups.parse("clew-2026-13-09.backup") == nil)
         #expect(Backups.parse("other-2026-11-09.backup") == nil)
         #expect(Backups.parse("clew-2026-11-09.sqlite") == nil)

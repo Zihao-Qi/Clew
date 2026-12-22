@@ -8,6 +8,27 @@ public enum BackupError: Error, Equatable {
     case notABackup
     /// The staged file failed `PRAGMA integrity_check` or is not a Clew database.
     case damaged
+    /// Written by a newer Clew (an applied migration this build doesn't know).
+    case newerVersion
+}
+
+/// Why a daily backup didn't happen (SPEC 12: shown, never silent). Kept per Mac by the
+/// app, outside the data.
+public struct BackupFailure: Error, Equatable, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// The copy couldn't be made or written.
+        case couldNotSave
+        /// The copy was made, but old ones couldn't be removed.
+        case couldNotPrune
+        /// The Backups folder couldn't be read.
+        case folderUnreadable
+    }
+    public let kind: Kind
+    public let detail: String
+    public init(_ kind: Kind, _ error: any Error) {
+        self.kind = kind
+        self.detail = (error as NSError).localizedDescription
+    }
 }
 
 /// Rolling backups and staged restore (ARCHITECTURE §7). Backups are compressed
@@ -15,13 +36,23 @@ public enum BackupError: Error, Equatable {
 /// database. Restore is never live: the chosen backup is staged next to the database
 /// and swapped in by `applyPendingRestore` only while the database is closed.
 public final class Backups: Sendable {
+    /// Three kinds, each with its own rotation: the daily copy, the copy made just
+    /// before a restore (so it can be undone), and the copy made just before an update
+    /// changes the data (SPEC 12).
+    public enum Kind: Int, Comparable, Sendable {
+        case daily, beforeRestore, beforeUpdate
+        public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
+        var marker: String { self == .beforeRestore ? "-before-restore-" : "-before-update-" }
+    }
+
     public struct Entry: Hashable, Sendable, Identifiable {
         public let url: URL
         public let day: LocalDay
-        /// Made automatically just before a restore, so the restore can be undone.
-        public let isSafetyCopy: Bool
+        public let kind: Kind
         public let bytes: Int
         public var id: URL { url }
+        /// Made automatically just before a restore, so the restore can be undone.
+        public var isSafetyCopy: Bool { kind == .beforeRestore }
     }
 
     public let databaseURL: URL
@@ -44,42 +75,96 @@ public final class Backups: Sendable {
 
     // MARK: Listing
 
-    /// Newest first.
-    public func list() -> [Entry] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+    /// Newest first; empty if the folder can't be read (see `listing()`).
+    public func list() -> [Entry] { (try? listing()) ?? [] }
+
+    /// Newest first. Throws if the folder exists but can't be read, so a failing folder
+    /// is reported instead of looking empty; a folder not made yet is empty.
+    public func listing() throws -> [Entry] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: directory.path) else { return [] }
+        let files = try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])
         return files.compactMap { url in
-            guard let (day, safety) = Self.parse(url.lastPathComponent) else { return nil }
+            guard let (day, kind) = Self.parse(url.lastPathComponent) else { return nil }
             let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            return Entry(url: url, day: day, isSafetyCopy: safety, bytes: bytes)
+            return Entry(url: url, day: day, kind: kind, bytes: bytes)
         }
-        .sorted { ($0.day, $0.isSafetyCopy ? 1 : 0, $0.url.lastPathComponent) > ($1.day, $1.isSafetyCopy ? 1 : 0, $1.url.lastPathComponent) }
+        .sorted { ($0.day, $0.kind.rawValue, $0.url.lastPathComponent) > ($1.day, $1.kind.rawValue, $1.url.lastPathComponent) }
     }
 
-    /// A safety copy's number (`…-before-restore-007` is 7); 0 if it has none.
+    /// A copy's number (`…-before-restore-007` and `…-before-update-007-from-18-to-19`
+    /// are 7); 0 if it has none.
     static func safetyNumber(_ url: URL) -> Int {
-        Int(url.deletingPathExtension().lastPathComponent.split(separator: "-").last ?? "") ?? 0
+        let name = url.deletingPathExtension().lastPathComponent
+        for kind in [Kind.beforeRestore, .beforeUpdate] {
+            if let r = name.range(of: kind.marker) {
+                return Int(name[r.upperBound...].prefix(while: \.isNumber)) ?? 0
+            }
+        }
+        return 0
     }
 
-    /// `clew-2026-11-09.backup` or `clew-2026-11-09-before-restore-007.backup`.
-    static func parse(_ name: String) -> (LocalDay, Bool)? {
+    /// The migrations the update would bring the data to (`…-from-18-to-19` is 19): which
+    /// update a copy was made for.
+    static func targetCount(_ url: URL) -> Int? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard let from = name.range(of: "-from-", options: .backwards),
+              let to = name.range(of: "-to-", range: from.upperBound..<name.endIndex),
+              Int(name[from.upperBound..<to.lowerBound]) != nil else { return nil }
+        return Int(name[to.upperBound...])
+    }
+
+    /// `clew-2026-11-09.backup`, `clew-2026-11-09-before-restore-007.backup` or
+    /// `clew-2026-11-09-before-update-001-from-18-to-19.backup`.
+    static func parse(_ name: String) -> (LocalDay, Kind)? {
         guard name.hasPrefix("clew-"), name.hasSuffix(".backup") else { return nil }
         let core = name.dropFirst("clew-".count).dropLast(".backup".count)
         guard core.count >= 10, let day = LocalDay(string: String(core.prefix(10))) else { return nil }
         let rest = core.dropFirst(10)
-        if rest.isEmpty { return (day, false) }
-        return rest.hasPrefix("-before-restore") ? (day, true) : nil
+        if rest.isEmpty { return (day, .daily) }
+        if rest.hasPrefix("-before-restore") { return (day, .beforeRestore) }
+        if rest.hasPrefix("-before-update-"), targetCount(URL(fileURLWithPath: name)) != nil { return (day, .beforeUpdate) }
+        return nil
     }
 
     // MARK: Making backups
 
     /// Makes today's backup if there is none yet, then prunes. Returns the new entry.
+    /// Throws a `BackupFailure` that says which step failed (SPEC 12: never silent).
     @discardableResult
     public func backUpIfNeeded(_ store: SQLiteStore, today: LocalDay) throws -> Entry? {
-        guard !list().contains(where: { $0.day == today && !$0.isSafetyCopy }) else { return nil }
-        let url = try backUp(store, name: "clew-\(today).backup")
-        try prune(today: today)
-        // By name: listed URLs may differ in form (/var vs /private/var).
+        let existing: [Entry]
+        do { existing = try listing() } catch { throw BackupFailure(.folderUnreadable, error) }
+        guard !existing.contains(where: { $0.day == today && $0.kind == .daily }) else { return nil }
+        let url: URL
+        do { url = try backUp(store.writer, name: "clew-\(today).backup") } catch { throw BackupFailure(.couldNotSave, error) }
+        do { try prune(today: today) } catch { throw BackupFailure(.couldNotPrune, error) }
+        // By name: listed URLs may differ in form (/var vs /private/var). The copy is saved
+        // even if the folder can't be listed again now (GPT review).
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         return list().first { $0.url.lastPathComponent == url.lastPathComponent }
+            ?? Entry(url: url, day: today, kind: .daily, bytes: bytes)
+    }
+
+    /// The copy made just before an update changes the data (SPEC 12), from the database
+    /// as it is before migrating (`reader` is the un-migrated pool), with `applied`
+    /// migrations already in it, for the update to `target` migrations. Made at every
+    /// launch that has migrations to run (the data may have changed in between, e.g. in
+    /// an older Clew). The first copy for this update is never pruned while it is the
+    /// update being made, so failing launches never push it out.
+    @discardableResult
+    func updateCopy(from reader: any DatabaseReader, today: LocalDay, applied: Int, target: Int) throws -> URL {
+        let copies = try listing().filter { $0.kind == .beforeUpdate }
+        let n = (copies.map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
+        let url = try backUp(reader, name: String(format: "clew-%@-before-update-%03d-from-%d-to-%d.backup",
+                                                  today.description, n, applied, target))
+        // Pruned only when the first copy for this update is known: a listing that failed
+        // here must not leave it unprotected (GPT review).
+        if let first = (try? listing())?.filter({ $0.kind == .beforeUpdate && Self.targetCount($0.url) == target })
+            .min(by: { Self.safetyNumber($0.url) < Self.safetyNumber($1.url) }) {
+            pruneCopies(.beforeUpdate, today: today, keeping: first.url.lastPathComponent)
+        }
+        return url
     }
 
     /// A copy taken just before a restore.
@@ -88,30 +173,32 @@ public final class Backups: Sendable {
         // Numbered past the highest ever kept (not "how many today + 1": older copies
         // are pruned, so a count could repeat a name and overwrite a copy).
         let n = (list().filter(\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
-        let url = try backUp(store, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
+        let url = try backUp(store.writer, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
         // The newest by number, not by date: with the clock set back, the copy just made
         // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
-        pruneSafetyCopies(today: today)
+        pruneCopies(.beforeRestore, today: today)
         return url
     }
 
-    /// Safety copies past the newest few and older than the last week, and any past the
-    /// newest `safetyCopiesMax` (disk use stays bounded).
-    func pruneSafetyCopies(today: LocalDay) {
-        let safety = list().filter(\.isSafetyCopy).sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
+    /// Copies of one kind (before a restore, or before an update) past the newest few
+    /// and older than the last week, and any past the newest `safetyCopiesMax` (disk use
+    /// stays bounded). Each kind has its own rotation: one never pushes out the other.
+    /// `keeping` names one copy never removed (the first copy for the update being made).
+    func pruneCopies(_ kind: Kind, today: LocalDay, keeping protected: String? = nil) {
+        let safety = list().filter { $0.kind == kind }.sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
         let recent = today.adding(days: -Self.safetyCopyDays)    // the last 7 days are after this
-        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept {
+        for (i, old) in safety.enumerated() where i >= Self.safetyCopiesKept && old.url.lastPathComponent != protected {
             guard old.day <= recent || i >= Self.safetyCopiesMax else { continue }
             try? FileManager.default.removeItem(at: old.url)
         }
     }
 
-    private func backUp(_ store: SQLiteStore, name: String) throws -> URL {
+    private func backUp(_ reader: any DatabaseReader, name: String) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let raw = directory.appendingPathComponent(".\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: raw) }
         let copy = try DatabaseQueue(path: raw.path)
-        try store.writer.backup(to: copy)   // SQLite online backup: consistent while in use
+        try reader.backup(to: copy)   // SQLite online backup: consistent while in use
         // The copy inherits WAL mode from the live database; make it one self-contained
         // file (a WAL-mode file cannot be opened read-only without its side files).
         try copy.writeWithoutTransaction { try $0.execute(sql: "PRAGMA journal_mode = DELETE") }
@@ -125,7 +212,7 @@ public final class Backups: Sendable {
     /// one may be picked in Restore right now, and must stay until it is read (GPT review
     /// 2026-12-07); those are pruned only on a restore, after the read.
     public func prune(today: LocalDay) throws {
-        let dailies = list().filter { !$0.isSafetyCopy }
+        let dailies = try listing().filter { $0.kind == .daily }
         let keep = BackupRetention.keep(dailies.map(\.day), today: today)
         for entry in dailies where !keep.contains(entry.day) {
             try FileManager.default.removeItem(at: entry.url)
@@ -155,6 +242,9 @@ public final class Backups: Sendable {
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: checking, options: .atomic)
         guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
+        // A backup from a newer Clew would be refused at the next open, with today's
+        // data already swapped out (SPEC 12).
+        if try Self.isFromANewerClew(checking, migrator: Schema.migrator) { throw BackupError.newerVersion }
         quiet()
         try safetyCopy(store, today: today)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
@@ -180,6 +270,123 @@ public final class Backups: Sendable {
         }
         try fm.moveItem(at: pending, to: databaseURL)
         return true
+    }
+
+    // MARK: Recovery (the data won't open)
+
+    /// Where a recovery keeps the files that wouldn't open, one folder per attempt.
+    /// Clew never removes them.
+    public var unopenedDirectory: URL { directory.appendingPathComponent("Unopened", isDirectory: true) }
+    var recoveringURL: URL { databaseURL.appendingPathExtension("recovering") }
+    var recoveryMarkerURL: URL { databaseURL.appendingPathExtension("recovery") }
+
+    /// Brings `entry` back when the data can't be opened, so there is no store to copy
+    /// from (SPEC 12). The backup is unpacked, checked and migrated on its own first;
+    /// only then are the current files (with -wal and -shm) moved into a new folder under
+    /// `Unopened`, never overwriting an earlier attempt's, and the backup moved in. A
+    /// marker names the folder until the swap is done, so an interrupted swap is put
+    /// right at the next open (`finishInterruptedRecovery`).
+    public func recover(_ entry: Entry, today: LocalDay) throws {
+        try recover(entry, today: today, migrator: Schema.migrator)
+    }
+
+    /// `interrupt` (tests only) stops the swap right after the main file moved, as a crash
+    /// there would.
+    func recover(_ entry: Entry, today: LocalDay, migrator: DatabaseMigrator,
+                 interrupt: (() throws -> Void)? = nil) throws {
+        guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
+        let fm = FileManager.default
+        try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
+        if fm.fileExists(atPath: recoveringURL.path) { try fm.removeItem(at: recoveringURL) }
+        let raw = try Self.decompress(try Data(contentsOf: entry.url))
+        try raw.write(to: recoveringURL, options: .atomic)
+        do {
+            guard Self.isHealthyClewDatabase(recoveringURL) else { throw BackupError.damaged }
+            if try Self.isFromANewerClew(recoveringURL, migrator: migrator) { throw BackupError.newerVersion }
+            let queue = try DatabaseQueue(path: recoveringURL.path)
+            do {
+                try migrator.migrate(queue)
+            } catch {
+                try? queue.close()
+                throw error
+            }
+            try queue.close()
+        } catch {
+            try? fm.removeItem(at: recoveringURL)
+            throw error
+        }
+        // A restore staged earlier and never applied would replace this one at the next
+        // open: the choice made now wins (GPT review). Only once this backup passed.
+        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
+        let folder = unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try folder.path.write(to: recoveryMarkerURL, atomically: true, encoding: .utf8)
+            for suffix in ["", "-wal", "-shm"] {
+                let current = URL(fileURLWithPath: databaseURL.path + suffix)
+                if fm.fileExists(atPath: current.path) {
+                    try fm.moveItem(at: current, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
+                    if suffix.isEmpty { try interrupt?() }
+                }
+            }
+            try fm.moveItem(at: recoveringURL, to: databaseURL)
+            try fm.removeItem(at: recoveryMarkerURL)
+        } catch {
+            try? Self.finishInterruptedRecovery(databaseURL: databaseURL)   // settle it now
+            throw error
+        }
+    }
+
+    /// At open, before anything else: a recovery that stopped part-way is settled. The
+    /// candidate was checked and migrated before the marker was written, so a swap that
+    /// had begun is finished, never undone: undoing would need the kept files back, and
+    /// a folder that can't be read then would leave no data at all (GPT review). The
+    /// main file moves first, so with it still in place nothing had moved yet and the
+    /// candidate is dropped. Otherwise side files still in place (-wal, -shm) join the
+    /// kept ones first, never left beside the backup, and then the backup moves in. If
+    /// that can't be done, this throws and nothing else is touched.
+    static func finishInterruptedRecovery(databaseURL: URL) throws {
+        let fm = FileManager.default
+        let marker = databaseURL.appendingPathExtension("recovery")
+        guard fm.fileExists(atPath: marker.path) else { return }
+        let recovering = databaseURL.appendingPathExtension("recovering")
+        if fm.fileExists(atPath: recovering.path) {
+            let folder = URL(fileURLWithPath: try String(contentsOf: marker, encoding: .utf8), isDirectory: true)
+            if fm.fileExists(atPath: databaseURL.path) {
+                try fm.removeItem(at: recovering)
+                if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
+            } else {
+                for suffix in ["-wal", "-shm"] {
+                    let place = URL(fileURLWithPath: databaseURL.path + suffix)
+                    if fm.fileExists(atPath: place.path) {
+                        try fm.moveItem(at: place, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
+                    }
+                }
+                try fm.moveItem(at: recovering, to: databaseURL)
+            }
+        }
+        try fm.removeItem(at: marker)
+    }
+
+    /// The file has a migration applied that this Clew doesn't know.
+    /// Read only: closing a writable connection can checkpoint a WAL left by that newer
+    /// Clew into the file (GPT review). A WAL-mode file without its -shm can't be opened
+    /// that way (SQLITE_CANTOPEN), so then a plain connection reads it:
+    /// refusing to open the data would be worse, and a newer Clew's unsaved WAL with its
+    /// -shm gone is the only case it can't keep apart.
+    static func isFromANewerClew(_ url: URL, migrator: DatabaseMigrator) throws -> Bool {
+        func check(readonly: Bool) throws -> Bool {
+            var config = Configuration()
+            config.readonly = readonly
+            let queue = try DatabaseQueue(path: url.path, configuration: config)
+            defer { try? queue.close() }
+            return try queue.read { try migrator.hasBeenSuperseded($0) }
+        }
+        do {
+            return try check(readonly: true)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
+            return try check(readonly: false)
+        }
     }
 
     static func isHealthyClewDatabase(_ url: URL) -> Bool {

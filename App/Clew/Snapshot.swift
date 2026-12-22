@@ -1121,6 +1121,8 @@ enum Snapshot {
 
     static func restoreTestAndExit() -> Never {
         Task { @MainActor in
+            // Never this Mac's record of a failed backup (GPT review).
+            AppModel.foldDefaults = UserDefaults(suiteName: "clew-restore-test")!
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-restore-test-\(UUID().uuidString)")
             let model = AppModel(databaseAt: dir.appendingPathComponent("clew.sqlite"), notify: false)
             @MainActor func titles() -> String { (model.today?.rows ?? []).map(\.item.title).joined(separator: ",") }

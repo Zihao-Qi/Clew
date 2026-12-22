@@ -119,6 +119,13 @@ struct ClewApp: App {
             Snapshot.startFeelingTest()
             return
         }
+        // The render alone runs the check too, never the real app (GPT review).
+        if ProcessInfo.processInfo.environment["CLEW_DATA_TEST"] != nil
+            || ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil {
+            _model = State(initialValue: AppModel(clew: nil, notify: false))
+            Snapshot.startDataTest()
+            return
+        }
         if ProcessInfo.processInfo.environment["CLEW_TRASH_TEST"] != nil {
             _model = State(initialValue: AppModel(clew: nil, notify: false))
             Snapshot.startTrashTest()
@@ -290,8 +297,8 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let message = model.fatalMessage {
-                Text(message).padding(16)
+            if let trouble = model.dataTrouble {
+                DataTroubleView(model: model, trouble: trouble)
             } else {
                 switch screen {
                 case .list: TodayListView(model: model, screen: $screen)

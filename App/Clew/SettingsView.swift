@@ -385,10 +385,26 @@ struct SettingsView: View {
                 case .data:
                 Section {
                     LabeledContent {
-                        Text(verbatim: backupList.first(where: { !$0.isSafetyCopy }).map { Self.dayText($0.day) }
+                        Text(verbatim: backupList.first(where: { $0.kind == .daily }).map { Self.dayText($0.day) }
                              ?? String(localized: "Not yet"))
                     } label: {
                         Text("Last backup")
+                    }
+                    // Until a backup succeeds (SPEC 12), here and not only in Restore,
+                    // which is disabled while there are no backups.
+                    if let failure = model.backupFailure {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                let text = Self.backupFailureText(failure.kind)
+                                Text(text).debugFrame("backupFailureText:\(text)")
+                                Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .debugFrame("backupFailure")
                     }
                     HStack {
                         Button("Restore…") { showingRestore = true }
@@ -559,6 +575,17 @@ extension SettingsView {
     }
 }
 
+extension SettingsView {
+    /// Which step of the last backup failed (SPEC 12).
+    static func backupFailureText(_ kind: BackupFailure.Kind) -> String {
+        switch kind {
+        case .couldNotSave: String(localized: "The last backup couldn't be saved.")
+        case .couldNotPrune: String(localized: "Today's backup was saved, but old backups couldn't be removed.")
+        case .folderUnreadable: String(localized: "The Backups folder couldn't be read.")
+        }
+    }
+}
+
 /// Pick a backup to restore; each asks once before replacing today's data.
 private struct RestoreSheet: View {
     let entries: [Backups.Entry]
@@ -575,8 +602,8 @@ private struct RestoreSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: SettingsView.dayText(entry.day))
-                        if entry.isSafetyCopy {
-                            Text("Saved before a restore").font(.caption).foregroundStyle(.secondary)
+                        if let caption = DataTroubleView.caption(entry.kind) {
+                            Text(caption).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer()

@@ -41,8 +41,13 @@ final class AppModel {
     /// A press in the Notes peek asks the menu to open the Notes page.
     var notesPageRequest = 0
     private(set) var doneNotes: [QuickNote] = []
-    /// Set when the database cannot be opened; the list is replaced by this message.
-    private(set) var fatalMessage: String?
+    /// Set when the data can't be opened; the menu shows what failed and the backups
+    /// instead of the list (SPEC 12).
+    private(set) var dataTrouble: DataTrouble?
+    /// The last daily backup failed, and why; kept on this Mac until one succeeds (SPEC 12).
+    /// Read when the data opens (a debug check's placeholder model never reads this
+    /// Mac's record).
+    private(set) var backupFailure: BackupFailure?
     /// A short, transient message for a rejected action.
     var notice: String?
     /// Goals whose "goal reached" line was closed with Done. UI-only; the goal leaves
@@ -71,6 +76,15 @@ final class AppModel {
     @ObservationIgnored private var store: SQLiteStore?
     @ObservationIgnored private(set) var backups: Backups?
     @ObservationIgnored private var backupTask: Task<Void, Never>?
+    /// A failed backup is tried again after a while, not at every refresh.
+    @ObservationIgnored private var backupFailedAt: Date?
+    /// The data file whose backup record is read and kept.
+    @ObservationIgnored private var backupRecordURL: URL?
+    /// How the data is opened again: Try again, and after a recovery.
+    @ObservationIgnored private var reopen: (() -> Void)?
+    /// The browser, AI, shortcuts and update check started (once: a reopen after a failed
+    /// Restore only attaches the data again).
+    @ObservationIgnored private var liveStarted = false
     @ObservationIgnored private var notifications: NotificationsAdapter?
     @ObservationIgnored private var observation: (any StoreObservation)?
     @ObservationIgnored private var rolloverTimer: Timer?
@@ -214,39 +228,78 @@ final class AppModel {
 
     /// The live app: the database in the sandbox container.
     convenience init() {
-        do {
-            self.init(databaseAt: try Self.databaseURL())
-            if let clew { browser = BrowserConnection(clew: clew) }
-            ai = AIModel()
-            if let ai { watchNotesAccess(ai) }
-            calendarSource = EventKitCalendar()
-            OpenShortcutHotkey.shared.start()
-            try? clew?.settleWriteNoteShortcut()
-            OpenShortcutHotkey.noteAction = { NoteBox.shared.open() }
-            OpenShortcutHotkey.note.start()
-            NoteBox.shared.model = self
-            updates.start()
+        self.init(clew: nil)
+        reopen = { [weak self] in self?.startLive() }
+        startLive()
+    }
+
+    /// Opens the data and starts what goes with it. Again after Try again or a recovery:
+    /// nothing was started while the data couldn't be opened.
+    private func startLive() {
+        guard clew == nil else { return }
+        let url: URL
+        do { url = try Self.databaseURL() } catch {
+            dataTrouble = DataTrouble(reason: .cannotOpen(error.localizedDescription), databaseURL: nil)
+            return
+        }
+        guard openData(at: url, notify: true), let clew else { return }
+        if liveStarted {
+            browser?.use(clew)
+            try? clew.settleWriteNoteShortcut()
             refresh()
+            return
+        }
+        liveStarted = true
+        browser = BrowserConnection(clew: clew)
+        ai = AIModel()
+        if let ai { watchNotesAccess(ai) }
+        calendarSource = EventKitCalendar()
+        OpenShortcutHotkey.shared.start()
+        try? clew.settleWriteNoteShortcut()
+        OpenShortcutHotkey.noteAction = { NoteBox.shared.open() }
+        OpenShortcutHotkey.note.start()
+        NoteBox.shared.model = self
+        updates.start()
+        refresh()
+    }
+
+    /// The real app's model for the database at `url` (the debug restore and data checks
+    /// pass a temporary one).
+    convenience init(databaseAt url: URL, notify: Bool = true) {
+        self.init(clew: nil, notify: notify)
+        reopen = { [weak self] in _ = self?.openData(at: url, notify: notify) }
+        openData(at: url, notify: notify)
+    }
+
+    /// Opens the database (copying it first if an update will change it) and attaches
+    /// it; on failure says why and offers the backups instead (SPEC 12).
+    @discardableResult
+    private func openData(at url: URL, notify: Bool) -> Bool {
+        backupRecordURL = url
+        backupFailure = loadBackupFailure()
+        backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date
+        do {
+            let store = try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
+            let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
+            self.clew = clew
+            self.store = store
+            self.backups = Backups(databaseURL: url)
+            dataTrouble = nil
+            if notify, notifications == nil {
+                notifications = NotificationsAdapter { [weak self] action in self?.handle(action) }
+            }
+            observation = clew.observeChanges { [weak self] in Task { @MainActor in self?.refreshSoon() } }
+            refresh() // with backups attached: makes today's backup if needed
+            return true
         } catch {
-            self.init(clew: nil)
-            fatalMessage = String(localized: "Clew couldn't open its data. Quit and reopen Clew.")
+            dataTrouble = DataTrouble(error, databaseURL: url)
+            return false
         }
     }
 
-    /// The real app's model for the database at `url` (the debug restore test passes a
-    /// temporary one).
-    convenience init(databaseAt url: URL, notify: Bool = true) {
-        do {
-            let store = try SQLiteStore.open(at: url)
-            self.init(clew: Clew(store: store, clock: SystemClock(), zones: SystemTimeZone()), notify: notify)
-            self.store = store
-            self.backups = Backups(databaseURL: url)
-            refresh() // now with backups attached: makes today's backup if needed
-        } catch {
-            self.init(clew: nil)
-            fatalMessage = String(localized: "Clew couldn't open its data. Quit and reopen Clew.")
-        }
-    }
+    /// Today's date for naming a backup made before the data opens (the rollover hour
+    /// is a setting inside the data, so plain midnight here).
+    static func calendarDay() -> LocalDay { LocalDay(of: Date(), in: .current, rolloverHour: 0) }
 
     /// `notify: false` keeps a model (e.g. the debug snapshot's) away from real notifications.
     init(clew: Clew?, notify: Bool = true, updates: Updates? = nil) {
@@ -409,10 +462,109 @@ final class AppModel {
     private func backUpIfNeeded() {
         guard let store, let backups, let clew, backupTask == nil else { return }
         let today = clew.currentDay()
+        // After a failure, once in ten minutes (each attempt copies the whole database).
+        if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
+        // Old copies that couldn't be removed are removed again once today's copy exists
+        // (no new copy then prunes them), even if another failure showed since (GPT review).
+        let retryPrune = Self.foldDefaults.bool(forKey: key(Self.prunePendingKey))
         backupTask = Task.detached(priority: .utility) { [weak self] in
-            _ = try? backups.backUpIfNeeded(store, today: today)
-            await MainActor.run { self?.backupTask = nil }
+            var failure: BackupFailure?
+            var made = false
+            var prunedAgain = false
+            var saved = false   // a new copy saved, whether or not old ones were then removed
+            do { made = try backups.backUpIfNeeded(store, today: today) != nil; saved = made } catch {
+                failure = error as? BackupFailure ?? BackupFailure(.couldNotSave, error)
+                saved = failure?.kind == .couldNotPrune   // pruning runs only after the copy saved
+            }
+            if failure == nil, !made, retryPrune {
+                do { try backups.prune(today: today); prunedAgain = true } catch { failure = BackupFailure(.couldNotPrune, error) }
+            }
+            await MainActor.run { [failure, made, saved, prunedAgain] in
+                self?.backupTask = nil
+                self?.recordBackup(failure: failure, made: made, saved: saved, prunedAgain: prunedAgain, today: today)
+            }
         }
+    }
+
+    /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
+    /// says so once a day (SPEC 12). Kept on this Mac, outside the data.
+    /// What is still owed is kept per Mac: a save (a copy failed to save) until a new
+    /// copy is made, a prune until pruning works. A warning goes only when the folder was
+    /// read (no failure this time) and nothing is owed, so no other failure in between
+    /// can hide one still owed (GPT review).
+    func recordBackup(failure: BackupFailure?, made: Bool, saved: Bool, prunedAgain: Bool, today: LocalDay) {
+        // Nothing failed now or before: nothing to record or clear (what is owed is only
+        // ever set with a failure on record).
+        guard failure != nil || backupFailure != nil else { return }
+        let d = Self.foldDefaults
+        if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
+        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
+        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }
+        if failure?.kind == .couldNotPrune { d.set(true, forKey: key(Self.prunePendingKey)) }
+        let fixed = failure == nil && !d.bool(forKey: key(Self.savePendingKey)) && !d.bool(forKey: key(Self.prunePendingKey))
+        if let failure {
+            backupFailedAt = Date()
+            Self.foldDefaults.set(backupFailedAt, forKey: key(Self.backupFailedAtKey))   // a relaunch waits too
+            backupFailure = failure
+            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))
+            // A later day only: after travelling west the Clew day can go back (GPT review).
+            // The day it is told, which a backup started before a rollover isn't.
+            let toldOn = clew?.currentDay() ?? today
+            if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ toldOn > $0 }) ?? true {
+                Self.foldDefaults.set(toldOn.description, forKey: key(Self.backupNoticeKey))
+                notice = Self.backupNotice
+            }
+        } else if fixed {
+            backupFailedAt = nil
+            backupFailure = nil
+            Self.foldDefaults.removeObject(forKey: key(Self.backupFailureKey))
+            Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
+            if notice == Self.backupNotice { notice = nil }   // not told after it works (GPT review)
+        }
+    }
+    /// Seconds before a failed backup is tried again (the data check sets 0).
+    static var backupRetryDelay: TimeInterval = 600
+    private static let backupFailureKey = "backupFailure"
+    private static let backupNoticeKey = "backupFailureNoticedOn"
+    private static let backupFailedAtKey = "backupFailedAt"
+    private static let prunePendingKey = "backupPrunePending"
+    private static let savePendingKey = "backupSavePending"
+    static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
+    /// Backup records are kept per data file (the app has one; the data check opens
+    /// several at once, and their records must not mix).
+    static func backupKey(_ name: String, for url: URL) -> String { "\(name):\(url.path)" }
+    private func key(_ name: String) -> String { backupRecordURL.map { Self.backupKey(name, for: $0) } ?? name }
+    private func loadBackupFailure() -> BackupFailure? {
+        Self.foldDefaults.data(forKey: key(Self.backupFailureKey)).flatMap { try? JSONDecoder().decode(BackupFailure.self, from: $0) }
+    }
+
+    /// The backups offered when the data can't be opened.
+    func troubleBackups() -> [Backups.Entry] {
+        dataTrouble?.databaseURL.map { Backups(databaseURL: $0).list() } ?? []
+    }
+
+    /// Brings a backup back while the data can't be opened: the backup is checked and
+    /// migrated on its own first, the files that wouldn't open are kept, then the data is
+    /// opened again, with everything that goes with it. Returns a sentence if it failed.
+    func recover(_ entry: Backups.Entry) -> String? {
+        guard let url = dataTrouble?.databaseURL else { return String(localized: "Restore isn't available.") }
+        do {
+            try Backups(databaseURL: url).recover(entry, today: Self.calendarDay())
+        } catch BackupError.newerVersion {
+            return String(localized: "That backup is from a newer Clew. Update Clew to restore it.")
+        } catch BackupError.damaged {
+            return String(localized: "That backup is damaged, so nothing was changed.")
+        } catch {
+            return String(localized: "Restore failed, so nothing was changed: \(error.localizedDescription)")
+        }
+        tryAgain()
+        return nil
+    }
+
+    /// Opens the data again (the error screen's Try again).
+    func tryAgain() {
+        guard clew == nil else { return }
+        reopen?()
     }
 
     func backupList() -> [Backups.Entry] { backups?.list() ?? [] }
@@ -421,6 +573,11 @@ final class AppModel {
     /// data is taken and the backup staged, then the database is closed, swapped and
     /// reopened. Nothing is swapped under
     /// an open database. Returns a sentence for the user.
+    #if DEBUG
+    /// The data check: a backup still running ends first (a refresh meanwhile starts none).
+    func backupSettled() async { await backupTask?.value }
+    #endif
+
     func restore(_ entry: Backups.Entry) async -> String {
         // A backup still running would finish after the swap and save the old data as
         // today's backup; wait for it first.
@@ -430,6 +587,9 @@ final class AppModel {
         // paused through the swap: the client retries them (GPT review 2026-12-02).
         do {
             try backups.stageRestore(entry, current: store, today: clew.currentDay()) { browser?.use(nil) }
+        } catch BackupError.newerVersion {
+            browser?.use(clew)
+            return String(localized: "That backup is from a newer Clew. Update Clew to restore it.")
         } catch {
             browser?.use(clew)
             return String(localized: "That backup is damaged, so nothing was changed.")
@@ -440,7 +600,8 @@ final class AppModel {
         self.store = nil
         do {
             try store.close()
-            let reopened = try SQLiteStore.open(at: backups.databaseURL)
+            // The restored data is a backup already: no second copy before migrating it.
+            let reopened = try SQLiteStore.open(at: backups.databaseURL, copyBeforeUpdate: nil)
             let fresh = Clew(store: reopened, clock: SystemClock(), zones: SystemTimeZone())
             self.store = reopened
             self.clew = fresh
@@ -452,8 +613,8 @@ final class AppModel {
             let date = SettingsView.dayText(entry.day)
             return String(localized: "Restored the backup from \(date). Your data from before is saved as a backup too.")
         } catch {
-            fatalMessage = String(localized: "Clew couldn't open its data. Quit and reopen Clew.")
-            return String(localized: "Restore failed. Quit and reopen Clew.")
+            dataTrouble = DataTrouble(error, databaseURL: backups.databaseURL)
+            return String(localized: "Restore failed. The menu shows your backups.")
         }
     }
 
@@ -575,6 +736,12 @@ final class AppModel {
         // The one refresh of an opening, on any screen: the menu shows today as it is
         // now (SPEC 2026-11-19). Blocks settle first, so a Sunday block that ended counts.
         refresh()
+        // A backup warning shown counts for the day it is shown (it may have been told
+        // before a rollover), so it isn't told again that day (GPT review). One told while
+        // the menu is open is stored for that day when told.
+        if notice == Self.backupNotice, let clew {
+            Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
+        }
         guard onList, let clew else { return }
         guard let due = try? clew.weekCardDue() else { return }
         let notes = ai.map { $0.isReady ? Memory.noticed($0.memory.notes) : [] } ?? []
@@ -2177,5 +2344,34 @@ final class AppModel {
         systemObservers.append(center.addObserver(forName: .NSSystemClockDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         })
+    }
+}
+
+/// Why the data didn't open (SPEC 12): said plainly, never "your data is safe".
+struct DataTrouble: Equatable {
+    enum Reason: Equatable {
+        /// Saved by a newer Clew; nothing was changed.
+        case newerVersion
+        /// The copy before an update failed, so the data wasn't changed.
+        case updateCopyFailed(String)
+        /// The file couldn't be opened or read.
+        case cannotOpen(String)
+    }
+    let reason: Reason
+    /// The data file, if its place is known: its backups and Show in Finder.
+    let databaseURL: URL?
+
+    init(reason: Reason, databaseURL: URL?) {
+        self.reason = reason
+        self.databaseURL = databaseURL
+    }
+
+    init(_ error: any Error, databaseURL: URL?) {
+        switch error {
+        case StoreOpenError.newerVersion: reason = .newerVersion
+        case StoreOpenError.updateCopyFailed(let detail): reason = .updateCopyFailed(detail)
+        default: reason = .cannotOpen(error.localizedDescription)
+        }
+        self.databaseURL = databaseURL
     }
 }

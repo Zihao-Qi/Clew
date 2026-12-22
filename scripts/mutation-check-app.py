@@ -31,8 +31,48 @@ DARUMA = "CLEW_DARUMA_TEST"
 MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 FEELING = "CLEW_FEELING_TEST"
 BOARD = "CLEW_BOARD_TEST"
+DATA = "CLEW_DATA_TEST"
 
 M = [
+    # Data safety (SPEC 12)
+    ("Data trouble not shown", A + "ClewApp.swift", "if let trouble = model.dataTrouble {", "if let trouble = model.dataTrouble, false {", DATA),
+    ("Data recovery doesn't reopen", A + "AppModel.swift", "        tryAgain()\n        return nil\n", "        return nil\n", DATA),
+    ("Data Try again does nothing", A + "AppModel.swift", "        guard clew == nil else { return }\n        reopen?()\n", "        guard clew == nil else { return }\n", DATA),
+    ("Data Restore without asking", A + "DataTroubleView.swift", "Button(\"Restore\") { confirming = entry }", "Button(\"Restore\") { message = model.recover(entry); reload() }", DATA),
+    ("Data backup failure not recorded", A + "AppModel.swift", "                self?.recordBackup(failure: failure, made: made, saved: saved, prunedAgain: prunedAgain, today: today)\n", "", DATA),
+    ("Data backup notice every refresh", A + "AppModel.swift", "if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ toldOn > $0 }) ?? true {", "if true {", DATA),
+    ("Data backup failure never cleared", A + "AppModel.swift", "        } else if fixed {\n            backupFailedAt = nil", "        } else if false {\n            backupFailedAt = nil", DATA),
+    ("Data retry not throttled", A + "AppModel.swift", "        if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }\n", "", DATA),
+    ("Data retry time not kept", A + "AppModel.swift", "        backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date\n", "", DATA),
+    ("Data prune not retried", A + "AppModel.swift", "if failure == nil, !made, retryPrune {", "if false {", DATA),
+    ("Data prune retried only after unreadable", A + "AppModel.swift", "let retryPrune = Self.foldDefaults.bool(forKey: key(Self.prunePendingKey))", "let retryPrune = backupFailure?.kind == .folderUnreadable", DATA),
+    ("Data notice told only once ever", A + "AppModel.swift", ".map({ toldOn > $0 }) ?? true {", ".map({ _ in false }) ?? true {", DATA),
+    ("Data save owed not kept", A + "AppModel.swift", "        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }\n", "", DATA),
+    ("Data save owed ignored", A + "AppModel.swift", "let fixed = failure == nil && !d.bool(forKey: key(Self.savePendingKey)) &&", "let fixed = failure == nil &&", DATA),
+    ("Data save never pays what is owed", A + "AppModel.swift", "        if saved { d.removeObject(forKey: key(Self.savePendingKey)) }\n", "", DATA),
+    ("Data unreadable folder kept all day", A + "AppModel.swift", "let fixed = failure == nil && !d.bool", "let fixed = failure == nil && backupFailure?.kind != .folderUnreadable && !d.bool", DATA),
+    ("Data retry at once", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 0", DATA),
+    ("Data notice kept after it works", A + "AppModel.swift", "            if notice == Self.backupNotice { notice = nil }", "", DATA),
+    ("Data retry after a minute", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 60", DATA),
+    ("Data retry after an hour", A + "AppModel.swift", "static var backupRetryDelay: TimeInterval = 600", "static var backupRetryDelay: TimeInterval = 3600", DATA),
+    ("Data notice again when the day goes back", A + "AppModel.swift", ".map({ toldOn > $0 }) ?? true {", ".map({ toldOn != $0 }) ?? true {", DATA),
+    ("Data save owed kept after the copy saved", A + "AppModel.swift", "                saved = failure?.kind == .couldNotPrune   // pruning", "                saved = false   // pruning", DATA),
+    ("Data save owed paid by a prune retry", A + "AppModel.swift", "        if saved { d.removeObject(forKey: key(Self.savePendingKey)) }", "        if saved || failure?.kind == .couldNotPrune { d.removeObject(forKey: key(Self.savePendingKey)) }", DATA),
+    ("Data save owed overwritten by any failure", A + "AppModel.swift", "        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }", "        if let failure { d.set(failure.kind == .couldNotSave, forKey: key(Self.savePendingKey)) }", DATA),
+    ("Data first failure's step kept", A + "AppModel.swift", "            backupFailure = failure\n", "            backupFailure = backupFailure ?? failure\n", DATA),
+    ("Data prune owed kept after a new copy", A + "AppModel.swift", "        if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", "        if prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }", DATA),
+    ("Data Settings names the wrong step", A + "SettingsView.swift", "let text = Self.backupFailureText(failure.kind)", "let text = Self.backupFailureText(.couldNotSave)", DATA),
+    ("Data retry wait not started over", A + "AppModel.swift", "            backupFailedAt = Date()\n", "            backupFailedAt = backupFailedAt ?? Date()\n", DATA),
+    ("Data warning shown counts for the day told", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if false, notice == Self.backupNotice, let clew {", DATA),
+    ("Data any opening counts as the warning shown", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if let clew {", DATA),
+    ("Data warning counted for the backup's day", A + "AppModel.swift", "            let toldOn = clew?.currentDay() ?? today", "            let toldOn = today", DATA),
+    ("Data no warning while the menu is open", A + "AppModel.swift", "                notice = Self.backupNotice\n", "                if !menuSessionOpen { notice = Self.backupNotice }\n", DATA),
+    ("Data any line counts as the warning shown", A + "AppModel.swift", "        if notice == Self.backupNotice, let clew {", "        if notice != nil, let clew {", DATA),
+    ("Data first failure kept for a relaunch", A + "AppModel.swift", "            Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey))", "            if Self.foldDefaults.data(forKey: key(Self.backupFailureKey)) == nil { Self.foldDefaults.set(try? JSONEncoder().encode(failure), forKey: key(Self.backupFailureKey)) }", DATA),
+    ("Data Settings text for unreadable", A + "SettingsView.swift", "        case .folderUnreadable: String(localized: \"The Backups folder couldn't be read.\")", "        case .folderUnreadable: String(localized: \"The last backup couldn't be saved.\")", DATA),
+    ("Data Settings text for a failed save", A + "SettingsView.swift", "        case .couldNotSave: String(localized: \"The last backup couldn't be saved.\")", "        case .couldNotSave: String(localized: \"Today's backup was saved, but old backups couldn't be removed.\")", DATA),
+    ("Data Settings text for a failed prune", A + "SettingsView.swift", "        case .couldNotPrune: String(localized: \"Today's backup was saved, but old backups couldn't be removed.\")", "        case .couldNotPrune: String(localized: \"The last backup couldn't be saved.\")", DATA),
+    ("Data failure not in Settings", A + "SettingsView.swift", "                    if let failure = model.backupFailure {", "                    if let failure = model.backupFailure, false {", DATA),
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",
      "                tick: UUID? = nil) {\n        guard isReady else { return }\n", "                tick: UUID? = nil) {\n", AI),
