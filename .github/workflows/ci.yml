@@ -22,19 +22,23 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
     steps:
-      # Says false only when the list was read and every path in it (a rename's old one
-      # too) is Markdown. Anything else, a failure included, runs every job.
+      # Says false only when every changed file was read (GitHub lists at most 3,000) and
+      # each is Markdown, a rename's old path too. Anything else, a failure included, runs
+      # every job.
       - name: Does anything but Markdown change?
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
         run: |
           code=true
-          if [[ -n "$PR" ]] \
-            && files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" \
-            && [[ -n "$files" ]] && ! grep -qv '\.md$' <<<"$files"; then
+          if [[ -n "$PR" ]] && (( CHANGED < 3000 )) \
+            && markdown="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+              --jq '.[] | [.filename, .previous_filename // .filename] | all(endswith(".md"))')" \
+            && [[ "$(grep -c '^true$' <<<"$markdown")" == "$CHANGED" ]] \
+            && ! grep -qv '^true$' <<<"$markdown"; then
             code=false
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
