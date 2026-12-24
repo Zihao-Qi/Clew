@@ -39,7 +39,7 @@ Clew. You'll need to do this again after each update.
 ## First five minutes
 
 1. Open Clew. It has no window or Dock icon: look for a small checklist in the menu bar,
-   which becomes a progress ring once you add tasks. Click it, or press **⌘.** from any app.
+   which becomes a progress ring once you have tasks for today. Click it, or press **⌘.** from any app.
 2. Click **Add** and choose a type:
 
    | Type | What it's for |
@@ -75,15 +75,18 @@ You can change the first two in Settings › General.
   plan later days, or record what you did on earlier ones.
 - **Steps and priorities:** break a task into small steps, and mark what matters most.
 - **Board:** click the calendar button in the menu to see your week or month, and drag
-  unfinished tasks to another day.
+  unfinished one-off tasks to today or a later day.
 
 **Get going**
-- **Next:** can't choose? With two or more tasks open, Clew picks one to do now and says why.
+- **Next:** can't choose? With two or more tasks left today, Clew picks one to do now and
+  says why.
 - **Focus timer:** work on one task for 10, 25 or 45 minutes.
 - **Notes:** write a thought down without losing your place, and turn it into a task later.
 - **Reminders and summaries:** off until you turn them on, and a task reminds you at most
-  once a day. Tasks on the timeline also alert you when they start; you can turn that off in
-  Settings › Notifications.
+  once a day.
+- **Alerts:** a focus timer tells you when time is up. Tasks on the timeline alert you when
+  they start, and habits there also ask "Done?" at the end; you can turn timeline alerts off
+  in Settings › Notifications.
 
 **See your progress**
 - **Reflect:** choose how today felt, and add a few words if you like.
@@ -114,8 +117,9 @@ Then:
 
 - **YouTube and X:** open your Watch Later or X bookmarks page in Chrome to import it. New X
   bookmarks you make in Chrome are added right away.
-- **Articles:** click the extension's button on any web page, then **Save to Clew**. Click
-  **Track reading** if you want Clew to count how far you read and reopen the page there.
+- **Articles:** click the extension's button on any web page, then **Save to Clew**. If
+  it then offers **Track reading on** that site, click it to have Clew count how far you read
+  and reopen the page there.
 
 **To update**, put the new folder in the same place as the old one and click the reload arrow in
 `chrome://extensions`. Homebrew updates only the app, not the extension.
@@ -145,31 +149,37 @@ The Chrome extension talks to Clew only within your Mac.
 or export your data as JSON, open **Settings › Data**. Neither includes what the AI remembers
 or your AI settings.
 
-**Trash:** deleted tasks, habits, goals and notes stay in **Settings › Trash** for 30 days.
+**Trash:** you can restore deleted tasks, habits, goals and notes from **Settings › Trash** for
+30 days. After that they leave the list, but Clew doesn't erase them: they stay in its database,
+backups and exports.
 
 ## Develop
 
 Clew is written in Swift 6 and SwiftUI. The Chrome extension is TypeScript.
 
-You need the full Xcode app to build Clew or run its Swift tests. The Command Line Tools
-alone aren't enough.
+You need the full Xcode app, version 26 or later, and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Apple's Command
+Line Tools alone aren't enough.
 
 ### Build and install the app
 
-You also need [XcodeGen](https://github.com/yonaskolb/XcodeGen) and an Apple silicon Mac.
+This script builds for Apple silicon Macs only.
 
 ```sh
-brew install xcodegen
 scripts/install-local.sh --launch
 ```
 
-This builds Clew, quits any copy that's running, and installs the new one in `~/Applications`.
-**It uses your real Clew data**, not a test copy.
+It builds Clew, quits any copy that's running, installs the new one in `~/Applications` and
+opens it. **It uses your real Clew data**, not a test copy.
 
 The first run also creates a signing certificate called "Clew Local Development". macOS won't
 trust it yet, so that build is signed without it. To stop macOS asking for permissions again
-after each build, open the certificate in Keychain Access, set **Trust › Code Signing** to
-**Always Trust**, and run the script again.
+after each build:
+
+1. In Keychain Access, open the certificate from the **login** keychain.
+2. Set **Trust › Code Signing** to **Always Trust**.
+3. Close the window and enter your password, which saves the change.
+4. Run the script again.
 
 ### Build the extension
 
@@ -188,7 +198,7 @@ Load `Extension/dist` in Chrome, following the [steps above](#chrome-extension).
 ### Test
 
 ```sh
-swift test                      # the Swift code, without opening the app
+swift test                      # the code in Sources, without the app
 python3 -I scripts/lint.py .    # run before each pull request
 ```
 
@@ -201,8 +211,8 @@ xcodebuild -project Clew.xcodeproj -scheme Clew -configuration Debug \
   -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGN_IDENTITY=- build
 
 scripts/run-app-checks.sh --changed       # what your branch affects; all without --changed
-bash scripts/check-open-shortcut.sh       # what happens when a shortcut is already taken
-bash scripts/check-open-shortcut-ui.sh    # the keyboard shortcut settings
+bash scripts/check-open-shortcut.sh       # a shortcut that can't be registered
+bash scripts/check-open-shortcut-ui.sh    # opening the list by shortcut, and changing it
 ```
 
 If you changed any text in the app, also run `scripts/sync-strings.py DerivedData` after the
