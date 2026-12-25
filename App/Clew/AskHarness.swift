@@ -100,7 +100,10 @@ extension Snapshot {
                     }
                     try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.4))
                 }
-                @MainActor func drag(from p0: NSPoint, to p1: NSPoint, held: () -> Void = {}) async throws {
+                /// `aim`: where to let go, read again once there. Up from the list the pointer crosses
+                /// the hours' bottom edge, where they scroll by themselves: on a slow Mac, by a quarter.
+                @MainActor func drag(from p0: NSPoint, to p1: NSPoint, held: () -> Void = {},
+                                     aim: () -> NSPoint? = { nil }) async throws {
                     post(.leftMouseDown, p0)
                     try await Task.sleep(for: .milliseconds(50))
                     for i in 1...8 {
@@ -109,8 +112,13 @@ extension Snapshot {
                         try await Task.sleep(for: .milliseconds(40))
                     }
                     try await Task.sleep(for: .milliseconds(250))
+                    let end = aim() ?? p1
+                    if end != p1 {
+                        post(.leftMouseDragged, end)
+                        try await Task.sleep(for: .milliseconds(250))
+                    }
                     held()
-                    post(.leftMouseUp, p1)
+                    post(.leftMouseUp, end)
                     try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.4))
                 }
                 /// Picks an item of the right-click menu at a point: the real one, which the
@@ -214,11 +222,12 @@ extension Snapshot {
                 // The row of one that asks, dragged to 15:00: that block goes there, at its length.
                 if let circle = need("circle:\(rent)", "Pay the rent's row"), let g = need("block:\(gymBlock)", "the gym's block") {
                     var held: CGFloat?
-                    try await drag(from: NSPoint(x: circle.maxX + 60, y: circle.midY), to: NSPoint(x: g.midX, y: g.minY - 33)) {
-                        held = frame("liftedCard")?.height
-                    }
+                    try await drag(from: NSPoint(x: circle.maxX + 60, y: circle.midY), to: NSPoint(x: g.midX, y: g.minY - 38),
+                                   held: { held = frame("liftedCard")?.height },
+                                   aim: { frame("block:\(gymBlock)").map { NSPoint(x: $0.midX, y: $0.minY - 38) } })
                     let mine = model.timeline?.blocks.filter { $0.block.itemId == rent } ?? []
-                    report("the row of a block that asks, dragged to 15:00, moves that block at its 45 minutes, as the card showed (\(held.map { "\(Int($0))" } ?? "none") points)",
+                    let off = mine.first.map { Int($0.block.start.timeIntervalSince(at(15)) / 60) }
+                    report("the row of a block that asks, dragged to 15:00, moves that block at its 45 minutes, as the card showed (\(held.map { "\(Int($0))" } ?? "none") points, \(off.map { "\($0)" } ?? "no") minutes off)",
                            mine.map(\.id) == [rentBlock] && mine.first?.block.start == at(15) && mine.first?.block.minutes == 45
                            && mine.first?.state == .pending && !listed(rent) && held.map { abs($0 - 44) < 2 } == true)
                 }
