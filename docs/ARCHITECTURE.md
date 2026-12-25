@@ -737,7 +737,7 @@ active days count check-ins voided or not, `addedLater` aside.
   passed and has no `decidedAt` finds one of three things, in the order the blocks end.
   *Answered:* a goal's block, by the earliest live hand tick on the block's day made at or
   after `placedAt` that no other block (removed ones included) uses, the one that reaches
-  the total too; any other task's block that asked, by the day's tick. The tick is kept in
+  the total too; any other task's block that asked, by the day's hand tick. It is kept in
   `coverId`, so after a move a goal's same tick answers it again and another block cannot
   take it. *Nothing left to do:* a once task, link or habit ticked on the block's day before
   it asked, a goal whose total is reached, a step that is done (or its task is); it
@@ -775,22 +775,22 @@ active days count check-ins voided or not, `addedLater` aside.
 - **Leaving Today:** `settleBlocks` first removes today's live blocks whose task is not on
   today's list (any reason; the rollover never runs this on an earlier day's blocks) and
   releases (`releasedAt`) those of a goal now reached, or of a task open again after its
-  block's time (Undo; a goal's when the block's own +1 was undone); then it decides. It
-  writes only when something changes, so the app
+  block's time (Undo); then it decides. It writes only when something changes, so the app
   can run it on every refresh (launch, wake, every change, the next block's end) without a
   loop.
 - **In the list or on the timeline:** `placedItems` = tasks with a live block today (not
   released, not a step's) that is still `pending`, or whose blocks all ended quietly (none,
-  released or not, has `askedAt`). While the timeline shows, the app leaves them out of the
-  list's rows (they
-  still count in `done/total`, which Core computes from the whole list). So a row is back as
-  soon as its last block to come asks, whatever became of the earlier ones, and stays,
+  released or not, has `askedAt` or is `undone`). While the timeline shows, the app leaves
+  them out of the list's rows (they still count in `done/total`, which Core computes from
+  the whole list). So a row is back as soon as its last block to come asks, or a block's
+  tick is undone with none to come, whatever became of the other ones, and stays,
   answered or not, until it is placed again.
 - **Focus:** the tick that answers a block's question (by `answerBlock`, or found by
-  `settleBlocks` on a block that asks) is noted on a timer running on its task
-  (`FocusTimer.countedBy`); while it stands, `finishFocus` ticks nothing, whatever became of
-  the block, also past the rollover. It returns a task's or habit's tick, as `checkIn` does
-  for one done already. (A +1 made before the block asked is not noted: it is another one.)
+  `settleBlocks` on a block that asks) is noted on a timer running on its task since before
+  that tick (`FocusTimer.countedBy`; the first of the sitting, while it stands). Then
+  `finishFocus` ticks nothing, whatever became of the block, also past the rollover. It
+  returns a task's or habit's tick, as `checkIn` does for one done already. (A +1 made
+  before the block asked is not noted: it is another one.)
 - **Alerts** (setting `blockAlerts`, default on): for each of today's blocks not ended, of
   a task (or step) that still needs something, the plan adds `clew.block.<id>` at its start
   and `clew.ask.<id>` at its end ("Done with …?", Done or +1). The question is planned only
@@ -867,7 +867,8 @@ is `.keep` or `.set(slot?)` so older edit paths never clear it). `TimeBlock` gai
   skipped moves to the end of the gap; cut at the day's end.
 - **Notifications:** as any block's; while the timeline is off its start alert is not
   planned either (a block placed by hand keeps its own).
-- `placedItems` leaves out released blocks; placing a reached goal is refused; a hand
+- A released block holds nothing in `placedItems` (one that asked still brings its row
+  back); placing a reached goal is refused; a hand
   move un-releases.
 
 **Calendar events (v1.2, step 2).** Read live through EventKit in the app

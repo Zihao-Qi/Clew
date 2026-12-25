@@ -767,8 +767,8 @@ struct TimelineBlockView: View {
     /// Its task (a step's block: its step) is done, whichever tick did it. So a block still
     /// to come for something already done (put on the timeline to show when, user
     /// 2026-11-22) looks done too, not running. A goal's block goes by the +1 that answered
-    /// it, or, once its time is up, by the goal being reached. Another day's block has no row
-    /// here: its state tells.
+    /// it; ended with the total reached and none of its own, by the goal's tick today. Another
+    /// day's block has no row here: its state tells.
     private var looksDone: Bool {
         if b.stepId != nil, let step { return step.isDone }
         if b.stepId == nil, let row, row.item.kind != .goal { return row.isDone }

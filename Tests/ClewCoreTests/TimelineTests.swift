@@ -352,6 +352,17 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         #expect(store.state.stepTicks.isEmpty)
     }
 
+    /// The Mac's clock went back a day: a block of a day to come is not today's to answer.
+    @Test func anAnswerForAnotherDaysBlockDoesNothing() throws {
+        let id = try clew.addItem(NewItem(title: "read", shape: .habit(.daily))).id
+        clock.set(at(11, 9))
+        let b = try clew.placeOnTimeline(itemId: id, start: at(11, 10))
+        try settle(at: at(11, 10, 30))
+        #expect(try state(b.id) == .asking)
+        clock.set(at(10, 10, 30))
+        #expect(try clew.answerBlock(id: b.id, source: .notification) == nil && ticks(id).isEmpty)
+    }
+
     /// The timeline switched off just before: a question already there can still be answered,
     /// and nothing else begins to ask.
     @Test func anAnswerWhileTheTimelineIsOffStartsNoOtherQuestion() throws {
@@ -500,18 +511,19 @@ private let tuesday = LocalDay(string: "2026-11-10")!
     }
 
     /// Undone, a goal's block that ended quietly brings its row back, also with an earlier +1
-    /// that day.
+    /// that day and another block that ended quietly and is still done.
     @Test func anUndonePlusOneBringsTheGoalBackToTheList() throws {
         let id = try goal()
         try clew.checkIn(itemId: id)
         clock.set(at(10, 9, 1))
-        let b = try clew.placeOnTimeline(itemId: id, start: at(10, 10))
-        clock.set(at(10, 9, 50)); try clew.checkIn(itemId: id)
-        try settle(at: at(10, 10, 30))
-        #expect(try state(b.id) == .done && !inList(id))
+        let a = try clew.placeOnTimeline(itemId: id, start: at(10, 10))
+        let b = try clew.addBlock(after: a.id)
+        for minute in [50, 51] { clock.set(at(10, 9, minute)); try clew.checkIn(itemId: id) }
+        try settle(at: at(10, 11))
+        #expect(try state(a.id) == .done && state(b.id) == .done && !inList(id))
         try clew.undoToday(itemId: id)
-        try settle(at: at(10, 10, 31))
-        #expect(try state(b.id) == .undone && inList(id) && ticks(id).count == 1)
+        try settle(at: at(10, 11, 1))
+        #expect(try state(a.id) == .done && state(b.id) == .undone && inList(id) && ticks(id).count == 2)
     }
 
     @Test func anUndoneTaskIsInTheListAndItsBlockStaysQuiet() throws {
@@ -883,6 +895,33 @@ private let tuesday = LocalDay(string: "2026-11-10")!
             #expect(try clew.finishFocus() != nil && ticks(id).count == 2, "removed: \(removed)")
             clock.set(at(10, 9))
         }
+    }
+
+    /// Two blocks answered in one sitting, the last +1 undone: the first still counts it.
+    @Test func focusDoneAddsNothingWhileAnAnswerOfTheSittingStands() throws {
+        let id = try goal()
+        let a = try clew.placeOnTimeline(itemId: id, start: at(10, 10), minutes: 15)
+        let b = try clew.addBlock(after: a.id)
+        clock.set(at(10, 10, 5)); try clew.startFocus(itemId: id, minutes: 45)
+        try settle(at: at(10, 10, 15)); try clew.answerBlock(id: a.id)
+        try settle(at: at(10, 10, 30)); try clew.answerBlock(id: b.id)
+        clock.set(at(10, 10, 31)); try clew.undoToday(itemId: id)
+        clock.set(at(10, 10, 50))
+        #expect(try clew.finishFocus() == nil && ticks(id).count == 1)
+    }
+
+    /// A +1 from before the timer started, found as a block's answer while it runs, is not
+    /// this sitting's.
+    @Test func focusDoneCountsAfterAnAnswerFromBeforeItStarted() throws {
+        let id = try goal()
+        let b = try clew.placeOnTimeline(itemId: id, start: at(10, 10))
+        try settle(at: at(10, 10, 30))
+        clock.set(at(10, 10, 31)); try clew.checkIn(itemId: id)
+        clock.set(at(10, 10, 32)); try clew.startFocus(itemId: id, minutes: 10)
+        try settle(at: at(10, 10, 33))
+        #expect(try state(b.id) == .done)
+        clock.set(at(10, 10, 42))
+        #expect(try clew.finishFocus() != nil && ticks(id).count == 2)
     }
 
     /// Another task's block answered while the timer runs is not this sitting's.

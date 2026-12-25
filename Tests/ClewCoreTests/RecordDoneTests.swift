@@ -255,6 +255,19 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         #expect(done?.localDay == tuesday)
     }
 
+    /// Monday's block asked and nothing settled it since: a tick added for Monday is not its
+    /// answer, so it stands for no timer of today.
+    @Test func aTickAddedLaterAnswersNoBlock() throws {
+        let habit = try madeSunday(.habit(.daily))
+        clock.set(at(9, 9)); try clew.placeOnTimeline(itemId: habit, start: at(9, 10))
+        clock.set(at(9, 10, 30)); try clew.settleBlocks()
+        clock.set(at(10, 9)); _ = try clew.startFocus(itemId: habit, minutes: 25)
+        _ = try clew.makeUp(itemId: habit, day: monday)
+        try clew.settleBlocks()
+        clock.set(at(10, 9, 25))
+        #expect(try clew.finishFocus()?.localDay == tuesday)
+    }
+
     @Test func detailsShowItDoneOnThatDay() throws {
         let id = try task()
         _ = try clew.recordOnDay(itemId: id, day: monday, start: at(9, 10))

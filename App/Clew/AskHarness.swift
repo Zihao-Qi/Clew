@@ -144,8 +144,13 @@ extension Snapshot {
                            return b.insetBy(dx: 2, dy: 0.5).contains(a)
                        })
 
-                report("beside the time where there is room, alone in a narrow column (never a time cut short)",
-                       frame("blockTime:\(introBlock)") != nil && frame("blockTime:\(rentBlock)") == nil)
+                /// The first ends before the second begins, on one line.
+                @MainActor func before(_ first: String, _ second: String) -> Bool {
+                    guard let a = frame(first), let b = frame(second) else { return false }
+                    return a.maxX < b.minX && abs(a.midY - b.midY) < b.height / 2
+                }
+                report("after the time where there is room, alone in a narrow column (never a time cut short)",
+                       before("blockTime:\(introBlock)", "ask:\(introBlock)") && frame("blockTime:\(rentBlock)") == nil)
                 // Pressed and let go beside it: nothing, and the block stays where it is.
                 if let a = need("ask:\(introBlock)", "the intro's Done?") {
                     try await drag(from: NSPoint(x: a.midX, y: a.midY), to: NSPoint(x: a.midX - 90, y: a.midY - 40))
@@ -269,7 +274,7 @@ extension Snapshot {
                 }
                 report("on one line \"Done?\" ends it, after a goal's count, which a narrow column leaves out",
                        atTheEnd(wide) && atTheEnd(narrow) && frame("blockCount:\(narrow)") == nil
-                       && frame("blockCount:\(wide)").flatMap { c in frame("ask:\(wide)").map { c.maxX < $0.minX } } == true)
+                       && before("blockCount:\(wide)", "ask:\(wide)"))
                 if let b = need("block:\(narrow)", "the second Stretch block") {
                     let picked = try await pick("+1", at: NSPoint(x: b.minX + 20, y: b.midY))
                     report("right-click › +1 on a goal's later block answers that one, not the earlier",
@@ -300,6 +305,9 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(2200))
                 report("a block whose end passes while the list refreshes asks a moment later, after a refresh or two (\(model.refreshes - refreshes))",
                        passed && block(garden)?.state == .asking && model.refreshes - refreshes <= 3)
+                let settled = model.refreshes
+                try await Task.sleep(for: .milliseconds(2500))
+                report("… and the list then refreshes no more by itself", model.refreshes == settled)
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("ask test failed:", error)

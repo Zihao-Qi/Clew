@@ -187,11 +187,12 @@ extension Clew {
         return tick
     }
 
-    /// A time block's "Done?" was answered with `tick`: a timer running on its task adds none
-    /// at its Done.
-    func countSitting(of itemId: UUID, by tick: UUID, now: Date, _ w: any StoreWriter) throws {
-        guard var timer = try Self.focusTimer(w), timer.itemId == itemId else { return }
-        timer.countedBy = tick
+    /// A time block's "Done?" was answered with `tick`: a timer that ran on its task then adds
+    /// none at its Done. The first such tick counts the sitting, while it stands.
+    func countSitting(by tick: CheckIn, now: Date, _ w: any StoreWriter) throws {
+        guard var timer = try Self.focusTimer(w), timer.itemId == tick.itemId, timer.startedAt <= tick.at else { return }
+        if let first = timer.countedBy, try w.checkIn(id: first)?.isVoided == false { return }
+        timer.countedBy = tick.id
         try Self.save(timer, now: now, w)
     }
 
