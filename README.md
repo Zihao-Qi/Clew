@@ -85,8 +85,8 @@ You can change the first two in Settings › General.
 - **Reminders and summaries:** off until you turn them on, and a task reminds you at most
   once a day.
 - **Alerts:** a focus timer tells you when time is up. Tasks on the timeline alert you when
-  they start, and habits there also ask "Done?" at the end; you can turn timeline alerts off
-  in Settings › Notifications.
+  they start, and are ticked when their time is up; a habit with a set time asks "Done?"
+  instead. You can turn timeline alerts off in Settings › Notifications.
 
 **See your progress**
 - **Reflect:** choose how today felt, and add a few words if you like.

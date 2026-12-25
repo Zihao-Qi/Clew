@@ -378,6 +378,7 @@ final class AppModel {
                 Self.performanceLog.notice("\(line, privacy: .public)")
             }
         }
+        let began = now()
         do {
             // A block whose end passed ticks first (it writes only when something
             // changes, so the refresh its write causes does nothing more).
@@ -444,7 +445,7 @@ final class AppModel {
         }
         scheduleRollover()
         scheduleFocusEnd()
-        scheduleBlockEdge()
+        scheduleBlockEdge(since: began)
         tickWhileFocusing()
         timings.mark("schedule")
         reconcileNotifications()
@@ -2299,14 +2300,15 @@ final class AppModel {
     }
 
     /// Refreshes at the next block start or end, so a block ticks the moment it ends
-    /// (and the timeline shows it running) even with the list closed.
-    private func scheduleBlockEdge() {
+    /// (and the timeline shows it running) even with the list closed. One that passed
+    /// `since` the refresh began may have been read too early: another refresh, at once.
+    private func scheduleBlockEdge(since: Date) {
         blockEdgeTimer?.invalidate()
         blockEdgeTimer = nil
         let now = now()
-        let edges = (timeline?.blocks ?? []).flatMap { [$0.block.start, $0.block.end] }.filter { $0 > now }
+        let edges = (timeline?.blocks ?? []).flatMap { [$0.block.start, $0.block.end] }.filter { $0 > since }
         guard let next = edges.min() else { return }
-        let timer = Timer(fire: Date().addingTimeInterval(next.timeIntervalSince(now) + 0.5), interval: 0,
+        let timer = Timer(fire: Date().addingTimeInterval(max(0, next.timeIntervalSince(now)) + 0.5), interval: 0,
                           repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

@@ -635,10 +635,14 @@ extension Snapshot {
                 let plants = try clew.addItem(NewItem(title: "Water the plants", shape: .today)).id
                 let watering = try clew.placeOnTimeline(itemId: plants, start: end.addingTimeInterval(-900), minutes: 15).id
                 @MainActor func state() -> BlockState? { model.timeline?.blocks.first { $0.id == watering }?.state }
-                // Earlier blocks are decided first: their writes refresh again.
+                // Earlier blocks are decided first; their writes refresh again: waited out.
                 clock.by += end.timeIntervalSince(clock.now()) - 60
                 model.refresh()
-                try await Task.sleep(for: .milliseconds(1000))
+                for _ in 0..<10 {
+                    let before = model.refreshes
+                    try await Task.sleep(for: .milliseconds(700))
+                    if model.refreshes == before { break }
+                }
                 clock.by += end.timeIntervalSince(clock.now()) - 5
                 clock.perLook = 1
                 model.refresh()
@@ -697,10 +701,11 @@ extension Snapshot {
 private final class OtherDaysClock: Clock, @unchecked Sendable {
     private let base = MiddayClock()
     var by: TimeInterval = 0
-    /// Moves it on at each look, so that time passes inside a refresh.
+    /// Moves it on at each look of the main thread, so that time passes inside a refresh, and
+    /// not when something it left to the background looks (Gemini review).
     var perLook: TimeInterval = 0
     func now() -> Date {
-        by += perLook
+        if Thread.isMainThread { by += perLook }
         return base.now().addingTimeInterval(by)
     }
 }
