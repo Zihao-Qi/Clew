@@ -155,8 +155,8 @@ public struct TodayList: Hashable, Sendable {
 /// - items: `.active` and `.later` items (collection items left out by the caller).
 /// - planned: items moved to Today for `day`, with their plan's Today sort key (nil:
 ///   a plan from before 2026-11-15; the item's own `sortKey` is used).
-/// - keepReached: goals reached by a time block's tick made today for an earlier day
-///   (the Mac slept through it) keep their row, so their congratulation shows.
+/// - keepReached: goals reached today by a tick made up for an earlier day, or by a total
+///   lowered in Edit, keep their row, so their congratulation shows.
 public func todayList(items: [Item], facts: [UUID: ItemFacts], on day: LocalDay,
                       keepReached: Set<UUID> = [], planned: [UUID: Double?] = [:]) -> TodayList {
     var today: [(key: Double, row: TodayRow)] = []
@@ -172,8 +172,8 @@ public func todayList(items: [Item], facts: [UUID: ItemFacts], on day: LocalDay,
         let reached = item.progress.target.map { f.progressAmount >= $0 } ?? false
         // A once task or link with a tick on an earlier day is done: gone from both lists.
         let doneBefore = (item.kind == .once || item.kind == .link) && f.progressAmount > 0 && !tickedToday
-        // A reached goal keeps its row on the day it was reached (or by a late tick),
-        // then hides until Next round or Raise target (as before).
+        // A reached goal keeps its row on the day it was reached (`keepReached` too), then
+        // hides until Next round or Raise target (as before).
         let hiddenGoal = item.kind == .goal && reached && !tickedToday && !keepReached.contains(item.id)
         let state: DueState = tickedToday ? .doneToday : .due
         // Only goals and Later items are moved: a once task, link or habit of Today's own
@@ -188,7 +188,7 @@ public func todayList(items: [Item], facts: [UUID: ItemFacts], on day: LocalDay,
         switch (item.kind, item.state) {
         case (.goal, .active):
             guard !hiddenGoal else { continue }
-            // A late tick's goal shows its row, but that tick is yesterday's: not counted.
+            // A goal made up for an earlier day shows its row, but its tick is not today's.
             below.append((item.sortKey, row(state)))
         case (.once, .later), (.link, .later):
             guard !doneBefore else { continue }

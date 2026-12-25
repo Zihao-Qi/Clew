@@ -26,7 +26,8 @@ public enum Source: String, Codable, Sendable, CaseIterable {
     case extensionArticles = "extension.articles"
     case dayflow
     case `import`
-    /// A time block's own tick, when its end passed (SPEC 2026-11-10, day timeline).
+    /// A time block's own tick, when its end passed: none is made any more (SPEC "Day
+    /// timeline", 2026-12-25), but those made before stay.
     case timeline
     /// A habit or goal's tick for an earlier day, added later (SPEC 2026-12-02, "Making
     /// up a missed day"): dated that day, `at` when it was added.

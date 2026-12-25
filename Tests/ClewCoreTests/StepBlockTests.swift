@@ -11,8 +11,8 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
 }
 
 /// SPEC 2026-11-21, "Steps in a task", on the timeline: a step's block reads
-/// "Task - Step", leaves the task in the list, ticks the step at its end, and follows a
-/// task block's rules for the step.
+/// "Task - Step", leaves the task in the list, asks "Done?" about the step at its end
+/// (*changed* 2026-12-25: it ticked it), and follows a task block's rules for the step.
 @Suite struct StepBlockTests {
     let store = FakeStore()
     let clock = TestClock(at(10, 9))
@@ -45,20 +45,59 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try clew.openBlock(itemId: id) == nil)
         let own = try clew.placeOnTimeline(itemId: id, start: at(10, 12))
         #expect(try own.id != b.id && own.stepId == nil && clew.openBlock(itemId: id)?.id == own.id)
+        // So say the drags' previews: the row's drop moves the task's block, a step's its own.
+        let now = at(10, 9), both = try clew.timeline()
+        #expect(both.blockToMove(of: id, now: now)?.id == own.id)
+        #expect(both.blockToMove(of: id, step: steps[1], now: now)?.id == b.id)
+        #expect(both.blockToMove(of: id, step: steps[0], now: now) == nil)
     }
 
-    @Test func itsEndTicksTheStepAndTheLastOneFinishesTheTask() throws {
+    @Test func itsEndAsksAndTheLastStepsAnswerFinishesTheTask() throws {
         let (id, steps) = try talk()
         try clew.tickStep(id: steps[0])
-        try clew.tickStep(id: steps[1])
-        let b = try clew.placeStepOnTimeline(stepId: steps[2], start: at(10, 10))
+        let b = try clew.placeStepOnTimeline(stepId: steps[1], start: at(10, 10))
+        let last = try clew.placeStepOnTimeline(stepId: steps[2], start: at(10, 11))
         try settle(at: at(10, 10, 20))
-        #expect(try !taskDone(id) && shownBlock(b.id)?.state == .pending)
+        #expect(try shownBlock(b.id)?.state == .pending)
         try settle(at: at(10, 10, 30))
-        #expect(try shown(id) == ["✓slides", "✓notes", "✓practice"] && taskDone(id))
-        #expect(try shownBlock(b.id)?.state == .ticked)
+        #expect(try shown(id) == ["✓slides", "notes", "practice"] && shownBlock(b.id)?.state == .asking)
+        #expect(try clew.askingBlockIds() == [b.id])
+        // Answered: that step is ticked, by hand; the task has one more.
+        #expect(try clew.answerBlock(id: b.id) == nil)
+        #expect(try shown(id) == ["✓slides", "✓notes", "practice"] && !taskDone(id))
+        #expect(try shownBlock(b.id)?.state == .done && clew.askingBlockIds().isEmpty)
+        #expect(try clew.answerBlock(id: b.id) == nil
+                && store.state.stepTicks.values.filter { $0.stepId == steps[1] }.count == 1)
+        // The last one's answer finishes the task, and returns its tick.
+        try settle(at: at(10, 11, 30))
+        let finished = try clew.answerBlock(id: last.id, source: .notification)
+        #expect(try taskDone(id) && finished?.itemId == id && finished?.source == .notification)
         let tick = try #require(store.state.stepTicks.values.first { $0.stepId == steps[2] })
-        #expect(tick.source == .timeline && tick.localDay == LocalDay(string: "2026-11-10")!)
+        #expect(tick.source == .notification && tick.localDay == LocalDay(string: "2026-11-10")!)
+        #expect(tick.finishedCheckInId == finished?.id && store.state.timeBlocks[last.id]?.stepTickId == tick.id)
+    }
+
+    /// Ticked by hand between the question and the click: one tick, not two.
+    @Test func answeringAfterTheStepWasTickedAddsNothing() throws {
+        let (id, steps) = try talk()
+        let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
+        try settle(at: at(10, 9, 30))
+        try clew.tickStep(id: steps[0])
+        #expect(try clew.answerBlock(id: b.id) == nil && clew.askingBlockIds().isEmpty)
+        #expect(try clew.tickStep(id: steps[0]) == nil)         // nor does its own circle, late
+        #expect(store.state.stepTicks.values.filter { $0.stepId == steps[0] && $0.voidedAt == nil }.count == 1)
+        #expect(try shown(id) == ["✓slides", "notes", "practice"])
+    }
+
+    /// Its notification names the step, only while the step is open.
+    @Test func itsQuestionNamesTheStepWhileItIsOpen() throws {
+        let (id, steps) = try talk()
+        let b = try clew.placeStepOnTimeline(stepId: steps[1], start: at(10, 10))
+        try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 11))
+        try clew.tickStep(id: steps[0])
+        let asks = try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }
+        #expect(asks.map(\.content) == [.blockAsks(blockId: b.id, itemId: id, title: "Prepare the talk - notes", isGoal: false)])
+        #expect(asks.first?.fireAt == at(10, 10, 30))
     }
 
     @Test func itSkipsWhenTheStepOrItsTaskIsAlreadyDone() throws {
@@ -74,49 +113,41 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(store.state.stepTicks.values.filter { $0.source == .timeline }.isEmpty)
     }
 
-    @Test func notFinishedMovingAndRemovingUntickTheStepAndItsTask() throws {
-        let (id, steps) = try talk()
-        try clew.tickStep(id: steps[0])
-        try clew.tickStep(id: steps[1])
-        let b = try clew.placeStepOnTimeline(stepId: steps[2], start: at(10, 9))   // started already
-        try settle(at: at(10, 9, 30))
-        #expect(try taskDone(id))
-        try clew.blockNotFinished(id: b.id)
-        #expect(try shown(id) == ["✓slides", "✓notes", "practice"] && !taskDone(id))
-        #expect(try shownBlock(b.id)?.state == .undone)
-        #expect(throws: ClewError.notAllowed) { try clew.blockNotFinished(id: b.id) }
-        // Moved to an end that has passed: it decides again and ticks; then removed: unticked.
-        clock.set(at(10, 11))
-        try clew.moveBlock(id: b.id, start: at(10, 10))
-        #expect(try taskDone(id) && shownBlock(b.id)?.state == .ticked)
-        try clew.moveBlock(id: b.id, start: at(10, 12))        // its end has not passed now
-        #expect(try !taskDone(id) && shown(id) == ["✓slides", "✓notes", "practice"])
-        try clew.moveBlock(id: b.id, start: at(10, 9))
-        #expect(try taskDone(id))
-        try clew.removeBlock(id: b.id)
-        #expect(try !taskDone(id) && shown(id) == ["✓slides", "✓notes", "practice"])
-        #expect(try clew.timeline().blocks.isEmpty)
-    }
-
-    @Test func removingOrMovingABlockThatTickedAStepOpensThatStep() throws {
+    /// Undo is the step's (its block's menu, or the list). The block stays, quiet.
+    @Test func undoneItStaysQuietAndMovedItAsksAgain() throws {
         let (id, steps) = try talk()
         let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
         try settle(at: at(10, 9, 30))
-        #expect(try shown(id).first == "✓slides" && !taskDone(id))
-        try clew.moveBlock(id: b.id, start: at(10, 11))       // its end has not passed now
-        #expect(try shown(id) == ["slides", "notes", "practice"])
-        try clew.moveBlock(id: b.id, start: at(10, 9))        // ended: it ticks again
-        #expect(try shown(id).first == "✓slides")
-        try clew.removeBlock(id: b.id)
-        #expect(try shown(id) == ["slides", "notes", "practice"])
+        try clew.answerBlock(id: b.id)
+        try clew.untickStep(id: steps[0])
+        try settle(at: at(10, 10))
+        #expect(try shown(id) == ["slides", "notes", "practice"] && shownBlock(b.id)?.state == .undone)
+        #expect(try clew.askingBlockIds().isEmpty)
+        // Dropped on another hour, the asking block of a step moves too, and asks there.
+        try clew.moveBlock(id: b.id, start: at(10, 9, 15))
+        #expect(try shownBlock(b.id)?.state == .asking)
+        let moved = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 11))
+        #expect(try moved.id == b.id && shownBlock(b.id)?.state == .pending)
+        try settle(at: at(10, 11, 30))
+        #expect(try clew.askingBlockIds() == [b.id])
     }
 
-    @Test func aStepTickedByHandIsNotUndoneByItsBlock() throws {
+    @Test func movingOrRemovingItNeverUnticksTheStep() throws {
         let (id, steps) = try talk()
-        let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 10))
-        try clew.tickStep(id: steps[0])
-        try clew.removeBlock(id: b.id)                       // the block made no tick
+        let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
+        try settle(at: at(10, 9, 30))
+        try clew.answerBlock(id: b.id)
+        try clew.moveBlock(id: b.id, start: at(10, 11))
         #expect(try shown(id).first == "✓slides")
+        try settle(at: at(10, 11, 30))                         // done already: it asks nothing
+        #expect(try shownBlock(b.id)?.state == .skipped)
+        try clew.removeBlock(id: b.id)
+        #expect(try shown(id).first == "✓slides" && clew.timeline().blocks.isEmpty)
+        // Removed as answered, without a move before.
+        let next = try clew.placeStepOnTimeline(stepId: steps[1], start: at(10, 11))
+        try clew.answerBlock(id: next.id)
+        try clew.removeBlock(id: next.id)
+        #expect(try shown(id) == ["✓slides", "✓notes", "practice"])
     }
 
     @Test func aDeletedStepTakesItsBlockAndAnotherBlockKeepsItsStep() throws {
@@ -160,23 +191,24 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
 
     @Test func anExportKeepsAStepsBlockAsTheStepsAndItsTick() throws {
         let (_, steps) = try talk()
-        try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
+        let b = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 9))
         try settle(at: at(10, 9, 30))
+        try clew.answerBlock(id: b.id)
         let data = try clew.exportDocument().encoded()
         let back = try ExportDocument.decode(data).records.timeBlocks
         #expect(back.first?.stepId == steps[0] && back.first?.stepTickId != nil)
     }
 
-    @Test func aLastStepFinishedOvernightShowsInTickedForYesterday() throws {
+    /// SPEC 2026-12-25: overnight nothing is ticked. Yesterday's timeline shows what was done.
+    @Test func overnightNothingIsTickedAndYesterdayShowsTheStepsDone() throws {
         let (id, steps) = try talk()
-        try clew.tickStep(id: steps[0])
-        try clew.tickStep(id: steps[1])
-        try clew.placeStepOnTimeline(stepId: steps[2], start: at(11, 3))   // 3:00 a.m., still the 10th's day
-        try settle(at: at(11, 9))                            // asleep past 4 a.m.
-        let late = try clew.lateTicks()
-        #expect(late.map(\.itemId) == [id] && late.first?.canUndo == true)
-        try clew.undoLateTicks(itemId: id)
-        #expect(try shown(id) == ["✓slides", "✓notes", "practice"])
+        let first = try clew.placeStepOnTimeline(stepId: steps[0], start: at(10, 10))
+        let second = try clew.placeStepOnTimeline(stepId: steps[1], start: at(11, 3))   // still the 10th's day
+        try clew.tickStep(id: steps[0])                       // by hand, before its block's end
+        try settle(at: at(11, 9))                             // asleep past 4 a.m.
+        #expect(try shown(id) == ["✓slides", "notes", "practice"] && !taskDone(id))
+        let yesterday = try clew.timeline(on: LocalDay(string: "2026-11-10")!).blocks
+        #expect(yesterday.map(\.id) == [first.id, second.id] && yesterday.map(\.state) == [.done, .skipped])
     }
 
     @Test func aStepOfAGoalsAndLaterTaskBringsItsTaskToToday() throws {
@@ -199,13 +231,14 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
     }
 
     /// SPEC 2026-11-22: a task its last step's block finished, reopened by a new step: the
-    /// step stays done, its block still reads ticked, and Not finished still unticks it.
-    @Test func reopeningKeepsTheFinishingStepsBlockTicked() throws {
+    /// step stays done, and its block still reads done.
+    @Test func reopeningKeepsTheFinishingStepsBlockDone() throws {
         let (id, steps) = try talk()
         try clew.tickStep(id: steps[0])
         try clew.tickStep(id: steps[1])
         let b = try clew.placeStepOnTimeline(stepId: steps[2], start: at(10, 10))
         try settle(at: at(10, 10, 30))
+        try clew.answerBlock(id: b.id)
         let finishing = try #require(store.state.stepTicks.values.first { $0.stepId == steps[2] && $0.voidedAt == nil })
         clock.set(at(10, 11))                                     // later: the tick keeps its own time
         try clew.addStep(taskId: id, title: "rehearse")
@@ -213,9 +246,9 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         let live = store.state.stepTicks.values.filter { $0.stepId == steps[2] && $0.voidedAt == nil }
         #expect(live.count == 1 && live.first?.at == finishing.at && live.first?.finishedCheckInId == nil)
         #expect(store.state.stepTicks[finishing.id]?.voidedAt != nil)
-        #expect(try shownBlock(b.id)?.state == .ticked)
-        try clew.blockNotFinished(id: b.id)
-        #expect(try shown(id) == ["✓slides", "✓notes", "practice", "rehearse"])
+        #expect(try shownBlock(b.id)?.state == .done)
+        try clew.untickStep(id: steps[2])
+        #expect(try shown(id) == ["✓slides", "✓notes", "practice", "rehearse"] && shownBlock(b.id)?.state == .undone)
     }
 
     /// SPEC 2026-11-22: placed steps stay listed; once every open step is on the timeline
@@ -239,7 +272,7 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try !hidden())
     }
 
-    /// Review: a step whose block was Not finished has nothing planned: its task stays.
+    /// Review: a step whose block asks has nothing planned: its task is in the list again.
     /// A step's time is its own earliest block still to come.
     @Test func onlyBlocksStillToComeHideTheTaskAndTimeIsTheStepsOwnEarliest() throws {
         let (id, steps) = try talk()
@@ -250,10 +283,8 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
             try clew.timeline().tasksWithAllStepsPlaced(clew.steps(taskIds: [id])).contains(id)
         }
         #expect(try hidden())
-        try settle(at: at(10, 10, 30))                              // its end finishes the task
-        try clew.blockNotFinished(id: b.id)                         // open again, nothing planned
-        #expect(try shown(id) == ["✓slides", "✓notes", "practice"])
-        #expect(try !hidden())
+        try settle(at: at(10, 10, 30))
+        #expect(try shownBlock(b.id)?.state == .asking && !hidden())
 
         let (other, more) = try talk()
         let later = try clew.placeStepOnTimeline(stepId: more[0], start: at(10, 14))
@@ -266,9 +297,9 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(day.nextStart(ofStep: more[1], now: at(10, 11, 30)) == nil)      // ended
     }
 
-    /// SPEC 2026-11-22: a done step's block shows when it was done; it never ticks or
-    /// unticks anything, at its end, on Not finished or when removed.
-    @Test func aDoneStepsBlockTicksNothing() throws {
+    /// SPEC 2026-11-22: a done step's block shows when it was done; it asks nothing, and
+    /// never ticks or unticks anything, at its end or when removed.
+    @Test func aDoneStepsBlockAsksNothing() throws {
         let (id, steps) = try talk()
         try clew.tickStep(id: steps[0])
         let ticksBefore = store.state.stepTicks.values.filter { $0.voidedAt == nil }.count
@@ -281,8 +312,7 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(try shownBlock(later.id)?.state == .skipped)
         #expect(try shown(id) == ["✓slides", "notes", "practice"])
         #expect(store.state.stepTicks.values.filter { $0.voidedAt == nil }.count == ticksBefore)
-        #expect(try store.state.timeBlocks.values.allSatisfy { $0.stepTickId == nil && $0.tickId == nil })
-        #expect(throws: ClewError.notAllowed) { try clew.blockNotFinished(id: later.id) }   // nothing to undo
+        #expect(store.state.timeBlocks.values.allSatisfy { $0.stepTickId == nil && $0.askedAt == nil })
         try clew.removeBlock(id: past.id)
         #expect(try shown(id) == ["✓slides", "notes", "practice"] && !taskDone(id))
     }

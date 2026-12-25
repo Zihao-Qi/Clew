@@ -29,14 +29,12 @@ extension Snapshot {
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
                 try clew.setCalendarShown(true)
-                // Yesterday: a walk placed at 10:00 and done by its block.
+                // Yesterday: a walk placed at 10:00 and never done: still on today's list, so a
+                // Delete there would delete it.
                 clock.by = -86_400
                 let walk = try clew.addItem(NewItem(title: "Walk", shape: .today)).id
                 let yesterday = try clew.timeline()
                 let walked = try clew.placeOnTimeline(itemId: walk, start: yesterday.start.addingTimeInterval(6 * 3600))
-                try clew.settleBlocks()
-                // Not finished: still on today's list, so a Delete there would delete it.
-                try clew.blockNotFinished(id: walked.id)
                 // A habit there since yesterday, so it can be recorded for yesterday (step 3).
                 let reading = try clew.addItem(NewItem(title: "Reading", shape: .habit(.daily))).id
                 let pages = try clew.addItem(NewItem(title: "Pages", shape: .goal(target: 1))).id
@@ -284,7 +282,7 @@ extension Snapshot {
                     }
                     let now = try clew.timeline(on: yesterday.day).blocks.first { $0.block.id == r.block.id }
                     report("its block moves half an hour and stays done, its card shown while held",
-                           card && now?.block.start == r.block.start.addingTimeInterval(1800) && now?.state == .ticked)
+                           card && now?.block.start == r.block.start.addingTimeInterval(1800) && now?.state == .done)
                 }
                 // Undo: the tick and the block go, the task is back in its place.
                 if let u = try await need("undoRecording") { try await click(NSPoint(x: u.midX, y: u.midY)) }

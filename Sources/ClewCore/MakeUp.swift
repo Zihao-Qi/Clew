@@ -123,8 +123,8 @@ extension Clew {
         }
     }
 
-    /// Goals reached by a tick made up today: they keep their row today, as one reached
-    /// by a time block's late tick does.
+    /// Goals reached by a tick made up today: they keep their row today, so their
+    /// congratulation shows.
     func reachedByMakingUp(_ r: any StoreReader, items: [Item], progress: [UUID: Int], rounds: [UUID: Date],
                            today: LocalDay) throws -> Set<UUID> {
         let zone = zonesForQueries.current()

@@ -14,6 +14,8 @@ final class MiddayClock: Clock, @unchecked Sendable {
     private let offset: TimeInterval
     /// Moves it on, e.g. a day for the rollover.
     var shift: TimeInterval = 0
+    /// Moves it on at each look, so time passes inside one refresh.
+    var perLook: TimeInterval = 0
 
     init() {
         let real = Date()
@@ -30,7 +32,10 @@ final class MiddayClock: Clock, @unchecked Sendable {
         offset = (calendar.date(from: parts) ?? real).timeIntervalSince(real)
     }
 
-    func now() -> Date { Date().addingTimeInterval(offset + shift) }
+    func now() -> Date {
+        shift += perLook
+        return Date().addingTimeInterval(offset + shift)
+    }
 }
 
 /// Development only: render each screen to a PNG with sample data, then exit.
@@ -1042,7 +1047,7 @@ enum Snapshot {
                 print("Y down (moved, ticked):", model.drop(y, in: s, from: s.firstIndex(of: y)!, to: s.count - 1), "→", both())
                 print("  notice:", model.notice ?? "none")
                 // A habit's block dropped in Goals & Later: off the timeline, the row stays,
-                // and the habit hint shows; a ticked task's block says nothing.
+                // and the habit hint shows; a ticked task's block says it is done today.
                 let a = model.today!.rows.first { $0.item.title == "A" }!.id
                 // On a quarter hour, within today (the timeline snaps to 15 minutes).
                 let hour = Calendar.current.dateInterval(of: .hour, for: Date())!.start
@@ -1163,7 +1168,7 @@ enum Snapshot {
             try clew.addFocusTime(itemId: editing.id, day: today, minutes: 25)
             try clew.addFocusTime(itemId: editing.id, day: today.adding(days: -1), minutes: 50)
             try clew.addFocusTime(itemId: editing.id, day: today.adding(days: -9), minutes: 90)
-            // The day timeline (SPEC 2026-11-10): a block that ticked an hour ago, one
+            // The day timeline (SPEC 2026-11-10): a block that ended and asks "Done?", one
             // running now, one later, overlapping another.
             let day = try clew.timeline()
             let quarterNow = day.start.addingTimeInterval(

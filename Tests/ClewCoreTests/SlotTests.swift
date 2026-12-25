@@ -168,11 +168,11 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         let hand = try clew.checkIn(itemId: id)
         try settle(at: at(10, 9, 11))
         #expect(store.state.timeBlocks[b.id]?.decidedAt == at(10, 9, 11) && ticks(id).map(\.id) == [hand.id])
-        #expect(try clew.askingBlockIds().isEmpty)
+        #expect(try clew.askingBlockIds().isEmpty && clew.timeline().blocks.first?.state == .done)
         try clew.undoToday(itemId: id)
         try settle(at: at(10, 10))
         #expect(ticks(id).isEmpty && store.state.timeBlocks[b.id]?.askedAt == at(10, 9))
-        #expect(try clew.timeline().blocks.first?.state == .skipped)
+        #expect(try clew.timeline().blocks.first?.state == .undone)
     }
 
     @Test func doneBeforeItsEndItStaysQuiet() throws {
@@ -190,12 +190,11 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         try settle(at: at(10, 9))
         let b = try #require(blocks(id).first)
         clock.set(at(11, 7))                                      // Wednesday, before Clew settles
-        #expect(throws: ClewError.notAllowed) { try clew.answerSlotBlock(id: b.id) }
+        #expect(try clew.answerBlock(id: b.id) == nil)
         #expect(ticks(id).isEmpty)
         try settle(at: at(11, 7))
         #expect(store.state.timeBlocks[b.id]?.decidedAt == at(11, 7) && ticks(id).isEmpty)
-        #expect(try clew.lateTicks().isEmpty)
-        #expect(throws: ClewError.notAllowed) { try clew.answerSlotBlock(id: b.id) }
+        #expect(try clew.answerBlock(id: b.id) == nil && ticks(id).isEmpty)
     }
 
     @Test func withTheTimelineOffNothingIsPlacedOrAsked() throws {
@@ -213,7 +212,24 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         #expect(try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }.isEmpty)
         try clew.setTimelineShown(true)
         try settle(at: at(10, 9, 40))                             // back on: it asks, quietly
-        #expect(store.state.timeBlocks[b.id]?.askedAt == at(10, 9, 40))
+        #expect(try store.state.timeBlocks[b.id]?.askedAt == at(10, 9, 40) && clew.askingBlockIds() == [b.id])
+        try clew.setTimelineShown(false)                          // off again: nothing asks, so a
+        #expect(try clew.askingBlockIds().isEmpty)                // notification still there goes
+    }
+
+    /// Off, a set time's block is silent at its start too (SPEC 2026-11-10); one placed by
+    /// hand still alerts.
+    @Test func withTheTimelineOffASetTimeDoesNotAlertAtItsStart() throws {
+        let id = try habit()
+        let call = try clew.addItem(NewItem(title: "call", shape: .today)).id
+        try settle(at: at(10, 5))
+        let bySlot = try #require(blocks(id).first), byHand = try clew.placeOnTimeline(itemId: call, start: at(10, 10))
+        func starts() throws -> Set<String> {
+            Set(try clew.plannedNotifications().map(\.id).filter { $0.hasPrefix("clew.block.") })
+        }
+        #expect(try starts() == ["clew.block.\(bySlot.id.uuidString)", "clew.block.\(byHand.id.uuidString)"])
+        try clew.setTimelineShown(false)
+        #expect(try starts() == ["clew.block.\(byHand.id.uuidString)"])
     }
 
     @Test func directChangesAreForTodayOnly() throws {
@@ -282,19 +298,13 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         try clew.placeOnTimeline(itemId: id, start: at(10, 12))
         #expect(try clew.timeline().placedItems == [id])                // until placed again
     }
-    @Test func aBlockByHandStillTicksAtItsEnd() throws {
-        let id = try habit(slot: nil)
-        try clew.placeOnTimeline(itemId: id, start: at(10, 6))
-        try settle(at: at(10, 6, 30))
-        #expect(ticks(id).first?.source == .timeline)
-    }
 
     @Test func aHabitIsAnsweredFromItsSlotBlock() throws {
         let id = try habit()
         try settle(at: at(10, 5))
         try settle(at: at(10, 9))
         let b = try #require(blocks(id).first)
-        try clew.answerSlotBlock(id: b.id)                       // the notification's Done
+        try clew.answerBlock(id: b.id, source: .notification)
         #expect(ticks(id).count == 1 && ticks(id).first?.source == .notification)
         // Answered: the block is decided and stops asking.
         #expect(try store.state.timeBlocks[b.id]?.decidedAt != nil && clew.askingBlockIds().isEmpty)
@@ -305,7 +315,7 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         try settle(at: at(10, 5))
         clock.set(at(10, 8, 40)); try clew.startFocus(itemId: id, minutes: 25)
         try settle(at: at(10, 9))
-        try clew.answerSlotBlock(id: try #require(blocks(id).first).id)
+        try clew.answerBlock(id: try #require(blocks(id).first).id)
         clock.set(at(10, 9, 5))
         // A habit is ticked once a day: Done keeps the answer's tick, no second one.
         let answer = try #require(ticks(id).first)
@@ -318,7 +328,7 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         let b = try #require(blocks(id).first)
         let asks = try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }
         #expect(asks.map(\.fireAt) == [at(10, 9)])
-        #expect(asks.first?.content == .slotAsks(blockId: b.id, itemId: id, title: "stretch", isGoal: false))
+        #expect(asks.first?.content == .blockAsks(blockId: b.id, itemId: id, title: "stretch", isGoal: false))
         try clew.setBlockAlerts(false)
         #expect(try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }.isEmpty)
     }

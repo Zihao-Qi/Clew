@@ -27,6 +27,7 @@ TRASH = "CLEW_TRASH_TEST"
 KEYS = "CLEW_KEYS_TEST"
 LABELS = "CLEW_LABELS_TEST"
 OTHERDAYS = "CLEW_OTHERDAYS_TEST"
+ASK = "CLEW_ASK_TEST"
 DARUMA = "CLEW_DARUMA_TEST"
 MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 FEELING = "CLEW_FEELING_TEST"
@@ -98,6 +99,53 @@ M = [
     ("Marker left on as the menu closes", A + "DayTimelineView.swift", "            // has none (Gemini reviews 2 and 3).\n            hideMarker()\n", "            // has none (Gemini reviews 2 and 3).\n", NEWTASK),
     ("Marker from any window", A + "DayTimelineView.swift", "(windowless && mine.isKeyWindow)", "windowless", NEWTASK),
     ("Marker not for the list's edge scroll", A + "DayTimelineView.swift", "if edgeScrolling || liftedBlock", "if liftedBlock", NEWTASK),
+    # A block's end asks "Done?" (SPEC "Day timeline", user 2026-12-25)
+    ("Ask: a double-click opens the details", A + "DayTimelineView.swift",
+     "        .highPriorityGesture(DragGesture(minimumDistance: 0)\n            .updating($pressed) { value, live, _ in live = isOn(value.location) }\n"
+     "            .onEnded { if isOn($0.location) { action() } })\n", "", ASK),
+    ("Ask: let go elsewhere, it ticks", A + "DayTimelineView.swift",
+     ".onEnded { if isOn($0.location) { action() } })", ".onEnded { _ in action() })", ASK),
+    ("Ask: a grip lies over it", A + "DayTimelineView.swift",
+     "            .overlay(alignment: .top) {\n                if block.canChange, !readOnly { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }\n            }\n"
+     "            // Over the grips, so all of \"Done?\" takes the click; the words take none.\n            .overlay(alignment: .topLeading) { label }\n",
+     "            .overlay(alignment: .topLeading) { label }\n"
+     "            .overlay(alignment: .top) {\n                if block.canChange, !readOnly { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }\n            }\n", ASK),
+    ("Ask: the title takes the edge's drag", A + "DayTimelineView.swift",
+     "alignment: .leading).allowsHitTesting(false)\n                if let timerText", "alignment: .leading).contentShape(Rectangle())\n                if let timerText", ASK),
+    ("Ask: a goal's count after it", A + "DayTimelineView.swift",
+     "{ countText.allowsHitTesting(false); askButton }", "{ askButton; countText.allowsHitTesting(false) }", ASK),
+    ("Ask: a narrow column keeps the count", A + "DayTimelineView.swift",
+     "countText.allowsHitTesting(false); askButton }\n                        askButton\n", "countText.allowsHitTesting(false); askButton }\n", ASK),
+    ("Ask: the menu's +1 is the earliest block's", A + "DayTimelineView.swift",
+     "if asks { model.answer(b.id) } else { model.tap(row) }", "model.tap(row)", ASK),
+    ("Ask: the notification's Done is lost", A + "AppModel.swift",
+     "case .answer(let blockId): run { try $0.answerBlock(id: blockId, source: .notification) }", "case .answer: break", ASK),
+    ("Ask: taller than a 15-minute block", A + "DayTimelineView.swift", ".frame(height: low ? 12 : 17)", ".frame(height: 17)", ASK),
+    ("Ask: a narrow column cuts the time short", A + "DayTimelineView.swift",
+     "                            HStack(spacing: 0) { Spacer(minLength: 0); askButton }\n", "", ASK),
+    ("Ask: a task done elsewhere shows no tick", A + "DayTimelineView.swift",
+     "if b.stepId == nil, let row, row.item.kind != .goal { return row.isDone }", "if b.stepId == nil, let row, row.item.kind != .goal { return block.state == .done }", ASK),
+    ("Ask: a step done elsewhere shows no tick", A + "DayTimelineView.swift",
+     "if b.stepId != nil, let step { return step.isDone }", "if b.stepId != nil, step != nil { return block.state == .done }", ASK),
+    ("Ask: any +1 ticks all of a goal's blocks", A + "DayTimelineView.swift",
+     "return block.state == .done || (block.state == .skipped && row?.isDone == true)", "return row?.isDone == true", ASK),
+    ("Ask: the task's tick, not this block's", A + "AppModel.swift",
+     "            tick(row) { try $0.answerBlock(id: blockId) }\n", "            tick(row) { try $0.checkIn(itemId: row.id) }\n", ASK),
+    ("Ask: the step's tick, not this block's", A + "AppModel.swift",
+     "            tick(step) { try $0.answerBlock(id: blockId) }\n", "            tick(step) { try $0.tickStep(id: step.id) }\n", ASK),
+    ("Ask: no rating dots after it", A + "AppModel.swift",
+     "        remember(.taskTicked, row.item, tick: tick.id)\n        if Clew.hintsRatingAfterTick(row.item) { offerRating(itemId: row.id) }\n",
+     "        remember(.taskTicked, row.item, tick: tick.id)\n", ASK),
+    ("Ask: an end during a refresh is missed", A + "AppModel.swift",
+     "[$0.block.start, $0.block.end] }.filter { $0 > since }", "[$0.block.start, $0.block.end] }.filter { $0 > now }", ASK),
+    ("Ask: no rating dots after the last step", A + "AppModel.swift",
+     "        if finished != nil, let row = row(step.taskId), Clew", "        if finished == nil, let row = row(step.taskId), Clew", ASK),
+    ("Ask: a done task's block put below says nothing", A + "AppModel.swift",
+     "if let reason, notice == nil { notice = Self.message(for: reason) }", "if reason == .habit, notice == nil { notice = Self.message(for: .habit) }", ASK),
+    ("Ask: its row's card is half an hour", A + "TodayListView.swift",
+     ": day.blockToMove(of: row.id, now: model.now())?.minutes\n", ": nil\n", ASK),
+    ("Ask: its step's card is half an hour", A + "TodayListView.swift",
+     "let open = day.blockToMove(of: row.id, step: entry.id, now: model.now())?.minutes\n", "let open: Int? = nil\n", ASK),
     # Calendar events on the timeline (SPEC "Editing an event")
     ("Event no top grip", A + "DayTimelineView.swift",
      "                .overlay(alignment: .top) {\n                    grip(.top).alignmentGuide(.top) { $0[.top] + below }\n                }\n", "", EVENT),

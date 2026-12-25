@@ -157,8 +157,8 @@ public final class Clew: Sendable {
         return try store.read { try todayList($0, on: day) }
     }
 
-    /// Today's list as `r` sees it, inside a read or a write. Goals reached by a time
-    /// block's late tick stay on it (SPEC 2026-11-10).
+    /// Today's list as `r` sees it, inside a read or a write. Goals reached today by a tick
+    /// made up for an earlier day, or in Edit, stay on it.
     func todayList(_ r: any StoreReader, on day: LocalDay) throws -> TodayList {
         // Today and Goals & Later (SPEC 2026-11-15): Later items are listed too.
         let items = try r.items(inStates: [.active, .later]).filter { !Self.isCollectionItem($0) }
@@ -170,10 +170,9 @@ public final class Clew: Sendable {
         for id in ids {
             facts[id] = ItemFacts(recent: recent[id] ?? [], progressAmount: progress[id] ?? 0, roundStart: rounds[id])
         }
-        let late = Set(try lateBlockTicks(r, today: day).map(\.block.itemId))
-            .union(try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day))
+        let reached = try reachedByMakingUp(r, items: items, progress: progress, rounds: rounds, today: day)
             .union(try reachedByEdit(r, items: items, progress: progress, rounds: rounds, today: day))
-        var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: late,
+        var list = ClewDomain.todayList(items: items, facts: facts, on: day, keepReached: reached,
                                         planned: try Self.moved(r, on: day))
         list.waiting = try Self.waitingDays(r, after: day, among: list.goalsAndLater)
         return list
@@ -369,7 +368,7 @@ public final class Clew: Sendable {
         let now = clock.now()
         guard NotificationPlanner.reminderDay(notificationId)
                 == LocalDay(of: now, in: zones.current(), rolloverHour: rolloverHour) else { return nil }
-        return try checkIn(itemId: itemId, source: .notification, at: now)
+        return try store.write { try checkIn(itemId: itemId, source: .notification, at: now, $0) }
     }
 
     /// Clicking a notification itself, not a button (SPEC 2026-12-08): today's reminder
@@ -388,39 +387,39 @@ public final class Clew: Sendable {
     /// its target is reached; then the user chooses a next round or a higher target.
     @discardableResult
     public func checkIn(itemId: UUID, source: Source = .user) throws -> CheckIn {
-        try checkIn(itemId: itemId, source: source, at: clock.now())
+        let now = clock.now()
+        return try store.write { try checkIn(itemId: itemId, source: source, at: now, $0) }
     }
 
-    private func checkIn(itemId: UUID, source: Source, at now: Date) throws -> CheckIn {
+    /// Inside a write (a click on `○`, and "Done?" on a time block).
+    func checkIn(itemId: UUID, source: Source, at now: Date, _ w: any StoreWriter) throws -> CheckIn {
         let zone = zones.current()
         let day = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
-        return try store.write { w in
-            guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }
-            // Today's items, Goals & Later's (SPEC 2026-11-15), and a collection's videos
-            // and posts, ticked from its page.
-            guard item.state == .active || item.state == .later || Self.isCollectionItem(item) else {
-                throw ClewError.notAllowed
-            }
-            if let target = item.progress.target {
-                if (try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0) >= target {
-                    throw ClewError.goalReached
-                }
-            } else {
-                if let existing = try w.checkIns(itemIds: [itemId], from: day).first(where: { $0.localDay == day }) {
-                    return existing
-                }
-                if item.kind == .once || item.kind == .link,
-                   (try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0) > 0 {
-                    throw ClewError.notAllowed // already done on an earlier day
-                }
-            }
-            let checkIn = CheckIn(
-                id: makeID(), itemId: itemId, localDay: day, at: now, timeZoneId: zone.identifier,
-                amount: 1, source: source
-            )
-            try w.insert(checkIn)
-            return checkIn
+        guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }
+        // Today's items, Goals & Later's (SPEC 2026-11-15), and a collection's videos
+        // and posts, ticked from its page.
+        guard item.state == .active || item.state == .later || Self.isCollectionItem(item) else {
+            throw ClewError.notAllowed
         }
+        if let target = item.progress.target {
+            if (try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0) >= target {
+                throw ClewError.goalReached
+            }
+        } else {
+            if let existing = try w.checkIns(itemIds: [itemId], from: day).first(where: { $0.localDay == day }) {
+                return existing
+            }
+            if item.kind == .once || item.kind == .link,
+               (try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0) > 0 {
+                throw ClewError.notAllowed // already done on an earlier day
+            }
+        }
+        let checkIn = CheckIn(
+            id: makeID(), itemId: itemId, localDay: day, at: now, timeZoneId: zone.identifier,
+            amount: 1, source: source
+        )
+        try w.insert(checkIn)
+        return checkIn
     }
 
     /// Undo: voids the most recent of today's check-ins for the item. For a goal that
@@ -604,14 +603,17 @@ public final class Clew: Sendable {
 
     /// The neighbours of the gap `slot` in the visible rows, taken from the whole list
     /// (rows hidden on the timeline included), so the new place is strictly between two
-    /// existing ones. `item` itself is left out.
+    /// existing ones. `item` itself is left out; the rows below its own (a task whose block
+    /// asks "Done?" is in the list too) were counted one too far down.
     public static func insertNeighbours(at slot: Int, in visible: [UUID], within all: [UUID],
                                         excluding item: UUID) -> (after: UUID?, before: UUID?) {
         let shown = visible.filter { $0 != item }
         let others = all.filter { $0 != item }
+        let above = visible.firstIndex(of: item).map { slot > $0 } ?? false
+        let gap = max(0, above ? slot - 1 : slot)
         guard !shown.isEmpty else { return (nil, nil) }
-        if slot < shown.count, let t = others.firstIndex(of: shown[max(0, slot)]) {
-            return (t > 0 ? others[t - 1] : nil, shown[max(0, slot)])
+        if gap < shown.count, let t = others.firstIndex(of: shown[gap]) {
+            return (t > 0 ? others[t - 1] : nil, shown[gap])
         }
         guard let t = others.firstIndex(of: shown[shown.count - 1]) else { return (nil, nil) }
         return (shown[shown.count - 1], t + 1 < others.count ? others[t + 1] : nil)

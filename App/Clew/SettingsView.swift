@@ -268,7 +268,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Day timeline")
                 } footer: {
-                    Text("Today's hours above the list. Drag a task onto an hour; when its block ends, the task is ticked. A habit can have its own time in Edit: it appears there each day and asks \"Done?\" at its end. Block alerts are in Notifications.")
+                    Text("Today's hours above the list. Drag a task onto an hour; when its time is up, its block asks \"Done?\". A habit can have its own time in Edit, so it is there each day. Block alerts are in Notifications.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -319,7 +319,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Day timeline")
                 } footer: {
-                    Text("When a block on the timeline starts, and when a habit's block asks \"Done?\" at its end.")
+                    Text("When a block on the timeline starts, and when its time is up and it asks \"Done?\".")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

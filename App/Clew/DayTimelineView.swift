@@ -764,15 +764,15 @@ struct TimelineBlockView: View {
     private var editable: Item? { waiting?.item ?? (planned && block.recorded ? model.item(b.itemId) : nil) }
     /// A step's block (SPEC 2026-11-21): its step, while it exists.
     private var step: TaskSteps.Entry? { readOnly || planned ? nil : b.stepId.flatMap { model.stepEntry($0) } }
-    /// Ticked, covered by a hand tick, or the task (a step's block: the step) is done anyway.
-    /// A block still to come for something already done (a done step or task put on the
-    /// timeline to show when, user 2026-11-22) looks done too, not running.
+    /// Its task (a step's block: its step) is done, whichever tick did it. So a block still
+    /// to come for something already done (put on the timeline to show when, user
+    /// 2026-11-22) looks done too, not running. A goal's block goes by the +1 that answered
+    /// it, or, once its time is up, by the goal being reached. Another day's block has no row
+    /// here: its state tells.
     private var looksDone: Bool {
-        let waitingForDone = block.state == .pending || block.state == .skipped
-        if b.stepId != nil { return block.state == .ticked || (waitingForDone && step?.isDone == true) }
-        return block.state == .ticked || block.state == .covered
-            || (waitingForDone && row?.isDone == true && row?.item.kind != .goal)
-            || (block.state == .skipped && row?.isDone == true)
+        if b.stepId != nil, let step { return step.isDone }
+        if b.stepId == nil, let row, row.item.kind != .goal { return row.isDone }
+        return block.state == .done || (block.state == .skipped && row?.isDone == true)
     }
     /// What the Delete key deletes under the pointer: the step of a step's block.
     private var hoverId: UUID { b.stepId ?? b.itemId }
@@ -806,7 +806,6 @@ struct TimelineBlockView: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
             // What next?'s pick, shown for about a second (SPEC "What next?"): this block only.
             .modifier(BlockHighlight(on: model.highlightedBlock == block.id, reduceMotion: reduceMotion))
-            .overlay(alignment: .topLeading) { label }
             // The grip is placed by layout (not a visual offset), so the hover, the cursor
             // and the drag all use the same strip (TimelineMetrics.grip).
             .overlay(alignment: .bottom) {
@@ -819,6 +818,8 @@ struct TimelineBlockView: View {
             .overlay(alignment: .top) {
                 if block.canChange, !readOnly { resizeHandle(.top).alignmentGuide(.top) { $0[.top] + gripBelow } }
             }
+            // Over the grips, so all of "Done?" takes the click; the words take none.
+            .overlay(alignment: .topLeading) { label }
             .frame(height: max(height - 1, 6))
             // The parent places it at its saved start; a top-edge drag moves it from there.
             .offset(y: CGFloat(startBy) * TimelineMetrics.pointsPerMinute)
@@ -875,11 +876,11 @@ struct TimelineBlockView: View {
                 }
                 if readOnly || planned {
                 } else if let step {
-                    Button(step.isDone ? "Undo" : "Done") { model.tapStep(step) }
+                    Button(step.isDone ? "Undo" : "Done") { tick(step) }
                     Button("Delete") { model.deleteStep(step.step) }
                 } else {
                     if let row, !row.isGoalReached, row.item.kind == .goal || !row.isDone {
-                        Button(row.item.kind == .goal ? "+1" : "Done") { model.tap(row) }
+                        Button(row.item.kind == .goal ? "+1" : "Done") { tick(row) }
                     }
                     if let row, row.todayAmount > 0 {
                         Button(row.item.kind == .goal ? "Undo +1" : "Undo") { model.undo(row) }
@@ -901,10 +902,16 @@ struct TimelineBlockView: View {
         switch block.state {
         case .pending: looksDone ? Text("Done") : Text("Not ended yet")
         case .asking: Text("Ended. Done?")
-        case .ticked, .covered: Text("Done")
-        case .undone: Text("Not finished")
-        case .skipped: looksDone ? Text("Done") : Text("Ended")
+        case .done, .undone, .skipped: looksDone ? Text("Done") : Text("Ended")
         }
+    }
+
+    /// Done (or +1) on the block's menu: on one that asks, it answers this very block.
+    private func tick(_ row: TodayRow) {
+        if asks { model.answer(b.id) } else { model.tap(row) }
+    }
+    private func tick(_ step: TaskSteps.Entry) {
+        if asks { model.answer(b.id) } else { model.tapStep(step) }
     }
 
     private var label: some View {
@@ -912,25 +919,52 @@ struct TimelineBlockView: View {
         return HStack(alignment: .firstTextBaseline, spacing: 3) {
             if looksDone {
                 Image(systemName: "checkmark").font(TimelineMetrics.detailFont.weight(.semibold)).foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+                    .debugFrame("blockTick:\(b.id)")
             }
             if twoLines {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         title
-                        countView
+                        if count != nil {
+                            Spacer(minLength: 4)
+                            countText
+                        }
                     }
-                    status ?? Text(verbatim: range).font(TimelineMetrics.detailFont.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
+                    let second = (timerText ?? Text(verbatim: range).font(TimelineMetrics.detailFont.monospacedDigit())
+                        .foregroundStyle(.secondary)).allowsHitTesting(false).debugFrame("blockTime:\(b.id)")
+                    if asks {
+                        // In a narrow column "Done?" takes the line: a time cut short says nothing.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 0) { second; Spacer(minLength: 4); askButton }
+                            HStack(spacing: 0) { Spacer(minLength: 0); askButton }
+                        }
+                    } else {
+                        second
+                    }
                 }
             } else {
-                // 30 minutes or less: one line. "Done?" or a running timer follows the title
-                // and keeps its width; the title truncates instead.
-                title
-                if let status { status.fixedSize() }
-                countView
+                // 30 minutes or less: one line. "Done?" and a running timer keep their width;
+                // the title truncates instead.
+                title.frame(maxWidth: asks ? .infinity : nil, alignment: .leading).allowsHitTesting(false)
+                if let timerText { timerText.fixedSize().allowsHitTesting(false) }
+                if asks {
+                    // After the count. A narrow column drops that, so the title keeps some
+                    // letters: its row, back in the list, has it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) { countText.allowsHitTesting(false); askButton }
+                        askButton
+                    }
+                } else if count != nil {
+                    Spacer(minLength: 4)
+                    countText.allowsHitTesting(false)
+                }
             }
         }
         .lineLimit(1)
+        // Answered, its ✓ slides in where the title was.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: looksDone)
         .padding(.horizontal, 4)
         .padding(.top, TimelineMetrics.textTop(minutes))
         // minHeight 0: in a 15-minute block the frame is the block, not the taller line,
@@ -951,9 +985,8 @@ struct TimelineBlockView: View {
     /// A counted goal's "10/30" at the right end of the title line, where the list shows
     /// it (user, 2026-11-13); kept whole, the title truncates instead.
     @ViewBuilder
-    private var countView: some View {
+    private var countText: some View {
         if let count {
-            Spacer(minLength: 4)
             Text(verbatim: "\(count.done)/\(count.target)")
                 .font(TimelineMetrics.detailFont.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -989,21 +1022,23 @@ struct TimelineBlockView: View {
         }
     }
 
-    /// What a block says besides its title: a slot block's question, or its focus timer.
-    private var status: Text? {
-        if block.state == .asking {
-            // A slot block never ticks by itself: it asks (SPEC 2026-11-10).
-            return Text("Done?")
-                .font(TimelineMetrics.detailFont.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+    /// Its time is up: it asks "Done?" and never ticks by itself (SPEC 2026-12-25).
+    private var asks: Bool { block.state == .asking }
+
+    private var askButton: some View {
+        AskButton(low: minutes <= 15,
+                  label: row?.item.kind == .goal ? Text("Add one to \(block.title)") : Text("Mark \(block.title) done")) {
+            model.answer(b.id)
         }
-        if let timer {
-            // Its focus timer counts down here, since the task is not in the list.
-            return Text(verbatim: (timer.phase == .rest ? "☕ " : "⏱ ") + RowView.clock(timer.remaining(at: model.clockTick)))
-                .font(TimelineMetrics.detailFont.monospacedDigit())
-                .foregroundStyle(.secondary)
-        }
-        return nil
+        .debugFrame("ask:\(b.id)")
+    }
+
+    /// Its focus timer counts down here while the task is not in the list.
+    private var timerText: Text? {
+        guard let timer, !asks else { return nil }
+        return Text(verbatim: (timer.phase == .rest ? "☕ " : "⏱ ") + RowView.clock(timer.remaining(at: model.clockTick)))
+            .font(TimelineMetrics.detailFont.monospacedDigit())
+            .foregroundStyle(.secondary)
     }
 
     var gripInside: CGFloat { TimelineMetrics.grip(height: max(height - 1, 6)).inside }
@@ -1125,11 +1160,8 @@ struct TimelineBlockView: View {
     @ViewBuilder
     private var stepMenu: some View {
         if let step {
-            Button(step.isDone ? "Undo" : "Done") { model.tapStep(step) }
+            Button(step.isDone ? "Undo" : "Done") { tick(step) }
             Divider()
-        }
-        if block.state == .ticked {
-            Button("Not finished") { model.blockNotFinished(b.id) }
         }
         Button("Move to…", action: onMove)
         Menu("Length") {
@@ -1148,8 +1180,8 @@ struct TimelineBlockView: View {
         }
     }
 
-    /// A later day's block (SPEC "Other days", step 2): no Done, Focus, Not finished, Move
-    /// to… or Add another block (nothing ticks before its day).
+    /// A later day's block (SPEC "Other days", step 2): no Done, Focus, Move to… or Add
+    /// another block (nothing ticks before its day).
     @ViewBuilder
     private var plannedMenu: some View {
         Button("Details", action: onOpen)
@@ -1173,9 +1205,9 @@ struct TimelineBlockView: View {
     private var menu: some View {
         if let row {
             if row.item.kind == .goal, !row.isGoalReached {
-                Button("+1") { model.tap(row) }
+                Button("+1") { tick(row) }
             } else if !row.isDone {
-                Button("Done") { model.tap(row) }
+                Button("Done") { tick(row) }
             }
             if row.todayAmount > 0 {
                 Button(row.item.kind == .goal ? "Undo +1" : "Undo") { model.undo(row) }
@@ -1209,9 +1241,6 @@ struct TimelineBlockView: View {
             }
             Divider()
         }
-        if block.state == .ticked, block.canChange {
-            Button("Not finished") { model.blockNotFinished(b.id) }
-        }
         if block.canChange {
             Button("Move to…", action: onMove)
             Menu("Length") {
@@ -1229,6 +1258,64 @@ struct TimelineBlockView: View {
         if row != nil {
             Button("Delete", role: .destructive) { model.delete(b.itemId) }
         }
+    }
+}
+
+/// "Done?" on a block whose time is up (SPEC "Day timeline", 2026-12-25): one click answers
+/// it. A pill a little lighter than its block, so a morning of them stays quiet; it fills
+/// under the pointer. Opaque: an hour line never runs through its words.
+struct AskButton: View {
+    /// A 15-minute block (14 points) leaves a point above and below a lower pill.
+    let low: Bool
+    let label: Text
+    let action: () -> Void
+    @State private var hovering = false
+    @GestureState private var pressed = false
+    @State private var size = CGSize.zero
+    @Environment(\.colorScheme) private var scheme
+
+    /// Where a click counts: a little more than the pill shows, without taking more room.
+    private static let around: CGFloat = 4
+    private func isOn(_ point: CGPoint) -> Bool {
+        CGRect(origin: .zero, size: size).insetBy(dx: -Self.around, dy: -Self.around).contains(point)
+    }
+
+    var body: some View {
+        let dark = scheme == .dark
+        Button(action: action) {
+            Text("Done?")
+                .font(TimelineMetrics.detailFont.weight(.semibold))
+                .foregroundStyle(hovering || dark ? Color.white : Color.accentColor)
+                .padding(.horizontal, 7)
+                .frame(height: low ? 12 : 17)
+                .background {
+                    Capsule().fill(Color(nsColor: .textBackgroundColor))
+                    if dark {
+                        // The block's own tint (its hours are dark too), then lighter.
+                        Capsule().fill(Color.accentColor.opacity(0.22))
+                        Capsule().fill(Color.white.opacity(0.18))
+                    }
+                    if hovering { Capsule().fill(Color.accentColor) }
+                }
+                .padding(Self.around)
+                .contentShape(Rectangle())
+                .padding(-Self.around)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        // Its own press, ahead of the block's and the hours' double-clicks and drags. A button's
+        // plain click waits for those: it counted 0.4 s late, and a double-click opened the
+        // details and ticked nothing (measured 2026-12-25). Let go elsewhere, it does nothing.
+        .highPriorityGesture(DragGesture(minimumDistance: 0)
+            .updating($pressed) { value, live, _ in live = isOn(value.location) }
+            .onEnded { if isOn($0.location) { action() } })
+        .opacity(pressed ? 0.7 : 1)
+        // Its round end reaches a little past the count above it, so they look lined up.
+        .padding(.trailing, -1)
+        .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + (low ? 0.75 : 0) }
+        .onHover { hovering = $0 }
+        .accessibilityLabel(label)
     }
 }
 

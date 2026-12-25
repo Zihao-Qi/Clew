@@ -283,7 +283,7 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(rest.first == "x" && rest.last == "y" && rest.count == 62)
     }
 
-    @Test func aMovedLaterItemTicksAndItsBlockTicksAtItsEnd() throws {
+    @Test func aMovedLaterItemTicksAndItsBlockAsksAtItsEnd() throws {
         let later = try add("later", .later)
         try clew.checkIn(itemId: later)                              // ticked below: counts, stays
         #expect(try clew.today().total == 1 && below() == ["later"])
@@ -291,12 +291,16 @@ private func at(_ d: Int, _ h: Int, _ m: Int = 0) -> Date {
         try clew.placeOnTimeline(itemId: other, start: at(10, 10))   // dropped on an hour: moved up
         #expect(try today() == ["read"])
         clock.set(at(10, 10, 31)); try clew.settleBlocks()
-        #expect(store.state.checkIns.values.contains { $0.itemId == other && $0.source == .timeline })
-        // Asleep past the rollover: the late tick goes to its block's day.
+        let asks = try clew.askingBlockIds()
+        #expect(asks.count == 1 && store.state.checkIns.values.allSatisfy { $0.itemId != other })
+        try clew.answerBlock(id: try #require(asks.first))
+        #expect(try clew.today().rows.first { $0.id == other }?.isDone == true)
+        // Asleep past the rollover: its block stays on its day, though it is Later's again.
         let late = try add("late", .later)
-        try clew.placeOnTimeline(itemId: late, start: at(10, 22, 30))
+        let b = try clew.placeOnTimeline(itemId: late, start: at(10, 22, 30))
         clock.set(at(11, 9)); try clew.settleBlocks()
-        #expect(store.state.checkIns.values.contains { $0.itemId == late && $0.localDay == LocalDay(string: "2026-11-10")! })
+        #expect(try clew.timeline(on: LocalDay(string: "2026-11-10")!).blocks.contains { $0.id == b.id })
+        #expect(store.state.checkIns.values.allSatisfy { $0.itemId != late })
     }
 
     @Test func movingToLaterGoesToTheEndAndOffTodaysTimeline() throws {

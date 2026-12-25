@@ -221,8 +221,6 @@ final class AppModel {
     private(set) var calendarAccess: CalendarAccess = .notAsked
     /// macOS Calendar, read only. Replaced by made-up events in the debug snapshot.
     @ObservationIgnored var calendarSource: CalendarReading? = nil
-    /// Tasks ticked by a block for an earlier day while the Mac slept.
-    private(set) var lateTicks: [LateTick] = []
     @ObservationIgnored private var blockEdgeTimer: Timer?
     @ObservationIgnored private var systemObservers: [NSObjectProtocol] = []
 
@@ -378,8 +376,9 @@ final class AppModel {
                 Self.performanceLog.notice("\(line, privacy: .public)")
             }
         }
+        let began = now()
         do {
-            // A block whose end passed ticks first (it writes only when something
+            // A block whose end passed asks first (it writes only when something
             // changes, so the refresh its write causes does nothing more).
             _ = try? clew.settleBlocks()
             // A day for Later that has come goes to Today's end (SPEC 2026-11-17).
@@ -415,8 +414,6 @@ final class AppModel {
             if let before, before != timeline?.day { shownDay = nil }
             readShownDay(clew)
             timings.mark("timeline")
-            lateTicks = try clew.lateTicks()
-            timings.mark("lateTicks")
             readCalendar(clew)
             timings.mark("calendar")
             focus = try clew.focusTimer()
@@ -444,7 +441,7 @@ final class AppModel {
         }
         scheduleRollover()
         scheduleFocusEnd()
-        scheduleBlockEdge()
+        scheduleBlockEdge(since: began)
         tickWhileFocusing()
         timings.mark("schedule")
         reconcileNotifications()
@@ -668,10 +665,11 @@ final class AppModel {
         Task { notificationsDenied = await notifications.isDenied() }
     }
 
-    private func handle(_ action: NotificationsAdapter.Action) {
+    /// A notification's button, or a click on it (the checks press them too).
+    func handle(_ action: NotificationsAdapter.Action) {
         switch action {
         case .done(let id, let notificationId): run { try $0.reminderDone(itemId: id, notificationId: notificationId) }
-        case .answer(let blockId): run { try $0.answerSlotBlock(id: blockId) }
+        case .answer(let blockId): run { try $0.answerBlock(id: blockId, source: .notification) }
         case .open(let id):
             // From the database, not today's rows: the notification may be clicked after
             // rollover, or for an item that is not on today's list any more.
@@ -734,7 +732,7 @@ final class AppModel {
         menuSessionOpen = true
         closeWeekCard()
         // The one refresh of an opening, on any screen: the menu shows today as it is
-        // now (SPEC 2026-11-19). Blocks settle first, so a Sunday block that ended counts.
+        // now (SPEC 2026-11-19).
         refresh()
         // A backup warning shown counts for the day it is shown (it may have been told
         // before a rollover), so it isn't told again that day (GPT review). One told while
@@ -1039,15 +1037,50 @@ final class AppModel {
     /// One click on a row's circle: `+1` for a goal, otherwise done ↔ undo.
     func tap(_ row: TodayRow) {
         if row.item.kind == .goal || !row.isDone {
-            var tick: CheckIn?
-            guard run({ tick = try $0.checkIn(itemId: row.id) }), let tick else { return }
-            remember(.taskTicked, row.item, tick: tick.id)
-            if Clew.hintsRatingAfterTick(row.item) { offerRating(itemId: row.id) }
+            tick(row) { try $0.checkIn(itemId: row.id) }
         } else {
             let last = row.lastTickToday?.id
             var undone: CheckIn?
             if run({ undone = try $0.undoToday(itemId: row.id) }), undone != nil { ai?.untick(last) }
             if ratingPrompt?.itemId == row.id { ratingPrompt = nil }
+        }
+    }
+
+    /// "Done?" on a block whose time is up (its button, its menu, VoiceOver): the tick a
+    /// click on the circle makes, answering this very block (SPEC "Day timeline",
+    /// 2026-12-25). Read from the timeline as it is now, so a second click does nothing:
+    /// it never undoes the first, nor adds another +1.
+    func answer(_ blockId: UUID) {
+        guard let block = timeline?.blocks.first(where: { $0.id == blockId }) else { return }
+        if let stepId = block.block.stepId {
+            guard let step = stepEntry(stepId)?.step else { return }
+            tick(step) { try $0.answerBlock(id: blockId) }
+        } else if let row = row(block.block.itemId) {
+            tick(row) { try $0.answerBlock(id: blockId) }
+        }
+    }
+
+    /// A task's tick and what follows it: remembered, and its rating dots offered.
+    private func tick(_ row: TodayRow, _ command: (Clew) throws -> CheckIn?) {
+        var tick: CheckIn?
+        guard run({ tick = try command($0) }), let tick else { return }
+        remember(.taskTicked, row.item, tick: tick.id)
+        if Clew.hintsRatingAfterTick(row.item) { offerRating(itemId: row.id) }
+    }
+
+    /// A step's tick (nil: its task has open steps left) and what follows it.
+    private func tick(_ step: Step, _ command: (Clew) throws -> CheckIn?) {
+        var finished: CheckIn?
+        guard run({ finished = try command($0) }) else { return }
+        if let task = item(step.taskId) {
+            // The last step finishing the task shares the task's tick, so unticking the
+            // task drops both (review).
+            remember(.stepTicked, task, step: step.title, tick: finished?.id ?? step.id)
+            if let finished { remember(.taskTicked, task, tick: finished.id) }
+        }
+        // The last step finished the task: as its own tick does.
+        if finished != nil, let row = row(step.taskId), Clew.hintsRatingAfterTick(row.item) {
+            offerRating(itemId: row.id)
         }
     }
 
@@ -1327,16 +1360,15 @@ final class AppModel {
     /// item moves back, a once task or link with no tick goes to Later, in the gap
     /// (`slot` among Goals & Later's rows); anything else stays at Today's end.
     func putBackBelow(_ blockId: UUID, itemId: UUID, at slot: Int) {
-        // Only what may go down does (decided before the block is removed, which would
-        // undo an ended block's tick): a moved item, or an unticked once task or link.
+        // Only what may go down does: a moved item, or an unticked once task or link.
         guard let row = row(itemId), isMoved(row)
                 || ((row.item.kind == .once || row.item.kind == .link) && row.item.state == .active && row.progressAmount == 0)
         else {
             let reason = self.row(itemId).flatMap { StaysOnToday.reason(for: $0, moved: isMoved($0)) }
             putBack(blockId, itemId: itemId, at: listRows.count)
-            // Only a habit's block says why; a task's block took its tick with it (SPEC
-            // 2026-11-17). Not when putting it back failed: that line stays.
-            if reason == .habit, notice == nil { notice = Self.message(for: .habit) }
+            // A habit, or a task done today, says why it stays (SPEC 2026-11-17). Not when
+            // putting it back failed: that line stays.
+            if let reason, notice == nil { notice = Self.message(for: reason) }
             return
         }
         let below = goalsAndLater.map(\.id).filter { $0 != itemId }
@@ -1475,9 +1507,6 @@ final class AppModel {
         }
     }
 
-    func blockNotFinished(_ id: UUID) { run { try $0.blockNotFinished(id: id) } }
-    func undoLateTicks(_ itemId: UUID) { run { try $0.undoLateTicks(itemId: itemId) } }
-    func dismissLateTicks(_ itemId: UUID) { run { try $0.dismissLateTicks(itemId: itemId) } }
     func setTimelineShown(_ on: Bool) { run { try $0.setTimelineShown(on) } }
     func setBlockAlerts(_ on: Bool) {
         if on { askForNotifications() }
@@ -1886,18 +1915,7 @@ final class AppModel {
             }
             if ratingPrompt?.itemId == entry.step.taskId { ratingPrompt = nil }
         } else {
-            var finished: CheckIn?
-            guard run({ finished = try $0.tickStep(id: entry.step.id) }) else { return }
-            if let task = item(entry.step.taskId) {
-                // The last step finishing the task shares the task's tick, so unticking the
-                // task drops both (review).
-                remember(.stepTicked, task, step: entry.step.title, tick: finished?.id ?? entry.step.id)
-                if let finished { remember(.taskTicked, task, tick: finished.id) }
-            }
-            // The last step finished the task: as its own tick does.
-            if finished != nil, let row = row(entry.step.taskId), Clew.hintsRatingAfterTick(row.item) {
-                offerRating(itemId: row.id)
-            }
+            tick(entry.step) { try $0.tickStep(id: entry.step.id) }
         }
     }
     func nextRound(_ row: TodayRow) { run { try $0.startNextRound(itemId: row.id) } }
@@ -2298,15 +2316,16 @@ final class AppModel {
         focusEndTimer = timer
     }
 
-    /// Refreshes at the next block start or end, so a block ticks the moment it ends
-    /// (and the timeline shows it running) even with the list closed.
-    private func scheduleBlockEdge() {
+    /// Refreshes at the next block start or end, so a block asks "Done?" the moment it
+    /// ends (and the timeline shows it running) even with the list closed. One that passed
+    /// `since` the refresh began may have been read too early: another refresh, at once.
+    private func scheduleBlockEdge(since: Date) {
         blockEdgeTimer?.invalidate()
         blockEdgeTimer = nil
         let now = now()
-        let edges = (timeline?.blocks ?? []).flatMap { [$0.block.start, $0.block.end] }.filter { $0 > now }
+        let edges = (timeline?.blocks ?? []).flatMap { [$0.block.start, $0.block.end] }.filter { $0 > since }
         guard let next = edges.min() else { return }
-        let timer = Timer(fire: Date().addingTimeInterval(next.timeIntervalSince(now) + 0.5), interval: 0,
+        let timer = Timer(fire: Date().addingTimeInterval(max(0, next.timeIntervalSince(now)) + 0.5), interval: 0,
                           repeats: false) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }

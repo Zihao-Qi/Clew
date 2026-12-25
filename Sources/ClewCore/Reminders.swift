@@ -31,7 +31,7 @@ extension Clew {
         }
         let now = clockForQueries.now()
         let anyBlock = try blockAlerts() && storeForQueries.read { r in
-            try r.timeBlocks(from: currentDay()).contains { $0.removedAt == nil && $0.start > now }
+            try r.timeBlocks(from: currentDay()).contains { $0.removedAt == nil && $0.end > now }
         }
         return s.morningEnabled || s.eveningEnabled || anyReminder || anyBlock
     }

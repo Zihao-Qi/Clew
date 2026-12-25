@@ -285,8 +285,7 @@ struct TodayListView: View {
                     let start = TimelineMetrics.start(atContentY: value.location.y - timelineGeo.contentTop, in: day)
                     // On a later day its block planned ahead keeps its length (any day's).
                     let open = model.showsLaterDay ? model.blockAhead(row.id)?.minutes
-                        : day.blocks.first { $0.block.itemId == row.id && $0.block.stepId == nil
-                                             && $0.block.end > model.now() }?.block.minutes
+                        : day.blockToMove(of: row.id, now: model.now())?.minutes
                     let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
                     lifted = Lifted(itemId: row.id, blockId: nil, title: row.item.title, overTimeline: true,
                                     frame: blockFrame(start: start, minutes: minutes), start: start, minutes: minutes)
@@ -522,7 +521,7 @@ struct TodayListView: View {
             return true
         }
         let start = TimelineMetrics.start(atContentY: point.y - timelineGeo.contentTop, in: day)
-        let open = day.blocks.first { $0.block.stepId == entry.id && $0.block.end > model.now() }?.block.minutes
+        let open = day.blockToMove(of: row.id, step: entry.id, now: model.now())?.minutes
         let minutes = min(open ?? Clew.blockDefaultMinutes, TimelineMetrics.room(after: start, in: day))
         lifted = Lifted(itemId: row.id, blockId: nil, title: "\(row.item.title) - \(entry.step.title)",
                         overTimeline: true, frame: blockFrame(start: start, minutes: minutes), start: start,
@@ -848,9 +847,6 @@ struct TodayListView: View {
                                 onEdit: { item in screen = .edit(item, back: .list) },
                                 onOpenEvent: { screen = .event($0) },
                                 edgeScrolling: edgeScroll != nil)
-            }
-            ForEach(model.lateTicks) { late in
-                LateTickLine(late: late, today: model.today?.day, model: model)
             }
             // "All done for today" only when everything counted is done; otherwise the
             // empty states as before (SPEC 2026-11-15). A Daruma just earned takes the
@@ -1197,42 +1193,6 @@ struct LiftedBlockCard: View {
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
                        alignment: TimelineMetrics.textAlignment(minutes))
             }
-    }
-}
-
-/// "Ticked for yesterday: Write intro · Not finished": a block that ended while the
-/// Mac slept ticked its task for that day (SPEC 2026-11-10). One line per task.
-struct LateTickLine: View {
-    let late: LateTick
-    let today: LocalDay?
-    let model: AppModel
-
-    private var text: Text {
-        if let today, late.day == today.adding(days: -1) {
-            return Text("Ticked for yesterday: \(late.title)")
-        }
-        let weekday = Calendar.current.weekdaySymbols[(late.day.weekday.rawValue % 7)]
-        return Text("Ticked for \(weekday): \(late.title)")
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            text
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 4)
-            if late.canUndo {
-                Button("Not finished") { model.undoLateTicks(late.itemId) }
-                    .accessibilityLabel(Text("\(late.title) was not finished"))
-            }
-            Button { model.dismissLateTicks(late.itemId) } label: { Image(systemName: "xmark").imageScale(.small) }
-                .accessibilityLabel(Text("Close"))
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
     }
 }
 

@@ -24,6 +24,9 @@ public struct FocusTimer: Codable, Hashable, Sendable {
     public var pausedAt: Date?
     /// Time spent paused before `pausedAt`.
     public var pausedFor: TimeInterval
+    /// The tick that counted this sitting already: a time block of the task was answered with
+    /// it while the timer ran (SPEC "One sitting, one tick").
+    public var countedBy: UUID?
 
     public init(phase: Phase, itemId: UUID, startedAt: Date, length: TimeInterval,
                 pausedAt: Date? = nil, pausedFor: TimeInterval = 0) {
@@ -167,21 +170,12 @@ extension Clew {
     public func finishFocus() throws -> CheckIn? {
         guard let running = try focusTimer(), running.phase == .focus else { throw ClewError.notAllowed }
         var tick: CheckIn?
-        // One sitting, one tick: a time block of this task that ticked while the timer ran
-        // already counted it, if that tick still stands (SPEC 2026-11-10).
-        let now = clockForQueries.now()
-        let blockTicked = try storeForQueries.read { r in
-            try r.timeBlocks(from: currentDay().adding(days: -1)).contains { b in
-                // A block's tick. (A slot block's answer was recorded as `coverId` only
-                // for a goal's +1; goals have no slots since 2026-11-15, and a habit's
-                // answered block is skipped with no `coverId`, as before.)
-                let id = b.tickId
-                guard b.itemId == running.itemId, let id, let t = try r.checkIn(id: id) else { return false }
-                // A tick recorded for an earlier day is no block's tick (SPEC step 3).
-                return !t.isVoided && t.source != .addedLater && t.at >= running.startedAt && t.at <= now
-            }
-        }
-        if !blockTicked {
+        let counted = try running.countedBy.flatMap { id in try storeForQueries.read { try $0.checkIn(id: id) } }
+        if let counted, !counted.isVoided {
+            // One sitting, one tick: a time block of this task was answered while the timer
+            // ran (SPEC 2026-12-25). A task's or habit's is kept, as `checkIn` keeps it.
+            tick = try item(id: running.itemId)?.progress.target == nil ? counted : nil
+        } else {
             do {
                 // CheckIn is idempotent for a day's once-task or habit: an existing tick is kept.
                 tick = try checkIn(itemId: running.itemId)
@@ -191,6 +185,14 @@ extension Clew {
         }
         try stopFocus()
         return tick
+    }
+
+    /// A time block's "Done?" was answered with `tick`: a timer running on its task adds none
+    /// at its Done.
+    func countSitting(of itemId: UUID, by tick: UUID, now: Date, _ w: any StoreWriter) throws {
+        guard var timer = try Self.focusTimer(w), timer.itemId == itemId else { return }
+        timer.countedBy = tick
+        try Self.save(timer, now: now, w)
     }
 
     /// Ends the timer, whatever its phase. Returns what was running. A focus is

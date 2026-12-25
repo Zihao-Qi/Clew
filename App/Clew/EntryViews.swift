@@ -504,7 +504,7 @@ struct EditView: View {
             case .place(let start, let minutes):
                 if canPlaceNow { guard model.place(item.id, at: start, minutes: minutes) else { return } }
             case .remove(let id):
-                // Only if it has not ended meanwhile (review: that would undo its tick).
+                // Only if it has not ended meanwhile: then it asks "Done?" (or is history).
                 if model.openBlock(item.id)?.id == id { guard model.removeBlock(id) else { return } }
             }
         }

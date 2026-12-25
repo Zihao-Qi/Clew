@@ -18,8 +18,8 @@ extension Clew {
     static let celebratedDarumaKey = "celebratedAwards"
 
     /// What the menu has to celebrate. On the first launch with Daruma every earned one is
-    /// added quietly; after that a newly earned one dated before today (a late tick, a
-    /// made-up day, or one not shown before the rollover) is added quietly, and one dated
+    /// added quietly; after that a newly earned one dated before today (a made-up day, or
+    /// one not shown before the rollover) is added quietly, and one dated
     /// today is handed out to be shown, and added when it starts showing
     /// (`markDarumaCelebrated`).
     public func darumaNews() throws -> DarumaNews {

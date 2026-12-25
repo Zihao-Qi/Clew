@@ -47,13 +47,12 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try #expect(try clew.today().rows.allSatisfy { $0.id != id })
         try #expect(try clew.today().goalsAndLater.allSatisfy { $0.id != id })
         let shown = try clew.timeline(on: monday).blocks
-        #expect(shown.map(\.block.id) == [b.id] && shown[0].state == .ticked && shown[0].recorded)
+        #expect(shown.map(\.block.id) == [b.id] && shown[0].state == .done && shown[0].recorded)
         try #expect(try clew.timeline().blocks.isEmpty)
-        // Born decided: settling never ticks it again, and it is no late tick.
+        // Born decided: it never asks.
         clock.set(at(10, 12))
         try clew.settleBlocks()
-        #expect(live(id).count == 1 && block(b.id).tickId == t.id)
-        try #expect(try clew.lateTicks().isEmpty)
+        #expect(live(id).count == 1 && block(b.id).tickId == t.id && block(b.id).askedAt == nil)
         // Cut at the day's end; quarter hours only; never today or later.
         let late = try clew.recordOnDay(itemId: try task("late"), day: monday, start: at(10, 3, 45))
         #expect(late.minutes == 15)
@@ -124,12 +123,27 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         clock.set(at(9, 9))
         let id = try task()
         let then = try clew.placeOnTimeline(itemId: id, start: at(9, 10))
+        // Answered on its day; one that ticked by itself, as blocks did until 2026-12-25.
+        let other = try clew.placeOnTimeline(itemId: try task("old"), start: at(9, 10))
+        clock.set(at(9, 10, 30))
+        try clew.answerBlock(id: then.id)
+        let tick = CheckIn(id: UUID(), itemId: other.itemId, localDay: monday, at: at(9, 10, 30),
+                           timeZoneId: "America/New_York", amount: 1, source: .timeline)
+        var old = other
+        old.decidedAt = at(9, 10, 30)
+        old.tickId = tick.id
+        try store.write { w in
+            try w.insert(tick)
+            try w.save(old)
+        }
         clock.set(at(10, 9))
         try clew.settleBlocks()
-        #expect(block(then.id).tickId != nil)
-        try #expect(try clew.timeline(on: monday).blocks.first?.recorded == false)
-        #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: then.id, start: at(9, 12)) }
-        #expect(throws: ClewError.notAllowed) { try clew.removeBlock(id: then.id) }
+        let shown = try clew.timeline(on: monday).blocks
+        #expect(shown.count == 2 && shown.allSatisfy { $0.state == .done && !$0.recorded })
+        for one in [then.id, other.id] {
+            #expect(throws: ClewError.notAllowed) { try clew.moveBlock(id: one, start: at(9, 12)) }
+            #expect(throws: ClewError.notAllowed) { try clew.removeBlock(id: one) }
+        }
     }
 
     @Test func undoPutsItBackWithTheBlocksItTook() throws {

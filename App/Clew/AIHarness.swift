@@ -477,16 +477,17 @@ extension Snapshot {
         report("an open step's block counts for its task",
                candidate(talk)?.blocks == [WhatNext.Block(start: start, end: start.addingTimeInterval(1800))])
         let order = WhatNext.choose(stepsModel.whatNextCandidates(), now: noon.date, calendar: .current)
-        report("starting soon first, planned for later last, by their next block, then the list",
-               order.map(\.itemId) == [soon, talk, own, paper])
+        // "Water the plants": its block asks "Done?" (SPEC 2026-12-25), so it is open, on the list.
+        report("starting soon first, then the list (one whose block asks too), planned for later last, by their next block",
+               order.map(\.itemId) == [soon, ended, talk, own, paper])
         let pressed = WhatNextPanelState()
         pressed.toggle(stepsModel, now: noon.date)
         report("Next picks by the rules, not the list's order: starting soon, though lower in the list",
-               pressed.picks.map(\.itemId) == [soon, talk, own])
+               pressed.picks.map(\.itemId) == [soon, ended, talk])
         let at = start.formatted(date: .omitted, time: .shortened)
         report("…with their reasons", order.map { stepsModel.whatNextReason($0, now: noon.date) } == [
             "On your timeline at \(noon.date.addingTimeInterval(900).formatted(date: .omitted, time: .shortened))",
-            "On your timeline at \(at)", "On your timeline at \(at)",
+            "On your list for today", "On your timeline at \(at)", "On your timeline at \(at)",
             "On your timeline at \(two.formatted(date: .omitted, time: .shortened))"])
         _ = try steps.tickStep(id: sources)
         stepsModel.refresh()

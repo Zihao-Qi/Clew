@@ -205,21 +205,18 @@ stopped daily use, not adding features.
     & Later at its old place, unless it was done (a ticked once task or link leaves
     for good, as on Today; a goal stays). Dragging it back down or right-click › **Move
     to Goals & Later** undoes the move for today:
-    its blocks are removed as when any task leaves Today (ended blocks keep their
-    ticks; ticks stay).
+    its blocks are removed as when any task leaves Today (ticks stay).
   - **Moving to Later:** a once task or link on Today that has no tick can be
     dragged down into Goals & Later (into the gap), or right-click › **Move to
     Later** (its end). Habits stay on Today on
     their days (they cannot be dragged down).
   - **Ticking in Goals & Later** counts today and never moves the row; the row shows
     ticked until the rollover, as on Today, and can be undone. A ticked once task or
-    link is done (it leaves the next day). A block of an item moved to Today ticks it
-    at its end, as any block; a late tick after the rollover goes to the block's day.
+    link is done (it leaves the next day). A block of an item moved to Today asks "Done?"
+    at its end, as any block.
   - **A reached goal** shows its congratulation and choices (Next round, Raise
     target, Done) on its row, wherever it is, on the day it was reached; from the next
-    day it is hidden, unless Next round or Raise target was chosen (as before). A goal
-    reached by a late tick shows them on its row in Goals & Later; that tick is the
-    earlier day's, so it does not count in today's `done/total`. A total lowered
+    day it is hidden, unless Next round or Raise target was chosen (as before). A total lowered
     in Edit to what is done reaches the goal too: that day its row stands in Goals & Later
     (taken off Today if it was moved there) with its congratulation and choices, then
     hides as any reached goal (*user*, 2026-12-07; it used to hide at once, Next round out
@@ -305,10 +302,10 @@ stopped daily use, not adding features.
   word at all), the line that shows refused actions says **"Habits stay on Today. Change
   when it repeats in Edit."** (ticked today or not). A once task or link of Today's own
   (not one moved from Goals & Later, which can always go back) whose row is ticked today
-  and dragged down says **"Done today. Undo the tick to move it."** Its block dragged
-  down behaves as now (the block leaves the timeline, a block-made tick with it), so
-  no hint. Nothing else changes (no new menu item; the hint shows only when it is
-  tried).
+  and dragged down says **"Done today. Undo the tick to move it."**, and so does its
+  block dragged down, which leaves the timeline (*changed* 2026-12-25: a tick the block
+  had made went with it, so there was no hint). Nothing else changes (no new menu item;
+  the hint shows only when it is tried).
   - **Refusal lines clear when the menu closes** (all of them, not only these), so a
     line never greets the next opening or the next day. They still clear at the next
     action that succeeds, as before.
@@ -392,7 +389,7 @@ stopped daily use, not adding features.
     a right-click menu or the hover peek do not), leaving the list (Add,
     Settings, details, a page) or × ends it, and it does not come back that week
     (*user*, 2026-11-15: it should not sit above the list). It never appears while
-    the menu is open (a new week at the rollover, or a late tick, shows it the next
+    the menu is open (a new week at the rollover shows it the next
     time the menu opens), nor when going back to the list inside one opening (Esc
     from a page). An opening that is not on the list shows no card and does not use
     it up; neither does an opening with no card to show (switch off, no tick yet).
@@ -434,8 +431,8 @@ stopped daily use, not adding features.
       numbers leave deleted items out.
     Ticks undone (voided) never count; ticks are counted on the Clew day they belong
     to (a tick at 1 a.m. on Monday belongs to Sunday's week). **The numbers are live**,
-    not a snapshot: a Sunday block that settles on Monday, time added by hand to a past
-    day, or a "Not finished" changes them, and can bring or remove the card.
+    not a snapshot: a day made up later, time added by hand to a past day, or a tick taken
+    back changes them, and can bring or remove the card.
   - **Off switch:** Settings › General › "Last week's card" (default on); it turns
     off the menu's card only.
   - VoiceOver reads the card's lines as one element ("Last week: 23 done, 3 hours 20
@@ -546,8 +543,8 @@ stopped daily use, not adding features.
     today.
   - **Kept apart:** stored as a tick dated that day with the time it was added and the
     source *added later*, so history and active days can tell it from a tick on the
-    day; such a tick never counts as a time block's tick (a block recorded on an earlier
-    day holds one, "Other days" step 3, but never decides). A build older than this one
+    day; such a tick never answers a time block (a block recorded on an earlier
+    day holds one, "Other days" step 3, but never asks). A build older than this one
     cannot read a database with such ticks (restore a backup, not downgrade).
   - **VoiceOver:** the heatmap stays one element; Edit's section is the way in, every
     control labelled ("Day to add", "Amount", "Add for Tue, Dec 1", "Remove 10 added
@@ -586,9 +583,8 @@ stopped daily use, not adding features.
     gold for the priorities on Today), kept for each day from this feature on. A day's
     items and priorities stop changing once Clew has seen a later day (within a week),
     even if the clock or time zone then goes back. **Done is live**: one of those items counts as done when it
-    has a live tick dated that day, so a habit made up later for that day, or a time
-    block's tick that came late (the Mac slept), fills its part, and a tick removed or
-    a block's "Not finished" empties it; a goal ticked that day stays in the day and
+    has a live tick dated that day, so a habit made up later for that day fills its part,
+    and a tick taken back empties it; a goal ticked that day stays in the day and
     done even if a next round began after (the menu bar then shows it to do again, so
     here the ring can show more than the menu bar did). Making up an item that was not on that day's list adds no
     part. (So the rings can count less than Done so far's "+N that day", which counts
@@ -774,7 +770,7 @@ stopped daily use, not adding features.
     done n; goal rounds n; active days n; days looked back n), in its settings (exported and backed up; two Macs would
     merge them as a set, never losing one). A Daruma earned and not in that set is
     **celebrated** when its day is today, and added **quietly** otherwise (an earlier
-    day: a late tick, a made-up day); on the first launch
+    day: a made-up day); on the first launch
     with Daruma, every earned one is added quietly. Undone and earned again, it is in
     the set: no second celebration. Once per Mac's data: a backup from before a
     celebration, restored, can celebrate it again, and two Macs used the same day may
@@ -1105,7 +1101,8 @@ stopped daily use, not adding features.
         those made on the day itself; a block recorded with an added-later one goes, as
         Remove. A tick recorded by a block on that day's timeline is not taken back
         (past timelines stay read only): "Ticked on that day's timeline", and nothing
-        changes. Unsent memory of those ticks is dropped, as the menu's undo; what the AI
+        changes. (Blocks ticked by themselves until 2026-12-25; the tick of a "Done?"
+        answered since is one by hand, and is taken back.) Unsent memory of those ticks is dropped, as the menu's undo; what the AI
         was already sent stays.
       - **What follows:** everything counted from ticks follows (History's ring and
         counts, the heatmap, days done, Done so far, the Daruma shelf, Progress). A badge
@@ -1534,9 +1531,13 @@ stopped daily use, not adding features.
   - **Text** (*user*, 2026-11-13): titles the size of the list's tasks (13 points),
     times and hour labels 11. A block or event shows its time under the title only when
     it lasts **more than 30 minutes**; one of 30 minutes or less shows just the title (a
-    slot block's "Done?" or a running focus timer follows it on the same line), centred
-    in a 15-minute one. A counted goal's block shows its count ("10/30", as its row) at the
-    right end of the title line, where the list has it; the title truncates first. A range names a
+    running focus timer follows it on the same line), centred
+    in a 15-minute one. A block's **Done?** is at the right end of its last line (beside the
+    time, or alone where a narrow column cuts the time; *changed* 2026-12-25: it followed
+    the title, or stood in the time's place), and takes the click over a resize edge under
+    it. A counted goal's block shows its count ("10/30", as its row) at the right end of the
+    title line, where the list has it, on one line before **Done?** (which takes its place in
+    a narrow column); the title truncates first. A range names a
     shared AM or PM once: "9:00 – 10:00 AM" (24-hour clocks show none); a range past
     midnight shows both in full.
   - **Placing moves the task** (*changed* 2026-11-10 after first use: the row stayed in
@@ -1546,8 +1547,8 @@ stopped daily use, not adding features.
     block** snapped to 15 minutes. Drag a block to move it and its bottom edge to resize
     it (15 minutes at least, ending at 4 a.m. at the latest). **Its top edge** resizes it
     too (*user*, 2026-12-01): the start moves by quarter hours and the end stays (15
-    minutes at least, starting at 4 a.m. at the earliest); as a move does, it undoes the
-    block's tick and lets it decide again. On a block or event under 30
+    minutes at least, starting at 4 a.m. at the earliest); as a move does, it lets the
+    block ask "Done?" again at its new end. On a block or event under 30
     minutes the bottom-edge grip is a strip of a quarter of it (at least 3 points), so a
     15-minute one is easy to move too (*user*, 2026-11-22); the top-edge grip is the
     same strip at its top, and the half between them moves it (an event's top edge too,
@@ -1567,10 +1568,10 @@ stopped daily use, not adding features.
     menu bar's `done/total`. With the timeline turned off, every task is in the list.
   - **On a block** (right-click, also accessibility actions): **Done** / **+1** and
     **Undo** (the row's tick, by hand; *user choice*: right-click only, no circle on the
-    block), **Focus** (the timer, with its controls there while it runs), **Move to…**
-    (a start-time and length picker), **Length** (15, 30, 45, 60, 90, 120 minutes;
+    block; once its time is up, "Done?" on it is a button, 2026-12-25), **Focus** (the
+    timer, with its controls there while it runs), **Move to…** (a start-time and length picker), **Length** (15, 30, 45, 60, 90, 120 minutes;
     lengths that would pass 4 a.m. are not offered), **Add another block** (right after it, the
-    same length; not offered when that would pass 4 a.m.), **Not finished**, **Remove
+    same length; not offered when that would pass 4 a.m.), **Remove
     block**, **Delete**. **Double-clicking** a block opens the task's details; a single
     click does nothing (*changed* 2026-12-01, *user*: as on a row, and as in Calendar).
   - **On today's timeline, in Edit** (*user*, 2026-11-18: the row's right-click ›
@@ -1582,10 +1583,11 @@ stopped daily use, not adding features.
     - Opened with a block of today that has not ended: checked, at that block's start and
       length. Otherwise unchecked, ready at the next quarter hour for 30 minutes.
     - Save: checked, and new or changed → the task is placed there as dropping it on an
-      hour does (its earliest block that has not ended moves, or one is added; a Goals &
-      Later task is moved to Today, and a day for Later is dropped). Unchecked when it
-      was checked → that block is removed, as Remove block does. Ended blocks and their
-      ticks are not touched. Lengths that would pass 4 a.m. are not offered.
+      hour does (its earliest block that has not ended moves, else the one asking
+      "Done?", else one is added; a Goals & Later task is moved to Today, and a day for
+      Later is dropped). Unchecked when it
+      was checked → that block is removed, as Remove block does. Blocks answered or done
+      are not touched. Lengths that would pass 4 a.m. are not offered.
     - "On a day" and "On today's timeline" exclude each other: checking one unchecks
       the other (a day sends it to Later; the timeline brings it to Today).
     - Several blocks are still made with a block's Add another block.
@@ -1633,8 +1635,8 @@ stopped daily use, not adding features.
       to the browser closes the menu, and the box with it.
     - **No choices in the box:** the kind is a today task (*changed* 2026-11-17: a
       task's kind is never changed; a habit or goal is made in `+ add`), and the length changes by dragging the block's bottom or top edge.
-    - **Past hours are allowed:** a block that has already ended ticks at once, as when a
-      row is dropped there, so the task is made done (Not finished undoes it).
+    - **Past hours are allowed:** a block that has already ended asks "Done?" at once, as
+      when a row is dropped there (*changed* 2026-12-25: it ticked at once).
     - **While the box is open** the keyboard edits the name: the Delete key does not
       delete the task under the pointer, and the timeline does not re-centre on now.
     - **Drag to make one** (*user*, 2026-11-19, as in Calendar): press on an empty spot
@@ -1650,48 +1652,64 @@ stopped daily use, not adding features.
     - VoiceOver gets a "New task on the timeline" action on the timeline, which opens
       the box at the next quarter hour (the day's last one if none is left). Without
       VoiceOver, `+ add` and then Edit's "On today's timeline" does the same.
-  - **A block's end ticks the task** (*new rule*: until now only the user and a
-    finished external list ticked; the focus timer still never ticks by itself). It is a
-    real tick, dated the block's day: the row is done, it counts on the heatmap and in
-    the week, and a counted goal gets **+1**. **A block decides once**, when its end
-    passes (or at once, if it is placed or changed so that it has already ended): it
-    ticks, or it skips. The outcome is kept; only changing its start or end makes it decide
-    again. It **skips** when the task needs nothing: a task already done today (not a
-    counted goal), a counted goal whose total is reached, or a tick **made by hand since
-    the block was placed**, not undone, that no other block used (each hand tick covers
-    one block, so ticking by hand before the end never counts twice; a hand tick a block
-    used stays with that block: it covers it again after a move and is not freed when
-    the block is removed; the circle, `+1`, a
-    reminder's Done and a focus timer's Done are all "by hand"). A focus timer's Done
-    adds nothing when a block of the same task ticked between that timer's start and its
-    Done and that tick still stands (one sitting, one tick). If the Mac sleeps or Clew is not running at the end, the block decides
-    when Clew runs again, still for its own day, even after 4 a.m.; a block ending at
-    exactly 4:00 belongs to the day that ends then.
-  - **Undo:** right-click a block that ticked › **Not finished** (or Undo, which takes
-    back the task's latest tick today, as the row's undo does); the block stays, quieter, and does not tick again. **Changing a block's start or end**
-    (move, resize from either edge) undoes its tick and lets it decide again, also after Not finished.
-    **Removing** a block that ticked also undoes its tick (the tick belongs to the
-    block); ticks made by hand are never touched. **Rounds:** once a counted goal's next
-    round has started, a block whose tick came before that
-    keeps the tick: it can still be removed (tick kept) but not moved or un-finished.
-    **Earlier days:** a tick made for an earlier day (the Mac was asleep past 4 a.m.)
-    shows one line per task above the list, "Ticked for yesterday: Write intro · Not
-    finished" (or "for Friday"), until dismissed or the next rollover. Its Not finished
-    undoes all of that task's ticks made that way, and is left out when the rule above
-    keeps them. A goal whose total was reached that way shows its congratulation and
-    choices on Today (*changed* 2026-11-15: on its row in Goals & Later).
+  - **A block's end asks "Done?"** (*changed* 2026-12-25, *user*: it ticked the task by
+    itself, even one never started, and history counted it; only a habit's set time
+    asked). One rule for every block, a task's, habit's, goal's or step's, placed by hand
+    or by a set time: **Clew never ticks by itself.**
+    - **When its time is up** and its task still needs something, the block shows
+      **Done?**, and a notification asks "Done with Write intro?". "Done?" is a button: one
+      click ticks the task, as right-click › **Done** (or **+1**) and the notification's
+      **Done** (or **+1**) do. It is a tick by hand like any other, dated today: the row is
+      done, it counts on the heatmap and in the week, and a counted goal gets **+1** for
+      the block answered (with two asking, the one clicked). An answer that comes when the
+      block asks no more (an old notification after it was answered, moved to a later hour or
+      removed, or the day after) does nothing.
+    - **Unanswered,** nothing is counted and the task stays open. Its row is **back in the
+      list** as soon as its block asks (unless another block of it is still to come), so a
+      task whose time is over is never hidden up in the past hours; it stays there once
+      done too, so nothing moves under the pointer, until the task is placed again. Placing
+      it again (a drag of the row, Edit) moves the block that asks. Any tick by hand answers
+      the block as well (the row's circle, `+1`, a reminder's Done, a focus timer's Done),
+      and its notification is withdrawn.
+    - **It stays quiet** when the task needs nothing at its end: a task done already (not a
+      counted goal), a counted goal whose total is reached, or, for a goal, a tick **made
+      by hand since the block was placed**, not undone, that no other block used (each hand
+      tick answers one block, the earliest; a tick a block used stays with that block: it
+      answers it again after a move and is not freed when the block is removed). No
+      notification comes then either.
+    - **The question ends at the rollover:** nothing is ticked late, and an unfinished task
+      rolls forward as usual. If the Mac sleeps or Clew is not running at the end, the
+      block asks when Clew runs again that day. A block ending at exactly 4:00 belongs to
+      the day that ends then, so it never asks. While the timeline is off nothing asks
+      (a notification already there goes, and a slot block does not alert at its start
+      either); a block that ended meanwhile shows "Done?" when it is back on, without a
+      notification.
+    - **Placed or changed so that its time is over already,** a block asks at once, without
+      a notification.
+    - **Undo** (right-click, or the row's) takes back the task's latest tick today; the
+      block stays, quieter, and does not ask again, and the row is in the list. **Changing
+      a block's start or end** (move, resize from either edge) lets it ask again.
+      **Moving or removing a block never changes a tick** (*changed*: a block took its own
+      tick with it). Ticks that blocks made by themselves before this change stay.
+      **Removed** with it: a block's **Not finished** (Undo does it) and the line "Ticked
+      for yesterday: Write intro · Not finished".
+    - **On an earlier day** a block shows as done when its task (or step) was ticked for
+      that day, a habit made up later included; a goal's when a tick answered it.
   - Blocks are **not focus time**: only the focus timer and time added by hand are
-    recorded. A focus timer can run on a task with a block.
+    recorded. A focus timer can run on a task with a block. **One sitting, one tick:** a
+    focus timer's Done adds nothing when a block of the same task was answered between
+    that timer's start and its Done and that tick still stands, also when the block was
+    moved since or 4 a.m. has passed.
   - **Leaving Today:** whenever a task is no longer on Today's list, for any reason but
     the rollover (moved to Later, deleted, edited or un-ticked off it), its blocks are
-    removed for good (blocks not ended never tick; ticks already made stay). If it comes back the
+    removed for good (ticks already made stay). If it comes back the
     same day, it comes back without blocks (except Undo of a delete, above). Blocks belong to their day: at 4 a.m. the
     timeline starts empty (but for blocks planned ahead for that day, Other days) and an unfinished task rolls forward as usual, without its
-    block. The rollover is not leaving Today: a block that ended the evening before still
-    decides.
+    block. The rollover is not leaving Today: the evening's blocks stay on that day's
+    timeline, their questions over.
   - **Start alert:** "Write intro · Now until 10:30" when a block starts (no buttons,
     like the focus timer's). Settings › Notifications › Day timeline › "Block alerts" (the
-    start alert, and a slot block's "Done?"; renamed from "Alert when a block starts"
+    start alert, and every block's "Done?"; renamed from "Alert when a block starts"
     when slots arrived; default on; first in General, as Settings had no Notifications pane;
     *changed* 2026-12-07, *user*: the Summaries pane became Notifications, holding the
     summaries and this; a menu bar list cannot be opened from a notification;
@@ -1716,22 +1734,9 @@ stopped daily use, not adding features.
       for an 8–9 slot gets no block that day; the task stays in the list (*user*).
       Blocks of earlier days decide first. On a day the task is not due (a weekday not
       chosen, a weekly target met) there is none.
-    - **It never ticks by itself** (*user*: a slot that ticked daily would fill the
-      heatmap and active days with no action). Otherwise it is a block like any other;
-      where a hand block would tick at its end, a slot block **asks** instead (where a
-      hand block would skip or be covered, it does so quietly): it shows "Done?", a
-      notification "Done with Write intro?" offers **Done** (or **+1**), and right-click
-      › Done / +1 works as on any block. Done is a hand tick that answers the block for
-      good (undoing it leaves the block quiet; Not finished is not offered). Any hand
-      tick made after it asks answers it the same way (a goal: the first one no other
-      block used), and its notification is withdrawn. Unanswered,
-      the task stays undone that day and nothing is counted; **the question ends at the
-      rollover** (the notification is withdrawn, nothing is ticked late). While the
-      timeline is off, slot blocks neither alert nor ask; one that ended meanwhile shows
-      "Done?" when the timeline is back on, without a notification. The start alert and "Done?"
-      share one switch: Settings › Notifications › Day timeline › "Block alerts". A focus
-      timer's Done adds nothing when the task got a block's tick or an answer to a slot
-      block while the timer ran, and that tick still stands. Blocks placed by hand keep ticking at their end.
+    - **At its end it asks "Done?"**, as every block does (above). It was the first to
+      (*user*, 2026-11-10: a slot that ticked daily would fill the heatmap and active days
+      with no action); blocks placed by hand ticked at their end until 2026-12-25.
     - **Direct changes are for today only** (*user*): moving, resizing, removing it or
       dragging it back to the list changes today's block; tomorrow it is at the slot
       again. A block removed today does not come back today.
@@ -1851,7 +1856,7 @@ stopped daily use, not adding features.
         not offered on a later day.
       - **Its block there:** drag to move it and its edges to resize it, on that day, as
         today; right-click: Details, Edit…, Length, Remove block, Delete (no Done, Focus,
-        Not finished, Move to… or Add another block: nothing ticks before the day);
+        Move to… or Add another block: nothing ticks before the day);
         VoiceOver: Details, Edit…, Remove block and Delete (Length is the menu's, as on
         today). It shows its step count as on today. Double-click
         opens the details. The Delete key deletes the task, as on today.
@@ -1870,10 +1875,9 @@ stopped daily use, not adding features.
         and the Trash bring both back, the day included, as for today's blocks (not a
         block whose time passed while deleted, nor a day that passed).
       - **On that day:** the task is on Today (as any day for Later) and lives on the
-        timeline, not in the list; from then on its block is today's: it ticks, decides
-        and can be changed as any. If the Mac sleeps through the block, it decides for its
-        own day when Clew runs again, as any block (Ticks); a task with no block that
-        day goes back as "A day for Later" says.
+        timeline, not in the list; from then on its block is today's: it asks "Done?" at
+        its end and can be changed as any. A task not done that day goes back as "A day for
+        Later" says.
       - **Time zones:** a block is a moment, not a clock time. If a zone change puts a
         later-day block outside its day's hours, it is removed at the next refresh and
         the task keeps its day, with no time. Once its day has come it is a today's block,
@@ -1895,9 +1899,9 @@ stopped daily use, not adding features.
       - **The tick (*user*):** Making up's kind (dated that day, `at` when it was
         recorded, source `addedLater`): it counts on its day where a tick counts, as
         Making up's does (heatmap, bars, days done, a habit's week, a goal's round
-        under way), and is not an active day, shows no "Ticked for yesterday", asks no
-        rating and is not what Memory learns from. It is never "Ticked for yesterday"
-        (no late-tick line) and never stands for a focus session's tick (Gemini review).
+        under way), and is not an active day, asks no
+        rating and is not what Memory learns from. It never stands for a focus session's
+        tick (Gemini review).
         Details show it done on that day. A once task or link is then done before today:
         gone from both lists (as one ticked on an earlier day), so a task of Today leaves
         it as Move to Later does: today's count drops by it, its today's blocks (a
@@ -1919,11 +1923,11 @@ stopped daily use, not adding features.
         to resize it, on that day; its tick stays. A goal's recorded block whose round
         has ended (Next round) is read only and keeps its tick, as Making up's tick then
         can no longer be removed (Delete still deletes the task). Right-click: Details, Edit…, Length,
-        Remove block, Delete (no Done, Focus, Not finished, Move to… or Add another
+        Remove block, Delete (no Done, Focus, Move to… or Add another
         block). VoiceOver: Details, Edit…, Remove block and Delete. Double-click opens
         the details; the Delete key deletes the task, as on today.
-      - **Blocks from when that day was today stay read only (*user*):** done, skipped,
-        covered and slot blocks, as in step 1: they are what happened.
+      - **Blocks from when that day was today stay read only (*user*):** done or not, as
+        in step 1: they are what happened.
       - **Remove block** takes back its tick (voided, never erased). **Dragging it back
         onto the list (*user*)** does the same, and a task or link lands where it is
         dropped (in Today, or in Goals & Later), as a today's block does; a habit or goal
@@ -1954,7 +1958,7 @@ stopped daily use, not adding features.
   list; the Later button is removed); "Open" appears only for links
   (2026-11-08, v1b). *Changed* 2026-12-08 (Opus review): yesterday's reminder, left
   in Notification Center, ticked today when its Done was tapped the next morning; now a
-  reminder is withdrawn at the rollover, like a slot block's "Done?", and a stale Done
+  reminder is withdrawn at the rollover, like a block's "Done?", and a stale Done
   ticks nothing.
 - Counted goals have rounds; reaching the total stops counting until the user picks
   next round, a higher target, or done (2026-11-08, after first use).
@@ -2077,8 +2081,8 @@ stopped daily use, not adding features.
     block shows the count as a goal's block does.
   - **Ticking:** a step's circle ticks that step. Ticking the last open step finishes the
     task. **The task's own circle finishes it at once**, steps and all (a reminder's Done,
-    a focus timer's Done and the end of the task's own block are the task's tick too).
-    **Unticking the task** (its circle, Undo, Not finished) puts its steps back the way
+    a focus timer's Done and "Done?" on the task's own block are the task's tick too).
+    **Unticking the task** (its circle, Undo) puts its steps back the way
     they were before that tick; when the tick came from its last step, that step is open
     again. **Unticking a step of a done task** unticks the task the same way, and that step
     is open; not on a task done on an earlier day, as with Add Step (review 2026-12-07: its
@@ -2103,18 +2107,18 @@ stopped daily use, not adding features.
     of a Goals & Later task moves its task to Today first, as a row does. Its block reads
     "Prepare the talk - Speech notes" and follows a task block's rules for the step.
     A done step can go onto the timeline too (*user*, 2026-11-22), to show when it was
-    done: it keeps its place in the list, and its block shows done and ticks nothing (it
-    skips, as for a done task). *Changed* 2026-11-22 (*user*): **a placed step stays in the list**, under its task,
+    done: it keeps its place in the list, and its block shows done and asks nothing (as for
+    a done task). *Changed* 2026-11-22 (*user*): **a placed step stays in the list**, under its task,
     with its block's start beside it ("10:30") until the block ends; ticking it there or
     on the timeline is the same tick. **Once every open step of a task is on the
     timeline**, the task's row leaves the list with all its steps, as a placed task does;
     dragging any of those steps back onto the list brings the row and its steps back (done
     steps stay done). A task with no open step (done) stays in the list as any done task.
-    Its end ticks the step (the last open step
-    finishes the task); Not finished, moving its end and Remove block untick the step
-    (and its task, as above); it skips when the step or its task is already done. Dropped
-    anywhere on the list it returns to its task. Its right-click: Done / Undo (the step),
-    Move to…, Length, Add another block, Not finished, Remove block, Delete (the step).
+    At its end it asks "Done?" as any block (*changed* 2026-12-25: it ticked the step):
+    Done ticks the step (the last open step finishes the task); it stays quiet when the
+    step or its task is already done, and moving or removing it never unticks the step.
+    Dropped anywhere on the list it returns to its task. Its right-click: Done / Undo (the step),
+    Move to…, Length, Add another block, Remove block, Delete (the step).
     Focus stays the task's: a step's block offers none. Dragging the task's own row places
     the whole task, as now; a task and its steps can be on the timeline together.
   - **The task carries its steps:** moving to Later or to Today, a day for Later, the

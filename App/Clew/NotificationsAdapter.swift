@@ -9,8 +9,8 @@ import UserNotifications
 /// pending, and changes only the difference. It schedules nothing on its own.
 @MainActor
 final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
-    /// `answer`: Done (or +1) on a slot block's "Done?", by block, so it never ticks a
-    /// later day (SPEC 2026-11-10).
+    /// `answer`: Done (or +1) on a block's "Done?", by block, so it never ticks a later
+    /// day (SPEC 2026-11-10).
     /// `done` carries the notification's id: a reminder's Done ticks only on its own day.
     /// `clicked`: the notification itself, not a button (SPEC 2026-12-08).
     enum Action: Sendable { case done(UUID, notificationId: String), open(UUID), answer(UUID), clicked(notificationId: String) }
@@ -122,7 +122,7 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
             content.title = String(localized: "Break's over")
             content.body = String(localized: "Back to \(title) when you're ready.")
             content.sound = .default
-        case .slotAsks(let blockId, let itemId, let title, let isGoal):
+        case .blockAsks(let blockId, let itemId, let title, let isGoal):
             content.title = String(localized: "Done with \(title)?")
             content.sound = .default
             content.userInfo["itemId"] = itemId.uuidString
@@ -168,7 +168,7 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     private static let askGoalCategory = "clew.ask.goal"
     private static let plusOneAction = UNNotificationAction(identifier: "done", title: String(localized: "+1"))
 
-    /// A slot block's question goes once it is answered or its day is over: delivered
+    /// A block's question goes once it is answered or its day is over: delivered
     /// "Done?" notifications for blocks no longer asking are removed. So are reminders
     /// whose day is over (SPEC 2026-12-08); questions are left alone when which blocks
     /// are asking could not be read (`asking` nil).

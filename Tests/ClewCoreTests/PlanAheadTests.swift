@@ -136,7 +136,7 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(block(ub.id).removedAt != nil && block(db.id).removedAt != nil)
     }
 
-    @Test func onItsDayTheBlockIsTodaysAndTicksAsAny() throws {
+    @Test func onItsDayTheBlockIsTodaysAndAsksAsAny() throws {
         let id = try task()
         let b = try clew.planOnDay(itemId: id, day: thursday, start: at(12, 9))
         clock.set(at(12, 5))
@@ -146,6 +146,8 @@ final class MovingZone: TimeZoneSource, @unchecked Sendable {
         #expect(try clew.today().rows.contains { $0.id == id })
         clock.set(at(12, 9, 30))
         try clew.settleBlocks()
+        #expect(try clew.askingBlockIds() == [b.id])
+        try clew.answerBlock(id: b.id)
         #expect(try clew.today().rows.first { $0.id == id }?.isDone == true)
     }
 

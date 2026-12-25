@@ -162,8 +162,9 @@ Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
   children / all children). A YouTube playlist imported as a course becomes a
   parent with 30 children, with no new concepts.
 - `source` is `user | notification | extension.youtube | extension.x | dayflow |
-  import | timeline | addedLater` (a time block's own tick, v1.2; a habit or goal's
-  tick for an earlier day, added later, SPEC 2026-12-02). Every write is attributed. **`agent` is never a source of user data**
+  import | timeline | addedLater` (`timeline`: a tick a time block made by itself at its
+  end, v1.2; none are written since 2026-12-25, those made stay. `addedLater`: a habit or
+  goal's tick for an earlier day, SPEC 2026-12-02). Every write is attributed. **`agent` is never a source of user data**
   (ADR-4); agent writes exist only in `AgentOutput`.
 - `(source, externalRef)` is unique, so imports are **idempotent upserts**:
   re-scanning Watch Later never duplicates.
@@ -181,18 +182,17 @@ Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
   a step is done when it has a live tick that stands. A tick made by the last open step
   also makes the task's check-in in the same write and records it as
   `finishedCheckInId`; it stands only while that check-in does. So unticking the task,
-  by any path (the circle, Undo, a block's Not finished), puts the steps back as they
+  by any path (the circle, Undo), puts the steps back as they
   were with nothing to repair, and that step is open again. Unticking a step of a done
   task voids the task's live check-ins and that step's ticks. Active days include
   standing step ticks. Which tasks are unfolded is a per-Mac `UserDefaults` value, not
   part of the task (it would bump `updatedAt` and lose to other devices' edits, §8).
   **A step's block** (schema v15) is a `TimeBlock` with `stepId`; `itemId` is its task,
   which stays in the list (`TimelineDay.placedItems` leaves it out; `placedSteps` holds
-  the steps that leave their task's list). Its end ticks the step through the same
-  in-write tick as a step's circle (`source = timeline`; the last open step also makes
-  the task's check-in) and records `stepTickId`; it skips when the step or task is done.
-  Not finished, a move and Remove block untick the step (and the task, if done) only while
-  that tick stands; a step ticked by hand is never touched. A deleted step's blocks go.
+  the steps that leave their task's list). At its end it asks "Done?" as any block, unless
+  the step or its task is done; the answer ticks the step through the same in-write tick
+  as a step's circle (the last open step also makes the task's check-in) and records
+  `stepTickId`. Moving or removing it never touches a tick. A deleted step's blocks go.
   Edit's open block and a task row's drop never pick a step's block.
 - **Watch progress is latest-state, not a fact stream.** It arrives with each
   Watch Later scan (`ExternalEntry.progress`, 0–1, rounded to 0.01; out of range is
@@ -291,13 +291,12 @@ and inserts a new one with the new key; moving back voids it. For one item and d
 the earliest live plan wins. Nothing else changes on the item: a Later item keeps
 `state == .later` and `plannedDay == nil`, a goal stays `.active`, so the next day,
 with no plan, it is in Goals & Later again. **Guards that change:** `checkIn` (and a
-reminder's Done) accept `.later` items; a block decides (ticks) for a `.later` item
-with a live plan on the block's day, also late after the rollover; `settleBlocks`'
+reminder's Done) accept `.later` items; a block of a `.later` item with a live plan for
+its day asks "Done?" as any other; `settleBlocks`'
 "left Today" test reads the plan; the Core `today()` query and the notification
 planner read `.later` items with a plan for the day, not only `.active`. Moving back or
 deleting a moved item void the plan and remove today's
-blocks by the "Leaving Today" rule (ended blocks keep their ticks), not `removeBlock`
-(which voids its own tick); a running focus timer on it ends. **Domain:** `todayList`
+blocks by the "Leaving Today" rule (ticks stay); a running focus timer on it ends. **Domain:** `todayList`
 gains the Goals & Later rows and the counts: Today = items due today (once/link with
 `plannedDay <= day`, habits by schedule, as now) plus items with a live plan for the
 day (ordered by their plan's Today sort key, merged with Today's own `sortKey`s; a
@@ -395,7 +394,7 @@ it shows (one day, no second clock read), so launch, every change, the rollover 
 waking record the day; a day the app never refreshed (not running, or asleep or napping
 through it) has no row. **Core** `DayRing` (pure, beside `MenuBarRing`): a record and
 the live ticks dated that day give `done` (record ids with a live tick that day, any
-source: `addedLater`, a late block's tick; regardless of goal rounds), `total`
+source, `addedLater` included; regardless of goal rounds), `total`
 (`itemIds.count`), `gold` (done ids in `priorityIds`). Today uses the live `TodayList`,
 so its cell, its rows and its share of the month line and of the first month come from
 the live list (Today's rows, then Goals & Later rows ticked today, those never
@@ -685,7 +684,7 @@ still showing the post or rows read just before a click, from undoing a removal;
 click is never stale.
 
 **Focus timer (v1.2, SPEC 2026-11-10).** Not a fact: the one running timer,
-`FocusTimer {phase: focus | rest, itemId, startedAt, length, pausedAt?, pausedFor}`, is
+`FocusTimer {phase: focus | rest, itemId, startedAt, length, pausedAt?, pausedFor, countedBy?}`, is
 kept in the setting `focusTimer` (JSON; `null` when none; an unreadable one is no
 timer), so it survives sleep and quitting. All times are absolute; elapsed time never
 goes below zero if the clock moves back. Commands: `startFocus(itemId:minutes:)`
@@ -718,66 +717,91 @@ one-second tick (`clockTick`, running only while a timer exists). Never a
 `TimelineView` in the menu bar label: SwiftUI then redraws the status item without
 end (measured 2026-11-10: 99% CPU in a minimal MenuBarExtra, 0.1–2% with the tick).
 
-**Day timeline (v1.2, SPEC 2026-11-10).** A placed task is a `TimeBlock`, a
-**definition** (it moves and resizes), tombstoned with `removedAt`, never deleted:
-`TimeBlock {id, itemId, localDay, start, minutes, placedAt, updatedAt, decidedAt?,
-tickId?, coverId?, removedAt?}`. `start` is an instant on a 15-minute step counted from
+**Day timeline (v1.2, SPEC 2026-11-10; since 2026-12-25 a block's end asks "Done?").** A
+placed task is a `TimeBlock`, a **definition** (it moves and resizes), tombstoned with
+`removedAt`, never deleted: `TimeBlock {id, itemId, localDay, start, minutes, placedAt,
+updatedAt, askedAt?, decidedAt?, coverId?, tickId?, releasedAt?, removedAt?}` (and those of
+"Time slots" and of a step's block). `start` is an instant on a 15-minute step counted from
 the day's start (the rollover instant, so DST days stay right); `minutes` is a multiple
-of 15, at least 15, and the block ends by the next rollover. A block's own tick is a
-normal `CheckIn` with `source = timeline` and `localDay` = the block's day (an
-exception to "the day comes from the clock at creation", §4.3, as is `addedLater`: a
-missed day made up later is dated that day, SPEC 2026-12-02); its `at` is when it was
-made, so a goal's rounds and "ticked while a focus ran" compare real instants.
-`tickId` points at it; `coverId` at the hand tick the block used instead. "Hand" ticks
-are every source but `timeline` and `addedLater`; `addedLater` ticks are not active days
+of 15, at least 15, and the block ends by the next rollover. `coverId` points at the hand
+tick that answered it. `tickId` is a tick the block holds: a recorded one (`addedLater`,
+below), or one it made by itself (`source = timeline`), as blocks did until 2026-12-25:
+those stay and still read as done, and none are written. "Hand" ticks are every source but
+`timeline` and `addedLater`; `addedLater` ticks, dated the day they were made up for (an
+exception to "the day comes from the clock at creation", §4.3), are not active days
 either (Clew was not used that day). A tick made on its day keeps its day active when it
 is later voided (undone, or taken back on the Board; SPEC "Board", *user* 2026-12-16):
 active days count check-ins voided or not, `addedLater` aside.
 
-- **Deciding** (`settleBlocks`, Core): a live block whose end has passed and has no
-  `decidedAt` decides once, then keeps `decidedAt`. Its task must be live and active
-  (else the block is removed and never ticks). It **skips** when the task needs
-  nothing: a once-task or link done (on any day), a habit ticked on the block's day, a
-  goal reached in its current round. A goal is **covered** by the earliest live hand
-  tick on the block's day made at or after `placedAt` that no other block (removed ones
-  included) uses; it is kept in `coverId`, so after a move the same tick covers it again
-  and another block cannot take it. Otherwise it **ticks**. States are derived:
-  `pending` (no `decidedAt`), `ticked` (`tickId` live), `undone` (`tickId` voided),
-  `covered` / `skipped` (decided, no `tickId`).
+- **Deciding** (`settleBlocks`, Core): **it never ticks.** A live block whose end has
+  passed and has no `decidedAt` finds one of three things, in the order the blocks end.
+  *Answered:* a goal's block, by the earliest live hand tick on the block's day made at or
+  after `placedAt` that no other block (removed ones included) uses, the one that reaches
+  the total too; any other task's block that asked, by the day's tick. The tick is kept in
+  `coverId`, so after a move a goal's same tick answers it again and another block cannot
+  take it. *Nothing left to do:* a once task, link or habit ticked on the block's day before
+  it asked, a goal whose total is reached, a step that is done (or its task is); it
+  gets `decidedAt` and stays quiet, as an answered one does. *Open:* it **asks**
+  (`askedAt`, set once, only while the timeline shows) and keeps no `decidedAt` until a
+  later evaluation finds one of the first two, or `answerBlock`. An earlier day's block gets
+  `decidedAt` whatever it finds: the question ends at the rollover. States are derived:
+  `pending` (neither), `asking` (`askedAt` only), `done` (its `coverId`, `tickId` or
+  `stepTickId` stands), `undone` (that tick is voided), `skipped` (decided without one: the
+  task's row tells whether it is done; an earlier day has no rows, so there
+  `timeline(on:)` says `done` when the task or step was ticked for that day).
+- **Answering** (`answerBlock(id:source:)`: the block's "Done?", its Done or +1, its
+  notification): in one write a hand tick dated today (`checkIn`, or `tickStep`) and that
+  very block's `coverId` or `stepTickId` and `decidedAt`, so a goal with two blocks asking
+  gets its +1 on the one clicked. It settles first, as a refresh does (a +1 made just before
+  may have answered this one, or its task have been deleted); a block that then does not ask
+  (decided, moved, removed, another day's) is left alone, without an error.
 - **Commands:** `placeOnTimeline(itemId:start:minutes?)` (the row's drag and "Put on
-  timeline…": moves the task's earliest block not ended, else adds one; 30 minutes by
-  default, and a moved block's length, cut at the day's end; only rows on today's list), `moveBlock(id:start:)`,
+  timeline…": moves the task's earliest block not ended, else the one asking, else adds one
+  (`blockToMove`, which the drag's card reads too); 30 minutes by default, and a moved
+  block's length, cut at the day's end; only rows on today's list), `moveBlock(id:start:)`,
   `resizeBlock(id:minutes:)`, `addBlock(after:)` (same length, right after; refused if it
-  would pass the day's end), `removeBlock(id:)`, `blockNotFinished(id:)`,
+  would pass the day's end), `removeBlock(id:)`,
   `addOnTimeline(title:titleOrigin:url:start:minutes:)` (2026-11-13, the timeline's double-click:
   in **one write**, the today task `addItem(.today)` would make and a 30-minute block at
-  `start`, cut at the day's end, deciding at once if it has ended; a `start` outside
+  `start`, cut at the day's end, asking at once if it has ended; a `start` outside
   today, e.g. after a rollover, refuses the whole command and makes nothing; the clock is
   read once, for the task's `plannedDay` and the block's day; 2026-11-19: a drag on the
   timeline passes `minutes`, checked like any block's length, and `Clew.sweep` turns the
   press and the pointer into that range: the pressed quarter hour plus the pointer's
   nearest one, down or up, inside the day). Moving or
-  resizing changes the end, so it voids a live `tickId`, clears `decidedAt`/`tickId`
-  (keeps `coverId`) and decides at once if the new end has passed. Removing voids a live
-  `tickId`. **Rounds:** a `tickId` made before the goal's current round started is
-  kept: move and Not finished are refused (`notAllowed`), remove keeps it. Every command
-  works on today's blocks only.
+  resizing changes the end, so it clears `askedAt`, `decidedAt`, `tickId` and `stepTickId`
+  (keeps `coverId`) and asks at once if the new end has passed. **No command voids a
+  tick**, but a recorded block's (below). Every command works on today's blocks only.
 - **Leaving Today:** `settleBlocks` first removes today's live blocks whose task is not on
-  today's list (any reason; the rollover never runs this on an earlier day's blocks),
-  then decides. It writes only when something changes, so the app can run it on every
-  refresh (launch, wake, every change, the next block's end) without a loop.
-- **Earlier days:** `lateTicks()` = live block ticks with `localDay` before today and
-  made today (`LocalDay(of: at)` = today), grouped by task, minus the ids in the setting
-  `lateTicksSeen` (dismissed). Their Not finished voids all of a task's listed ticks,
-  unless the rounds rule keeps one. A goal whose current round was reached that way
-  stays on Today's list (`todayList(keepReached:)`), so its congratulation shows.
-- **Focus:** `finishFocus` makes no tick when a live block tick of the same task was
-  made between the timer's `startedAt` and now.
-- **Alerts:** the plan adds `clew.block.<id>` at each of today's pending blocks' start
-  (after now), for a task that still needs something, when the setting `blockAlerts`
-  is on (default). `wantsNotifications` counts it; the app asks permission when the
+  today's list (any reason; the rollover never runs this on an earlier day's blocks) and
+  releases (`releasedAt`) those of a goal now reached, or of a task open again after its
+  block's time (Undo; a goal's when the block's own +1 was undone); then it decides. It
+  writes only when something changes, so the app
+  can run it on every refresh (launch, wake, every change, the next block's end) without a
+  loop.
+- **In the list or on the timeline:** `placedItems` = tasks with a live block today (not
+  released, not a step's) that is still `pending`, or whose blocks all ended quietly (none,
+  released or not, has `askedAt`). While the timeline shows, the app leaves them out of the
+  list's rows (they
+  still count in `done/total`, which Core computes from the whole list). So a row is back as
+  soon as its last block to come asks, whatever became of the earlier ones, and stays,
+  answered or not, until it is placed again.
+- **Focus:** the tick that answers a block's question (by `answerBlock`, or found by
+  `settleBlocks` on a block that asks) is noted on a timer running on its task
+  (`FocusTimer.countedBy`); while it stands, `finishFocus` ticks nothing, whatever became of
+  the block, also past the rollover. It returns a task's or habit's tick, as `checkIn` does
+  for one done already. (A +1 made before the block asked is not noted: it is another one.)
+- **Alerts** (setting `blockAlerts`, default on): for each of today's blocks not ended, of
+  a task (or step) that still needs something, the plan adds `clew.block.<id>` at its start
+  and `clew.ask.<id>` at its end ("Done with …?", Done or +1). The question is planned only
+  while the timeline shows, for a block that its end will find open (each +1 made ahead
+  answers one of a goal's blocks, the first to end), and not at the day's very end, where it
+  is over at once. Its action answers by block (`answerBlock`), never for an earlier day;
+  the app removes delivered questions for blocks no longer asking (`askingBlockIds`, none
+  while the timeline is off).
+  `wantsNotifications` counts a block not ended; the app asks permission when the
   first block is placed (by a drop, Put on timeline… or `addOnTimeline`). Blocks
-  planned on a later day add theirs too, within `NotificationPlanner.windowDays`,
+  planned on a later day add their start alerts too, within `NotificationPlanner.windowDays`,
   while their task waits for that day.
 - **Planned ahead** (SPEC "Other days", step 2; `PlanAhead.swift`): `planOnDay` sets a
   once task's or link's day for Later (`setLaterDay`) and saves one block on that day,
@@ -801,17 +825,16 @@ active days count check-ins voided or not, `addedLater` aside.
   for a deleted task) also deletes a task made there, or brings back only today's
   blocks the recording took: removed or released at its tick's `at` (the same write).
   A closed round's recorded block keeps Details, Edit… and Delete. An `addedLater`
-  tick is never a late tick, never ends a focus timer's tick, and its details are
+  tick never answers a block or stands for a focus timer's tick, and its details are
   dated its day.
 - **Display** (`timeline(on:)`, today when nil): the day's start and end, and today's live blocks of
   tasks on the list (another day, SPEC "Other days": that day's live blocks of any task
   not deleted, with a step not deleted, an earlier day read only except its recorded blocks (`recorded`); a later
-  day only blocks of tasks waiting for it) with title, state, `canChange` (the rounds rule) and a lane, so
+  day only blocks of tasks waiting for it) with title, state, `canChange` (false for a
+  recorded block whose goal round has closed) and a lane, so
   overlapping blocks sit side by side (the double-click's open name box joins that layout
   as a draft block while it is open, so neighbours make room at once and nothing moves on
-  Return). `placedItems` = tasks with a live block today:
-  while the timeline shows, the app leaves them out of the list's rows (they still
-  count in `done/total`, which Core computes from the whole list). The setting
+  Return). The setting
   `timelineShown` (default on) hides the timeline and puts every task back in the list. The table `timeBlock` (v8) has no-delete; exports carry it (older read as none).
 
 **Priority tasks (SPEC 2026-11-19).** `Item.priority: Bool`, a definition field
@@ -825,30 +848,25 @@ menu bar ring takes `prioritiesDone` as its gold parts; with gold it is a colour
 template) image that draws its ink from the drawing appearance.
 
 **Time slots (v1.2, SPEC 2026-11-10).** `Item.slot: TimeSlot? {hour, minute, minutes}`
-(a definition field, JSON column `slot`, migration v9; habits and goals only; `ItemEdit.slot`
+(a definition field, JSON column `slot`, migration v9; habits only since 2026-11-15; `ItemEdit.slot`
 is `.keep` or `.set(slot?)` so older edit paths never clear it). `TimeBlock` gains
-`origin: hand | slot`, `touchedAt` (moved, resized or removed by hand: today's own),
-`askedAt` (a slot block asking "Done?") and `releasedAt` (a goal that reached its total
-went back to the list); exports from before read `origin` as `hand`.
-- **settleBlocks, in order:** earlier days' blocks decide (a slot block's question ends:
-  `decidedAt`, no tick); today's blocks whose task left the list are removed, and those
-  of a goal now reached are released; today's blocks whose end passed decide; then, while
+`origin: hand | slot`, `touchedAt` (moved, resized or removed by hand: today's own), and
+`askedAt` and `releasedAt` ("Day timeline"); exports from before read `origin` as `hand`.
+- **settleBlocks, in order:** earlier days' questions end (`decidedAt`, no tick); today's
+  blocks whose task left the list are removed, and those of a goal now reached or a task
+  open again are released; today's blocks whose end passed ask or are over; then, while
   the timeline shows, slot blocks are placed (`placeSlotBlocks`): a task with a slot, on
   the list, needing something, with no block today (removed ones count), whose slot
   starts after now.
-- **A slot block never ticks.** `decide` computes one outcome (skip / cover / tick); a
-  slot block turns *tick* into asking (`askedAt`, only while the timeline shows) and is
-  answered when a later evaluation gives skip or cover (any hand tick). Asking blocks
-  stay pending (`decidedAt` nil), and asking again writes nothing.
+- **At its end it asks "Done?" as any block** (until 2026-12-25 it alone asked; a block
+  placed by hand ticked).
 - **Edit** (`slotChanged`, inside the edit's write) moves today's slot block only if
   untouched and not started, else removes it when the new slot has started or the slot
   is off. Hand changes set `touchedAt` and clear `askedAt` and `releasedAt`.
 - **Wall clock:** `slotPlacement` takes `LocalDay.instant(at:)`; a time a DST change
   skipped moves to the end of the gap; cut at the day's end.
-- **Notifications:** `clew.ask.<blockId>` at a waiting slot block's end ("Done with …?",
-  Done or +1), under `blockAlerts` and only while the timeline shows. Its action answers by
-  block (`answerSlotBlock`), never for an earlier day; the app removes delivered
-  questions for blocks no longer asking (`askingBlockIds`).
+- **Notifications:** as any block's; while the timeline is off its start alert is not
+  planned either (a block placed by hand keeps its own).
 - `placedItems` leaves out released blocks; placing a reached goal is refused; a hand
   move un-releases.
 

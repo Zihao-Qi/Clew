@@ -4,7 +4,7 @@ import Foundation
 /// "Other days", step 3 (SPEC, user 2026-12-09): what was done on an earlier day is
 /// recorded on its timeline. A row dropped on its hours (or a task made there) gets a
 /// tick for that day, Making up's kind (source `addedLater`, `at` when it was recorded),
-/// and a block holding that tick. The block never decides: it is born decided.
+/// and a block holding that tick. The block never asks "Done?": it is born decided.
 
 /// Why an item cannot be recorded on an earlier day.
 public enum RecordRefusal: Equatable, Sendable {

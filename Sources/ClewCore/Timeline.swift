@@ -1,21 +1,21 @@
 import ClewDomain
 import Foundation
 
-/// What a block's end did (ARCHITECTURE §6 "Day timeline"), derived from the stored
-/// block and its tick.
+/// Where a block stands (ARCHITECTURE §6 "Day timeline"), derived from the stored block
+/// and its ticks.
 public enum BlockState: String, Sendable, Hashable {
     /// Its end has not passed (or has, and `settleBlocks` has not run yet).
     case pending
-    /// It ticked the task, and that tick stands.
-    case ticked
-    /// It ticked, and the tick was undone (Not finished, or the row's undo).
-    case undone
-    /// A tick made by hand covered it.
-    case covered
-    /// The task needed nothing when it ended.
-    case skipped
-    /// A slot block that ended and asks "Done?" (it never ticks by itself).
+    /// Its time is up and its task is still open: it asks "Done?".
     case asking
+    /// Its tick stands: the one that answered it, one recorded on an earlier day, or one it
+    /// made by itself at its end, as blocks did until 2026-12-25. On an earlier day, also
+    /// when its task was ticked that day in another way.
+    case done
+    /// Its tick was undone.
+    case undone
+    /// The task needed nothing when it ended, or its question ended unanswered.
+    case skipped
 }
 
 /// A block as the timeline shows it.
@@ -23,8 +23,7 @@ public struct TimelineBlock: Hashable, Sendable, Identifiable {
     public let block: TimeBlock
     public let title: String
     public let state: BlockState
-    /// False when its tick belongs to a goal round that has since closed: it can be
-    /// removed (the tick stays), not moved, resized or un-finished.
+    /// False for a recorded block whose goal round has closed since: it is read only.
     public let canChange: Bool
     /// Overlapping blocks sit side by side: this one's column, and how many columns
     /// its group of overlapping blocks needs.
@@ -44,25 +43,45 @@ public struct TimelineDay: Hashable, Sendable {
     public let end: Date
     public let blocks: [TimelineBlock]
 
-    /// Tasks with a block today: they live on the timeline, not in the list (SPEC
-    /// 2026-11-10, changed after first use).
-    /// A goal that reached its total goes back to the list (its blocks are released).
-    /// A step's block leaves its task in the list (SPEC 2026-11-21).
+    /// Tasks that live on the timeline today, not in the list (SPEC 2026-11-10, changed
+    /// after first use): those with a block still to come or running, or whose blocks all
+    /// ended quietly. Once one has asked "Done?" and none is to come, the task is in the list:
+    /// open with its time over, it must not be hidden up in the past hours; answered, it
+    /// stays there, so nothing moves under the pointer (SPEC 2026-12-25). A released block (a
+    /// goal that reached its total) holds nothing. A step's leaves its task in the list
+    /// (SPEC 2026-11-21).
     public var placedItems: Set<UUID> {
-        Set(blocks.filter { $0.block.releasedAt == nil && $0.block.stepId == nil }.map(\.block.itemId))
+        let own = blocks.filter { $0.block.stepId == nil }
+        let holding = own.filter { $0.block.releasedAt == nil }
+        let toCome = Set(holding.filter { $0.state == .pending }.map(\.block.itemId))
+        let asked = Set(own.filter { $0.block.askedAt != nil }.map(\.block.itemId))
+        return toCome.union(Set(holding.map(\.block.itemId)).subtracting(asked))
     }
     /// Steps with a block today. They stay listed under their task (*changed* 2026-11-22).
     public var placedSteps: Set<UUID> { Set(blocks.compactMap(\.block.stepId)) }
 
     /// Tasks whose every open step is on the timeline: their row leaves the list with its
     /// steps, as a placed task's does (SPEC 2026-11-22). A task with no open step stays.
-    /// Only blocks still to come count: a step whose block was Not finished or skipped is
-    /// open with nothing planned, so its task stays (review).
+    /// Only blocks still to come count: a step whose block asks, or was undone, is open with
+    /// nothing planned, so its task stays (review).
     public func tasksWithAllStepsPlaced(_ steps: [UUID: TaskSteps]) -> Set<UUID> {
         let placed = Set(blocks.filter { $0.state == .pending }.compactMap(\.block.stepId))
         return Set(steps.compactMap { id, s in
             !s.open.isEmpty && s.open.allSatisfy { placed.contains($0.id) } ? id : nil
         })
+    }
+
+    /// The block a drop on an hour moves: the task's (or, given one, its step's) earliest
+    /// that has not ended, else its earliest that asks "Done?". Nil: the drop adds one.
+    public func blockToMove(of itemId: UUID, step: UUID? = nil, now: Date) -> TimeBlock? {
+        Self.toMove(blocks.map(\.block).filter { $0.itemId == itemId && $0.stepId == step }, now: now)
+    }
+
+    static func toMove(_ blocks: [TimeBlock], now: Date) -> TimeBlock? {
+        func first(_ some: [TimeBlock]) -> TimeBlock? {
+            some.min { ($0.start, $0.id.uuidString) < ($1.start, $1.id.uuidString) }
+        }
+        return first(blocks.filter { $0.end > now }) ?? first(blocks.filter { $0.decidedAt == nil })
     }
 
     /// The start of a step's block that has not ended, shown beside the step ("10:30").
@@ -76,20 +95,6 @@ public struct TimelineDay: Hashable, Sendable {
     }
 }
 
-/// A task ticked by a time block for an earlier day, made today (the Mac slept through
-/// the block's end): "Ticked for yesterday: Write intro · Not finished".
-public struct LateTick: Hashable, Sendable, Identifiable {
-    public let itemId: UUID
-    public let title: String
-    /// The latest day ticked that way.
-    public let day: LocalDay
-    public let tickIds: [UUID]
-    /// False when a goal round has closed over one of them: Not finished is left out.
-    public let canUndo: Bool
-
-    public var id: UUID { itemId }
-}
-
 extension Clew {
     /// Blocks snap to quarter hours and are at least this long.
     public static let blockStepMinutes = 15
@@ -97,12 +102,9 @@ extension Clew {
     public static let blockDefaultMinutes = 30
     /// Lengths offered without dragging.
     public static let blockLengths = TimeSlot.lengths
-    /// How far back a block may tick late (the Mac asleep for weeks is still covered).
-    static let lateTickWindowDays = 60
 
     static let timelineShownKey = "timelineShown"
     static let blockAlertsKey = "blockAlerts"
-    static let lateTicksSeenKey = "lateTicksSeen"
 
     /// Clew's day `day`: from its rollover to the next one (23 or 25 hours on DST days).
     public func dayBounds(_ day: LocalDay) -> (start: Date, end: Date) {
@@ -119,118 +121,111 @@ extension Clew {
     /// deleted, with a step not deleted.
     public func timeline(on day: LocalDay? = nil) throws -> TimelineDay {
         let today = day ?? currentDay()
-        let isToday = today == currentDay()
+        let isToday = today == currentDay(), isEarlier = today < currentDay()
         let (start, end) = dayBounds(today)
         return try storeForQueries.read { r in
             let ofDay = try r.timeBlocks(from: today).filter { $0.localDay == today && $0.removedAt == nil }
-            var titles: [UUID: String] = [:]
+            var items: [UUID: Item] = [:]
             if isToday {
-                for row in try todayList(r, on: today).rows { titles[row.id] = row.item.title }
-            } else if today > currentDay() {
+                for row in try todayList(r, on: today).rows { items[row.id] = row.item }
+            } else if !isEarlier {
                 // A later day: blocks of tasks that wait for it (a tick hides them).
                 let waiting = try waitingDays(r, today: currentDay())
-                for id in Set(ofDay.map(\.itemId)) where waiting[id] == today {
-                    if let item = try r.item(id: id) { titles[id] = item.title }
-                }
+                for id in Set(ofDay.map(\.itemId)) where waiting[id] == today { items[id] = try r.item(id: id) }
             } else {
                 for id in Set(ofDay.map(\.itemId)) {
-                    if let item = try r.item(id: id), item.deletedAt == nil { titles[id] = item.title }
+                    if let item = try r.item(id: id), item.deletedAt == nil { items[id] = item }
                 }
             }
-            let steps = Dictionary(uniqueKeysWithValues: try r.steps(taskIds: Array(titles.keys)).map { ($0.id, $0) })
+            let steps = Dictionary(uniqueKeysWithValues: try r.steps(taskIds: Array(items.keys)).map { ($0.id, $0) })
             let live = ofDay
-                .filter { titles[$0.itemId] != nil && ($0.stepId.map { steps[$0] != nil } ?? true) }
+                .filter { items[$0.itemId] != nil && ($0.stepId.map { steps[$0] != nil } ?? true) }
                 .sorted { ($0.start, $0.placedAt, $0.id.uuidString) < ($1.start, $1.placedAt, $1.id.uuidString) }
             let lanes = Self.lanes(live.map { ($0.start, $0.end) })
             let rounds = try r.roundStarts(itemIds: Array(Set(live.map(\.itemId))))
             var blocks: [TimelineBlock] = []
             for (b, lane) in zip(live, lanes) {
-                let tick = try b.tickId.flatMap { try r.checkIn(id: $0) }
-                let cover = try b.coverId.flatMap { try r.checkIn(id: $0) }
-                var state: BlockState = b.decidedAt == nil ? (b.askedAt == nil ? .pending : .asking)
-                    : tick.map { $0.isVoided ? .undone : .ticked }
-                    ?? (cover.map { !$0.isVoided } == true ? .covered : .skipped)
-                if b.decidedAt != nil, b.stepTickId != nil {
-                    state = try Self.stands(b.stepTickId, taskId: b.itemId, r) ? .ticked : .undone
+                var state = try Self.state(of: b, r)
+                // Today's rows tell what is done; an earlier day has none (SPEC 2026-12-25).
+                if isEarlier, state == .skipped || state == .undone, items[b.itemId]?.kind != .goal,
+                   try Self.doneOnItsDay(b, r) {
+                    state = .done
                 }
-                let taskTitle = titles[b.itemId] ?? ""
+                let recorded = try liveTick(ofRecorded: b, r)
+                let taskTitle = items[b.itemId]?.title ?? ""
                 // A step's block reads "Prepare the talk - Speech notes" (user, 2026-11-21).
                 let title = b.stepId.flatMap { steps[$0] }.map { "\(taskTitle) - \($0.title)" } ?? taskTitle
                 blocks.append(TimelineBlock(
                     block: b, title: title, state: state,
-                    canChange: !Self.roundClosed(over: tick, roundStart: rounds[b.itemId]),
-                    lane: lane.lane, lanes: lane.lanes,
-                    recorded: b.stepId == nil && tick.map { !$0.isVoided && $0.source == .addedLater } == true))
+                    canChange: !Self.roundClosed(over: recorded, roundStart: rounds[b.itemId]),
+                    lane: lane.lane, lanes: lane.lanes, recorded: b.stepId == nil && recorded != nil))
             }
             return TimelineDay(day: today, start: start, end: end, blocks: blocks)
         }
     }
 
-    /// Ticks made today by blocks of earlier days, one entry per task, minus the ones
-    /// dismissed.
-    public func lateTicks() throws -> [LateTick] {
-        let today = currentDay()
-        return try storeForQueries.read { r in
-            let seen = Set(try Self.lateTicksSeen(r))
-            let late = try lateBlockTicks(r, today: today).filter { !seen.contains($0.tick.id) }
-            let rounds = try r.roundStarts(itemIds: Array(Set(late.map(\.block.itemId))))
-            return try Dictionary(grouping: late, by: \.block.itemId).compactMap { itemId, ticks -> LateTick? in
-                guard let item = try r.item(id: itemId), item.deletedAt == nil else { return nil }
-                return LateTick(
-                    itemId: itemId, title: item.title, day: ticks.map(\.block.localDay).max()!,
-                    tickIds: ticks.map(\.tick.id).sorted { $0.uuidString < $1.uuidString },
-                    canUndo: !ticks.contains { Self.roundClosed(over: $0.tick, roundStart: rounds[itemId]) })
-            }
-            .sorted { ($0.title, $0.itemId.uuidString) < ($1.title, $1.itemId.uuidString) }
+    private static func state(of b: TimeBlock, _ r: any StoreReader) throws -> BlockState {
+        guard b.decidedAt != nil else { return b.askedAt == nil ? .pending : .asking }
+        if b.stepTickId != nil { return try stands(b.stepTickId, taskId: b.itemId, r) ? .done : .undone }
+        guard let id = b.tickId ?? b.coverId else { return .skipped }
+        return try r.checkIn(id: id)?.isVoided == false ? .done : .undone
+    }
+
+    /// Whether the block's task (its step, for a step's block) was ticked for the block's own
+    /// day, by any path.
+    private static func doneOnItsDay(_ b: TimeBlock, _ r: any StoreReader) throws -> Bool {
+        if try r.checkIns(itemIds: [b.itemId], from: b.localDay).contains(where: { $0.localDay == b.localDay }) {
+            return true
+        }
+        return try r.stepTicks(taskIds: [b.itemId]).contains {
+            try $0.stepId == b.stepId && $0.localDay == b.localDay && stands($0.id, taskId: b.itemId, r)
         }
     }
 
-    /// Live block ticks for an earlier day, made today.
-    func lateBlockTicks(_ r: any StoreReader, today: LocalDay) throws -> [(block: TimeBlock, tick: CheckIn)] {
-        let zone = zonesForQueries.current()
-        return try r.timeBlocks(from: today.adding(days: -Self.lateTickWindowDays)).compactMap { b in
-            guard b.localDay < today, let decided = b.decidedAt,
-                  LocalDay(of: decided, in: zone, rolloverHour: rolloverHour) == today,
-                  let id = b.tickId, let tick = try r.checkIn(id: id), !tick.isVoided,
-                  // A block recorded on an earlier day is no late tick (SPEC step 3).
-                  tick.source != .addedLater
-            else { return nil }
-            return (b, tick)
-        }
-    }
+    // MARK: - Settling (a block's end asks "Done?")
 
-    // MARK: - Settling (a block's end ticks the task)
-
-    /// In this order: blocks of earlier days decide (a slot block's question ends);
-    /// today's blocks whose task left Today are removed; goals reached on the timeline go
-    /// back to the list; every block whose end has passed decides once (a slot block
-    /// asks instead of ticking); slot blocks are placed. Writes only when something
-    /// changes, so the app can call it on every refresh. Returns whether anything changed.
+    /// In this order: blocks of earlier days are over (their questions end, nothing is
+    /// ticked); today's blocks whose task left Today are removed, and those of a goal now
+    /// reached, or of a task open again, are released; every block whose end has passed asks
+    /// "Done?" once, or stays quiet; slot blocks are placed. Never ticks anything (SPEC
+    /// 2026-12-25). Writes only when something changes, so the app can call it on every
+    /// refresh. Returns whether anything changed.
     @discardableResult
     public func settleBlocks() throws -> Bool {
         let now = clockForQueries.now()
-        let zone = zonesForQueries.current()
-        let today = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
-        return try storeForQueries.write { w in
-            var changed = false
-            let shown = try w.setting(Self.timelineShownKey) != "false"
-            for b in try w.pendingTimeBlocks().filter({ $0.end <= now })
-                .sorted(by: { ($0.localDay, $0.start, $0.id.uuidString) < ($1.localDay, $1.start, $1.id.uuidString) })
-            where b.localDay < today {
-                changed = try decide(b, now: now, zone: zone, today: today, asks: shown, w) || changed
-            }
-            changed = try releaseBlocksLeftToday(today: today, now: now, w) || changed
-            changed = try removeBlocksOutsideTheirDay(today: today, now: now, w) || changed
-            for b in try w.pendingTimeBlocks() where b.localDay == today && b.end <= now {
-                changed = try decide(b, now: now, zone: zone, today: today, asks: shown, w) || changed
-            }
-            if shown { changed = try placeSlotBlocks(rows: try todayList(w, on: today).rows, today: today, now: now, w) || changed }
-            return changed
+        let today = LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour)
+        return try storeForQueries.write { try settleBlocks(now: now, today: today, $0) }
+    }
+
+    private func settleBlocks(now: Date, today: LocalDay, _ w: any StoreWriter) throws -> Bool {
+        let shown = try w.setting(Self.timelineShownKey) != "false"
+        var changed = try decideEnded(now: now, today: today, asks: shown, w) { $0 < today }
+        changed = try releaseBlocksLeftToday(today: today, now: now, w) || changed
+        changed = try removeBlocksOutsideTheirDay(today: today, now: now, w) || changed
+        changed = try decideEnded(now: now, today: today, asks: shown, w) { $0 == today } || changed
+        if shown { changed = try placeSlotBlocks(rows: try todayList(w, on: today).rows, today: today, now: now, w) || changed }
+        return changed
+    }
+
+    /// Decides the blocks of these days whose end has passed, in the order they ended: one tick
+    /// by hand answers one block. Returns whether anything changed.
+    private func decideEnded(now: Date, today: LocalDay, asks: Bool, _ w: any StoreWriter,
+                             of days: (LocalDay) -> Bool) throws -> Bool {
+        var changed = false
+        for b in try w.pendingTimeBlocks().filter({ $0.end <= now && days($0.localDay) }).sorted(by: Self.endsFirst) {
+            changed = try decide(b, now: now, today: today, asks: asks, w) || changed
         }
+        return changed
+    }
+
+    private static func endsFirst(_ a: TimeBlock, _ b: TimeBlock) -> Bool {
+        (a.end, a.start, a.id.uuidString) < (b.end, b.start, b.id.uuidString)
     }
 
     /// "Leaving Today" (SPEC 2026-11-10): today's blocks of a task no longer on Today are
-    /// removed (ended ones keep their ticks); a reached goal's go back to the list.
+    /// removed (its ticks stay). A reached goal goes back to the list, and so does a task whose
+    /// block ended quietly, done, and whose tick was undone since: it is open again (a goal
+    /// can still have an earlier +1 today).
     @discardableResult
     func releaseBlocksLeftToday(today: LocalDay, now: Date, _ w: any StoreWriter) throws -> Bool {
         var changed = false
@@ -242,6 +237,9 @@ extension Clew {
                 b.removedAt = now           // its step was deleted
             } else if b.releasedAt == nil, rows[b.itemId]?.isGoalReached == true {
                 b.releasedAt = now          // a reached goal goes back to the list
+            } else if b.releasedAt == nil, b.decidedAt != nil,
+                      try rows[b.itemId]?.isDone == false || Self.state(of: b, w) == .undone {
+                b.releasedAt = now          // open again after its block's time
             } else {
                 continue
             }
@@ -260,9 +258,9 @@ extension Clew {
                        of taken: (TimeBlock) -> Bool) throws {
         for var b in try w.timeBlocks(from: today) where taken(b) {
             guard let removed = b.removedAt, removed >= deletedAt else { continue }
-            // Its time passed while deleted (Trash restores hours later): back, it would
-            // tick at once for a task not done (Gemini review, 2026-12-08). It stays removed.
-            if b.decidedAt == nil, b.end <= now { continue }
+            // Its time passed while deleted (Trash restores hours later): it stays removed
+            // (Gemini review, 2026-12-08). One that asked before the delete comes back.
+            if b.decidedAt == nil, b.askedAt == nil, b.end <= now { continue }
             if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil { continue }
             b.removedAt = nil
             b.updatedAt = now
@@ -270,91 +268,58 @@ extension Clew {
         }
     }
 
-    /// What a block's end does when it decides now.
-    private enum Outcome { case skip, cover(UUID), tick }
+    /// What a block's end finds: nothing left to do, a tick by hand that answers it, or a task
+    /// (its step, for a step's block) still open.
+    private enum Outcome { case skip, cover(UUID), open }
 
-    private func outcome(_ b: TimeBlock, item: Item, _ r: any StoreReader) throws -> Outcome {
-        let progress = try r.progressAmounts(itemIds: [b.itemId])[b.itemId] ?? 0
+    /// `taken`: ticks that other blocks will have used by then (the notifications' plan).
+    private func outcome(_ b: TimeBlock, item: Item, taken: Set<UUID> = [], _ r: any StoreReader) throws -> Outcome {
+        if let stepId = b.stepId {
+            // While its task is done, so are all its steps (SPEC 2026-11-21).
+            let open = try Self.taskSteps(r, taskIds: [b.itemId])[b.itemId]?.open ?? []
+            return open.contains { $0.id == stepId } ? .open : .skip
+        }
         let onDay = try r.checkIns(itemIds: [b.itemId], from: b.localDay).filter { $0.localDay == b.localDay }
         if let target = item.progress.target {
-            if progress >= target { return .skip }
-            // Each hand tick covers one block: the earliest one made since this block was
+            // Each hand tick answers one block: the earliest one made since this block was
             // placed that no other block (removed ones too) used. The one this block used
-            // before a move is still its own, so it covers it again.
+            // before a move is still its own, so it answers it again. So does the one that
+            // reached the total: an earlier day then shows its block done.
             let others = try r.timeBlocks(from: b.localDay).filter { $0.itemId == b.itemId && $0.id != b.id }
-            let used = Set(others.compactMap(\.coverId))
+            let used = taken.union(others.compactMap(\.coverId))
             if let hand = onDay.filter({ $0.source != .timeline && $0.source != .addedLater && $0.at >= b.placedAt && !used.contains($0.id) })
                 .min(by: { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) }) {
                 return .cover(hand.id)
             }
-            return .tick
+            return try r.progressAmounts(itemIds: [b.itemId])[b.itemId] ?? 0 >= target ? .skip : .open
         }
-        // A once-task or link done on any day, or a habit ticked on the block's day.
-        let done = item.kind == .once || item.kind == .link ? progress > 0 : !onDay.isEmpty
-        return done ? .skip : .tick
+        // A tick while it asks is its answer; one before its end left it nothing to ask.
+        guard let tick = onDay.first else { return .open }
+        return b.askedAt == nil ? .skip : .cover(tick.id)
     }
 
-    /// One block's end (SPEC 2026-11-10). A hand block ticks, or skips when the task
-    /// needs nothing, or is covered by a hand tick. A slot block never ticks: where a
-    /// hand block would tick it asks "Done?" (only while the timeline shows), and any
-    /// later hand tick answers it; its question ends at the rollover. Returns whether
-    /// anything was written.
-    private func decide(_ block: TimeBlock, now: Date, zone: TimeZone, today: LocalDay, asks: Bool,
-                        _ w: any StoreWriter) throws -> Bool {
+    /// One block's end (SPEC 2026-12-25): it never ticks. It is over when the task needs
+    /// nothing or a tick by hand answers it; else it asks "Done?" (only while the timeline
+    /// shows) until such a tick, or until the rollover ends the question. An earlier day's
+    /// block stays there whatever became of its task since. Returns whether anything was
+    /// written.
+    private func decide(_ block: TimeBlock, now: Date, today: LocalDay, asks: Bool, _ w: any StoreWriter) throws -> Bool {
+        guard let item = try w.item(id: block.itemId) else { return false }
         var b = block
-        b.updatedAt = now
-        // A Later item counts while moved to Today for the block's day (SPEC 2026-11-15).
-        let movedThatDay = try w.plans(on: b.localDay).contains { $0.itemId == b.itemId }
-        guard let item = try w.item(id: b.itemId), item.deletedAt == nil,
-              item.state == .active || (item.state == .later && movedThatDay)
-        else {
-            b.removedAt = now
-            try w.save(b)
-            return true
-        }
-        if let stepId = b.stepId {
-            // A step's block ticks the step (the last open one finishes the task), or skips
-            // when the step or its task is already done (SPEC 2026-11-21).
+        switch try outcome(b, item: item, w) {
+        case .skip:
             b.decidedAt = now
-            if let step = try w.step(id: stepId), step.deletedAt == nil {
-                let made = try tickStep(step, day: b.localDay, at: now, zone: zone, source: .timeline, w)
-                b.stepTickId = made?.tick.id
-                // The task's check-in it made, when it was the last open step: an earlier
-                // day's shows in "Ticked for yesterday" like a task block's (review).
-                b.tickId = made?.finished?.id
-            } else {
-                b.removedAt = now
-            }
-            try w.save(b)
-            return true
+        case .cover(let id):
+            if b.askedAt != nil { try countSitting(of: b.itemId, by: id, now: now, w) }
+            b.coverId = id
+            b.decidedAt = now
+        case .open where b.localDay < today:
+            b.decidedAt = now               // the question ends at the rollover
+        case .open:
+            guard asks, b.askedAt == nil else { return false }
+            b.askedAt = now
         }
-        let result = try outcome(b, item: item, w)
-        if b.origin == .slot {
-            switch result {
-            case .skip:
-                b.decidedAt = now
-            case .cover(let id):
-                b.coverId = id
-                b.decidedAt = now
-            case .tick where b.localDay < today:
-                b.decidedAt = now               // the question ends at the rollover
-            case .tick:
-                guard asks, b.askedAt == nil else { return false }
-                b.askedAt = now
-            }
-            try w.save(b)
-            return true
-        }
-        b.decidedAt = now
-        switch result {
-        case .skip: break
-        case .cover(let id): b.coverId = id
-        case .tick:
-            let tick = CheckIn(id: newID(), itemId: b.itemId, localDay: b.localDay, at: now,
-                               timeZoneId: zone.identifier, amount: 1, source: .timeline)
-            try w.insert(tick)
-            b.tickId = tick.id
-        }
+        b.updatedAt = now
         try w.save(b)
         return true
     }
@@ -417,23 +382,48 @@ extension Clew {
         try w.save(b)
     }
 
-    /// The notification's Done on an asking (or still waiting) slot block of today: a
-    /// hand tick, which answers it. Never for an earlier day.
-    public func answerSlotBlock(id: UUID, source: Source = .notification) throws {
-        let today = currentDay()
-        guard let b = try storeForQueries.read({ try $0.timeBlock(id: id) }), b.origin == .slot,
-              b.localDay == today, b.removedAt == nil, b.decidedAt == nil else { throw ClewError.notAllowed }
-        do {
-            _ = try checkIn(itemId: b.itemId, source: source)
-        } catch ClewError.goalReached {}
-        try settleBlocks()
+    /// "Done?" answered on a block of today (its button, its menu, its notification): a tick
+    /// by hand that answers this very block, so a goal with two blocks asking gets its +1 on
+    /// the one clicked. Returns the task's tick (for a step's block, the one its task got if
+    /// that was the last open step). A block that asks nothing is left alone: answered
+    /// already, moved to a later hour, removed, another day's (a second click, an old
+    /// notification).
+    @discardableResult
+    public func answerBlock(id: UUID, source: Source = .user) throws -> CheckIn? {
+        let now = clockForQueries.now()
+        let zone = zonesForQueries.current()
+        let today = LocalDay(of: now, in: zone, rolloverHour: rolloverHour)
+        return try storeForQueries.write { w in
+            // Its notification can be quicker than the refresh, or come after its day: what
+            // counts is whether it asks once everything is settled.
+            _ = try settleBlocks(now: now, today: today, w)
+            guard var b = try w.timeBlock(id: id), b.removedAt == nil, b.decidedAt == nil, b.askedAt != nil
+            else { return nil }
+            var tick: CheckIn?
+            if let stepId = b.stepId {
+                guard let step = try w.step(id: stepId), step.deletedAt == nil else { throw ClewError.itemNotFound }
+                let made = try tickStep(step, day: today, at: now, zone: zone, source: source, w)
+                b.stepTickId = made?.tick.id
+                tick = made?.finished
+            } else {
+                tick = try checkIn(itemId: b.itemId, source: source, at: now, w)
+                b.coverId = tick?.id
+            }
+            if let tick { try countSitting(of: b.itemId, by: tick.id, now: now, w) }
+            b.decidedAt = now
+            b.updatedAt = now
+            try w.save(b)
+            return tick
+        }
     }
 
-    /// Today's slot blocks asking "Done?": their delivered notifications stay; others go.
+    /// Today's blocks asking "Done?": their delivered notifications stay; others go. None
+    /// while the timeline is off (SPEC 2026-12-25).
     public func askingBlockIds() throws -> Set<UUID> {
         let today = currentDay()
         return try storeForQueries.read { r in
-            Set(try r.timeBlocks(from: today).filter {
+            guard try r.setting(Self.timelineShownKey) != "false" else { return [] }
+            return Set(try r.timeBlocks(from: today).filter {
                 $0.localDay == today && $0.removedAt == nil && $0.decidedAt == nil && $0.askedAt != nil
             }.map(\.id))
         }
@@ -441,8 +431,9 @@ extension Clew {
 
     // MARK: - Commands
 
-    /// Drag a row onto an hour, or "Put on timeline…": moves the task's earliest block
-    /// that has not ended, else adds one (30 minutes, cut at the day's end).
+    /// Drag a row onto an hour, or "Put on timeline…": moves the task's earliest block that
+    /// has not ended, else the one asking "Done?", else adds one (30 minutes, cut at the
+    /// day's end).
     @discardableResult
     public func placeOnTimeline(itemId: UUID, start: Date, minutes: Int? = nil) throws -> TimeBlock {
         let now = clockForQueries.now()
@@ -460,12 +451,10 @@ extension Clew {
             guard let row = try todayList(w, on: today).rows.first(where: { $0.id == itemId }), !row.isGoalReached else {
                 throw ClewError.notAllowed
             }
-            let open = try w.timeBlocks(from: today)
-                .filter { $0.itemId == itemId && $0.stepId == nil && $0.localDay == today && $0.removedAt == nil
-                          && $0.end > now }
-                .min { ($0.start, $0.id.uuidString) < ($1.start, $1.id.uuidString) }
+            let mine = try w.timeBlocks(from: today)
+                .filter { $0.itemId == itemId && $0.stepId == nil && $0.localDay == today && $0.removedAt == nil }
             let room = Int(bounds.end.timeIntervalSince(start) / 60)
-            if let open {
+            if let open = TimelineDay.toMove(mine, now: now) {
                 // Its length goes with it, cut at the day's end like a new block's.
                 return try change(open, start: start, minutes: minutes ?? min(open.minutes, room), today: today,
                                   now: now, w)
@@ -480,8 +469,8 @@ extension Clew {
     }
 
     /// A step dragged onto an hour, or its "Put on timeline" (SPEC 2026-11-21): moves the
-    /// step's earliest block that has not ended, else adds one (30 minutes, cut at the
-    /// day's end). A step of a Goals & Later task moves its task to Today first.
+    /// step's block as a task's drop does, else adds one (30 minutes, cut at the day's end).
+    /// A step of a Goals & Later task moves its task to Today first.
     @discardableResult
     public func placeStepOnTimeline(stepId: UUID, start: Date, minutes: Int? = nil) throws -> TimeBlock {
         let now = clockForQueries.now()
@@ -498,11 +487,10 @@ extension Clew {
             guard try todayList(w, on: today).rows.contains(where: { $0.id == step.taskId }) else {
                 throw ClewError.notAllowed
             }
-            let open = try w.timeBlocks(from: today)
-                .filter { $0.stepId == stepId && $0.localDay == today && $0.removedAt == nil && $0.end > now }
-                .min { ($0.start, $0.id.uuidString) < ($1.start, $1.id.uuidString) }
+            let mine = try w.timeBlocks(from: today)
+                .filter { $0.stepId == stepId && $0.localDay == today && $0.removedAt == nil }
             let room = Int(bounds.end.timeIntervalSince(start) / 60)
-            if let open {
+            if let open = TimelineDay.toMove(mine, now: now) {
                 return try change(open, start: start, minutes: minutes ?? min(open.minutes, room), today: today,
                                   now: now, w)
             }
@@ -518,7 +506,7 @@ extension Clew {
     /// A double-click on the timeline (SPEC 2026-11-13): a today task and its 30-minute
     /// block at `start` (cut at the day's end), in one write, so nothing is half made. A
     /// drag on the timeline (SPEC 2026-11-19) gives its own `minutes`. A block that has
-    /// already ended decides at once, as a dropped row's does.
+    /// already ended asks "Done?" at once, as a dropped row's does.
     @discardableResult
     public func addOnTimeline(title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil,
                               start: Date, minutes: Int? = nil) throws -> (item: Item, block: TimeBlock) {
@@ -586,75 +574,18 @@ extension Clew {
         block.end.addingTimeInterval(TimeInterval(block.minutes * 60)) <= dayBounds(block.localDay).end
     }
 
-    /// Takes a block off the timeline. Its tick goes with it, unless a goal round has
-    /// closed over it; ticks made by hand are never touched.
+    /// Takes a block off the timeline. Ticks stay (SPEC 2026-12-25), but for a recorded
+    /// block's: it is that tick (SPEC "Other days", step 3).
     public func removeBlock(id: UUID) throws {
         let now = clockForQueries.now()
         let today = currentDay()
         try storeForQueries.write { w in
             var b = try changeableBlock(id, today: today, w)
-            // A recorded block (SPEC "Other days", step 3): its tick goes with it.
             if b.localDay < today { return try takeBack(b, now: now, w) }
-            if let tick = try liveTick(of: b, w),
-               !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId]) {
-                try w.voidCheckIn(id: tick.id, at: now, reason: "blockRemoved")
-            }
-            try untickStepOfBlock(b, now: now, w)
             b.removedAt = now
             b.touchedAt = now
             b.updatedAt = now
             try w.save(b)
-        }
-    }
-
-    /// Not finished: undoes the block's tick. The block stays and does not tick again.
-    public func blockNotFinished(id: UUID) throws {
-        let now = clockForQueries.now()
-        let today = currentDay()
-        try storeForQueries.write { w in
-            var b = try liveBlock(id, today: today, w)
-            if b.stepId != nil {
-                guard try untickStepOfBlock(b, now: now, w) else { throw ClewError.notAllowed }
-                b.updatedAt = now
-                try w.save(b)
-                return
-            }
-            guard let tick = try liveTick(of: b, w),
-                  !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId])
-            else { throw ClewError.notAllowed }
-            try w.voidCheckIn(id: tick.id, at: now, reason: "notFinished")
-            b.updatedAt = now
-            try w.save(b)
-        }
-    }
-
-    /// The earlier-days line's Not finished: undoes every late tick of the task.
-    public func undoLateTicks(itemId: UUID) throws {
-        let now = clockForQueries.now()
-        let today = currentDay()
-        try storeForQueries.write { w in
-            let late = try lateBlockTicks(w, today: today).filter { $0.block.itemId == itemId }
-            guard !late.isEmpty else { throw ClewError.notAllowed }
-            let roundStart = try w.roundStarts(itemIds: [itemId])[itemId]
-            guard !late.contains(where: { Self.roundClosed(over: $0.tick, roundStart: roundStart) }) else {
-                throw ClewError.notAllowed
-            }
-            for (_, tick) in late { try w.voidCheckIn(id: tick.id, at: now, reason: "notFinished") }
-        }
-    }
-
-    /// Closes the earlier-days line for the task (until it ticks late again).
-    public func dismissLateTicks(itemId: UUID) throws {
-        let now = clockForQueries.now()
-        let today = currentDay()
-        try storeForQueries.write { w in
-            let late = try lateBlockTicks(w, today: today)
-            let still = Set(late.map(\.tick.id))
-            // Only ids still late today are kept, so the setting never grows.
-            let seen = Set(try Self.lateTicksSeen(w)).intersection(still)
-                .union(late.filter { $0.block.itemId == itemId }.map(\.tick.id))
-            let json = String(decoding: try JSONEncoder().encode(seen.map(\.uuidString).sorted()), as: UTF8.self)
-            try w.saveSetting(Self.lateTicksSeenKey, json: json, updatedAt: now)
         }
     }
 
@@ -663,8 +594,8 @@ extension Clew {
     /// Settings › General › "Show the day timeline" (default on).
     public func timelineShown() throws -> Bool { try flag(Self.timelineShownKey) }
     public func setTimelineShown(_ on: Bool) throws { try setFlag(Self.timelineShownKey, on) }
-    /// Settings › Notifications › Day timeline › "Block alerts": a block's start, and a slot
-    /// block's "Done?" (default on).
+    /// Settings › Notifications › Day timeline › "Block alerts": a block's start, and its
+    /// "Done?" (default on).
     public func blockAlerts() throws -> Bool { try flag(Self.blockAlertsKey) }
     public func setBlockAlerts(_ on: Bool) throws { try setFlag(Self.blockAlertsKey, on) }
 
@@ -677,25 +608,43 @@ extension Clew {
         try storeForQueries.write { try $0.saveSetting(key, json: on ? "true" : "false", updatedAt: now) }
     }
 
-    /// "Write intro · now until 10:30" at each of today's blocks that has not started,
-    /// for a task that still needs something.
+    /// For each of today's blocks whose task (its step, for a step's block) still needs
+    /// something: "Write intro · now until 10:30" at its start, and "Done with Write intro?"
+    /// at its end (SPEC 2026-12-25). Only while the timeline shows is there a question (and an
+    /// alert at the start of a set time's block), and none at the very end of the day, where
+    /// it is over at once, nor for a goal's block that a +1 made ahead of its end will answer.
     func blockNotifications(_ r: any StoreReader, now: Date, today: LocalDay) throws -> [PlannedNotification] {
         guard try r.setting(Self.blockAlertsKey) != "false" else { return [] }
         let rows = Dictionary(uniqueKeysWithValues: try todayList(r, on: today).rows.map { ($0.id, $0) })
         let steps = try Self.taskSteps(r, taskIds: Array(rows.keys))
-        return try r.timeBlocks(from: today).compactMap { b in
-            guard b.localDay == today, b.removedAt == nil, b.start > now, let row = rows[b.itemId],
-                  row.item.progress.target != nil ? !row.isGoalReached : !row.isDone
-            else { return nil }
+        let shown = try r.setting(Self.timelineShownKey) != "false", dayEnd = dayBounds(today).end
+        var planned: [PlannedNotification] = [], taken: Set<UUID> = []
+        // In the order they end, as they will be decided: one +1 answers one block.
+        for b in try r.timeBlocks(from: today).sorted(by: Self.endsFirst)
+        where b.localDay == today && b.removedAt == nil && b.decidedAt == nil {
+            guard let row = rows[b.itemId] else { continue }
+            let found = try outcome(b, item: row.item, taken: taken, r)
+            if case .cover(let tick) = found { taken.insert(tick) }
+            guard b.end > now, row.item.progress.target != nil ? !row.isGoalReached : !row.isDone else { continue }
             var title = row.item.title
             if let stepId = b.stepId {
                 // A step's block: only while the step is open; titled as on the timeline.
-                guard let step = steps[b.itemId]?.open.first(where: { $0.id == stepId }) else { return nil }
+                guard let step = steps[b.itemId]?.open.first(where: { $0.id == stepId }) else { continue }
                 title = "\(row.item.title) - \(step.step.title)"
             }
-            return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
-                                       content: .blockStarts(itemId: b.itemId, title: title, until: b.end))
-        } + slotQuestions(r, now: now, today: today, rows: rows) + plannedAlerts(r, now: now, today: today)
+            if b.start > now, shown || b.origin == .hand {
+                planned.append(PlannedNotification(
+                    id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
+                    content: .blockStarts(itemId: b.itemId, title: title, until: b.end)))
+            }
+            if shown, case .open = found, b.end < dayEnd {
+                planned.append(PlannedNotification(
+                    id: NotificationPlanner.idPrefix + "ask." + b.id.uuidString, fireAt: b.end,
+                    content: .blockAsks(blockId: b.id, itemId: b.itemId, title: title,
+                                        isGoal: row.item.progress.target != nil)))
+            }
+        }
+        return try planned + plannedAlerts(r, now: now, today: today)
     }
 
     /// Blocks planned on a later day (SPEC "Other days", step 2) alert ahead, within the
@@ -709,21 +658,6 @@ extension Clew {
                   waiting[b.itemId] == b.localDay, let item = try r.item(id: b.itemId) else { return nil }
             return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
                                        content: .blockStarts(itemId: b.itemId, title: item.title, until: b.end))
-        }
-    }
-
-    /// "Done with Write intro?" at the end of each of today's slot blocks still waiting,
-    /// while the timeline shows and the task still needs something.
-    private func slotQuestions(_ r: any StoreReader, now: Date, today: LocalDay,
-                               rows: [UUID: TodayRow]) throws -> [PlannedNotification] {
-        guard try r.setting(Self.timelineShownKey) != "false" else { return [] }
-        return try r.timeBlocks(from: today).compactMap { b in
-            guard b.localDay == today, b.origin == .slot, b.removedAt == nil, b.decidedAt == nil, b.end > now,
-                  let row = rows[b.itemId], row.item.progress.target != nil ? !row.isGoalReached : !row.isDone
-            else { return nil }
-            return PlannedNotification(id: NotificationPlanner.idPrefix + "ask." + b.id.uuidString, fireAt: b.end,
-                                       content: .slotAsks(blockId: b.id, itemId: b.itemId, title: row.item.title,
-                                                          isGoal: row.item.progress.target != nil))
         }
     }
 
@@ -744,24 +678,8 @@ extension Clew {
         return b
     }
 
-    /// A step block's tick is undone (Not finished, a move, Remove block): the step is
-    /// unticked, and its task too if it is done (SPEC 2026-11-21). False if it had none
-    /// standing.
-    @discardableResult
-    private func untickStepOfBlock(_ b: TimeBlock, now: Date, _ w: any StoreWriter) throws -> Bool {
-        guard let stepId = b.stepId, try Self.stands(b.stepTickId, taskId: b.itemId, w),
-              let step = try w.step(id: stepId) else { return false }
-        try Self.untick(step, today: b.localDay, at: now, w)
-        return true
-    }
-
-    private func liveTick(of b: TimeBlock, _ r: any StoreReader) throws -> CheckIn? {
-        guard let id = b.tickId, let tick = try r.checkIn(id: id), !tick.isVoided else { return nil }
-        return tick
-    }
-
-    /// A new start or length (a move, or either edge dragged): its tick is undone and it
-    /// decides again (at once, if the end has passed).
+    /// A new start or length (a move, or either edge dragged): it asks again at its new end
+    /// (at once, if that has passed). No tick changes with it (SPEC 2026-12-25).
     func change(_ block: TimeBlock, start: Date, minutes: Int, today: LocalDay, now: Date,
                         _ w: any StoreWriter) throws -> TimeBlock {
         let bounds = dayBounds(block.localDay)
@@ -769,38 +687,31 @@ extension Clew {
         try Self.checkLength(minutes, start: start, bounds)
         guard start != block.start || minutes != block.minutes else { return block }
         var b = block
-        if let tick = try liveTick(of: b, w) {
+        b.start = start
+        b.minutes = minutes
+        b.updatedAt = now
+        // A recorded block is what was done that day (SPEC step 3): it keeps its tick, and
+        // is read only once a goal's next round has closed over it.
+        if let tick = try liveTick(ofRecorded: b, w) {
             guard !Self.roundClosed(over: tick, roundStart: try w.roundStarts(itemIds: [b.itemId])[b.itemId]) else {
                 throw ClewError.notAllowed
             }
-            // A recorded block keeps its tick: it is what was done that day (SPEC step 3).
-            if tick.source == .addedLater {
-                b.start = start
-                b.minutes = minutes
-                b.updatedAt = now
-                try w.save(b)
-                return b
-            }
-            try w.voidCheckIn(id: tick.id, at: now, reason: "blockMoved")
+            try w.save(b)
+            return b
         }
-        try untickStepOfBlock(b, now: now, w)
-        b.start = start
-        b.minutes = minutes
         b.decidedAt = nil
         b.tickId = nil
         b.stepTickId = nil
-        b.askedAt = nil             // a moved slot block asks again at its new end
-        b.touchedAt = now           // today's own now: Edit no longer moves it
-        b.releasedAt = nil          // placed again: the task lives on the timeline again
-        b.updatedAt = now
+        b.askedAt = nil             // its task lives on the timeline again, until it asks
+        b.touchedAt = now           // today's own now: Edit no longer moves a slot's block
+        b.releasedAt = nil          // placed again: the same for a reached goal's
         try w.save(b)
         return try decideIfEnded(b, now: now, w)
     }
 
     private func decideIfEnded(_ b: TimeBlock, now: Date, _ w: any StoreWriter) throws -> TimeBlock {
         guard b.end <= now else { return b }
-        _ = try decide(b, now: now, zone: zonesForQueries.current(), today: b.localDay,
-                       asks: try w.setting(Self.timelineShownKey) != "false", w)
+        _ = try decide(b, now: now, today: b.localDay, asks: try w.setting(Self.timelineShownKey) != "false", w)
         return try w.timeBlock(id: b.id) ?? b
     }
 
@@ -822,12 +733,6 @@ extension Clew {
         guard minutes >= blockStepMinutes, minutes % blockStepMinutes == 0, minutes <= room else {
             throw ClewError.invalidMinutes(max: max(0, room))
         }
-    }
-
-    private static func lateTicksSeen(_ r: any StoreReader) throws -> [UUID] {
-        guard let json = try r.setting(lateTicksSeenKey),
-              let ids = try? JSONDecoder().decode([String].self, from: Data(json.utf8)) else { return [] }
-        return ids.compactMap(UUID.init(uuidString:))
     }
 
     /// The quarter hour `minutes` after the day's start (where a dragged row is over the

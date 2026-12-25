@@ -5,7 +5,8 @@ AI, NOTES, STEPS, NEWTASK, EVENT = "CLEW_AI_CHECK", "CLEW_NOTES_TEST", "CLEW_STE
 MAKEUP, ARTICLES, DAYS, TRASH = "CLEW_MAKEUP_TEST", "CLEW_ARTICLES_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST"
 KEYS, LABELS, OTHERDAYS, DARUMA = "CLEW_KEYS_TEST", "CLEW_LABELS_TEST", "CLEW_OTHERDAYS_TEST", "CLEW_DARUMA_TEST"
 MOMENT, FEELING, BOARD, DATA = "CLEW_DARUMA_MOMENT_TEST", "CLEW_FEELING_TEST", "CLEW_BOARD_TEST", "CLEW_DATA_TEST"
-ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD, DATA}
+ASK = "CLEW_ASK_TEST"
+ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LABELS, OTHERDAYS, DARUMA, MOMENT, FEELING, BOARD, DATA, ASK}
 # --changed (user, 2026-12-01): which checks cover a file this branch changed. Most
 # checks drive the whole menu (RootView), so what they all share runs them all. A file
 # not named here runs them all too, and says so: add it. CI always runs them all.
@@ -32,7 +33,7 @@ COVERS = {
     "App/Clew/TrashViews.swift": {TRASH}, "App/Clew/TrashHarness.swift": {TRASH}, "App/Clew/LaterDayViews.swift": ALL,
     "App/Clew/DataTroubleView.swift": {DATA}, "App/Clew/DataHarness.swift": {DATA},
     "App/Clew/KeysHarness.swift": {KEYS}, "App/Clew/LabelsHarness.swift": {LABELS},
-    "App/Clew/OtherDaysHarness.swift": {OTHERDAYS},
+    "App/Clew/OtherDaysHarness.swift": {OTHERDAYS}, "App/Clew/AskHarness.swift": {ASK},
     # The moment and the goal's Daruma are on the list and the details (SPEC "Daruma").
     "App/Clew/DarumaViews.swift": ALL, "App/Clew/DarumaHarness.swift": {DARUMA},
     "App/Clew/DarumaMomentHarness.swift": {MOMENT},
@@ -47,9 +48,9 @@ COVERS = {
     "App/Clew/StepsHarness.swift": {STEPS}, "App/Clew/DetailView.swift": {STEPS, MAKEUP}, "App/Clew/MakeUpViews.swift": {MAKEUP},
     "App/Clew/MakeUpHarness.swift": {MAKEUP}, "App/Clew/ArticlesHarness.swift": {ARTICLES},
     # The timeline and the event page.
-    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT, OTHERDAYS},
+    "App/Clew/DayTimelineView.swift": {STEPS, NEWTASK, EVENT, OTHERDAYS, ASK},
     "App/Clew/TimelineNewTask.swift": {NEWTASK, STEPS, EVENT, OTHERDAYS},
-    "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES, OTHERDAYS},   # MiddayClock / FakeCalendar are shared
+    "App/Clew/Snapshot.swift": {NEWTASK, EVENT, STEPS, NOTES, OTHERDAYS, ASK},   # MiddayClock / FakeCalendar are shared
     "App/Clew/EventEditView.swift": {EVENT, OTHERDAYS}, "App/Clew/CalendarSource.swift": {EVENT},
     "App/Clew/TimePicker.swift": {EVENT, LABELS},
     # No check covers these (Settings panes, the live EventKit check): check by hand.

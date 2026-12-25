@@ -19,8 +19,8 @@ public enum PlannedContent: Hashable, Sendable {
     case breakEnded(title: String)
     /// A task's time block on the day timeline starts (SPEC 2026-11-10).
     case blockStarts(itemId: UUID, title: String, until: Date)
-    /// A slot block ended: "Done with Write intro?" with Done or +1 (SPEC 2026-11-10).
-    case slotAsks(blockId: UUID, itemId: UUID, title: String, isGoal: Bool)
+    /// A time block ended: "Done with Write intro?" with Done or +1 (SPEC 2026-12-25).
+    case blockAsks(blockId: UUID, itemId: UUID, title: String, isGoal: Bool)
 }
 
 /// Where clicking a notification lands (SPEC 2026-12-08).
@@ -113,8 +113,8 @@ public enum NotificationPlanner {
         return keys
     }
 
-    /// Delivered "Done?" questions to withdraw: those of slot blocks no longer asking
-    /// (answered, or their day is over). Other notifications are never touched.
+    /// Delivered "Done?" questions to withdraw: those of time blocks no longer asking
+    /// (answered, moved, or their day is over). Other notifications are never touched.
     public static func staleQuestions(delivered: [String], asking: Set<UUID>) -> [String] {
         let keep = Set(asking.map { idPrefix + "ask." + $0.uuidString })
         return delivered.filter { $0.hasPrefix(idPrefix + "ask.") && !keep.contains($0) }.sorted()
@@ -136,7 +136,7 @@ public enum NotificationPlanner {
     }
 
     /// Delivered reminders whose day is over (SPEC 2026-12-08): withdrawn at the
-    /// rollover, as a slot block's question is, so yesterday's Done can't tick today.
+    /// rollover, as a time block's question is, so yesterday's Done can't tick today.
     public static func staleReminders(delivered: [String], today: LocalDay) -> [String] {
         delivered.filter { id in reminderDay(id).map { $0 < today } ?? false }.sorted()
     }

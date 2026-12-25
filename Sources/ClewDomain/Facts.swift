@@ -150,8 +150,8 @@ public struct FocusSession: Hashable, Sendable, Identifiable, Codable {
 }
 
 /// A task placed on the day timeline (SPEC decision 2026-11-10). A definition, not a
-/// fact: it moves and resizes, and is removed with a tombstone (`removedAt`). Its end
-/// ticks the task once (`decidedAt`); see ARCHITECTURE §6 "Day timeline".
+/// fact: it moves and resizes, and is removed with a tombstone (`removedAt`). At its end it
+/// asks "Done?" and never ticks by itself (2026-12-25); see ARCHITECTURE §6 "Day timeline".
 public struct TimeBlock: Hashable, Sendable, Identifiable, Codable {
     public let id: UUID
     public let itemId: UUID
@@ -159,30 +159,33 @@ public struct TimeBlock: Hashable, Sendable, Identifiable, Codable {
     public let localDay: LocalDay
     public var start: Date
     public var minutes: Int
-    /// When it was placed: hand ticks from then on can cover it.
+    /// When it was placed: a goal's hand ticks from then on can answer it.
     public let placedAt: Date
     public var updatedAt: Date
-    /// When its end passed and it ticked or skipped; nil while it waits.
+    /// When it was answered, needed nothing at its end, or its question was over; nil
+    /// before that.
     public var decidedAt: Date?
-    /// Its own tick (`source = timeline`), if it made one.
+    /// A tick it holds: a recorded one (`addedLater`), or one it made by itself at its end
+    /// (`source = timeline`), as blocks did until 2026-12-25.
     public var tickId: UUID?
-    /// The hand tick it used instead; stays with the block.
+    /// The hand tick that answered it; stays with the block.
     public var coverId: UUID?
     public var removedAt: Date?
-    /// Placed by the task's slot, or by hand. A slot block never ticks by itself.
+    /// Placed by the task's slot, or by hand.
     public var origin: Origin
     /// When the user moved, resized or removed it by hand (a slot block is then today's
     /// own; Edit no longer moves it).
     public var touchedAt: Date?
-    /// A slot block whose end passed asks "Done?" from then until answered or the day ends.
+    /// When it began to ask "Done?": its end had passed and its task was open. Its task is
+    /// back in the list from then on, answered or not, until the block is placed again.
     public var askedAt: Date?
-    /// A goal that reached its total while placed goes back to the list: its blocks are
-    /// released and no longer hold it on the timeline.
+    /// Its task went back to the list: a goal reached its total while placed, or a task done
+    /// at its block's end was opened again. It no longer holds it on the timeline.
     public var releasedAt: Date?
-    /// A step's block (SPEC 2026-11-21): its end ticks that step of the task `itemId`,
-    /// and the task stays in the list. Never changes.
+    /// A step's block (SPEC 2026-11-21): it asks about that step of the task `itemId`, and
+    /// the task stays in the list. Never changes.
     public let stepId: UUID?
-    /// The step tick this block made, if any.
+    /// The step tick this block was answered with (or made by itself, until 2026-12-25).
     public var stepTickId: UUID?
 
     public enum Origin: String, Codable, Sendable { case hand, slot }

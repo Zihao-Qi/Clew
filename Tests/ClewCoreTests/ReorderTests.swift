@@ -68,6 +68,12 @@ import Testing
         #expect(Clew.insertNeighbours(at: 0, in: [], within: ids, excluding: x) == (nil, nil))
         // The task itself among the shown rows is skipped (it is the one coming back).
         #expect(Clew.insertNeighbours(at: 1, in: [a, x, c, d], within: ids, excluding: x) == (b, c))
+        // Its own row was counted into a gap below it (a block that asks "Done?" has its task
+        // in the list too): the gap before d is before d.
+        #expect(Clew.insertNeighbours(at: 2, in: [a, x, c, d], within: ids, excluding: x) == (b, c))
+        #expect(Clew.insertNeighbours(at: 3, in: [a, x, c, d], within: ids, excluding: x) == (c, d))
+        #expect(Clew.insertNeighbours(at: 4, in: [a, x, c, d], within: [a, b, c, d, x], excluding: x) == (d, nil))
+        #expect(Clew.insertNeighbours(at: 0, in: [x, a], within: ids, excluding: x) == (nil, a))
     }
 
     @Test func aBlockPutBackLandsInTheGapItWasDroppedIn() throws {

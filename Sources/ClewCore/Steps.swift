@@ -92,8 +92,8 @@ extension Clew {
             let plain = StepTick(id: newID(), stepId: t.stepId, taskId: taskId, localDay: t.localDay, at: t.at,
                                  source: t.source, finishedCheckInId: nil)
             try w.insert(plain)
-            // A step block whose end made that tick follows it, so it still reads ticked
-            // and Not finished, Move and Remove still untick the step (review).
+            // A step block whose end made that tick (blocks did until 2026-12-25), or was
+            // answered with it, follows it, so it still reads done (review).
             for var b in try w.timeBlocks(from: t.localDay) where b.stepTickId == t.id {
                 b.stepTickId = plain.id
                 b.updatedAt = now
@@ -191,8 +191,8 @@ extension Clew {
         }
     }
 
-    /// Inside a write: ticks an open step for `day` (a step block's end ticks for its own
-    /// day). Nil when the step is not open (done, or its task is).
+    /// Inside a write (a click on the step, and "Done?" on its block): ticks an open step for
+    /// `day`. Nil when the step is not open (done, or its task is).
     func tickStep(_ step: Step, day: LocalDay, at now: Date, zone: TimeZone, source: Source,
                   _ w: any StoreWriter) throws -> (tick: StepTick, finished: CheckIn?)? {
         // A done task shows every step done: there is no open one to tick.
