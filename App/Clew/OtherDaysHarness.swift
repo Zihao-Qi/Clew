@@ -628,6 +628,29 @@ extension Snapshot {
                     report("control: on today, a row let go over the hours is placed there",
                            model.timeline?.blocks.contains { $0.block.itemId == first } == true)
                 }
+                // A block's end that passes inside a refresh, after it decided the blocks and
+                // before it sets the timer for the next end: the block stayed as it was until
+                // something else changed (2026-12-25).
+                let end = try clew.timeline().start.addingTimeInterval(11 * 3600 + 900)       // 15:15
+                let plants = try clew.addItem(NewItem(title: "Water the plants", shape: .today)).id
+                let watering = try clew.placeOnTimeline(itemId: plants, start: end.addingTimeInterval(-900), minutes: 15).id
+                @MainActor func state() -> BlockState? { model.timeline?.blocks.first { $0.id == watering }?.state }
+                // Earlier blocks are decided first; their writes refresh again: waited out.
+                clock.by += end.timeIntervalSince(clock.now()) - 60
+                model.refresh()
+                for _ in 0..<10 {
+                    let before = model.refreshes
+                    try await Task.sleep(for: .milliseconds(700))
+                    if model.refreshes == before { break }
+                }
+                clock.by += end.timeIntervalSince(clock.now()) - 5
+                clock.perLook = 1
+                model.refresh()
+                clock.perLook = 0
+                let passedInside = state() == .pending && clock.now() > end
+                for _ in 0..<30 where state() == .pending { try await Task.sleep(for: .milliseconds(100)) }
+                report("a block whose end passes while the list refreshes ticks its task a moment later",
+                       passedInside && state() == .ticked && model.row(plants)?.isDone == true)
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("other days test failed:", error)
@@ -678,6 +701,12 @@ extension Snapshot {
 private final class OtherDaysClock: Clock, @unchecked Sendable {
     private let base = MiddayClock()
     var by: TimeInterval = 0
-    func now() -> Date { base.now().addingTimeInterval(by) }
+    /// Moves it on at each look of the main thread, so that time passes inside a refresh, and
+    /// not when something it left to the background looks (Gemini review).
+    var perLook: TimeInterval = 0
+    func now() -> Date {
+        if Thread.isMainThread { by += perLook }
+        return base.now().addingTimeInterval(by)
+    }
 }
 #endif
