@@ -252,6 +252,7 @@ public final class Backups: Sendable {
         try clearOwed(in: checking)
         quiet()
         try safetyCopy(store, today: today)
+        try Self.flush(checking)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 
@@ -272,8 +273,10 @@ public final class Backups: Sendable {
         }
         // No main file: a swap a crash stopped after moving it. What it moved stays, and
         // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
+        // An earlier restore's goes first, or nothing is moved: a log of it left there
+        // could come back beside this data (review 2026-12-26).
         let aside = URL(fileURLWithPath: databaseURL.path + ".replaced")
-        if fm.fileExists(atPath: databaseURL.path) { try? removeWhole(aside) }
+        if fm.fileExists(atPath: databaseURL.path) { try removeWhole(aside) }
         for suffix in sideFiles {
             let current = URL(fileURLWithPath: databaseURL.path + suffix)
             let replaced = URL(fileURLWithPath: aside.path + suffix)
@@ -315,7 +318,7 @@ public final class Backups: Sendable {
 
     /// Brings `entry` back when the data can't be opened, so there is no store to copy
     /// from (SPEC 12). The backup is unpacked, checked and migrated on its own first;
-    /// only then are the current files (with -wal and -shm) moved into a new folder under
+    /// only then are the current files (with those beside it) moved into a new folder under
     /// `Unopened`, never overwriting an earlier attempt's, and the backup moved in. A
     /// marker names the folder until the swap is done, so an interrupted swap is put
     /// right at the next open (`finishInterruptedRecovery`).
@@ -359,8 +362,9 @@ public final class Backups: Sendable {
         let folder = unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Self.flush(recoveringURL)
             try folder.path.write(to: recoveryMarkerURL, atomically: true, encoding: .utf8)
-            for suffix in ["", "-wal", "-shm"] {
+            for suffix in Self.sideFiles {
                 let current = URL(fileURLWithPath: databaseURL.path + suffix)
                 if fm.fileExists(atPath: current.path) {
                     try fm.moveItem(at: current, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
@@ -380,7 +384,7 @@ public final class Backups: Sendable {
     /// had begun is finished, never undone: undoing would need the kept files back, and
     /// a folder that can't be read then would leave no data at all (GPT review). The
     /// main file moves first, so with it still in place nothing had moved yet and the
-    /// candidate is dropped. Otherwise side files still in place (-wal, -shm) join the
+    /// candidate is dropped. Otherwise side files still in place join the
     /// kept ones first, never left beside the backup, and then the backup moves in. If
     /// that can't be done, this throws and nothing else is touched.
     static func finishInterruptedRecovery(databaseURL: URL) throws {
@@ -394,7 +398,7 @@ public final class Backups: Sendable {
                 try fm.removeItem(at: recovering)
                 if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
             } else {
-                for suffix in ["-wal", "-shm"] {
+                for suffix in sideFiles.dropFirst() {
                     let place = URL(fileURLWithPath: databaseURL.path + suffix)
                     if fm.fileExists(atPath: place.path) {
                         try fm.moveItem(at: place, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
@@ -425,6 +429,18 @@ public final class Backups: Sendable {
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
             return try check(readonly: false)
         }
+    }
+
+    /// Written to the disk itself before the file becomes the data: after a power cut it
+    /// could be there but empty, and SQLite takes an empty file for a new database.
+    /// (No test can cut the power.)
+    private static func flush(_ url: URL) throws {
+        let file = try FileHandle(forUpdating: url)
+        defer { try? file.close() }
+        #if canImport(Darwin)
+        if fcntl(file.fileDescriptor, F_FULLFSYNC) != -1 { return }
+        #endif
+        try file.synchronize()
     }
 
     static func isHealthyClewDatabase(_ url: URL) -> Bool {

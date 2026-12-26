@@ -429,9 +429,10 @@ extension Backups {
     }
 
     /// Removes a database file with every file SQLite keeps beside it: a journal left alone
-    /// would be played back into the next file of that name.
+    /// would be played back into the next file of that name, and one of `*.replaced` would
+    /// not be cleared by Delete for good. So the file itself goes last.
     static func removeWhole(_ url: URL) throws {
-        for path in sideFiles.map({ url.path + $0 }) where FileManager.default.fileExists(atPath: path) {
+        for path in sideFiles.reversed().map({ url.path + $0 }) where FileManager.default.fileExists(atPath: path) {
             try FileManager.default.removeItem(atPath: path)
         }
     }
