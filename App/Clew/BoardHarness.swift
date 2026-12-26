@@ -825,7 +825,7 @@ extension Snapshot {
                            && has("boardCellCounts:\(past)") && !has("boardLine:\(past):Plan the trip"))
                 try await capture(window, "board-month-all")
                 try await show(.tasks)
-                let postLine = DebugFrames.frames["boardLine:\(past):Post the letter"]
+                let postLine = DebugFrames.frames["boardLine:\(past):Deleted task"]   // "Post the letter", above
                 let bankLine = DebugFrames.frames["boardLine:\(past):Call the bank"]
                 report("Tasks: the ring alone, each task, done first",
                        has("boardCellRing:\(past)") && !has("boardCellFace:\(past)") && !has("boardLine:\(past):words")
