@@ -332,7 +332,7 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         try settle(at: at(10, 5))
         let b = try #require(blocks(id).first)
         let asks = try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }
-        #expect(asks.map(\.fireAt) == [at(10, 9)])
+        #expect(asks.map(\.fireAt) == [at(10, 9)] && asks.first?.timing == .moment)
         #expect(asks.first?.content == .slotAsks(blockId: b.id, itemId: id, title: "stretch", isGoal: false))
         try clew.setBlockAlerts(false)
         #expect(try clew.plannedNotifications().filter { $0.id.hasPrefix("clew.ask.") }.isEmpty)

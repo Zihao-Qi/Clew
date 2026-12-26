@@ -96,7 +96,9 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
    while the menu is open changes its page and keeps it open.
 7. **Day summaries** (each optional): morning "6 today" at 9:00, evening "5/6 done"
    at 21:00, both changeable. Short, friendly, never a list of failures. A day
-   with no ticks gets an encouraging line instead of "0/6".
+   with no ticks gets an encouraging line instead of "0/6". Summaries and reminders
+   follow the clock where you are: 9:00 stays 9:00 after travel, once a day. Timers and
+   blocks end and start at their own moment, wherever you are (2026-12-21).
 8. **Local data.** A SQLite database (GRDB) in Application Support. One-click JSON
    export. No account. **One Clew at a time** (2026-12-08, Opus review): another copy
    started while one runs (a Homebrew one beside a local build) opens the running
@@ -264,7 +266,7 @@ stopped daily use, not adding features.
       rollover rule; not a bug). Changing the time or the choice later the same day
       sets it again for today.
     - Either way it fires at most once a day (unless its time or choice is changed
-      that day), and never for an item done today, a reached goal, or a habit not due
+      that day; also when a flight west brings its time round again, 2026-12-21), and never for an item done today, a reached goal, or a habit not due
       that day. Details show "Reminder 18:00" or "Reminder 18:00 today"; a spent
       one-day reminder shows nothing.
   - **Existing data just moves**, nothing is asked: on the first launch of this

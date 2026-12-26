@@ -4,6 +4,44 @@ import ClewDomain
 import Foundation
 import UserNotifications
 
+/// The part of the system's notification center the adapter uses, so the debug check
+/// can stand in for it (no permission, nothing shown).
+@MainActor
+protocol NotificationCenterPort: AnyObject {
+    func start(delegate: any UNUserNotificationCenterDelegate, categories: Set<UNNotificationCategory>)
+    func status() async -> UNAuthorizationStatus
+    func requestAuthorization() async -> Bool
+    /// Id → fingerprint of each pending request.
+    func pending() async -> [String: String]
+    func deliveredIds() async -> [String]
+    func add(_ request: UNNotificationRequest) async throws
+    func removePending(_ ids: [String])
+    func removeDelivered(_ ids: [String])
+}
+
+@MainActor
+final class SystemNotificationCenter: NotificationCenterPort {
+    private let center = UNUserNotificationCenter.current()
+
+    func start(delegate: any UNUserNotificationCenterDelegate, categories: Set<UNNotificationCategory>) {
+        center.delegate = delegate
+        center.setNotificationCategories(categories)
+    }
+    func status() async -> UNAuthorizationStatus { await center.notificationSettings().authorizationStatus }
+    func requestAuthorization() async -> Bool {
+        (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+    }
+    func pending() async -> [String: String] {
+        Dictionary(await center.pendingNotificationRequests().map {
+            ($0.identifier, $0.content.userInfo["fp"] as? String ?? "")
+        }, uniquingKeysWith: { a, _ in a })
+    }
+    func deliveredIds() async -> [String] { await center.deliveredNotifications().map(\.request.identifier) }
+    func add(_ request: UNNotificationRequest) async throws { try await center.add(request) }
+    func removePending(_ ids: [String]) { center.removePendingNotificationRequests(withIdentifiers: ids) }
+    func removeDelivered(_ ids: [String]) { center.removeDeliveredNotifications(withIdentifiers: ids) }
+}
+
 /// The reconciler's AppKit half (ARCHITECTURE §6). Core plans *what* should be pending;
 /// this turns the plan into localized requests, diffs it against what is actually
 /// pending, and changes only the difference. It schedules nothing on its own.
@@ -15,32 +53,36 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     /// `clicked`: the notification itself, not a button (SPEC 2026-12-08).
     enum Action: Sendable { case done(UUID, notificationId: String), open(UUID), answer(UUID), clicked(notificationId: String) }
 
-    private let center = UNUserNotificationCenter.current()
+    private let center: any NotificationCenterPort
+    private let now: () -> Date
+    private let zone: () -> TimeZone
     private let onAction: @MainActor (Action) -> Void
     private var running: Task<Void, Never>?
     private var queued: [PlannedNotification]?
 
-    init(onAction: @escaping @MainActor (Action) -> Void) {
+    init(center: any NotificationCenterPort = SystemNotificationCenter(), now: @escaping () -> Date = { Date() },
+         zone: @escaping () -> TimeZone = { TimeZone.current }, onAction: @escaping @MainActor (Action) -> Void) {
+        self.center = center
+        self.now = now
+        self.zone = zone
         self.onAction = onAction
         super.init()
-        center.delegate = self
-        center.setNotificationCategories(Self.categories)
+        center.start(delegate: self, categories: Self.categories)
     }
 
     // MARK: Permission
 
     /// Asked only when the user first turns on a summary or a reminder.
     func requestPermission() async -> Bool {
-        let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
+        switch await center.status() {
         case .authorized, .provisional: return true
-        case .notDetermined: return (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        case .notDetermined: return await center.requestAuthorization()
         default: return false
         }
     }
 
     func isDenied() async -> Bool {
-        await center.notificationSettings().authorizationStatus == .denied
+        await center.status() == .denied
     }
 
     static func openSystemSettings() {
@@ -71,34 +113,54 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     func applyNow(_ plan: [PlannedNotification]) async { await apply(plan) }
 
     func pendingIds() async -> [String] {
-        await center.pendingNotificationRequests().map(\.identifier).sorted()
+        await center.pending().keys.sorted()
     }
 
     private func apply(_ plan: [PlannedNotification]) async {
-        let status = await center.notificationSettings().authorizationStatus
+        let status = await center.status()
         guard status == .authorized || status == .provisional else { return }
 
-        var desired: [String: UNNotificationRequest] = [:]
-        for planned in plan {
-            desired[planned.id] = request(for: planned)
-        }
-        let pending = await center.pendingNotificationRequests()
-        let pendingPrints = Dictionary(
-            pending.map { ($0.identifier, $0.content.userInfo["fp"] as? String ?? "") },
-            uniquingKeysWith: { a, _ in a }
-        )
+        let pending = await center.pending()
+        let inCenter = Set(await center.deliveredIds())
+        // A reminder or summary shown today is not set again when its time comes round
+        // once more after a flight west (SPEC "Gentle reminders").
+        let remembered = Self.loadMemory()
+        var memory = remembered
+        memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone())
+        let wanted = Dictionary(plan.filter(memory.allows).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let desired = wanted.mapValues(Self.request(for:))
         let desiredPrints = desired.mapValues { $0.content.userInfo["fp"] as? String ?? "" }
-        let (remove, add) = NotificationPlanner.diff(desired: desiredPrints, pending: pendingPrints)
+        let (remove, add) = NotificationPlanner.diff(desired: desiredPrints, pending: pending)
         lastChange = (remove, add)
         if !remove.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: remove)
+            center.removePending(remove)
+            remove.forEach { memory.takenBack($0) }
         }
         for id in add {
-            if let request = desired[id] { try? await center.add(request) }
+            guard let request = desired[id], let planned = wanted[id] else { continue }
+            // One that couldn't be set is not remembered, so it is never taken for shown.
+            if (try? await center.add(request)) != nil { memory.set(planned) }
         }
+        for (id, planned) in wanted where !add.contains(id) { memory.set(planned) }
+        if memory != remembered { Self.save(memory) }
     }
 
-    private func request(for planned: PlannedNotification) -> UNNotificationRequest {
+    private static let memoryKey = "wallClockNotifications"
+
+    private static func loadMemory() -> WallClockMemory {
+        AppModel.foldDefaults.data(forKey: memoryKey)
+            .flatMap { try? JSONDecoder().decode(WallClockMemory.self, from: $0) } ?? WallClockMemory()
+    }
+
+    private static func save(_ memory: WallClockMemory) {
+        AppModel.foldDefaults.set(try? JSONEncoder().encode(memory), forKey: memoryKey)
+    }
+
+    static func request(for planned: PlannedNotification) -> UNNotificationRequest {
+        request(for: planned, macCalendar: Calendar.current.identifier)
+    }
+
+    static func request(for planned: PlannedNotification, macCalendar: Calendar.Identifier) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         var category = ""
         switch planned.content {
@@ -107,7 +169,7 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         case .evening(let done, let total):
             content.title = String(localized: "\(done)/\(total) done")
         case .eveningKindLine(let index):
-            content.title = Self.kindLines[index % Self.kindLines.count]
+            content.title = kindLines[index % kindLines.count]
         case .reminder(let itemId, let title, let canOpen):
             content.title = title
             content.sound = .default
@@ -136,13 +198,18 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
             content.userInfo["itemId"] = itemId.uuidString
         }
         content.categoryIdentifier = category
-        // The fingerprint: same time and text means nothing to change (the body too: a
-        // resized block's "until" changes only there).
-        content.userInfo["fp"] = "\(Int(planned.fireAt.timeIntervalSince1970))|\(content.title)|\(content.body)|\(category)"
-
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone.current
-        let when = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: planned.fireAt)
+        // Same trigger, text and buttons: nothing to change (the body too: a resized
+        // block's "until" changes only there).
+        content.userInfo["fp"] = planned.fingerprint(title: content.title, body: content.body, category: category)
+        var when = planned.triggerComponents
+        // Without a calendar the system reads them in the one the Mac is set to. In the
+        // Buddhist one 2026 is long past, so nothing ever fired (Gemini review): there they
+        // say that they are Gregorian. A clock time's zone still follows the Mac.
+        if macCalendar != .gregorian {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = when.timeZone ?? .autoupdatingCurrent
+            when.calendar = gregorian
+        }
         let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
         return UNNotificationRequest(identifier: planned.id, content: content, trigger: trigger)
     }
@@ -173,10 +240,10 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     /// whose day is over (SPEC 2026-12-08); questions are left alone when which blocks
     /// are asking could not be read (`asking` nil).
     func withdrawStale(keeping asking: Set<UUID>?, today: LocalDay) async {
-        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        let delivered = await center.deliveredIds()
         let stale = (asking.map { NotificationPlanner.staleQuestions(delivered: delivered, asking: $0) } ?? [])
             + NotificationPlanner.staleReminders(delivered: delivered, today: today)
-        if !stale.isEmpty { center.removeDeliveredNotifications(withIdentifiers: stale) }
+        if !stale.isEmpty { center.removeDelivered(stale) }
     }
 
     /// A reminder's buttons: Done, and Open for a link (the Later button is gone,

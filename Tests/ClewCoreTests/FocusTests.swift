@@ -183,7 +183,7 @@ private func local(_ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         try clew.startFocus(itemId: id, minutes: 25)
         var plan = try clew.plannedNotifications()
         #expect(plan.first == PlannedNotification(id: "clew.focus", fireAt: local(10, 25),
-                                                  content: .focusEnded(itemId: id, title: "write the essay")))
+                                                  content: .focusEnded(itemId: id, title: "write the essay"), timing: .moment))
         #expect(plan.contains { if case .reminder = $0.content { true } else { false } })
         try clew.pauseFocus()
         #expect(try clew.plannedNotifications().allSatisfy { $0.id != "clew.focus" })
@@ -192,7 +192,8 @@ private func local(_ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(try clew.plannedNotifications().allSatisfy { $0.id != "clew.focus" })
         try clew.startBreak()
         plan = try clew.plannedNotifications()
-        #expect(plan.first?.content == .breakEnded(title: "write the essay") && plan.first?.fireAt == local(10, 35))
+        #expect(plan.first?.content == .breakEnded(title: "write the essay") && plan.first?.fireAt == local(10, 35)
+                && plan.first?.timing == .moment)
         // Moved to Later: nothing to notify about (Gemini review).
         try clew.moveToLater(itemId: id)
         #expect(try clew.plannedNotifications().allSatisfy { $0.id != "clew.focus" })

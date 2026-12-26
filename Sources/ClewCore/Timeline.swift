@@ -696,7 +696,7 @@ extension Clew {
                 title = "\(row.item.title) - \(step.step.title)"
             }
             return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
-                                       content: .blockStarts(itemId: b.itemId, title: title, until: b.end))
+                                       content: .blockStarts(itemId: b.itemId, title: title, until: b.end), timing: .moment)
         } + slotQuestions(r, now: now, today: today, rows: rows) + plannedAlerts(r, now: now, today: today)
     }
 
@@ -710,7 +710,7 @@ extension Clew {
             guard b.localDay > today, b.localDay <= last, b.removedAt == nil, b.stepId == nil, b.start > now,
                   waiting[b.itemId] == b.localDay, let item = try r.item(id: b.itemId) else { return nil }
             return PlannedNotification(id: NotificationPlanner.idPrefix + "block." + b.id.uuidString, fireAt: b.start,
-                                       content: .blockStarts(itemId: b.itemId, title: item.title, until: b.end))
+                                       content: .blockStarts(itemId: b.itemId, title: item.title, until: b.end), timing: .moment)
         }
     }
 
@@ -725,7 +725,7 @@ extension Clew {
             else { return nil }
             return PlannedNotification(id: NotificationPlanner.idPrefix + "ask." + b.id.uuidString, fireAt: b.end,
                                        content: .slotAsks(blockId: b.id, itemId: b.itemId, title: row.item.title,
-                                                          isGoal: row.item.progress.target != nil))
+                                                          isGoal: row.item.progress.target != nil), timing: .moment)
         }
     }
 

@@ -32,9 +32,20 @@ MOMENT = "CLEW_DARUMA_MOMENT_TEST"
 FEELING = "CLEW_FEELING_TEST"
 BOARD = "CLEW_BOARD_TEST"
 DATA = "CLEW_DATA_TEST"
+NOTIFY = "CLEW_NOTIFY_TEST"
 
 M = [
     # Data safety (SPEC 12)
+    ("Notify trigger in local time", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),
+    ("Notify trigger pinned to the zone", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),
+    ("Notify shown set again", A + "NotificationsAdapter.swift", "plan.filter(memory.allows).map", "plan.map", NOTIFY),
+    ("Notify showings not worked out", A + "NotificationsAdapter.swift", "        memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone())\n", "", NOTIFY),
+    ("Notify memory not kept", A + "NotificationsAdapter.swift", "        if memory != remembered { Self.save(memory) }\n", "", NOTIFY),
+    ("Notify refused one remembered", A + "NotificationsAdapter.swift", "if (try? await center.add(request)) != nil { memory.set(planned) }", "try? await center.add(request); memory.set(planned)", NOTIFY),
+    ("Notify taken back one remembered", A + "NotificationsAdapter.swift", "            remove.forEach { memory.takenBack($0) }\n", "", NOTIFY),
+    ("Notify buttons not in the fingerprint", A + "NotificationsAdapter.swift", "body: content.body, category: category)", "body: content.body, category: \"\")", NOTIFY),
+    ("Notify calendar not named", A + "NotificationsAdapter.swift", "        if macCalendar != .gregorian {\n", "        if macCalendar != .gregorian, false {\n", NOTIFY),
+    ("Notify clock time pinned with its calendar", A + "NotificationsAdapter.swift", "when.timeZone ?? .autoupdatingCurrent\n", "when.timeZone ?? .current\n", NOTIFY),
     ("Data trouble not shown", A + "ClewApp.swift", "if let trouble = model.dataTrouble {", "if let trouble = model.dataTrouble, false {", DATA),
     ("Data recovery doesn't reopen", A + "AppModel.swift", "        tryAgain()\n        return nil\n", "        return nil\n", DATA),
     ("Data Try again does nothing", A + "AppModel.swift", "        guard clew == nil else { return }\n        reopen?()\n", "        guard clew == nil else { return }\n", DATA),

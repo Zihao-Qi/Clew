@@ -487,6 +487,22 @@ replacing one is idempotent.
   wake from sleep, and on clock or time-zone change. Timers can be late after sleep
   or App Nap, so wake and launch are what guarantee correctness; the window means
   tomorrow is already scheduled even if Clew does nothing overnight.
+- **Two timings** (`NotificationTiming`, 2026-12-21). A *moment* (focus and break end,
+  block start, "Done with X?") is scheduled as UTC components with UTC attached, so it
+  doesn't move with the zone and is right in the repeated hour of a clock change. A
+  *wall-clock* time (reminders, summaries) is scheduled as local components with no
+  zone, which the system reads in the Mac's zone. On a Mac set to another calendar
+  (Buddhist, Japanese) both name the Gregorian one: the system would read the year in the
+  Mac's own and never fire. The fingerprint is the timing, its components, the text and the
+  buttons, so travel alone replaces no reminder or summary (a block's text has its end's
+  local time).
+- **Shown once a day** (`WallClockMemory`, per device in the preferences, not in the
+  data). After a flight west a wall-clock time is ahead again, so Clew remembers what it
+  set. The system reports no delivery to an app that isn't running, so one is worked
+  out: Clew set it, didn't take it back, its time came (in the zone it was planned in or
+  the current one) or Notification Center lists it, and it is no longer pending. It is
+  not set again unless its time or its Today / Every day choice changed. One missing
+  before its time was lost: it is forgotten, and set again. Entries go after three days.
 - **Summary text is fixed when a request is scheduled**, so future evening summaries
   are pre-scheduled with a **curated zero-tick line**. On a day's first tick, that
   day's request is replaced with "k/N done", and replaced again on each later
