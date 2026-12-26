@@ -6,6 +6,8 @@ A check you weakened or rewrote: name its entries with --only (AGENTS.md).
 
 Run by itself (.github/workflows/broken-copies.yml) it names this branch's entries and
 splits them into parts, one job each: `parts=[{"script": ..., "part": "1/2"}, ...]`."""
+from __future__ import annotations   # the Mac's own Python is 3.9
+
 import json
 import pathlib
 import re
