@@ -216,6 +216,21 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
         #expect(store.state.timeBlocks[b.id]?.askedAt == at(10, 9, 40))
     }
 
+    /// Off, a set time's block is silent at its start too (SPEC 2026-11-10); one placed by
+    /// hand still alerts.
+    @Test func withTheTimelineOffASetTimeDoesNotAlertAtItsStart() throws {
+        let id = try habit()
+        let call = try clew.addItem(NewItem(title: "call", shape: .today)).id
+        try settle(at: at(10, 5))
+        let bySlot = try #require(blocks(id).first), byHand = try clew.placeOnTimeline(itemId: call, start: at(10, 10))
+        func starts() throws -> Set<String> {
+            Set(try clew.plannedNotifications().map(\.id).filter { $0.hasPrefix("clew.block.") })
+        }
+        #expect(try starts() == ["clew.block.\(bySlot.id.uuidString)", "clew.block.\(byHand.id.uuidString)"])
+        try clew.setTimelineShown(false)
+        #expect(try starts() == ["clew.block.\(byHand.id.uuidString)"])
+    }
+
     @Test func directChangesAreForTodayOnly() throws {
         let id = try habit()
         try settle(at: at(10, 5))

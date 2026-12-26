@@ -450,6 +450,8 @@ M = [
      '        guard !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }\n        newTask =', '        guard !isEarlierDay, !isOnBlockOrBox(point, width: width, labelWidth: labelWidth) else { return }\n        newTask =', OTHERDAYS),
     ('Earlier day: a row let go there is not recorded', A + "TodayListView.swift",
      'model.record(landing.itemId, at: start, minutes: landing.minutes)     // step 3', '_ = start', OTHERDAYS),
+    ("Timeline: an end during a refresh is missed", A + "AppModel.swift",
+     "[$0.block.start, $0.block.end] }.filter { $0 > since }", "[$0.block.start, $0.block.end] }.filter { $0 > now }", OTHERDAYS),
     ('Earlier day: a row let go there is placed on today', A + "TodayListView.swift",
      'let start = landing.start, model.showsEarlierDay {', 'let start = landing.start, false {', OTHERDAYS),
     ('Earlier day: its name box makes a today task', A + "TimelineNewTask.swift",

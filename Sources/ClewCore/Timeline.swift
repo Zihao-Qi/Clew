@@ -683,8 +683,10 @@ extension Clew {
         guard try r.setting(Self.blockAlertsKey) != "false" else { return [] }
         let rows = Dictionary(uniqueKeysWithValues: try todayList(r, on: today).rows.map { ($0.id, $0) })
         let steps = try Self.taskSteps(r, taskIds: Array(rows.keys))
+        // While the timeline is off, a set time neither alerts nor asks (SPEC 2026-11-10).
+        let shown = try r.setting(Self.timelineShownKey) != "false"
         return try r.timeBlocks(from: today).compactMap { b in
-            guard b.localDay == today, b.removedAt == nil, b.start > now, let row = rows[b.itemId],
+            guard b.localDay == today, b.removedAt == nil, b.start > now, shown || b.origin == .hand, let row = rows[b.itemId],
                   row.item.progress.target != nil ? !row.isGoalReached : !row.isDone
             else { return nil }
             var title = row.item.title

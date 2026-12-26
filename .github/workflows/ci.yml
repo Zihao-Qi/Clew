@@ -1,11 +1,12 @@
 # ARCHITECTURE §15: Domain and Core on Linux; one macOS job builds the app per pull
 # request (macOS minutes cost 10x on private repos).
 name: CI
-# A change to Markdown alone (SPEC, docs, READMEs) builds and tests nothing, so it
-# skips CI. main has no required checks, so a skipped run never blocks a merge.
+# A change to Markdown alone (SPEC, docs, READMEs) builds and tests nothing, so its jobs
+# are skipped. main requires these jobs: a job skipped by its `if` counts as passed, but a
+# workflow skipped by paths-ignore never reports and blocks the merge. So a pull request
+# always starts CI, and `changes` decides.
 on:
   pull_request:
-    paths-ignore: ['**.md']
   push:
     branches: [main]
     paths-ignore: ['**.md']
@@ -14,7 +15,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # Says false only when every changed file was read (GitHub lists at most 3,000) and
+      # each is Markdown, a rename's old path too. Anything else, a failure included, runs
+      # every job.
+      - name: Does anything but Markdown change?
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          code=true
+          if [[ -n "$PR" ]] && (( CHANGED < 3000 )) \
+            && markdown="$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+              --jq '.[] | [.filename, .previous_filename // .filename] | all(endswith(".md"))')" \
+            && [[ "$(grep -c '^true$' <<<"$markdown")" == "$CHANGED" ]] \
+            && ! grep -qv '^true$' <<<"$markdown"; then
+            code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   linux:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     steps:
@@ -25,6 +56,8 @@ jobs:
         run: swift test --filter 'ClewDomainTests|ClewCoreTests|ClewAITests|ClewAgentTests'
 
   extension:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -43,6 +76,8 @@ jobs:
         run: bun run build
 
   macos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

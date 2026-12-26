@@ -859,9 +859,10 @@ went back to the list); exports from before read `origin` as `hand`.
 - **Wall clock:** `slotPlacement` takes `LocalDay.instant(at:)`; a time a DST change
   skipped moves to the end of the gap; cut at the day's end.
 - **Notifications:** `clew.ask.<blockId>` at a waiting slot block's end ("Done with …?",
-  Done or +1), under `blockAlerts` and only while the timeline shows. Its action answers by
-  block (`answerSlotBlock`), never for an earlier day; the app removes delivered
-  questions for blocks no longer asking (`askingBlockIds`).
+  Done or +1), under `blockAlerts` and only while the timeline shows, as its start alert (a
+  block placed by hand alerts either way). Its action answers by block
+  (`answerSlotBlock`), never for an earlier day; the app removes delivered questions for
+  blocks no longer asking (`askingBlockIds`).
 - `placedItems` leaves out released blocks; placing a reached goal is refused; a hand
   move un-releases.
 

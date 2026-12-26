@@ -1,78 +1,254 @@
+<img src="App/Clew/Assets.xcassets/AppIcon.appiconset/icon_128.png" width="96" alt="Clew's icon, a red Daruma doll">
+
 # Clew
 
-A thread through your day. Clew is a macOS menu bar app that shows today's
-list (one-off tasks, daily and weekly habits, and long goals like "10/30
-videos") so that what's left, and what's done, is always one glance away.
+**A thread through your day.** Clew is a Mac menu bar app that shows today's list, so
+what's left and what's done are always one glance away.
 
 Built for an ADHD brain: minimal text, visible progress, no streaks, no shame.
 
-Status: v1.16 (list, reminders and summaries, ratings, backups, Trash; keyboard in the
-menu; focus timer; day timeline with time slots and calendar events, and other days to look
-back or plan ahead; steps in a task; notes; History with a month of rings, goals reached and
-Daruma milestones in master calligraphy; optional AI with your ChatGPT plan; YouTube Watch
-Later, X bookmarks and articles saved from a Chrome extension, with reading progress and
-resume).
-See [SPEC.md](SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
+[Latest release](https://github.com/Zihao-Qi/Clew/releases/latest) · macOS 14 or later
 
-## Install with Homebrew
+- [Install](#install)
+- [First five minutes](#first-five-minutes)
+- [What it can do](#what-it-can-do)
+- [Chrome extension](#chrome-extension)
+- [Your data and privacy](#your-data-and-privacy)
+- [Develop](#develop)
+
+## Install
+
+You need [Homebrew](https://brew.sh).
 
 ```sh
 brew tap zihao-qi/clew https://github.com/Zihao-Qi/Clew
-brew trust zihao-qi/clew          # once: Homebrew asks before using a third-party tap
-brew install --cask clew          # later: brew upgrade --cask clew
+brew trust zihao-qi/clew      # once: Homebrew asks before using a third-party tap
+brew install --cask clew
 ```
 
-Clew is signed with its own certificate but not notarized by Apple, so macOS blocks it
-after each install or update: open **System Settings › Privacy & Security** and click
-**Open Anyway** for Clew. Your data stays on that Mac (`brew uninstall --zap` is the only
-thing that deletes it). macOS 14 or later.
+**macOS blocks Clew the first time you open it**, because it isn't notarized by Apple. To
+allow it, open **System Settings › Privacy & Security** and click **Open Anyway** next to
+Clew. You'll need to do this again after each update.
 
-**Chrome extension from a release** (no Bun or clone needed; install it on the same Mac as
-the Clew it pairs with, since it talks only to `127.0.0.1`): each release also has
-`Clew-Extension-<version>.zip`.
-Unzip it somewhere it can stay, then `chrome://extensions` › **Developer mode** › **Load
-unpacked** › the `Clew Extension` folder, and pair it in Clew › Settings › Browser. To
-update, replace the folder with the new one and click the reload arrow.
+| To | Run |
+|---|---|
+| Update | `brew update && brew upgrade --cask clew` |
+| Uninstall and keep your data | `brew uninstall --cask clew` |
+| Uninstall and **delete your data** | `brew uninstall --zap --cask clew` |
 
-**Releasing** (maintainer): bump `MARKETING_VERSION` in `project.yml` and `version` in
-`Casks/clew.rb` in one pull request; after it is merged, push the tag `v<version>`. The
-Release workflow builds, signs and publishes `Clew-<version>.zip` and
-`Clew-Extension-<version>.zip`
-(`scripts/release-build.sh` builds, signs and zips the same app locally, without publishing).
+## First five minutes
 
-## Build and run
+1. Open Clew. It has no window or Dock icon: look for a small checklist in the menu bar,
+   which becomes a progress ring once you have tasks for today. Click it, or press **⌘.** from any app.
+2. Click **Add** and choose a type:
+
+   | Type | What it's for |
+   |---|---|
+   | **Today** | Something to do once. It stays on Today until you tick it. |
+   | **Habit** | Something that repeats: daily, on chosen weekdays, or a number of times a week. |
+   | **Goal** | A total to reach, one +1 at a time, like "30 videos". |
+   | **Later** | Something for another day. You can pick the day, or leave it open. |
+
+   Goals and Later items appear under **Goals & Later**, below today's tasks.
+
+3. Click a circle to tick a task. For a goal, each click adds one.
+4. Double-click a row to see its details and history. Right-click it for more actions.
+
+### Keyboard
+
+| Keys | What they do |
+|---|---|
+| **⌘.** | Open or close the list, from any app |
+| **⌥⌘.** | Write a note, from any app |
+| **↑** **↓** | Move through the list |
+| **Space** | Tick the selected row |
+| **Return** | Open its details |
+| **→** **←** | Show or hide its steps |
+| **Delete** | Delete it (you can undo) |
+
+You can change the first two in Settings › General.
+
+## What it can do
+
+**Plan the day**
+- **Timeline:** drag tasks onto today's hours, next to your calendar events. You can also
+  plan later days, or record what you did on earlier ones.
+- **Steps and priorities:** break a task into small steps, and mark what matters most.
+- **Board:** click the calendar button in the menu to see your week or month, and drag
+  unfinished one-off tasks to today or a later day.
+
+**Get going**
+- **Next:** can't choose? With two or more tasks left today, Clew picks one to do now and
+  says why.
+- **Focus timer:** work on one task for 10, 25 or 45 minutes.
+- **Notes:** write a thought down without losing your place, and turn it into a task later.
+- **Reminders and summaries:** off until you turn them on, and a task reminds you at most
+  once a day.
+- **Alerts:** a focus timer tells you when time is up. Tasks on the timeline alert you when
+  they start, and are ticked when their time is up; a habit with a set time asks "Done?"
+  instead. You can turn timeline alerts off in Settings › Notifications.
+
+**See your progress**
+- **Reflect:** choose how today felt, and add a few words if you like.
+- **History** (in Settings): a ring for each day showing how much you got done, the goals you
+  reached, and the Daruma you earned. Daruma are Japanese dolls for keeping a goal; Clew gives
+  you one at each milestone.
+
+**Optional extras**
+- **Reading and watching lists:** your YouTube Watch Later, X bookmarks and saved articles,
+  through the [Chrome extension](#chrome-extension).
+- **AI:** suggests steps for a task and turns notes into tasks, using your own ChatGPT
+  plan. It's off until you sign in, and your list changes only when you click.
+
+## Chrome extension
+
+The extension brings your YouTube Watch Later and X bookmarks into Clew, and saves web
+pages to read later. Install it on the same Mac as Clew.
+
+1. Download `Clew-Extension-<version>.zip` from the
+   [latest release](https://github.com/Zihao-Qi/Clew/releases/latest) and unzip it
+   somewhere it can stay.
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the `Clew Extension` folder.
+4. In Clew, open **Settings › Browser** and click **Pair Chrome…**. Type the code into the
+   extension's popup.
+
+Then:
+
+- **YouTube and X:** open your Watch Later or X bookmarks page in Chrome to import it. New X
+  bookmarks you make in Chrome are added right away.
+- **Articles:** click the extension's button on any web page, then **Save to Clew**. If
+  it then offers **Track reading on** that site, click it to have Clew count how far you read
+  and reopen the page there.
+
+**To update**, put the new folder in the same place as the old one and click the reload arrow in
+`chrome://extensions`. Homebrew updates only the app, not the extension.
+
+## Your data and privacy
+
+Your data is stored on your Mac. There is no Clew account and no tracking.
+
+**Clew goes online only to:**
+- get the title of a link you paste as a new task
+- check GitHub for updates, if you turn that on or click **Check Now**
+- talk to OpenAI, if you sign in with ChatGPT: to sign you in and out, list the models you can
+  use, and make the suggestions you ask for
+
+**What a suggestion sends to OpenAI:**
+- the task and its steps, or the note, that you ask about
+- up to 20 open notes at once, only if you allow **All your open notes** in Settings › AI and
+  click **Sort with ✨**
+- what Clew remembers about how you work, which you can see and delete in Settings › AI
+- for tasks, sometimes recent activity, such as tasks you ticked, ratings and focus time
+
+The words you write in Reflect are never sent.
+
+The Chrome extension talks to Clew only within your Mac.
+
+**Backups:** Clew saves a copy of your tasks, notes and history every day. To bring one back,
+or export your data as JSON, open **Settings › Data**. Neither includes what the AI remembers
+or your AI settings.
+
+**Trash:** you can restore deleted tasks, habits, goals and notes from **Settings › Trash** for
+30 days. After that they leave the list, but Clew doesn't erase them: they stay in its database,
+backups and exports.
+
+## Develop
+
+Clew is written in Swift 6 and SwiftUI. The Chrome extension is TypeScript.
+
+You need the full Xcode app, version 26 or later, and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Apple's Command
+Line Tools alone aren't enough.
+
+### Build and install the app
+
+This script builds for Apple silicon Macs only.
 
 ```sh
-swift test                       # Domain, Core and Store tests (no app launch)
-scripts/install-local.sh --launch   # Release build to ~/Applications, signed locally
+scripts/install-local.sh --launch
 ```
 
-`install-local.sh` creates a self-signed "Clew Local Development" identity once, so
-rebuilds keep the same signature and the sandbox container. Needs XcodeGen
-(`brew install xcodegen`). After changing UI text, run a build and then
-`scripts/sync-strings.py <derived-data>` to update the String Catalog.
+It builds Clew, quits any copy that's running, installs the new one in `~/Applications` and
+opens it. **It uses your real Clew data**, not a test copy.
 
-Shortcut checks need a logged-in macOS GUI session:
+The first run also creates a signing certificate called "Clew Local Development". macOS won't
+trust it yet, so that build is signed without it. To stop macOS asking for permissions again
+after each build:
+
+1. In Keychain Access, open the certificate from the **login** keychain.
+2. Set **Trust › Code Signing** to **Always Trust**.
+3. Close the window and enter your password, which saves the change.
+4. Run the script again.
+
+### Build the extension
+
+You need [Bun](https://bun.sh). CI uses version 1.4.4; an older one may rewrite `bun.lock`.
 
 ```sh
-bash scripts/check-open-shortcut.sh     # real Carbon conflict + injected handler failure
-# After a Debug app build (optional argument: path to its executable):
-bash scripts/check-open-shortcut-ui.sh  # isolated, in-memory UI fixture; exits within 30 s
+cd Extension
+bun install
+bun run typecheck
+bun test
+bun run build
 ```
 
-The UI check uses local AppKit events, not Accessibility or global keystroke injection.
-It never opens the live database. When building alongside an installed Clew, use a
-separate `PRODUCT_BUNDLE_IDENTIFIER` for the smoke build to isolate its app container too.
+Load `Extension/dist` in Chrome, following the [steps above](#chrome-extension).
 
-## Chrome extension (v1.1)
+### Test
 
 ```sh
-cd Extension && bun install && bun test && bun run build
+swift test                      # the code in Sources, without the app
+python3 -I scripts/lint.py .    # run before each pull request
 ```
 
-Then in Chrome: `chrome://extensions` › turn on Developer mode › **Load unpacked** ›
-pick `Extension/dist`. In Clew, open Settings › Browser › **Pair Chrome…** and type
-the code into the extension's popup. Opening your Watch Later page imports it.
-The extension talks only to Clew on `127.0.0.1` (ports 39271–39275); its fixed ID is
-`jonldjbmjcdehoffcnkeobpapjkoebga` (from the manifest `key`), the only browser origin
-Clew accepts. The wire format lives in [Contract/v1](Contract/v1/README.md).
+The app has its own checks, which use test data and need a logged-in Mac. Make a Debug build
+first:
+
+```sh
+xcodegen generate
+xcodebuild -project Clew.xcodeproj -scheme Clew -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath DerivedData CODE_SIGN_IDENTITY=- build
+
+scripts/run-app-checks.sh --changed       # what your branch affects; all without --changed
+bash scripts/check-open-shortcut.sh       # a shortcut that can't be registered
+bash scripts/check-open-shortcut-ui.sh    # opening the list by shortcut, and changing it
+```
+
+If you changed any text in the app, also run `scripts/sync-strings.py DerivedData` after the
+build. [AGENTS.md](AGENTS.md) lists the other checks a pull request needs.
+
+### Find your way around
+
+| Folder | What's in it |
+|---|---|
+| `App/Clew` | The Mac app: menu, windows, settings |
+| `Sources/ClewDomain` | The basic rules, with no storage or clock |
+| `Sources/ClewCore` | Everything Clew can do; the app and extension both go through it |
+| `Sources/ClewStore` | The SQLite database and backups |
+| `Sources/ClewGateway` | The local connection to the Chrome extension |
+| `Sources/ClewAI`, `Sources/ClewAgent` | ChatGPT sign-in and AI suggestions |
+| `Extension` | The Chrome extension |
+| [`Contract/v1`](Contract/v1/README.md) | The messages the app and extension exchange |
+| `Tests`, `scripts` | Tests, checks and build scripts |
+
+Before you change code, read:
+
+- [AGENTS.md](AGENTS.md): how to work on Clew, for people and AI agents
+- [SPEC.md](SPEC.md): what every feature does, and why
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together
+- [docs/AGENT.md](docs/AGENT.md): how the AI features work
+
+### Release
+
+For the maintainer:
+
+1. In one pull request, set the new version, such as `1.19.0`, in both `project.yml`
+   (`MARKETING_VERSION`) and `Casks/clew.rb` (`version`). Also raise
+   `CURRENT_PROJECT_VERSION` in `project.yml` by one.
+2. After it's merged, push the tag `v<version>`.
+
+GitHub Actions then builds, signs and publishes the app and the extension. To try the app
+build locally without publishing, run `scripts/release-build.sh <version>`. It needs the same
+version in both files and the trusted certificate from
+[Build and install the app](#build-and-install-the-app).
