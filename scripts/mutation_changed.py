@@ -66,11 +66,15 @@ def touches(repo: pathlib.Path, path: str, old: str, changed: dict[str, set[int]
 
 
 def part(entries: list, which: str) -> list:
-    """`2/3`: the second of three parts. Every entry is in exactly one."""
+    """`2/3`: the second of three parts. Every entry is in exactly one; an empty part is an
+    error, not a success."""
     m = re.fullmatch(r"(\d+)/(\d+)", which)
     if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
         raise SystemExit(f"FAIL: --part needs something like 1/3, not {which!r}")
-    return entries[int(m.group(1)) - 1::int(m.group(2))]
+    chosen = entries[int(m.group(1)) - 1::int(m.group(2))]
+    if not chosen:
+        raise SystemExit(f"FAIL: nothing in part {which} of {len(entries)} entries")
+    return chosen
 
 
 if __name__ == "__main__":

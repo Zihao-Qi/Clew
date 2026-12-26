@@ -1735,7 +1735,7 @@ for name, path, old, new, flt in M[lo:hi]:
             failed = [l for l in out.splitlines() if "error:" in l][:2]
         else:
             crashed = "Fatal error" in out or "unexpected signal" in out
-            verdict = "KILLED" if failed or crashed else "SURVIVED"
+            verdict = "KILLED" if p.returncode != 0 and (failed or crashed) else "SURVIVED"
             if crashed and not failed:
                 failed = ["(crashed: " + next(l for l in out.splitlines() if "Fatal error" in l or "unexpected signal" in l)[:80] + ")"]
         note(name, verdict, failed)

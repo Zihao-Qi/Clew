@@ -906,7 +906,7 @@ binary = repo / "DerivedData/Build/Products/Debug/Clew.app/Contents/MacOS/Clew"
 def build() -> bool:
     result = subprocess.run(["xcodebuild", "-project", "Clew.xcodeproj", "-scheme", "Clew", "-configuration", "Debug",
                              "-derivedDataPath", "DerivedData", "build"], cwd=repo, capture_output=True, text=True)
-    return "BUILD SUCCEEDED" in result.stdout
+    return result.returncode == 0 and "BUILD SUCCEEDED" in result.stdout
 
 
 def run(check: str) -> list[str]:
@@ -931,6 +931,14 @@ def noticed(check: str, known: set[str]) -> list[str]:
         if not fails:
             break
     return fails
+
+
+def before(check: str) -> set[str]:
+    """What fails on the unbroken app: nothing if either of two runs passes, else all that
+    failed in both, so none of it counts as a kill later."""
+    first = run(check)
+    second = run(check) if first else []
+    return {*first, *second} if second else set()
 
 
 if "--patterns" in sys.argv:
@@ -976,7 +984,7 @@ try:
     if not build():
         sys.exit("FAIL: the unmutated app did not build")
     for check in sorted({m[4] for m in M if not only or only in m[0]}):
-        baseline[check] = set(noticed(check, set()))
+        baseline[check] = before(check)
         if baseline[check]:
             print(f"baseline {check}: {sorted(baseline[check])}", flush=True)
     for name, path, old, new, check in M:
