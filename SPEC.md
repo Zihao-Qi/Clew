@@ -1228,12 +1228,13 @@ stopped daily use, not adding features.
   seconds of Undo have passed.
   - **Where:** Settings › **Trash**, a pane of its own under Data.
   - **What it lists:** tasks, habits, goals and links, and notes, deleted in the last
-    **30 days** (*user*), the newest first. Not steps (a task's Undo covers them), and not
-    a collection's videos, posts and articles (their own list's sync decides those).
+    **30 days** (*user*), the newest first. Not steps (a task's Undo covers them; Empty
+    Trash clears them, below), and not a collection's videos, posts and articles (their
+    own list's sync decides those).
     Each row: an icon for its kind, its title (a note's first line), "Task · Deleted
     Dec 5" under it, **Restore**, and a small trash button (**Delete for good**, below).
-    Nothing deleted in that time: "Nothing deleted in
-    the last 30 days." The footer: "What you delete stays here for 30 days. Restore puts
+    Nothing deleted in that time: "Nothing to restore from the last 30 days." (*changed*
+    2026-12-26: "Nothing deleted" was wrong above a box that counts a step). The footer: "What you delete stays here for 30 days. Restore puts
     it back as it was."
   - **Restore** does what Undo would have: a task comes back with its reminder and its
     blocks from today on that the delete took, except a block whose time passed while
@@ -1275,10 +1276,24 @@ stopped daily use, not adding features.
     and **Empty Trash…**. Its footer: "Deletes them for good, from Clew and its backups on
     this Mac." It is Delete for good for everything at once, what left the list after 30
     days too: the same goes, stays, and can't be reached.
+    - **Steps too (*user*, 2026-12-26):** a step deleted from a task that is kept, whenever
+      that was. The list doesn't show it, so before this its name stayed for ever. The task,
+      its other steps and every step tick stay. Counted in "deleted in all", then named
+      apart: "4 listed above, 38 older ones and 5 steps"; steps only: "Steps deleted from
+      tasks you keep". The steps of a deleted task aren't counted: they go with it.
+      What else names such a step goes too: its alert, what the AI's recent activity says
+      about that task's steps, and its name in a note written during its block ("During:
+      Move house - Call the landlord" becomes "During: Move house"). A note that ends with
+      no step's name of today has an older one, maybe this step's: it becomes the task's
+      name too, unless the note is older than the step. Its task deleted while the question was open: none goes, as below.
     - **It asks first:** "Empty Trash?", then "42 things are removed from Clew and its backups
       on this Mac, 38 of them deleted more than 30 days ago. What you did still counts in
       your history, without the names. You can't undo this." (the second sentence only when
-      any was done). Buttons: **Empty Trash**, **Cancel**. With one thing in Trash it asks
+      any was done). With steps it adds "5 steps you deleted from tasks go too."; one thing and
+      steps: "“Walk” is removed from Clew and its backups on this Mac. 5 steps you deleted
+      from tasks go too. You can't undo this."; steps only:
+      "5 steps you deleted from tasks are removed from Clew and its backups on this Mac. You
+      can't undo this." Buttons: **Empty Trash**, **Cancel**. With one thing in Trash it asks
       about that one, by its name, as its trash button does: it may be one not listed.
     - **Only what was asked about, all or nothing:** deleted while the question was open, it
       stays in Trash. One restored meanwhile: none goes, and Trash says it couldn't be done
@@ -2653,7 +2668,7 @@ stopped daily use, not adding features.
   - **What a note keeps:** its text; when it was written; and the task it was written
     during (the same choice as above): which task and its title then. That title never
     changes afterwards, even if the task is renamed or deleted; only deleting the task
-    for good removes it (Trash). Notes are the person's
+    for good removes it, and clearing a step takes the step's name out of it (Trash). Notes are the person's
     data: in Clew's database, in exports (older exports without notes still import)
     and backups. Sent to AI only as Settings › AI › Notes allows (*changed* 2026-11-25,
     *user*: see "Notes to tasks"; before, never), and writing, editing, finishing or

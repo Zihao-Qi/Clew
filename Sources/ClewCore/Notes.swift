@@ -13,16 +13,21 @@ extension Clew {
         return (open, done)
     }
 
-    /// Saves a note; spaces and line breaks alone are nothing (`emptyTitle`).
+    /// Saves a note; spaces and line breaks alone are nothing (`emptyTitle`). `step`: the
+    /// step the title names after the task, when it was written during a step's block.
     @discardableResult
-    public func addNote(_ text: String, during: (itemId: UUID, title: String)? = nil) throws -> QuickNote {
+    public func addNote(_ text: String, during: (itemId: UUID, title: String)? = nil, step: UUID? = nil) throws -> QuickNote {
         guard let text = QuickNote.cleaned(text) else { throw ClewError.emptyTitle }
         let now = clockForQueries.now()
         return try storeForQueries.write { w in
-            // Its task deleted for good while the note was being typed: no name.
-            let isGone = try during.map { try w.item(id: $0.itemId)?.isErased == true } ?? false
+            // Its task deleted for good while the note was being typed: no name. Its step:
+            // only the task's.
+            var title = during?.title
+            if let during, let task = try w.item(id: during.itemId) {
+                if task.isErased { title = nil } else if let step, try w.step(id: step)?.isErased == true { title = task.title }
+            }
             let note = QuickNote(id: newID(), text: text, createdAt: now, duringItemId: during?.itemId,
-                                 duringTitle: isGone ? nil : during?.title, updatedAt: now)
+                                 duringTitle: title, updatedAt: now)
             try w.save(note)
             return note
         }

@@ -10,6 +10,8 @@ struct NoteContext: Equatable {
     let title: String
     /// " · 12 min left", " · paused", or "".
     let detail: String
+    /// The step the title names, for a step's block.
+    var stepId: UUID?
 }
 
 extension AppModel {
@@ -45,12 +47,12 @@ extension AppModel {
             return (-b.block.start.timeIntervalSinceReferenceDate, b.block.stepId == nil ? 0 : 1, listIndex, stepIndex)
         }
         guard let pick = running.min(by: { rank($0) < rank($1) }) else { return nil }
-        return NoteContext(itemId: pick.block.itemId, title: pick.title, detail: "")
+        return NoteContext(itemId: pick.block.itemId, title: pick.title, detail: "", stepId: pick.block.stepId)
     }
 
     @discardableResult
     func addNote(_ text: String, during context: NoteContext?) -> Bool {
-        run { try $0.addNote(text, during: context.map { ($0.itemId, $0.title) }) }
+        run { try $0.addNote(text, during: context.map { ($0.itemId, $0.title) }, step: context?.stepId) }
     }
 
     @discardableResult

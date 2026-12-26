@@ -17,10 +17,10 @@ private struct Box {
     var backups: Backups { Backups(databaseURL: db) }
     func backup(_ name: String) -> URL { backups.directory.appendingPathComponent(name) }
 
-    func clew(_ store: SQLiteStore) -> Clew {
-        struct C: ClewDomain.Clock { func now() -> Date { Date(timeIntervalSince1970: 1_800_000_000) } }
+    func clew(_ store: SQLiteStore, at date: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> Clew {
+        struct C: ClewDomain.Clock { let date: Date; func now() -> Date { date } }
         struct Z: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "UTC")! } }
-        return Clew(store: store, clock: C(), zones: Z())
+        return Clew(store: store, clock: C(date: date), zones: Z())
     }
 
     func open() throws -> SQLiteStore { try SQLiteStore.open(at: db, copyBeforeUpdate: nil) }
@@ -787,6 +787,107 @@ private struct Box {
         for copy in copies {
             #expect(try box.look(copy) { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM item WHERE title = '' AND deletedAt IS NOT NULL") } == 601)
         }
+    }
+
+    /// A step deleted from a task that is kept: its name goes from the data and from every
+    /// copy, also one where the step was still there; the task and its other steps stay.
+    @Test func aStepOfATaskThatIsKeptGoesFromEveryCopy() throws {
+        let box = Box()
+        let store = try box.open()
+        let clew = box.clew(store)
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let step = try clew.addStep(taskId: task, title: "Zqxstray").id
+        try clew.addStep(taskId: task, title: "Pack")
+        let gone = try clew.addItem(NewItem(title: "Zqxtitle", shape: .today)).id
+        try clew.deleteStep(id: try clew.addStep(taskId: gone, title: "Zqxtitle too").id)   // goes with its task
+        let before = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-07")))
+        try clew.deleteStep(id: step); try clew.deleteItem(itemId: gone)
+        try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
+        try box.oldBackup("clew-2026-10-01.backup", upTo: "v13-priority", task: gone)   // no steps then
+        let words = ["Zqxstray", "Zqxtitle"]
+        #expect(try box.filesHolding(words).count >= 4)
+        let trash = try clew.wholeTrash().all
+        #expect(trash.map(\.id) == [gone, step])
+        try box.backups.erase(items: [gone], notes: [], steps: [step]) { try clew.deleteForGood(trash) }
+        // Restored before the copies were cleared: cleared on its way in.
+        try box.backups.stageRestore(before, current: store, today: day("2026-11-09"), quiet: {})
+        try store.close()
+        let after = try box.open()
+        #expect(try after.read { try $0.step(id: step) }?.title == "")
+        #expect(try box.clew(after).steps(taskId: task).entries.map(\.step.title) == ["Pack"])
+        #expect(try box.backups.finishErasing(after, at: now) == 0)
+        #expect(try box.filesHolding(words) == [] && !box.backups.owesErasing)
+        let rows = try box.look(before.url.lastPathComponent) {
+            try Row.fetchAll($0, sql: "SELECT title, deletedAt IS NOT NULL AS gone FROM step WHERE taskId = ? ORDER BY title", arguments: [task.uuidString]).map { "\($0["title"] as String) \($0["gone"] as Bool)" }
+        }
+        #expect(rows == [" true", "Pack false"])
+    }
+
+    /// A note written during a step's block names the step. That goes too, also when the
+    /// step was renamed since; the note, its task and what the other notes say stay.
+    @Test func aNoteWrittenDuringAStepNamesOnlyItsTask() throws {
+        let box = Box()
+        let store = try box.open()
+        let clew = box.clew(store)
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let party = try clew.addItem(NewItem(title: "Party", shape: .today)).id
+        let stray = try clew.addStep(taskId: task, title: "Zqxolder").id
+        try clew.renameStep(id: stray, title: "Zqxstray")
+        let boxes = try clew.addStep(taskId: task, title: "Boxes").id
+        for kept in ["Pack", "Buy - Boxes"] { try clew.addStep(taskId: task, title: kept) }
+        let notes: [(task: UUID, during: String, kept: String)] = [
+            (task, "Move house - Zqxstray", "Move house"), (task, "Old house - Zqxolder", "Move house"),
+            (task, "Move house - Boxes", "Move house"), (task, "Move house - Pack", "Move house - Pack"),
+            (task, "Move house - Buy - Boxes", "Move house - Buy - Boxes"), (task, "Move house", "Move house"),
+            (task, "Old house", "Old house"), (party, "Party - Boxes", "Party - Boxes"),
+            // An hour before the steps were made: only a step's own name says it is about one.
+            (task, "Paris - hotels", "Paris - hotels"), (task, "Move house - Zqxstray", "Move house"),
+        ]
+        let earlier = box.clew(store, at: now.addingTimeInterval(-3600))
+        for (i, n) in notes.enumerated() { try (i < 8 ? clew : earlier).addNote("Note \(i)", during: (n.task, n.during)) }
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-07"))).url
+        for step in [stray, boxes] { try clew.deleteStep(id: step) }
+        let trash = try clew.wholeTrash().all
+        try box.backups.erase(items: [], notes: [], steps: trash.map(\.id)) { try clew.deleteForGood(trash) }
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(try box.filesHolding(["Zqxstray", "Zqxolder"]) == [] && !box.backups.owesErasing)
+        let sql = "SELECT text || ': ' || duringTitle FROM quickNote WHERE deletedAt IS NULL ORDER BY text"
+        let expected = notes.enumerated().map { "Note \($0.offset): \($0.element.kept)" }
+        #expect(try store.writer.read { try String.fetchAll($0, sql: sql) } == expected)
+        #expect(try box.look(backup.lastPathComponent) { try String.fetchAll($0, sql: sql) } == expected)
+        // A note still keeps during what it was written.
+        #expect(throws: (any Error).self) { try store.writer.write { try $0.execute(sql: "UPDATE quickNote SET duringTitle = 'x'") } }
+    }
+
+    /// The list of what is owed was damaged: the steps are found again in the data too.
+    @Test func aDamagedListFindsTheStepsAgain() throws {
+        let box = Box()
+        let store = try box.open()
+        let clew = box.clew(store)
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let step = try clew.addStep(taskId: task, title: "Zqxstray").id
+        try clew.deleteStep(id: step)
+        try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
+        let trash = try clew.wholeTrash().all
+        try box.backups.erase(items: [], notes: [], steps: [step]) { try clew.deleteForGood(trash) }
+        try Data("{".utf8).write(to: box.backups.owedURL)
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(try box.filesHolding(["Zqxstray"]) == [] && !box.backups.owesErasing)
+    }
+
+    /// Clew stopped before the step's name went: it is still deleted only, in every copy.
+    @Test func aStepOnlyMeantKeepsItsName() throws {
+        let box = Box()
+        let store = try box.open()
+        let clew = box.clew(store)
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let step = try clew.addStep(taskId: task, title: "Zqxstray").id
+        try clew.deleteStep(id: step)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))).url
+        try JSONEncoder().encode([Backups.Owed(items: [], notes: [], steps: [step])]).write(to: box.backups.owedURL)
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(!box.backups.owesErasing)
+        #expect(try box.look(backup.lastPathComponent) { try String.fetchAll($0, sql: "SELECT title FROM step") } == ["Zqxstray"])
     }
 
     /// The note of what is owed holds ids, never words.

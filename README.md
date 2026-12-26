@@ -151,8 +151,9 @@ or your AI settings.
 
 **Trash:** you can restore deleted tasks, habits, goals and notes from **Settings › Trash** for
 30 days. After that they leave the list, but Clew doesn't erase them by itself. To erase one,
-click the trash button beside it. To erase all of them, older ones too, click **Empty Trash**. The
-words go from Clew and from its backups on this Mac, and the days you did them still count.
+click the trash button beside it. To erase all of them, older ones too, click **Empty Trash**: it
+also clears the steps you deleted from tasks. The words go from Clew and from its backups on this
+Mac, and the days you did them still count.
 Exported files and Time Machine copies keep what they have.
 
 ## Develop

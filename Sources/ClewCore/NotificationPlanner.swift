@@ -139,6 +139,12 @@ public enum NotificationPlanner {
         return UUID(uuidString: String(parts[2]))
     }
 
+    /// The block an alert is for ("clew.block.<block>"), from its id; nil for any other.
+    public static func block(_ id: String) -> UUID? {
+        let prefix = idPrefix + "block."
+        return id.hasPrefix(prefix) ? UUID(uuidString: String(id.dropFirst(prefix.count))) : nil
+    }
+
     /// Delivered reminders whose day is over (SPEC 2026-12-08): withdrawn at the
     /// rollover, as a slot block's question is, so yesterday's Done can't tick today.
     public static func staleReminders(delivered: [String], today: LocalDay) -> [String] {

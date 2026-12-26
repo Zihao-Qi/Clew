@@ -84,15 +84,25 @@ enum TrashQuestion {
             default: String(localized: "Its name is removed from Clew and its backups on this Mac. The \(entry.daysDone) days you did it still count in your history. You can't undo this.")
             }
         case .all(let trash):
-            let count = trash.all.count, older = trash.older.count
+            let count = trash.listed.count + trash.older.count, older = trash.older.count, steps = trash.steps.count
+            guard count > 0 else {
+                return String(localized: "\(steps) steps you deleted from tasks are removed from Clew and its backups on this Mac. You can't undo this.")
+            }
+            let one = trash.listed.first ?? trash.older[0]
             let goes = switch older {
+            case _ where count == 1: String(localized: "“\(one.title)” is removed from Clew and its backups on this Mac.")
             case 0: String(localized: "\(count) things are removed from Clew and its backups on this Mac.")
             case count: String(localized: "\(count) things are removed from Clew and its backups on this Mac, all deleted more than 30 days ago.")
             default: String(localized: "\(count) things are removed from Clew and its backups on this Mac, \(older) of them deleted more than 30 days ago.")
             }
+            let too = switch steps {
+            case 0: [String]()
+            case 1: [String(localized: "A step you deleted from a task goes too.")]
+            default: [String(localized: "\(steps) steps you deleted from tasks go too.")]
+            }
             let stays = trash.all.contains { $0.daysDone > 0 }
                 ? [String(localized: "What you did still counts in your history, without the names.")] : []
-            return ([goes] + stays + [String(localized: "You can't undo this.")]).joined(separator: " ")
+            return ([goes] + too + stays + [String(localized: "You can't undo this.")]).joined(separator: " ")
         }
     }
 }
@@ -100,7 +110,7 @@ enum TrashQuestion {
 /// Settings › Trash (SPEC 2026-12-08, *user*): tasks, habits, goals and notes deleted
 /// in the last 30 days, the newest first, each with Restore, and a trash button that
 /// deletes it for good after asking (SPEC 2026-12-26). Under it, Empty Trash: all of
-/// those, and what left the list since.
+/// those, what left the list since, and the steps deleted from tasks that are kept.
 struct TrashSection: View {
     let model: AppModel
     /// Bumped by Settings when it reads the pane again.
@@ -119,7 +129,7 @@ struct TrashSection: View {
     var body: some View {
         Section {
             if trash.listed.isEmpty && failure == nil {
-                Text("Nothing deleted in the last 30 days.")
+                Text("Nothing to restore from the last 30 days.")
                     .foregroundStyle(.secondary)
                     .debugFrame("trashEmpty")
             }
@@ -188,8 +198,8 @@ struct TrashSection: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(trash.all.count) deleted in all")
-                        Text(Self.summary(trash)).font(.caption).foregroundStyle(.secondary)
-                            .debugFrame("trashWhich:\(String(localized: Self.summary(trash)))")
+                        Text(verbatim: Self.summary(trash)).font(.caption).foregroundStyle(.secondary)
+                            .debugFrame("trashWhich:\(Self.summary(trash))")
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
@@ -231,14 +241,20 @@ struct TrashSection: View {
         read()
     }
 
-    /// Which ones Empty Trash is about: those listed, and those that left the list.
-    static func summary(_ trash: TrashContents) -> LocalizedStringResource {
-        switch (trash.listed.count, trash.older.count) {
-        case (_, 0): "Listed above"
-        case (0, _): "Deleted more than 30 days ago"
-        case (let listed, 1): "\(listed) listed above and 1 older one"
-        case (let listed, let older): "\(listed) listed above and \(older) older ones"
+    /// Which ones Empty Trash is about: those listed, those that left the list, and steps.
+    static func summary(_ trash: TrashContents) -> String {
+        let listed = trash.listed.count, older = trash.older.count, steps = trash.steps.count
+        if older + steps == 0 { return String(localized: "Listed above") }
+        if listed + steps == 0 { return String(localized: "Deleted more than 30 days ago") }
+        if listed + older == 0 {
+            return steps == 1 ? String(localized: "A step deleted from a task you keep") : String(localized: "Steps deleted from tasks you keep")
         }
+        var parts: [String] = []
+        if listed > 0 { parts.append(String(localized: "\(listed) listed above")) }
+        if older > 0 { parts.append(older == 1 ? String(localized: "1 older one") : String(localized: "\(older) older ones")) }
+        if steps > 0 { parts.append(steps == 1 ? String(localized: "1 step") : String(localized: "\(steps) steps")) }
+        return parts.count == 2 ? String(localized: "\(parts[0]) and \(parts[1])")
+            : String(localized: "\(parts[0]), \(parts[1]) and \(parts[2])")
     }
 
     static func icon(_ kind: TrashEntry.Kind) -> String {
@@ -248,6 +264,7 @@ struct TrashSection: View {
         case .item(.goal): "target"
         case .item(.link): "link"
         case .note: "note.text"
+        case .step: "list.bullet"
         }
     }
 
@@ -258,6 +275,7 @@ struct TrashSection: View {
         case .item(.goal): "Goal"
         case .item(.link): "Link"
         case .note: "Note"
+        case .step: "Step"
         }
     }
 }

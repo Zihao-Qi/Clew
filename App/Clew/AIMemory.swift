@@ -89,10 +89,16 @@ final class MemoryBook {
         save()
     }
 
-    /// Tasks deleted for good (SPEC "Trash").
-    func forget(_ tasks: [TrashEntry]) {
-        guard !tasks.isEmpty else { return }
-        for task in tasks { activity.forget(item: task.id, title: task.title) }
+    /// Tasks and steps deleted for good (SPEC "Trash"); no event names a note.
+    func forget(_ deleted: [TrashEntry]) {
+        guard deleted.contains(where: { $0.kind != .note }) else { return }
+        for entry in deleted {
+            switch entry.kind {
+            case .item: activity.forget(item: entry.id, title: entry.title)
+            case .step(let task): activity.forget(stepOf: task, title: entry.title)
+            case .note: break
+            }
+        }
         save()
     }
 

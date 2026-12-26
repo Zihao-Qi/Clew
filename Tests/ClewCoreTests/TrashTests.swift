@@ -250,4 +250,84 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         }
         #expect(try clew.wholeTrash().all.count == 4)
     }
+
+    // MARK: Steps deleted from tasks that are kept
+
+    @Test func emptyTrashCountsStepsDeletedFromTasksThatAreKept() throws {
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let gone = try clew.addItem(NewItem(title: "Old plan", shape: .today)).id
+        let call = try clew.addStep(taskId: task, title: "Call the landlord").id
+        let boxes = try clew.addStep(taskId: task, title: "Buy boxes").id
+        try clew.addStep(taskId: task, title: "Pack")
+        let itsOwn = try clew.addStep(taskId: gone, title: "Its own").id
+        try clew.deleteStep(id: call)
+        clock.set(at(1, 10)); try clew.deleteStep(id: boxes)
+        try clew.deleteStep(id: itsOwn); try clew.deleteItem(itemId: gone)
+        clock.set(at(20, 9, month: 12))   // a step has no 30 days: the list never showed it
+        let trash = try clew.wholeTrash()
+        #expect(trash.steps.map(\.id) == [boxes, call] && trash.steps.map(\.title) == ["Buy boxes", "Call the landlord"])
+        #expect(trash.steps.allSatisfy { $0.kind == .step(of: task) })
+        #expect(trash.older.map(\.id) == [gone] && trash.listed.isEmpty)   // its own step goes with it
+        #expect(Set(trash.all.map(\.id)) == [boxes, call, gone])
+        #expect(try clew.trash().isEmpty)
+    }
+
+    @Test func emptyingItClearsStepsAndKeepsTheirTask() throws {
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let call = try clew.addStep(taskId: task, title: "Call the landlord").id
+        let boxes = try clew.addStep(taskId: task, title: "Buy boxes").id
+        try clew.addStep(taskId: task, title: "Pack")
+        try clew.tickStep(id: call)
+        try clew.deleteStep(id: call); try clew.deleteStep(id: boxes)
+        let facts = try store.read { try $0.allRecords() }
+        let asked = try clew.wholeTrash().all
+        // One brought back by its Undo while the question was open: none goes.
+        try clew.undeleteStep(id: boxes)
+        for order in [asked, asked.reversed()] {
+            #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(order) }
+        }
+        #expect(try store.read { try $0.step(id: call) }?.title == "Call the landlord")
+        clock.set(at(1, 11)); try clew.deleteStep(id: boxes)
+        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(asked) }   // deleted again since
+        // Their task deleted meanwhile: they go with it now.
+        let kept = try clew.wholeTrash().all
+        try clew.deleteItem(itemId: task)
+        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(kept) }
+        #expect(try store.read { try $0.step(id: call) }?.title == "Call the landlord")
+        try clew.undeleteItem(itemId: task)
+        try clew.deleteForGood(try clew.wholeTrash().all)
+        #expect(try clew.wholeTrash().all.isEmpty)
+        for id in [call, boxes] {
+            #expect(try store.read { try $0.step(id: id) }?.title == "")
+            #expect(throws: ClewError.notAllowed) { try clew.undeleteStep(id: id) }
+        }
+        #expect(try clew.item(id: task)?.title == "Move house")
+        #expect(try clew.steps(taskId: task).entries.map(\.step.title) == ["Pack"])
+        #expect(try store.read { try $0.allRecords() }.stepTicks == facts.stepTicks && !facts.stepTicks.isEmpty)
+    }
+
+    /// A step's block names it in a note written then and in its alert.
+    @Test func whatElseNamesAStepIsFound() throws {
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let call = try clew.addStep(taskId: task, title: "Call the landlord").id
+        let pack = try clew.addStep(taskId: task, title: "Pack").id
+        let its = try clew.placeStepOnTimeline(stepId: call, start: at(1, 10)).id
+        let other = try clew.placeStepOnTimeline(stepId: pack, start: at(1, 11)).id
+        let own = try clew.placeOnTimeline(itemId: task, start: at(1, 12)).id
+        let note = try clew.addNote("Ask about the deposit", during: (task, "Move house - Call the landlord")).id
+        try clew.deleteStep(id: call)
+        #expect(try !clew.isDeletedForGood(task, block: its))   // deleted only: its alert may stay
+        try clew.deleteForGood(try clew.wholeTrash().all)
+        #expect(try clew.isDeletedForGood(task, block: its))
+        for block in [other, own, UUID()] { #expect(try !clew.isDeletedForGood(task, block: block)) }
+        #expect(try !clew.isDeletedForGood(task))
+        let kept = try #require(try store.read { try $0.quickNote(id: note) })
+        #expect(kept.duringTitle == "Move house" && kept.duringItemId == task && kept.text == "Ask about the deposit")
+        // One being typed since before writes the name back no more; another step's stays.
+        #expect(try clew.addNote("Keys", during: (task, "Move house - Call the landlord"), step: call).duringTitle == "Move house")
+        #expect(try clew.addNote("Tape", during: (task, "Move house - Pack"), step: pack).duringTitle == "Move house - Pack")
+        // The block is in the alert's id; other alerts have none.
+        #expect(NotificationPlanner.block("clew.block.\(its.uuidString)") == its)
+        for id in ["clew.ask.\(its.uuidString)", "clew.focus", "clew.block.x", its.uuidString] { #expect(NotificationPlanner.block(id) == nil) }
+    }
 }

@@ -644,7 +644,7 @@ final class AppModel {
         Task {
             await notifications.withdrawStale(keeping: asking, today: today)
             // Asked at every refresh, so a quit right after Delete for good leaves none.
-            await notifications.withdraw { id in (try? clew.isDeletedForGood(id)) == true }
+            await notifications.withdraw { id, block in (try? clew.isDeletedForGood(id, block: block)) == true }
         }
         guard let plan = try? clew.plannedNotifications() else { return }
         notifications.reconcile(plan)
@@ -1804,12 +1804,19 @@ final class AppModel {
     /// can't, none. Why it failed, if it did.
     func deleteForGood(_ entries: [TrashEntry]) -> String? {
         guard let clew else { return String(localized: "That didn't save. Try again.") }
-        let notes = entries.filter { $0.kind == .note }, tasks = entries.filter { $0.kind != .note }
+        var items: [UUID] = [], notes: [UUID] = [], steps: [UUID] = []
+        for entry in entries {
+            switch entry.kind {
+            case .item: items.append(entry.id)
+            case .note: notes.append(entry.id)
+            case .step: steps.append(entry.id)
+            }
+        }
         // Even if this fails: what is still in Trash then goes from the list.
         defer { if backups?.owesErasing == true { finishErasing() } }
         func delete() throws {
             // The AI's record first: a quit in between must not leave the names there.
-            ai?.memory.forget(tasks)
+            ai?.memory.forget(entries)
             try clew.deleteForGood(entries)
         }
         do {
@@ -1817,7 +1824,7 @@ final class AppModel {
             guard try Set(entries).isSubset(of: clew.wholeTrash().all) else { throw ClewError.notAllowed }
             // Written down before, so a quit right after can't leave the copies as they are.
             if let backups {
-                try backups.erase(items: tasks.map(\.id), notes: notes.map(\.id), delete)
+                try backups.erase(items: items, notes: notes, steps: steps, delete)
             } else {
                 try delete()
             }
@@ -1827,8 +1834,8 @@ final class AppModel {
             return String(localized: "That didn't save. Try again.")
         }
         // An Undo still on screen has nothing left to bring back.
-        if let id = lastDeleted?.id, tasks.contains(where: { $0.id == id }) { lastDeleted = nil }
-        if let id = lastDeletedNote, notes.contains(where: { $0.id == id }) { lastDeletedNote = nil }
+        if let id = lastDeleted?.id, items.contains(id) || steps.contains(id) { lastDeleted = nil }
+        if let id = lastDeletedNote, notes.contains(id) { lastDeletedNote = nil }
         refresh()   // takes down the alerts that name them too
         return nil
     }

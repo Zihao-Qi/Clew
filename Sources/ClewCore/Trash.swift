@@ -9,6 +9,9 @@ public struct TrashEntry: Hashable, Sendable, Identifiable {
     public enum Kind: Hashable, Sendable {
         case item(ItemKind)
         case note
+        /// A step deleted from a task that is kept. The list doesn't show it (the task's
+        /// Undo covers it); Empty Trash clears it.
+        case step(of: UUID)
     }
 
     public let id: UUID
@@ -34,11 +37,14 @@ public struct TrashContents: Equatable, Sendable {
     public let listed: [TrashEntry]
     /// Deleted before that, the newest first.
     public let older: [TrashEntry]
-    public var all: [TrashEntry] { listed + older }
+    /// Steps deleted from tasks that are kept, whenever that was, the newest first.
+    public let steps: [TrashEntry]
+    public var all: [TrashEntry] { listed + older + steps }
 
-    public init(listed: [TrashEntry], older: [TrashEntry]) {
+    public init(listed: [TrashEntry], older: [TrashEntry], steps: [TrashEntry] = []) {
         self.listed = listed
         self.older = older
+        self.steps = steps
     }
 }
 
@@ -49,8 +55,9 @@ extension Clew {
     /// Tasks, habits, goals and notes deleted in the last 30 days, the newest first.
     public func trash() throws -> [TrashEntry] { try wholeTrash().listed }
 
-    /// Every task, habit, goal and note deleted and not yet for good. Not a collection's
-    /// videos and posts: their own list's sync decides those.
+    /// Every task, habit, goal, note and step deleted and not yet for good. Not a
+    /// collection's videos and posts: their own list's sync decides those. The steps of a
+    /// deleted task aren't named apart: they go with it.
     public func wholeTrash() throws -> TrashContents {
         let since = clockForQueries.now().addingTimeInterval(-Double(Self.trashDays) * 86_400)
         return try storeForQueries.read { r in
@@ -65,8 +72,16 @@ extension Clew {
                 note.deletedAt.map { TrashEntry(id: note.id, kind: .note, title: Self.trashTitle(note.text), deletedAt: $0,
                                                 daysDone: 0) }
             }
-            let all = (items + notes).sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
-            return TrashContents(listed: all.filter { $0.deletedAt >= since }, older: all.filter { $0.deletedAt < since })
+            let steps = try r.deletedSteps().compactMap { step in
+                step.deletedAt.map { TrashEntry(id: step.id, kind: .step(of: step.taskId), title: step.title, deletedAt: $0,
+                                                daysDone: 0) }
+            }
+            func newestFirst(_ entries: [TrashEntry]) -> [TrashEntry] {
+                entries.sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
+            }
+            let all = newestFirst(items + notes)
+            return TrashContents(listed: all.filter { $0.deletedAt >= since }, older: all.filter { $0.deletedAt < since },
+                                 steps: newestFirst(steps))
         }
     }
 
@@ -75,12 +90,18 @@ extension Clew {
         switch entry.kind {
         case .item: try undeleteItem(itemId: entry.id)
         case .note: try undeleteNote(id: entry.id)
+        case .step: try undeleteStep(id: entry.id)
         }
     }
 
-    /// Whether an item was deleted for good: its row is there, with no name.
-    public func isDeletedForGood(_ id: UUID) throws -> Bool {
-        try storeForQueries.read { try $0.item(id: id) }?.isErased == true
+    /// Whether an item was deleted for good: its row is there, with no name. With `block`,
+    /// also whether that block's step was: a step's alert names it after the task.
+    public func isDeletedForGood(_ id: UUID, block: UUID? = nil) throws -> Bool {
+        try storeForQueries.read { r in
+            if try r.item(id: id)?.isErased == true { return true }
+            guard let block, let step = try r.timeBlock(id: block)?.stepId else { return false }
+            return try r.step(id: step)?.isErased == true
+        }
     }
 
     /// Delete for good, one thing or all of Trash (SPEC 2026-12-26): the words go; the
@@ -91,7 +112,7 @@ extension Clew {
     public func deleteForGood(_ entries: [TrashEntry]) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
-            var items: [UUID] = [], notes: [UUID] = []
+            var items: [UUID] = [], notes: [UUID] = [], steps: [UUID] = []
             for entry in entries {
                 switch entry.kind {
                 case .item:
@@ -105,9 +126,15 @@ extension Clew {
                         throw ClewError.notAllowed
                     }
                     notes.append(entry.id)
+                case .step:
+                    guard let step = try w.step(id: entry.id), step.deletedAt == entry.deletedAt, !step.title.isEmpty,
+                          let task = try w.item(id: step.taskId), task.deletedAt == nil else {
+                        throw ClewError.notAllowed
+                    }
+                    steps.append(entry.id)
                 }
             }
-            try w.erase(items: items, notes: notes, at: now)
+            try w.erase(items: items, notes: notes, steps: steps, at: now)
         }
     }
 

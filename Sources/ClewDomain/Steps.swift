@@ -14,6 +14,9 @@ public struct Step: Hashable, Sendable, Identifiable, Codable {
     public var updatedAt: Date
     public var deletedAt: Date?
 
+    /// Deleted for good (SPEC "Trash"): only its place in its task and its ticks are left.
+    public var isErased: Bool { deletedAt != nil && title.isEmpty }
+
     public init(id: UUID, taskId: UUID, title: String, sortKey: Double, createdAt: Date, updatedAt: Date,
                 deletedAt: Date? = nil) {
         self.id = id

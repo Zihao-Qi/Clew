@@ -529,8 +529,15 @@ private struct Access: StoreWriter {
                          arguments: [since]).map(Self.item)
     }
 
-    func erase(items: [UUID], notes: [UUID], at: Date) throws {
-        let erasure = Erasure(items: items, notes: notes)
+    func deletedSteps() throws -> [Step] {
+        try Row.fetchAll(db, sql: """
+            SELECT step.* FROM step JOIN item ON item.id = step.taskId
+            WHERE step.deletedAt IS NOT NULL AND step.title <> '' AND item.deletedAt IS NULL
+            """).map(Self.step)
+    }
+
+    func erase(items: [UUID], notes: [UUID], steps: [UUID], at: Date) throws {
+        let erasure = Erasure(items: items, notes: notes, steps: steps)
         try erasure.clear(db, at: at)
         guard try erasure.isCleared(db) else { throw BackupError.damaged }   // rolls back
     }
