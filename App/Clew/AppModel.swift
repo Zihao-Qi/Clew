@@ -1778,6 +1778,12 @@ final class AppModel {
         return try? clew.trash()
     }
 
+    /// With what left the list after 30 days, for Empty Trash (SPEC 2026-12-26).
+    func wholeTrash() -> TrashContents? {
+        guard let clew else { return nil }
+        return try? clew.wholeTrash()
+    }
+
     /// Restore in Trash: as Undo would. Why it failed, if it did, for Trash to show; the
     /// menu's notice is left alone (Gemini review).
     func restore(_ entry: TrashEntry) -> String? {
@@ -1793,24 +1799,25 @@ final class AppModel {
         }
     }
 
-    /// Delete for good in Trash (SPEC 2026-12-26): the words go from the data now, and from
-    /// the copies Clew keeps in the background. Why it failed, if it did.
-    func deleteForGood(_ entry: TrashEntry) -> String? {
+    /// Delete for good in Trash, one thing or all (SPEC 2026-12-26): the words go from the
+    /// data now, and from the copies Clew keeps in the background. All of them or, if one
+    /// can't, none. Why it failed, if it did.
+    func deleteForGood(_ entries: [TrashEntry]) -> String? {
         guard let clew else { return String(localized: "That didn't save. Try again.") }
-        let isNote = entry.kind == .note
+        let notes = entries.filter { $0.kind == .note }, tasks = entries.filter { $0.kind != .note }
         // Even if this fails: what is still in Trash then goes from the list.
         defer { if backups?.owesErasing == true { finishErasing() } }
         func delete() throws {
-            // The AI's record first: a quit in between must not leave the name there.
-            if !isNote { ai?.memory.forget(item: entry.id, title: entry.title) }
-            try clew.deleteForGood(entry)
+            // The AI's record first: a quit in between must not leave the names there.
+            ai?.memory.forget(tasks)
+            try clew.deleteForGood(entries)
         }
         do {
             // Refused when it isn't what Trash showed, before anything goes or is written down.
-            guard try clew.trash().contains(entry) else { throw ClewError.notAllowed }
+            guard try Set(entries).isSubset(of: clew.wholeTrash().all) else { throw ClewError.notAllowed }
             // Written down before, so a quit right after can't leave the copies as they are.
             if let backups {
-                try backups.erase(items: isNote ? [] : [entry.id], notes: isNote ? [entry.id] : [], delete)
+                try backups.erase(items: tasks.map(\.id), notes: notes.map(\.id), delete)
             } else {
                 try delete()
             }
@@ -1820,9 +1827,9 @@ final class AppModel {
             return String(localized: "That didn't save. Try again.")
         }
         // An Undo still on screen has nothing left to bring back.
-        if lastDeleted?.id == entry.id { lastDeleted = nil }
-        if lastDeletedNote == entry.id { lastDeletedNote = nil }
-        refresh()   // takes down the alerts that name it too
+        if let id = lastDeleted?.id, tasks.contains(where: { $0.id == id }) { lastDeleted = nil }
+        if let id = lastDeletedNote, notes.contains(where: { $0.id == id }) { lastDeletedNote = nil }
+        refresh()   // takes down the alerts that name them too
         return nil
     }
 

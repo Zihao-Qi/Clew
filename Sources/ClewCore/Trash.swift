@@ -17,29 +17,56 @@ public struct TrashEntry: Hashable, Sendable, Identifiable {
     public let deletedAt: Date
     /// The days it was done, which still count after Delete for good (a note: 0).
     public let daysDone: Int
+
+    public init(id: UUID, kind: Kind, title: String, deletedAt: Date, daysDone: Int) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.deletedAt = deletedAt
+        self.daysDone = daysDone
+    }
+}
+
+/// All of Trash, read at one moment. Clew never erases by itself, so what left the list
+/// after 30 days is still there until Empty Trash (SPEC 2026-12-26).
+public struct TrashContents: Equatable, Sendable {
+    /// Deleted in the last 30 days: what the list shows, the newest first.
+    public let listed: [TrashEntry]
+    /// Deleted before that, the newest first.
+    public let older: [TrashEntry]
+    public var all: [TrashEntry] { listed + older }
+
+    public init(listed: [TrashEntry], older: [TrashEntry]) {
+        self.listed = listed
+        self.older = older
+    }
 }
 
 extension Clew {
     /// How long Trash lists something after it was deleted (*user*, 2026-12-08).
     public static let trashDays = 30
 
-    /// Tasks, habits, goals and notes deleted in the last 30 days, the newest first. Not
-    /// a collection's videos and posts: their own list's sync decides those.
-    public func trash() throws -> [TrashEntry] {
+    /// Tasks, habits, goals and notes deleted in the last 30 days, the newest first.
+    public func trash() throws -> [TrashEntry] { try wholeTrash().listed }
+
+    /// Every task, habit, goal and note deleted and not yet for good. Not a collection's
+    /// videos and posts: their own list's sync decides those.
+    public func wholeTrash() throws -> TrashContents {
         let since = clockForQueries.now().addingTimeInterval(-Double(Self.trashDays) * 86_400)
         return try storeForQueries.read { r in
-            let deleted = try r.deletedItems(since: since).filter { !Self.isCollectionItem($0) && !$0.isErased }
+            let deleted = try r.deletedItems(since: .distantPast).filter { !Self.isCollectionItem($0) && !$0.isErased }
             let days = Dictionary(grouping: try r.checkIns(itemIds: deleted.map(\.id), from: LocalDay(year: 1, month: 1, day: 1)!),
                                   by: \.itemId).mapValues { Set($0.map(\.localDay)).count }
             let items = deleted.compactMap { item in
                 item.deletedAt.map { TrashEntry(id: item.id, kind: .item(item.kind), title: item.title, deletedAt: $0,
                                                 daysDone: days[item.id] ?? 0) }
             }
-            let notes = try r.deletedQuickNotes(since: since).filter { !$0.isErased }.compactMap { note in
+            let notes = try r.deletedQuickNotes(since: .distantPast).filter { !$0.isErased }.compactMap { note in
                 note.deletedAt.map { TrashEntry(id: note.id, kind: .note, title: Self.trashTitle(note.text), deletedAt: $0,
                                                 daysDone: 0) }
             }
-            return (items + notes).sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
+            let all = (items + notes).sorted { ($0.deletedAt, $0.id.uuidString) > ($1.deletedAt, $1.id.uuidString) }
+            return TrashContents(listed: all.filter { $0.deletedAt >= since }, older: all.filter { $0.deletedAt < since })
         }
     }
 
@@ -56,26 +83,31 @@ extension Clew {
         try storeForQueries.read { try $0.item(id: id) }?.isErased == true
     }
 
-    /// Delete for good (SPEC 2026-12-26): its words go; its ticks stay and keep counting,
-    /// so no fact changes. Only something in Trash, deleted when `entry` says (restored and
-    /// deleted again since, it is not what was asked about), and there is no way back. The
-    /// copies on disk are the store's part (ARCHITECTURE §7).
-    public func deleteForGood(_ entry: TrashEntry) throws {
+    /// Delete for good, one thing or all of Trash (SPEC 2026-12-26): the words go; the
+    /// ticks stay and keep counting, so no fact changes. Only what is in Trash, deleted when
+    /// its entry says (restored and deleted again since, it is not what was asked about): if
+    /// one isn't, none goes. There is no way back. The copies on disk are the store's part
+    /// (ARCHITECTURE §7).
+    public func deleteForGood(_ entries: [TrashEntry]) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
-            switch entry.kind {
-            case .item:
-                guard let item = try w.item(id: entry.id), item.deletedAt == entry.deletedAt, !item.isErased,
-                      !Self.isCollectionItem(item) else {
-                    throw ClewError.notAllowed
+            var items: [UUID] = [], notes: [UUID] = []
+            for entry in entries {
+                switch entry.kind {
+                case .item:
+                    guard let item = try w.item(id: entry.id), item.deletedAt == entry.deletedAt, !item.isErased,
+                          !Self.isCollectionItem(item) else {
+                        throw ClewError.notAllowed
+                    }
+                    items.append(entry.id)
+                case .note:
+                    guard let note = try w.quickNote(id: entry.id), note.deletedAt == entry.deletedAt, !note.isErased else {
+                        throw ClewError.notAllowed
+                    }
+                    notes.append(entry.id)
                 }
-                try w.erase(items: [entry.id], notes: [], at: now)
-            case .note:
-                guard let note = try w.quickNote(id: entry.id), note.deletedAt == entry.deletedAt, !note.isErased else {
-                    throw ClewError.notAllowed
-                }
-                try w.erase(items: [], notes: [entry.id], at: now)
             }
+            try w.erase(items: items, notes: notes, at: now)
         }
     }
 

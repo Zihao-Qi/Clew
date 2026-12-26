@@ -1096,6 +1096,9 @@ evidence-integrity rules.
     right after it, or seen in the data). Words still in the data: it was never done, and
     the entry goes. While the list isn't empty, a Restore or a recovery clears the chosen
     backup of what is sure before it becomes the data, never of what was only meant.
+  - **Empty Trash** is the same for many: one entry in the list, one transaction, and one
+    rewrite of each copy. `Clew.wholeTrash` reads what the list shows and what left it at one
+    moment, and that is what the question and the delete are about.
   - The app runs it off the main thread, never beside a daily backup or a restore
     (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,

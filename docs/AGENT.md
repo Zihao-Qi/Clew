@@ -230,7 +230,7 @@ Settings › AI, edits any, adds their own and deletes any.
   Clew remembers which step ids came from suggestions (up to 200, cleared with the
   activity), only to notice when such a step is deleted. Unticking drops that tick's events (tick and rating) if not yet sent, and
   a new rating replaces an unsent one for the same tick. Deleting a task for good
-  (SPEC "Trash") drops the kept events that name it: an event keeps the task's id for
+  (SPEC "Trash"; Empty Trash too) drops the kept events that name it: an event keeps the task's id for
   this, never sent. They go just before the task's words do, so a quit in between can't
   leave the name there. At most the 20 newest unsent
   events are kept; older ones are dropped. The calendar and the timeline wait for the

@@ -212,7 +212,7 @@ extension Snapshot {
                 model.use(NotificationsAdapter(center: center) { _ in })
                 model.boardDelete(item)
                 guard let entry = model.trash()?.first(where: { $0.id == item }) else { return report("it is in Trash", false) }
-                let failed = model.deleteForGood(entry)
+                let failed = model.deleteForGood([entry])
                 for _ in 0..<100 where center.listed.count > 2 { try await Task.sleep(for: .milliseconds(20)) }
                 try await Task.sleep(for: .milliseconds(100))
                 report("Delete for good takes down the alerts that name the task", failed == nil && center.listed == ["clew.focus", ids[2]])

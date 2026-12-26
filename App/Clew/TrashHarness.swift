@@ -12,7 +12,8 @@ extension Snapshot {
     /// first; Restore brings a task back to Today and a note back to Notes, and takes it
     /// off the list; the pane reads again when Settings opens it. Delete for good (SPEC
     /// 2026-12-26) asks first; Cancel leaves it; then it is gone from Trash, from the AI's
-    /// record and by name from History. In-memory data, and a temporary file with a backup
+    /// record and by name from History. Empty Trash asks about all of it, what left the list
+    /// too, and leaves what was deleted since. In-memory data, and a temporary file with a backup
     /// for the copies on disk.
     /// `CLEW_TRASH_RENDER=1` also prints the real Settings pane as PNG, for a visual review.
     static func startTrashTest() {
@@ -130,7 +131,7 @@ extension Snapshot {
                     _ = model.restore(earlier)
                     try await Task.sleep(for: .milliseconds(5))
                     try clew.deleteItem(itemId: walk)
-                    let refused = model.deleteForGood(earlier)
+                    let refused = model.deleteForGood([earlier])
                     report("a question about an earlier delete is refused, and the AI's record stays",
                            refused != nil && model.trash()?.map(\.title) == ["Walk"] && ai.memory.activity.events.count == 2)
                     reads.count += 1   // as Settings coming forward
@@ -181,9 +182,121 @@ extension Snapshot {
                            item.kind = kind; item.title = ""; item.deletedAt = Date()
                            return item.shownTitle
                        } == ["Deleted task", "Deleted goal", "Deleted link"])
-                func says(_ days: Int) -> String { String(localized: TrashSection.warning(daysDone: days)) }
+                func made(_ days: Int, _ title: String = "x") -> TrashEntry {
+                    TrashEntry(id: UUID(), kind: .item(.once), title: title, deletedAt: Date(), daysDone: days)
+                }
+                func says(_ days: Int) -> String { TrashQuestion.one(made(days)).warning }
                 report("the question counts the days it was done",
                        !says(0).contains("history") && says(35).contains("The 35 days you did it still count in your history."))
+
+                // Empty Trash: "Old receipt" left the list long ago and is still there. Alone,
+                // it is asked about by name, as nothing else on screen says which one it is.
+                report("what left the list is still counted", frame("emptyTrash:1") != nil && frame("restore:\(old)") == nil
+                       && frame("trashWhich:Deleted more than 30 days ago") != nil)
+                try await press("emptyTrash:1")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                let alone = inSheet(NSTextField.self).map(\.stringValue)
+                try await answer("Cancel")
+                report("one alone is asked about by its name, listed or not (\(alone))",
+                       alone.contains("Delete “Old receipt” for good?") && model.wholeTrash()?.all.map(\.title) == ["Old receipt"])
+
+                ai.memory.record(.make(.taskTicked, at: Date(), calendar: .current, task: "Old receipt", typed: true, item: old))
+                let stamps = try clew.addItem(NewItem(title: "Buy stamps", shape: .today)).id
+                try clew.deleteItem(itemId: flights)
+                try await Task.sleep(for: .milliseconds(5))
+                try clew.deleteItem(itemId: stamps)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:3") != nil }
+                report("the row says which ones it is about", frame("trashWhich:2 listed above and 1 older one") != nil)
+                try await press("emptyTrash:3")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                let all = inSheet(NSTextField.self).map(\.stringValue), buttons = inSheet(NSButton.self)
+                report("Empty Trash asks first, and says the older one goes too (\(all))",
+                       all.contains("Empty Trash?")
+                       && all.contains("3 things are removed from Clew and its backups on this Mac, 1 of them deleted more than 30 days ago. You can't undo this.")
+                       && Set(buttons.map(\.title)) == ["Empty Trash", "Cancel"]
+                       && buttons.first { $0.title == "Empty Trash" }?.hasDestructiveAction == true)
+                try await answer("Cancel")
+                let names = ["Buy stamps", "Book flights", "Old receipt"]
+                report("Cancel leaves all of it", model.wholeTrash()?.all.map(\.title) == names)
+
+                // One restored while the question is open: none goes, and it says so. Settings
+                // reads again as the question closes: the reason must still be there.
+                let why = "trashFailure:That can't be done right now."
+                try await press("emptyTrash:3")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                try clew.undeleteItem(itemId: stamps)
+                try await answer("Empty Trash")
+                try await waitFor { frame(why) != nil }
+                var said = frame(why) != nil
+                for _ in 0..<2 {
+                    reads.count += 1
+                    try await Task.sleep(for: .milliseconds(300))
+                    said = said && frame(why) != nil
+                }
+                report("one restored meanwhile: none goes, the AI's record stays, and Trash says why",
+                       said && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
+                       && ai.memory.activity.events.count == 2)
+
+                // Deleted while the question is open, and the list behind it read again.
+                try clew.deleteItem(itemId: stamps)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:3") != nil }
+                try await press("emptyTrash:3")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                try await waitFor { frame(why) == nil }
+                report("the next question drops the reason", frame(why) == nil)
+                try clew.deleteNote(id: charger)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:4") != nil }
+                let readAgain = frame("emptyTrash:4") != nil
+                try await answer("Empty Trash")
+                report("Empty Trash clears what it asked about, and leaves what was deleted since",
+                       readAgain && model.wholeTrash()?.all.map(\.title) == ["Pack the charger"] && frame("restore:\(charger)") != nil
+                       && frame("restore:\(flights)") == nil && ai.memory.activity.events.isEmpty)
+                // The only one left, restored while the question is open: no button is left to
+                // drop the reason, so the next reading does, once the question is long closed.
+                try await press("emptyTrash:1")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                try clew.undeleteNote(id: charger)
+                try await answer("Delete for Good")
+                try await waitFor { frame(why) != nil }
+                let left = frame(why) != nil && frame("emptyTrash:1") == nil
+                try await Task.sleep(for: .milliseconds(5_100))
+                reads.count += 1
+                try await waitFor { frame(why) == nil }
+                report("with no button left, the next reading drops the reason", left && frame(why) == nil)
+                try clew.deleteNote(id: charger)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:1") != nil }
+                model.lastDeletedNote = charger   // its Undo, still on screen
+                try await press("emptyTrash:1")
+                try await answer("Delete for Good")
+                report("then there is nothing to empty, and no Undo for the note",
+                       model.wholeTrash()?.all.isEmpty == true && model.lastDeletedNote == nil
+                       && !DebugFrames.frames.keys.contains { $0.hasPrefix("emptyTrash") } && frame("trashEmpty") != nil)
+                // The Undo on screen may be for any of them. No waiting in between: it goes by
+                // itself after 6 seconds.
+                let pair = try ["Sweep", "Mop"].map { try clew.addItem(NewItem(title: $0, shape: .today)).id }
+                model.refresh()
+                try clew.deleteItem(itemId: pair[0])
+                model.boardDelete(pair[1])
+                let both = pair.compactMap { id in model.trash()?.first { $0.id == id } }
+                let undo = both.count == 2 && model.lastDeleted?.id == pair[1]
+                report("the Undo of any of them goes", undo && model.deleteForGood(both) == nil && model.lastDeleted == nil)
+
+                func trash(_ listed: Int, _ older: Int, done: Int = 0, days: Int = 0) -> TrashContents {
+                    TrashContents(listed: (0..<listed).map { _ in made(done) }, older: (0..<older).map { _ in made(days) })
+                }
+                func row(_ listed: Int, _ older: Int) -> String { String(localized: TrashSection.summary(trash(listed, older))) }
+                report("the row says which ones",
+                       [row(4, 0), row(0, 3), row(4, 1), row(4, 38)]
+                       == ["Listed above", "Deleted more than 30 days ago", "4 listed above and 1 older one", "4 listed above and 38 older ones"])
+                func asks(_ t: TrashContents) -> String { TrashQuestion.empty(t).warning }
+                report("the question says what stays when any was done",
+                       asks(trash(4, 0)) == "4 things are removed from Clew and its backups on this Mac. You can't undo this."
+                       && asks(trash(4, 0, done: 1)) == "4 things are removed from Clew and its backups on this Mac. What you did still counts in your history, without the names. You can't undo this."
+                       && asks(trash(0, 3, days: 2)) == "3 things are removed from Clew and its backups on this Mac, all deleted more than 30 days ago. What you did still counts in your history, without the names. You can't undo this.")
 
                 try await eraseOnDisk(report, waitFor)
                 if failures > 0 && lostFront {
@@ -240,13 +353,13 @@ extension Snapshot {
         _ = model.restore(old)
         model.boardDelete(old.id)
         guard let one = model.trash()?.first(where: { $0.id == old.id }) else { return report("it is in Trash again", false) }
-        let stale = model.deleteForGood(old)
+        let stale = model.deleteForGood([old])
         await model.erasingSettled()
         report("a question about the first time is refused, and nothing goes",
                stale != nil && model.trash()?.contains { $0.id == old.id } == true && backupHolds("Zqxfirst") == true)
         let undo = model.lastDeleted?.id == one.id
         let had = holds("Zqxfirst")
-        let failed = model.deleteForGood(one)
+        let failed = model.deleteForGood([one])
         report("it says it is still removing it from the backups", failed == nil && model.erasing == .running)
         report("an Undo still on screen goes", undo && model.lastDeleted == nil)
         await model.erasingSettled()
@@ -256,7 +369,7 @@ extension Snapshot {
                && backupHolds("Zqxsecond") == true && model.erasing == .done && !backups.owesErasing)
 
         try Data("not a backup".utf8).write(to: first)
-        _ = model.deleteForGood(two)
+        _ = model.deleteForGood([two])
         await model.erasingSettled()
         let window = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 520, height: 400),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -291,7 +404,7 @@ extension Snapshot {
         last.boardDelete(id)
         let third = last.trash()?.first { $0.id == id }
         try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
-        let refused = third.flatMap(last.deleteForGood)
+        let refused = third.flatMap { last.deleteForGood([$0]) }
         await last.erasingSettled()
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
         report("one that can't be written down is not deleted, and says so",

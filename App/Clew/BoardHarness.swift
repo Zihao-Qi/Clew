@@ -697,7 +697,7 @@ extension Snapshot {
                        postDeleted && has("boardTask:\(past):Post the letter") && !model.boardMenuOffered.contains { $0.contains("Delete") }
                            && !has("boardUndo:Post the letter"))
                 // Deleted for good: the card stays, with no name (SPEC "Trash").
-                if let gone = try clew.trash().first(where: { $0.id == post }) { try clew.deleteForGood(gone) }
+                if let gone = try clew.trash().first(where: { $0.id == post }) { try clew.deleteForGood([gone]) }
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
                 let nameless = has("boardTask:\(past):Deleted task") && !has("boardTask:\(past):Post the letter")

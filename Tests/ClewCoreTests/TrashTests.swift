@@ -72,7 +72,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try clew.dayDetail(LocalDay(string: "2026-11-04")!)?.best == "Stretch")
         let facts = try store.read { try $0.allRecords() }
         #expect(try entry(habit).daysDone == 3)
-        try clew.deleteForGood(try entry(habit))
+        try clew.deleteForGood([try entry(habit)])
         let item = try #require(try store.read { try $0.item(id: habit) })
         #expect(item.isErased && item.title == "" && item.url == nil && item.deletedAt != nil && item.kind == .habit)
         #expect(try clew.trash().isEmpty)
@@ -100,13 +100,13 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         let own = try clew.addNote("Ask Dr. Lin", during: (task, "Book flights")).id
         let other = try clew.addNote("Unrelated", during: (UUID(), "Walk")).id
         try clew.deleteNote(id: own)
-        try clew.deleteForGood(try entry(own))
+        try clew.deleteForGood([try entry(own)])
         let gone = try store.read { try $0.quickNote(id: own) }
         #expect(gone?.isErased == true && gone?.duringTitle == nil)
         #expect(try clew.trash().isEmpty)
         #expect(try store.read { try $0.quickNote(id: during) }?.duringTitle == "Book flights")   // the task is still there
         try clew.deleteItem(itemId: task)
-        try clew.deleteForGood(try entry(task))
+        try clew.deleteForGood([try entry(task)])
         let kept = try #require(try store.read { try $0.quickNote(id: during) })
         #expect(kept.text == "Window seat" && kept.duringTitle == nil)
         #expect(try store.read { try $0.quickNote(id: other) }?.duringTitle == "Walk")
@@ -118,7 +118,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         let step = try #require(try store.read { try $0.steps(taskIds: [task]) }.first)
         try clew.deleteStep(id: step.id)
         try clew.deleteItem(itemId: task)
-        try clew.deleteForGood(try entry(task))
+        try clew.deleteForGood([try entry(task)])
         #expect(try store.read { try $0.step(id: step.id) }?.title == "")
         #expect(throws: ClewError.notAllowed) { try clew.undeleteStep(id: step.id) }
     }
@@ -129,7 +129,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         try clew.deleteItem(itemId: task)
         try clew.deleteNote(id: note)
         let entries = try clew.trash()
-        for e in entries { try clew.deleteForGood(e) }
+        for e in entries { try clew.deleteForGood([e]) }
         // Undo and Restore still on screen.
         for e in entries { #expect(throws: ClewError.notAllowed) { try clew.restore(e) } }
         #expect(try clew.item(id: task) == nil && clew.notes().open.isEmpty)
@@ -141,14 +141,14 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
         let entries = try clew.trash()
         for e in entries { try clew.restore(e) }
-        for e in entries { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(e) } }
+        for e in entries { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood([e]) } }
         #expect(try clew.item(id: task)?.title == "Write intro" && clew.notes().open.map(\.text) == ["Call the bank"])
         // A list's video: its own list decides (SPEC "Trash").
         var video = Item(id: task, kind: .link, title: "A video", schedule: .unscheduled, progress: .none, state: .active,
                          sortKey: 1, source: .extensionYouTube, createdAt: at(1, 9), updatedAt: at(1, 9))
         video.deletedAt = at(1, 9)
         try store.write { try $0.update(video) }
-        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(try #require(entries.first { $0.id == task })) }
+        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood([try #require(entries.first { $0.id == task })]) }
     }
 
     /// The question was about what Trash showed: restored, changed and deleted again since,
@@ -161,7 +161,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         for e in asked { try clew.restore(e) }
         clock.set(at(1, 10))
         try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
-        for e in asked { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(e) } }
+        for e in asked { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood([e]) } }
         #expect(Set(try clew.trash().map(\.title)) == ["Write intro", "Call the bank"])
     }
 
@@ -171,7 +171,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         let step = try clew.addStep(taskId: task, title: "Call the landlord")
         try clew.deleteItem(itemId: task)
         #expect(try !clew.isDeletedForGood(task))
-        try clew.deleteForGood(try entry(task))
+        try clew.deleteForGood([try entry(task)])
         #expect(try clew.isDeletedForGood(task) && !clew.isDeletedForGood(UUID()))
         #expect(throws: ClewError.itemNotFound) { try clew.renameStep(id: step.id, title: "Call the landlord today") }
         let late = try clew.addNote("Boxes", during: (task, "Move house"))
@@ -179,5 +179,75 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try store.read { try $0.quickNote(id: late.id) } == late)
         let walk = try clew.addItem(NewItem(title: "Walk", shape: .today)).id
         #expect(try clew.addNote("Hat", during: (walk, "Walk")).duringTitle == "Walk")
+    }
+
+    // MARK: Empty Trash (SPEC 2026-12-26)
+
+    /// What left the list after 30 days is still there: Clew never erases by itself.
+    @Test func allOfTrashHasWhatLeftTheListToo() throws {
+        let old = try clew.addItem(NewItem(title: "Old task", shape: .today)).id
+        let oldNote = try clew.addNote("Old note").id
+        let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
+        let erased = try clew.addItem(NewItem(title: "Gone", shape: .today)).id
+        try clew.deleteItem(itemId: old)
+        try clew.deleteItem(itemId: erased); try clew.deleteForGood([try entry(erased)])
+        var video = Item(id: UUID(), kind: .link, title: "A video", schedule: .unscheduled, progress: .none, state: .active,
+                         sortKey: 1, source: .extensionYouTube, createdAt: at(1, 9), updatedAt: at(1, 9))
+        video.deletedAt = at(1, 9)
+        try store.write { try $0.insert(video) }
+        clock.set(at(2, 9)); try clew.deleteNote(id: oldNote)
+        clock.set(at(20, 9)); try clew.deleteItem(itemId: task)
+        clock.set(at(2, 9, month: 12))   // the note: 30 days ago to the second, by the same clock
+        let trash = try clew.wholeTrash()
+        #expect(trash.listed.map(\.id) == [task, oldNote] && trash.older.map(\.id) == [old])
+        #expect(trash.all.map(\.title) == ["Write intro", "Old note", "Old task"])
+        #expect(try clew.trash() == trash.listed)
+        clock.set(at(2, 10, month: 12))
+        #expect(try clew.wholeTrash().older.map(\.id) == [oldNote, old])
+    }
+
+    @Test func emptyingItClearsAllThatWasAskedAboutAndKeepsTheTicks() throws {
+        let old = try clew.addItem(NewItem(title: "Old habit", shape: .habit(.daily))).id
+        try clew.recordDay(try clew.today())
+        _ = try clew.checkIn(itemId: old)
+        try clew.deleteItem(itemId: old)
+        clock.set(at(10, 9, month: 12))
+        let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
+        let note = try clew.addNote("Call the bank").id
+        let kept = try clew.addItem(NewItem(title: "Still here", shape: .today)).id
+        try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
+        let asked = try clew.wholeTrash()
+        #expect(Set(asked.all.map(\.id)) == [old, task, note] && asked.older.map(\.daysDone) == [1])
+        // Deleted while the question was open: not asked about.
+        let since = try clew.addItem(NewItem(title: "Since", shape: .today)).id
+        try clew.deleteItem(itemId: since)
+        let facts = try store.read { try $0.allRecords() }
+        try clew.deleteForGood(asked.all)
+        #expect(try clew.wholeTrash().all.map(\.id) == [since])
+        #expect(try clew.isDeletedForGood(old) && clew.isDeletedForGood(task))
+        #expect(try store.read { try $0.quickNote(id: note) }?.isErased == true)
+        #expect(try clew.item(id: kept)?.title == "Still here")
+        #expect(try store.read { try $0.allRecords() }.checkIns == facts.checkIns && facts.checkIns.count == 1)
+        let past = try #require(try clew.dayDetail(LocalDay(string: "2026-11-01")!))
+        #expect(past.counts.done == 1 && past.rows.contains { $0.item.id == old && $0.item.isErased })
+    }
+
+    /// One of them restored while the question was open: none goes, and Trash asks again.
+    @Test func emptyingItIsAllOrNothing() throws {
+        let tasks = try ["One", "Two"].map { try clew.addItem(NewItem(title: $0, shape: .today)).id }
+        let notes = try ["Three", "Four"].map { try clew.addNote($0).id }
+        for id in tasks { try clew.deleteItem(itemId: id) }
+        for id in notes { try clew.deleteNote(id: id) }
+        let asked = try clew.wholeTrash().all
+        for id in [tasks[1], notes[1]] {
+            let one = try #require(asked.first { $0.id == id })
+            try clew.restore(one)
+            for order in [asked, asked.reversed()] {
+                #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(order) }
+            }
+            #expect(Set(try clew.wholeTrash().all.map(\.title)) == Set(asked.map(\.title)).subtracting([one.title]))
+            if one.kind == .note { try clew.deleteNote(id: id) } else { try clew.deleteItem(itemId: id) }
+        }
+        #expect(try clew.wholeTrash().all.count == 4)
     }
 }
