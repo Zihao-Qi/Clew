@@ -101,7 +101,8 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         let other = try clew.addNote("Unrelated", during: (UUID(), "Walk")).id
         try clew.deleteNote(id: own)
         try clew.deleteForGood(try entry(own))
-        #expect(try store.read { try $0.quickNote(id: own) }?.isErased == true)
+        let gone = try store.read { try $0.quickNote(id: own) }
+        #expect(gone?.isErased == true && gone?.duringTitle == nil)
         #expect(try clew.trash().isEmpty)
         #expect(try store.read { try $0.quickNote(id: during) }?.duringTitle == "Book flights")   // the task is still there
         try clew.deleteItem(itemId: task)
@@ -150,13 +151,30 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(try #require(entries.first { $0.id == task })) }
     }
 
-    @Test func alertsThatNameItAreFoundAndNoOthers() throws {
+    /// The question was about what Trash showed: restored, changed and deleted again since,
+    /// it is refused (GPT review 2026-12-26).
+    @Test func onlyWhatWasAskedAboutIsDeletedForGood() throws {
         let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
-        let block = try clew.placeOnTimeline(itemId: task, start: at(1, 10), minutes: 30).id
-        let other = try clew.addItem(NewItem(title: "Read", shape: .today)).id
-        let otherBlock = try clew.placeOnTimeline(itemId: other, start: at(1, 11), minutes: 30).id
-        let mine = ["clew.ask.\(block)", "clew.block.\(block)", "clew.focus", "clew.reminder.\(task).2026-11-01"]
-        let others = ["clew.ask.\(otherBlock)", "clew.block.\(otherBlock)", "clew.reminder.\(other).2026-11-01", "clew.morning.2026-11-01", "clew.evening.2026-11-01"]
-        #expect(try clew.shownAlerts(ofItem: task, among: others + mine) == mine)
+        let note = try clew.addNote("Call the bank").id
+        try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
+        let asked = try clew.trash()
+        for e in asked { try clew.restore(e) }
+        clock.set(at(1, 10))
+        try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
+        for e in asked { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(e) } }
+        #expect(Set(try clew.trash().map(\.title)) == ["Write intro", "Call the bank"])
+    }
+
+    /// Something typed before the delete and saved after it writes no name back.
+    @Test func nothingSavedLateBringsTheNameBack() throws {
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        let step = try clew.addStep(taskId: task, title: "Call the landlord")
+        try clew.deleteItem(itemId: task)
+        try clew.deleteForGood(try entry(task))
+        #expect(throws: ClewError.itemNotFound) { try clew.renameStep(id: step.id, title: "Call the landlord today") }
+        let late = try clew.addNote("Boxes", during: (task, "Move house"))
+        #expect(late.duringTitle == nil && late.duringItemId == task && late.text == "Boxes")
+        let walk = try clew.addItem(NewItem(title: "Walk", shape: .today)).id
+        #expect(try clew.addNote("Hat", during: (walk, "Walk")).duringTitle == "Walk")
     }
 }

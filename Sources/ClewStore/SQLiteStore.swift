@@ -530,7 +530,9 @@ private struct Access: StoreWriter {
     }
 
     func erase(items: [UUID], notes: [UUID], at: Date) throws {
-        try Erasure(items: items, notes: notes).clear(db, at: at)
+        let erasure = Erasure(items: items, notes: notes)
+        try erasure.clear(db, at: at)
+        guard try erasure.isCleared(db) else { throw BackupError.damaged }   // rolls back
     }
 
     func deletedQuickNotes(since: Date) throws -> [QuickNote] {

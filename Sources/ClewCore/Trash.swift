@@ -52,30 +52,26 @@ extension Clew {
     }
 
     /// Delete for good (SPEC 2026-12-26): its words go; its ticks stay and keep counting,
-    /// so no fact changes. Only something in Trash, and there is no way back. The copies
+    /// so no fact changes. Only something in Trash, deleted when `entry` says (restored and
+    /// deleted again since, it is not what was asked about), and there is no way back. The copies
     /// on disk are the store's part (ARCHITECTURE §7).
     public func deleteForGood(_ entry: TrashEntry) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
             switch entry.kind {
             case .item:
-                guard let item = try w.item(id: entry.id), item.deletedAt != nil, !Self.isCollectionItem(item) else {
+                guard let item = try w.item(id: entry.id), item.deletedAt == entry.deletedAt, !item.isErased,
+                      !Self.isCollectionItem(item) else {
                     throw ClewError.notAllowed
                 }
                 try w.erase(items: [entry.id], notes: [], at: now)
             case .note:
-                guard try w.quickNote(id: entry.id)?.deletedAt != nil else { throw ClewError.notAllowed }
+                guard let note = try w.quickNote(id: entry.id), note.deletedAt == entry.deletedAt, !note.isErased else {
+                    throw ClewError.notAllowed
+                }
                 try w.erase(items: [], notes: [entry.id], at: now)
             }
         }
-    }
-
-    /// Alerts already shown that name this item: its reminders, its blocks' starts and
-    /// questions, and the focus timer's, which has one id for every task.
-    public func shownAlerts(ofItem id: UUID, among delivered: [String]) throws -> [String] {
-        let blocks = try storeForQueries.read { try $0.timeBlocks(from: LocalDay(year: 1, month: 1, day: 1)!) }
-            .filter { $0.itemId == id }.map(\.id)
-        return NotificationPlanner.naming(item: id, blocks: Set(blocks), among: delivered)
     }
 
     /// A note's first line, as its row in Trash shows it.

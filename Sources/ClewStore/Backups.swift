@@ -247,6 +247,7 @@ public final class Backups: Sendable {
         if try Self.isFromANewerClew(checking, migrator: Schema.migrator) { throw BackupError.newerVersion }
         // Something deleted for good whose words this backup still holds (its own
         // rewriting failed or hasn't come yet) must not come back with it.
+        try settle(with: store)
         try clearOwed(in: checking)
         quiet()
         try safetyCopy(store, today: today)
@@ -265,11 +266,18 @@ public final class Backups: Sendable {
             try? fm.removeItem(at: pending)
             throw BackupError.damaged
         }
-        for suffix in ["", "-wal", "-shm"] {
+        let suffixes = ["", "-wal", "-shm"]
+        // No main file: a swap a crash stopped after moving it. What it moved stays, and
+        // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
+        if fm.fileExists(atPath: databaseURL.path) {
+            for suffix in suffixes { try? fm.removeItem(atPath: databaseURL.path + ".replaced" + suffix) }
+        }
+        for suffix in suffixes {
             let current = URL(fileURLWithPath: databaseURL.path + suffix)
             let replaced = URL(fileURLWithPath: databaseURL.path + ".replaced" + suffix)
+            guard fm.fileExists(atPath: current.path) else { continue }
             try? fm.removeItem(at: replaced)
-            if fm.fileExists(atPath: current.path) { try fm.moveItem(at: current, to: replaced) }
+            try fm.moveItem(at: current, to: replaced)
         }
         try fm.moveItem(at: pending, to: databaseURL)
         return true

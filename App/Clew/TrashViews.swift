@@ -25,6 +25,22 @@ extension Item {
     }
 }
 
+/// How far the clearing is, under Trash's list; nothing when it is done.
+struct ErasingLine: View {
+    let state: ErasingState
+
+    var body: some View {
+        switch state {
+        case .done: EmptyView()
+        case .running: Text("Removing it from your backups…").debugFrame("erasing")
+        case .left(let files):
+            Text("Some deleted words may still be in \(files) of Clew's files. Clew will try again.").debugFrame("eraseLeft")
+        case .failed:
+            Text("Some deleted words may still be in Clew's files. Clew will try again.").debugFrame("eraseFailed")
+        }
+    }
+}
+
 /// Settings › Trash (SPEC 2026-12-08, *user*): tasks, habits, goals and notes deleted
 /// in the last 30 days, the newest first, each with Restore, and a trash button that
 /// deletes it for good after asking (SPEC 2026-12-26).
@@ -79,14 +95,7 @@ struct TrashSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("What you delete stays here for 30 days. Restore puts it back as it was.")
-                switch model.erasing {
-                case .done: EmptyView()
-                case .running: Text("Removing it from your backups…").debugFrame("erasing")
-                case .left(let files):
-                    Text("Some deleted words may still be in \(files) of Clew's files. Clew will try again.").debugFrame("eraseLeft")
-                case .failed:
-                    Text("Some deleted words may still be in Clew's files. Clew will try again.").debugFrame("eraseFailed")
-                }
+                ErasingLine(state: model.erasing)
                 if let unopened {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("Clew also keeps data it once couldn't open. Delete for good doesn't change it.")

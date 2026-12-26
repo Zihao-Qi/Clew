@@ -1077,16 +1077,24 @@ evidence-integrity rules.
     (a truncating checkpoint).
   - **Every copy** (all of `Backups/*.backup`, and `clew.sqlite.replaced`) is unpacked,
     cleared by the same code whichever version wrote it, rebuilt, checked
-    (`integrity_check`, and every table and rule equal to before except the columns that
-    may change in those rows), packed and only then swapped in. A copy with nothing of it
+    (`integrity_check`, none of the words left in the rows, and every table and rule equal
+    to before except the columns that may change in those rows), packed and only then
+    swapped in, as one atomic write. The log of `clew.sqlite.replaced` is folded in by
+    SQLite first, so that is one file too, and a quit at any point loses nothing. A copy with nothing of it
     is left alone. An item still live in a copy becomes deleted there, with its
     reminder, so that restoring it brings back no nameless task. `Unopened` is never
-    touched. Half-made copies a crash left are removed.
-  - **`clew.sqlite.erasing`** lists what is owed, by ids and file names, never words. It
-    is written before the words go; if it can't be, nothing is deleted. A copy that fails stays
-    as it was and on the list. While the list isn't empty, a Restore or a recovery
-    clears the chosen backup before it becomes the data. An id whose row still has its
-    words was never deleted for good (its write failed) and leaves the list.
+    touched. Working files a crash left are removed, by the exact names Clew and macOS
+    give them.
+  - **`clew.sqlite.erasing`** lists what is owed, by ids, with the copies done so far
+    (never words). It is written before the words go; if it can't be, nothing is deleted.
+    Every copy found that isn't marked done is still to do, so one renamed or put back
+    isn't missed, and the entry goes only after a run in which none failed. A folder that
+    can't be read counts as failed, not as empty. A damaged list is made again from the
+    tombstones in the data.
+  - **Meant and sure.** An entry is only meant until the delete is known to be done (noted
+    right after it, or seen in the data). Words still in the data: the write failed, and
+    the entry goes. While the list isn't empty, a Restore or a recovery clears the chosen
+    backup of what is sure before it becomes the data, never of what was only meant.
   - The app runs it off the main thread, never beside a daily backup or a restore
     (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,

@@ -292,6 +292,7 @@ final class AppModel {
             self.clew = clew
             self.store = store
             self.backups = Backups(databaseURL: url)
+            eraseTriedOn = nil
             dataTrouble = nil
             if notify, notifications == nil {
                 notifications = NotificationsAdapter { [weak self] action in self?.handle(action) }
@@ -587,6 +588,8 @@ final class AppModel {
     /// The data check: a backup still running ends first (a refresh meanwhile starts none).
     func backupSettled() async { await backupTask?.value }
     func erasingSettled() async { await eraseTask?.value }
+    /// The alerts check: its own notification centre, on a model that has none.
+    func use(_ notifications: NotificationsAdapter) { self.notifications = notifications }
     #endif
 
     func restore(_ entry: Backups.Entry) async -> String {
@@ -1791,14 +1794,19 @@ final class AppModel {
     func deleteForGood(_ entry: TrashEntry) -> String? {
         guard let clew else { return String(localized: "That didn't save. Try again.") }
         let isNote = entry.kind == .note
-        // Tried again below even if this fails: what is still in Trash is then let be.
-        defer { finishErasing() }
+        // Even if this fails: what is still in Trash then goes from the list.
+        defer { if backups?.owesErasing == true { finishErasing() } }
+        func delete() throws {
+            // The AI's record first: a quit in between must not leave the name there.
+            if !isNote { ai?.memory.forget(item: entry.id, title: entry.title) }
+            try clew.deleteForGood(entry)
+        }
         do {
-            // Written down first, so a quit right after can't leave the copies as they are.
+            // Written down before, so a quit right after can't leave the copies as they are.
             if let backups {
-                try backups.erase(items: isNote ? [] : [entry.id], notes: isNote ? [entry.id] : []) { try clew.deleteForGood(entry) }
+                try backups.erase(items: isNote ? [] : [entry.id], notes: isNote ? [entry.id] : [], delete)
             } else {
-                try clew.deleteForGood(entry)
+                try delete()
             }
         } catch let error as ClewError {
             return Self.message(for: error)
@@ -1808,12 +1816,7 @@ final class AppModel {
         // An Undo still on screen has nothing left to bring back.
         if lastDeleted?.id == entry.id { lastDeleted = nil }
         if lastDeletedNote == entry.id { lastDeletedNote = nil }
-        if !isNote {
-            ai?.memory.forget(item: entry.id, title: entry.title)
-            if let notifications {
-                Task { await notifications.withdraw { (try? clew.shownAlerts(ofItem: entry.id, among: $0)) ?? [] } }
-            }
-        }
+        if !isNote, let notifications { Task { await notifications.withdraw(naming: entry.id) } }
         refresh()
         return nil
     }
@@ -1822,7 +1825,7 @@ final class AppModel {
     private func eraseIfOwed() {
         guard eraseTask == nil, let backups, let today = clew?.currentDay(), eraseTriedOn != today else { return }
         eraseTriedOn = today
-        if backups.owesErasing { finishErasing() }
+        if backups.owesErasing { finishErasing() } else { erasing = .done }
     }
 
     /// Clears the copies, off the main thread, after a backup or an earlier run ends.

@@ -85,7 +85,7 @@ import Testing
         }
         var a = Activity()
         for e in [event("Old name", task), event("Walk", task), event("Walk", nil), event("Walk", other), event("Read", nil)] { a.record(e) }
-        a.record(ActivityEvent.chosen(task: "Walk", typed: true, focus: true, other: false, at: t0, calendar: utc, item: task))
+        a.record(ActivityEvent.chosen(task: "Old name", typed: true, focus: true, other: false, at: t0, calendar: utc, item: task))
         a.forget(item: task, title: "Walk")
         #expect(a.events.map(\.item) == [other, nil] && a.events.map(\.task) == ["Walk", "Read"])
         // The id is never sent.

@@ -321,7 +321,7 @@ extension Clew {
         return PlannedNotification(
             id: NotificationPlanner.idPrefix + "focus",
             fireAt: endsAt,
-            content: timer.phase == .focus ? .focusEnded(itemId: item.id, title: item.title) : .breakEnded(title: item.title),
+            content: timer.phase == .focus ? .focusEnded(itemId: item.id, title: item.title) : .breakEnded(itemId: item.id, title: item.title),
             timing: .moment
         )
     }

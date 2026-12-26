@@ -702,12 +702,14 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(400))
                 let nameless = has("boardTask:\(past):Deleted task") && !has("boardTask:\(past):Post the letter")
                 model.boardScope = .month
+                model.boardPart = .tasks   // a past cell lists its tasks only there
                 model.boardMonth = MonthGrid.month(of: past)
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(700))
                 report("one deleted for good keeps its past card and its line in Month as Deleted task",
                        nameless && has("boardLine:\(past):Deleted task"))
                 model.boardScope = .week
+                model.boardPart = .all
                 try await press("boardToday")
 
                 // Month's cells show more text when there is room (user, 2026-12-17): the

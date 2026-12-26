@@ -10,6 +10,8 @@ import UserNotifications
 private final class FakeCenter: NotificationCenterPort {
     var waiting: [String: UNNotificationRequest] = [:]
     var listed: [String] = []
+    /// What the listed ones were made of, for those that need it.
+    var shown: [String: UNNotificationRequest] = [:]
     var refuses = false
 
     func start(delegate: any UNUserNotificationCenterDelegate, categories: Set<UNNotificationCategory>) {}
@@ -17,6 +19,9 @@ private final class FakeCenter: NotificationCenterPort {
     func requestAuthorization() async -> Bool { true }
     func pending() async -> [String: String] { waiting.mapValues { $0.content.userInfo["fp"] as? String ?? "" } }
     func deliveredIds() async -> [String] { listed }
+    func deliveredItems() async -> [String: String] {
+        shown.filter { listed.contains($0.key) }.compactMapValues { $0.content.userInfo["itemId"] as? String }
+    }
     func add(_ request: UNNotificationRequest) async throws {
         if refuses { throw CancellationError() }
         waiting[request.identifier] = request
@@ -72,7 +77,7 @@ extension Snapshot {
                        focus?.fireAt == second && fires(focus.map(NotificationsAdapter.request(for:))) == second)
                 let id = UUID()
                 for (name, content) in [
-                    ("a focus end", PlannedContent.focusEnded(itemId: id, title: "x")), ("a break's end", .breakEnded(title: "x")),
+                    ("a focus end", PlannedContent.focusEnded(itemId: id, title: "x")), ("a break's end", .breakEnded(itemId: id, title: "x")),
                     ("a block's start", .blockStarts(itemId: id, title: "x", until: second)),
                     ("Done with X?", .slotAsks(blockId: id, itemId: id, title: "x", isGoal: false)),
                 ] {
@@ -112,13 +117,13 @@ extension Snapshot {
                 report("still 9:00 and 21:00 an hour west", shifts(chicago) == home.map { $0 + hour })
                 report("and an hour east", shifts(TimeZone(identifier: "America/Halifax")!) == home.map { $0 - hour })
                 let moment = NotificationsAdapter.request(for: PlannedNotification(id: "clew.x", fireAt: morning + hour,
-                                                                                   content: .breakEnded(title: "x"), timing: .moment))
+                                                                                   content: .breakEnded(itemId: id, title: "x"), timing: .moment))
                 NSTimeZone.default = chicago
                 report("a moment doesn't move with the zone", fires(moment) == morning + hour)
                 NSTimeZone.default = ny
                 // The same two on a Mac set to the Buddhist calendar, and on any other.
                 let reminder = try day.plannedNotifications().first { $0.id == ids[0] }
-                let later = PlannedNotification(id: "clew.x", fireAt: second, content: .breakEnded(title: "x"), timing: .moment)
+                let later = PlannedNotification(id: "clew.x", fireAt: second, content: .breakEnded(itemId: id, title: "x"), timing: .moment)
                 @MainActor func when(_ planned: PlannedNotification?, _ calendar: Calendar.Identifier) -> DateComponents? {
                     planned.flatMap { NotificationsAdapter.request(for: $0, macCalendar: calendar).trigger as? UNCalendarNotificationTrigger }?.dateComponents
                 }
@@ -192,10 +197,25 @@ extension Snapshot {
                 report("one taken back by a tick is set again after Undo", gone && center.waiting[ids[0]] != nil)
 
                 // 8. Delete for good: alerts on screen that name the task go, others stay.
-                center.listed = ["clew.focus", "clew.evening.\(today)", ids[0]]
-                await NotificationsAdapter(center: center) { _ in }
-                    .withdraw { (try? day.shownAlerts(ofItem: item, among: $0)) ?? [] }
-                report("Delete for good takes down the alerts that name the task", center.listed == ["clew.evening.\(today)"])
+                // The focus one is another task's (GPT review: it went too).
+                mac.zone = ny
+                @MainActor func alert(_ id: String, _ content: PlannedContent) {
+                    center.shown[id] = NotificationsAdapter.request(for: PlannedNotification(id: id, fireAt: second, content: content, timing: .moment))
+                    center.listed.append(id)
+                }
+                center.listed = []
+                alert(ids[0], .reminder(itemId: item, title: "Stretch", canOpen: false))
+                alert("clew.break", .breakEnded(itemId: item, title: "Stretch"))
+                alert("clew.focus", .focusEnded(itemId: UUID(), title: "Another"))
+                alert(ids[2], .evening(done: 0, total: 1))
+                let model = AppModel(clew: day, notify: false)
+                model.use(NotificationsAdapter(center: center) { _ in })
+                model.boardDelete(item)
+                guard let entry = model.trash()?.first(where: { $0.id == item }) else { return report("it is in Trash", false) }
+                let failed = model.deleteForGood(entry)
+                for _ in 0..<100 where center.listed.count > 2 { try await Task.sleep(for: .milliseconds(20)) }
+                try await Task.sleep(for: .milliseconds(100))
+                report("Delete for good takes down the alerts that name the task", failed == nil && center.listed == ["clew.focus", ids[2]])
                 AppModel.foldDefaults.removePersistentDomain(forName: suite)
                 exit(failures == 0 ? 0 : 1)
             } catch {

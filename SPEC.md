@@ -1258,6 +1258,8 @@ stopped daily use, not adding features.
       changes. A past day shows its row as *Deleted task* (habit, goal, link), in
       History and on the Board; it is no longer named as a day's best. Restore and any
       Undo still on screen no longer bring it back, nor does restoring an old backup.
+    - **Only what was asked about:** restored, or restored and deleted again, while the
+      question was open, it stays, and Trash says it couldn't be done.
     - **While the backups are being cleared** the footer says "Removing it from your
       backups…". One that can't be cleared stays as it was, and the footer says so: "Some
       deleted words may still be in 2 of Clew's files. Clew will try again." It tries

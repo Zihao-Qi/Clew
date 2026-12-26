@@ -70,6 +70,7 @@ extension Clew {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
             guard var step = try w.step(id: id), step.deletedAt == nil else { throw ClewError.itemNotFound }
+            guard try w.item(id: step.taskId)?.isErased != true else { throw ClewError.itemNotFound }
             guard step.title != title else { return }
             step.title = title
             step.updatedAt = now

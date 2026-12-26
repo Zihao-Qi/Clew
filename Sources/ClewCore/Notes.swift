@@ -18,10 +18,14 @@ extension Clew {
     public func addNote(_ text: String, during: (itemId: UUID, title: String)? = nil) throws -> QuickNote {
         guard let text = QuickNote.cleaned(text) else { throw ClewError.emptyTitle }
         let now = clockForQueries.now()
-        let note = QuickNote(id: newID(), text: text, createdAt: now, duringItemId: during?.itemId,
-                             duringTitle: during?.title, updatedAt: now)
-        try storeForQueries.write { try $0.save(note) }
-        return note
+        return try storeForQueries.write { w in
+            // Its task deleted for good while the note was being typed: no name.
+            let isGone = try during.map { try w.item(id: $0.itemId)?.isErased == true } ?? false
+            let note = QuickNote(id: newID(), text: text, createdAt: now, duringItemId: during?.itemId,
+                                 duringTitle: isGone ? nil : during?.title, updatedAt: now)
+            try w.save(note)
+            return note
+        }
     }
 
     /// Edits an open note's text in place; nothing but spaces is not saved.

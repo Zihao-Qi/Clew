@@ -213,15 +213,25 @@ extension Snapshot {
         @MainActor func holds(_ word: String) -> Bool {
             ["", "-wal"].contains { (try? Data(contentsOf: URL(fileURLWithPath: url.path + $0)))?.range(of: Data(word.utf8)) != nil }
         }
-        let before = try Data(contentsOf: first)
+        /// Whether the backup, unpacked, still holds the word; nil when it can't be unpacked.
+        @MainActor func backupHolds(_ word: String) -> Bool? {
+            guard let raw = try? (NSData(contentsOf: first) as NSData).decompressed(using: .lzfse) as Data,
+                  raw.starts(with: Data("SQLite format 3".utf8)) else { return nil }
+            return raw.range(of: Data(word.utf8)) != nil
+        }
+        let inBackup = backupHolds("Zqxfirst") == true && backupHolds("Zqxsecond") == true
 
         let model = AppModel(databaseAt: url, notify: false)
         await model.backupSettled()
-        guard let one = model.trash()?.first(where: { $0.title == "Zqxfirst" }),
+        guard let old = model.trash()?.first(where: { $0.title == "Zqxfirst" }),
               let two = model.trash()?.first(where: { $0.title == "Zqxsecond" }) else { return report("both are in Trash", false) }
         // Its Undo is still on screen, as right after a delete on the Board.
-        _ = model.restore(one)
-        model.boardDelete(one.id)
+        _ = model.restore(old)
+        model.boardDelete(old.id)
+        guard let one = model.trash()?.first(where: { $0.id == old.id }) else { return report("it is in Trash again", false) }
+        report("a question about the first time is refused, and nothing goes",
+               model.deleteForGood(old) != nil && model.trash()?.contains { $0.id == old.id } == true)
+        await model.erasingSettled()
         let undo = model.lastDeleted?.id == one.id
         let had = holds("Zqxfirst")
         let failed = model.deleteForGood(one)
@@ -230,7 +240,8 @@ extension Snapshot {
         await model.erasingSettled()
         let after = try Data(contentsOf: first)
         report("the words are gone from the data file, and the backups are rewritten",
-               had && !holds("Zqxfirst") && holds("Zqxsecond") && after != before && model.erasing == .done && !backups.owesErasing)
+               had && inBackup && !holds("Zqxfirst") && holds("Zqxsecond") && backupHolds("Zqxfirst") == false
+               && backupHolds("Zqxsecond") == true && model.erasing == .done && !backups.owesErasing)
 
         try Data("not a backup".utf8).write(to: first)
         _ = model.deleteForGood(two)
@@ -248,7 +259,31 @@ extension Snapshot {
         let relaunched = AppModel(databaseAt: url, notify: false)
         await relaunched.erasingSettled()
         report("the next launch finishes it",
-               relaunched.erasing == .done && !backups.owesErasing && !holds("Zqxsecond"))
+               relaunched.erasing == .done && !backups.owesErasing && !holds("Zqxsecond") && backupHolds("Zqxsecond") == false)
+        let line = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 420, height: 60),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        line.isReleasedWhenClosed = false
+        line.contentView = NSHostingView(rootView: ErasingLine(state: .running))
+        line.orderFront(nil)
+        try await waitFor { DebugFrames.frames["erasing"] != nil }
+        report("while it works, Trash says so", DebugFrames.frames["erasing"] != nil)
+        line.close()
+
+        // Nothing written down and nothing deleted (a folder that can't be written): that is
+        // said, and Trash doesn't claim that words are left.
+        let again = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+        let id = try Clew(store: again, clock: SystemClock(), zones: SystemTimeZone()).addItem(NewItem(title: "Zqxthird", shape: .today)).id
+        try again.close()
+        let last = AppModel(databaseAt: url, notify: false)
+        await last.backupSettled()
+        last.boardDelete(id)
+        let third = last.trash()?.first { $0.id == id }
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
+        let refused = third.flatMap(last.deleteForGood)
+        await last.erasingSettled()
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        report("one that can't be written down is not deleted, and says so",
+               refused != nil && last.erasing == .done && last.trash()?.contains { $0.id == id } == true)
     }
 
     /// `CLEW_TRASH_RENDER=1`: the real Settings window on Trash, light then dark, printed
