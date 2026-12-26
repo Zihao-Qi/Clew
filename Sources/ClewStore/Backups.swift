@@ -250,6 +250,7 @@ public final class Backups: Sendable {
         // rewriting failed or hasn't come yet) must not come back with it.
         try settle(with: store)
         try clearOwed(in: checking)
+        try Self.flush(checking)   // before the copy, which may prune the chosen backup
         quiet()
         try safetyCopy(store, today: today)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
@@ -257,20 +258,25 @@ public final class Backups: Sendable {
 
     /// Step 2, with the database closed (at launch, or after `SQLiteStore.close()`):
     /// checks the staged file again and swaps it in. The replaced files are kept as
-    /// `*.replaced`. Returns false if nothing was staged.
+    /// `*.replaced`. Returns false if nothing was staged. A staged file that is damaged is
+    /// dropped (`BackupError.damaged`) and the data from before stays, or comes back if a
+    /// swap was stopped after setting it aside.
     @discardableResult
     public static func applyPendingRestore(databaseURL: URL) throws -> Bool {
         let fm = FileManager.default
         let pending = databaseURL.appendingPathExtension("restore")
         guard fm.fileExists(atPath: pending.path) else { return false }
         guard isHealthyClewDatabase(pending) else {
+            try putBackSetAside(databaseURL: databaseURL)
             try? fm.removeItem(at: pending)
             throw BackupError.damaged
         }
         // No main file: a swap a crash stopped after moving it. What it moved stays, and
         // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
+        // An earlier restore's goes first, or nothing is moved: a log of it left there
+        // could come back beside this data (review 2026-12-26).
         let aside = URL(fileURLWithPath: databaseURL.path + ".replaced")
-        if fm.fileExists(atPath: databaseURL.path) { try? removeWhole(aside) }
+        if fm.fileExists(atPath: databaseURL.path) { try removeWhole(aside) }
         for suffix in sideFiles {
             let current = URL(fileURLWithPath: databaseURL.path + suffix)
             let replaced = URL(fileURLWithPath: aside.path + suffix)
@@ -280,6 +286,26 @@ public final class Backups: Sendable {
         }
         try fm.moveItem(at: pending, to: databaseURL)
         return true
+    }
+
+    /// A swap stopped after setting the data aside, whose staged file won't be used: the
+    /// data goes back to its place, or Clew would start with none. Only while that staged
+    /// file is still there, so callers drop it after this: with no swap under way,
+    /// `*.replaced` is from an earlier restore and may be months old.
+    /// The main file goes last, as it is what says that the work is done: a quit before
+    /// that starts here again, and its log is never left behind. A side file still in its
+    /// place was not moved yet, so one set aside too is an earlier restore's.
+    private static func putBackSetAside(databaseURL: URL) throws {
+        let fm = FileManager.default
+        let aside = databaseURL.path + ".replaced"
+        guard !fm.fileExists(atPath: databaseURL.path), fm.fileExists(atPath: aside) else { return }
+        for suffix in sideFiles.reversed() where fm.fileExists(atPath: aside + suffix) {
+            if fm.fileExists(atPath: databaseURL.path + suffix) {
+                try fm.removeItem(atPath: aside + suffix)
+            } else {
+                try fm.moveItem(atPath: aside + suffix, toPath: databaseURL.path + suffix)
+            }
+        }
     }
 
     // MARK: Recovery (the data won't open)
@@ -292,7 +318,7 @@ public final class Backups: Sendable {
 
     /// Brings `entry` back when the data can't be opened, so there is no store to copy
     /// from (SPEC 12). The backup is unpacked, checked and migrated on its own first;
-    /// only then are the current files (with -wal and -shm) moved into a new folder under
+    /// only then are the current files (with those beside it) moved into a new folder under
     /// `Unopened`, never overwriting an earlier attempt's, and the backup moved in. A
     /// marker names the folder until the swap is done, so an interrupted swap is put
     /// right at the next open (`finishInterruptedRecovery`).
@@ -327,13 +353,19 @@ public final class Backups: Sendable {
             throw error
         }
         // A restore staged earlier and never applied would replace this one at the next
-        // open: the choice made now wins (GPT review). Only once this backup passed.
-        if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
+        // open: the choice made now wins (GPT review). Only once this backup passed. What
+        // its swap had set aside goes back first, to be kept with the rest below.
+        if fm.fileExists(atPath: pendingRestoreURL.path) {
+            try Self.putBackSetAside(databaseURL: databaseURL)
+            try fm.removeItem(at: pendingRestoreURL)
+        }
         let folder = unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Self.flush(recoveringURL)
             try folder.path.write(to: recoveryMarkerURL, atomically: true, encoding: .utf8)
-            for suffix in ["", "-wal", "-shm"] {
+            try Self.flush(recoveryMarkerURL)
+            for suffix in Self.sideFiles {
                 let current = URL(fileURLWithPath: databaseURL.path + suffix)
                 if fm.fileExists(atPath: current.path) {
                     try fm.moveItem(at: current, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
@@ -353,7 +385,7 @@ public final class Backups: Sendable {
     /// had begun is finished, never undone: undoing would need the kept files back, and
     /// a folder that can't be read then would leave no data at all (GPT review). The
     /// main file moves first, so with it still in place nothing had moved yet and the
-    /// candidate is dropped. Otherwise side files still in place (-wal, -shm) join the
+    /// candidate is dropped. Otherwise side files still in place join the
     /// kept ones first, never left beside the backup, and then the backup moves in. If
     /// that can't be done, this throws and nothing else is touched.
     static func finishInterruptedRecovery(databaseURL: URL) throws {
@@ -367,7 +399,7 @@ public final class Backups: Sendable {
                 try fm.removeItem(at: recovering)
                 if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
             } else {
-                for suffix in ["-wal", "-shm"] {
+                for suffix in sideFiles.dropFirst() {
                     let place = URL(fileURLWithPath: databaseURL.path + suffix)
                     if fm.fileExists(atPath: place.path) {
                         try fm.moveItem(at: place, to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
@@ -398,6 +430,18 @@ public final class Backups: Sendable {
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
             return try check(readonly: false)
         }
+    }
+
+    /// Written to the disk itself before the file becomes the data: after a power cut it
+    /// could be there but empty, and SQLite takes an empty file for a new database.
+    /// (No test can cut the power.)
+    private static func flush(_ url: URL) throws {
+        let file = try FileHandle(forUpdating: url)
+        defer { try? file.close() }
+        #if canImport(Darwin)
+        if fcntl(file.fileDescriptor, F_FULLFSYNC) != -1 { return }
+        #endif
+        try file.synchronize()
     }
 
     static func isHealthyClewDatabase(_ url: URL) -> Bool {

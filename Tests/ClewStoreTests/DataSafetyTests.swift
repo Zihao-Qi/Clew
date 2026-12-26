@@ -290,6 +290,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try Data("side".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
         #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20")) }
         try Data("shared".utf8).write(to: URL(fileURLWithPath: box.db.path + "-shm"))
+        try Data("undo".utf8).write(to: URL(fileURLWithPath: box.db.path + "-journal"))
         try box.backups.recover(backup, today: day("2026-12-20"))
         let reopened = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
         #expect(try reopened.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
@@ -300,6 +301,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite")) == Data(repeating: 0x41, count: 8192))
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-wal")) == Data("side".utf8))
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-shm")) == Data("shared".utf8))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-journal")) == Data("undo".utf8))
     }
 
     @Test func twoRecoveriesInARowKeepBothSetsOfFiles() throws {
@@ -395,6 +397,79 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
+    /// The error screen after a Restore that stopped with the data (A, and B only in its
+    /// log) set aside. Returns the backup to choose there, with A alone.
+    private func stoppedRestore(_ box: Box) throws -> Backups.Entry {
+        let fm = FileManager.default, path = box.db.path
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.writer.writeWithoutTransaction { try $0.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)") }
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        for suffix in ["", "-wal"] { try fm.copyItem(atPath: path + suffix, toPath: path + ".replaced" + suffix) }
+        try box.backups.stageRestore(backup, current: store, today: day("2026-12-20")) {}
+        try store.close()
+        for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: path + suffix) }
+        return backup
+    }
+
+    /// Choosing a backup there drops the stopped restore. The data it had set aside goes
+    /// back first, so it is there if this one fails.
+    @Test func aRecoveryThatFailsAfterAStoppedRestoreLeavesTheData() throws {
+        let box = Box(), fm = FileManager.default, path = box.db.path
+        let backup = try stoppedRestore(box)
+        // It can't go back: the restore stays staged, the only sign that a swap was stopped.
+        try fm.setAttributes([.immutable: true], ofItemAtPath: path + ".replaced-wal")
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: path + ".replaced-wal") }
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(!fm.fileExists(atPath: path) && fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+        try fm.setAttributes([.immutable: false], ofItemAtPath: path + ".replaced-wal")
+
+        try Data().write(to: box.backups.unopenedDirectory)                 // no folder can be made there
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title).sorted() == ["A", "B"])
+        try store.close()
+    }
+
+    /// And if it works, the data is kept whole with the files that wouldn't open.
+    @Test func aRecoveryAfterAStoppedRestoreKeepsTheDataAndItsLog() throws {
+        let box = Box(), fm = FileManager.default
+        try box.backups.recover(try stoppedRestore(box), today: day("2026-12-20"))
+        #expect(try box.titles(at: box.db) == ["A"])
+        let kept = try #require(try fm.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil).first)
+        #expect(try box.titles(at: kept.appendingPathComponent("clew.sqlite")) == ["A", "B"])
+        #expect(try fm.contentsOfDirectory(atPath: box.dir.path).filter { $0.contains(".replaced") } == [])
+    }
+
+    /// As in a restore's swap, the main file is moved first, or its log could end up in
+    /// `Unopened` without it.
+    @Test func aRecoveryMovesTheMainFileBeforeItsLog() throws {
+        let box = Box(), fm = FileManager.default
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        try Data("log".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        try fm.setAttributes([.immutable: true], ofItemAtPath: box.db.path)  // can't be moved
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path) }
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")) == Data("log".utf8))
+        #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
+    }
+
+    /// With nothing staged, what is set aside is an earlier restore's: not moved here either.
+    @Test func aRecoveryLeavesAnEarlierRestoresDataAside() throws {
+        let box = Box(), fm = FileManager.default
+        let backup = try stoppedRestore(box)
+        try fm.removeItem(at: box.backups.pendingRestoreURL)
+        try box.backups.recover(backup, today: day("2026-12-20"))
+        #expect(try box.titles(at: box.db) == ["A"])
+        #expect(try fm.contentsOfDirectory(atPath: box.dir.path).filter { $0.contains(".replaced") }.sorted()
+                == ["clew.sqlite.replaced", "clew.sqlite.replaced-wal"])
+    }
+
     @Test func aWellCompressedFileThatIsntClewsIsNotRecovered() throws {
         let box = Box()
         try box.make(["A"])
@@ -431,6 +506,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try fm.moveItem(at: box.db, to: folder.appendingPathComponent("clew.sqlite"))
         try Data("left behind".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
         try Data("shared".utf8).write(to: URL(fileURLWithPath: box.db.path + "-shm"))
+        try Data("undo".utf8).write(to: URL(fileURLWithPath: box.db.path + "-journal"))
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Recovered"])
         try store.close()
@@ -441,6 +517,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(try box.titles(at: look) == ["Original"])                                     // kept
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-wal")) == Data("left behind".utf8))
         #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-shm")) == Data("shared".utf8))
+        #expect(try Data(contentsOf: folder.appendingPathComponent("clew.sqlite-journal")) == Data("undo".utf8))
     }
 
     @Test func aRecoveryStoppedBeforeAnythingMovedKeepsTheData() throws {
