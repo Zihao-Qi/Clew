@@ -238,7 +238,8 @@ public final class Backups: Sendable {
         // One left from an earlier run must not be applied with this run's safety copy.
         if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let checking = URL(fileURLWithPath: pendingRestoreURL.path + "-checking")
-        defer { try? fm.removeItem(at: checking) }
+        try Self.removeWhole(checking)   // and what a quit left beside one
+        defer { try? Self.removeWhole(checking) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: checking, options: .atomic)
         guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
@@ -266,15 +267,13 @@ public final class Backups: Sendable {
             try? fm.removeItem(at: pending)
             throw BackupError.damaged
         }
-        let suffixes = ["", "-wal", "-shm"]
         // No main file: a swap a crash stopped after moving it. What it moved stays, and
         // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
-        if fm.fileExists(atPath: databaseURL.path) {
-            for suffix in suffixes { try? fm.removeItem(atPath: databaseURL.path + ".replaced" + suffix) }
-        }
-        for suffix in suffixes {
+        let aside = URL(fileURLWithPath: databaseURL.path + ".replaced")
+        if fm.fileExists(atPath: databaseURL.path) { try? removeWhole(aside) }
+        for suffix in sideFiles {
             let current = URL(fileURLWithPath: databaseURL.path + suffix)
-            let replaced = URL(fileURLWithPath: databaseURL.path + ".replaced" + suffix)
+            let replaced = URL(fileURLWithPath: aside.path + suffix)
             guard fm.fileExists(atPath: current.path) else { continue }
             try? fm.removeItem(at: replaced)
             try fm.moveItem(at: current, to: replaced)
@@ -308,7 +307,7 @@ public final class Backups: Sendable {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
         let fm = FileManager.default
         try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
-        if fm.fileExists(atPath: recoveringURL.path) { try fm.removeItem(at: recoveringURL) }
+        try Self.removeWhole(recoveringURL)
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: recoveringURL, options: .atomic)
         do {
@@ -324,7 +323,7 @@ public final class Backups: Sendable {
             }
             try queue.close()
         } catch {
-            try? fm.removeItem(at: recoveringURL)
+            try? Self.removeWhole(recoveringURL)
             throw error
         }
         // A restore staged earlier and never applied would replace this one at the next

@@ -125,6 +125,17 @@ extension Snapshot {
                 for (title, id) in [("Walk", walk), ("Read", flights)] {
                     ai.memory.record(.make(.taskTicked, at: Date(), calendar: .current, task: title, typed: true, item: id))
                 }
+                // Restored and deleted again since the question: refused, before anything goes.
+                if let earlier = model.trash()?.first(where: { $0.id == walk }) {
+                    _ = model.restore(earlier)
+                    try await Task.sleep(for: .milliseconds(5))
+                    try clew.deleteItem(itemId: walk)
+                    let refused = model.deleteForGood(earlier)
+                    report("a question about an earlier delete is refused, and the AI's record stays",
+                           refused != nil && model.trash()?.map(\.title) == ["Walk"] && ai.memory.activity.events.count == 2)
+                    reads.count += 1   // as Settings coming forward
+                    try await Task.sleep(for: .milliseconds(300))
+                }
                 @MainActor func inSheet<V: NSView>(_ type: V.Type) -> [V] {
                     func all(_ v: NSView) -> [V] { (v as? V).map { [$0] } ?? v.subviews.flatMap(all) }
                     return window.attachedSheet?.contentView.map(all) ?? []
@@ -229,9 +240,10 @@ extension Snapshot {
         _ = model.restore(old)
         model.boardDelete(old.id)
         guard let one = model.trash()?.first(where: { $0.id == old.id }) else { return report("it is in Trash again", false) }
-        report("a question about the first time is refused, and nothing goes",
-               model.deleteForGood(old) != nil && model.trash()?.contains { $0.id == old.id } == true)
+        let stale = model.deleteForGood(old)
         await model.erasingSettled()
+        report("a question about the first time is refused, and nothing goes",
+               stale != nil && model.trash()?.contains { $0.id == old.id } == true && backupHolds("Zqxfirst") == true)
         let undo = model.lastDeleted?.id == one.id
         let had = holds("Zqxfirst")
         let failed = model.deleteForGood(one)

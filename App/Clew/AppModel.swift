@@ -641,7 +641,11 @@ final class AppModel {
         // Yesterday's reminders go even if a read below fails (SPEC 2026-12-08).
         let today = clew.currentDay()
         let asking = try? clew.askingBlockIds()
-        Task { await notifications.withdrawStale(keeping: asking, today: today) }
+        Task {
+            await notifications.withdrawStale(keeping: asking, today: today)
+            // Asked at every refresh, so a quit right after Delete for good leaves none.
+            await notifications.withdraw { id in (try? clew.isDeletedForGood(id)) == true }
+        }
         guard let plan = try? clew.plannedNotifications() else { return }
         notifications.reconcile(plan)
     }
@@ -1797,6 +1801,8 @@ final class AppModel {
         // Even if this fails: what is still in Trash then goes from the list.
         defer { if backups?.owesErasing == true { finishErasing() } }
         func delete() throws {
+            // Refused as below when it isn't what Trash showed, before anything goes.
+            guard try clew.trash().contains(entry) else { throw ClewError.notAllowed }
             // The AI's record first: a quit in between must not leave the name there.
             if !isNote { ai?.memory.forget(item: entry.id, title: entry.title) }
             try clew.deleteForGood(entry)
@@ -1816,8 +1822,7 @@ final class AppModel {
         // An Undo still on screen has nothing left to bring back.
         if lastDeleted?.id == entry.id { lastDeleted = nil }
         if lastDeletedNote == entry.id { lastDeletedNote = nil }
-        if !isNote, let notifications { Task { await notifications.withdraw(naming: entry.id) } }
-        refresh()
+        refresh()   // takes down the alerts that name it too
         return nil
     }
 
@@ -1842,6 +1847,7 @@ final class AppModel {
                 guard let self, self.eraseRun == run else { return }
                 self.erasing = left.map { $0 == 0 ? .done : .left($0) } ?? .failed
                 self.eraseTask = nil
+                self.eraseIfOwed()      // a new day began meanwhile
                 self.backUpIfNeeded()   // held back meanwhile
             }
         }

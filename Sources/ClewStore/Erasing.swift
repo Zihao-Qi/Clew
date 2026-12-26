@@ -176,20 +176,22 @@ extension Backups {
         var isSure = false
         /// The data file was rebuilt since.
         var isRebuilt = false
-        /// The copies cleared since. Every other copy found is still to do, so one renamed
-        /// or put back meanwhile is not missed.
+        /// The copies cleared since, each as it was left (`state`). Every other copy found is
+        /// still to do, so one renamed, or put in a cleared one's place, is not missed.
         var done: [String] = []
+        /// The list was damaged: this stands for everything the data says was deleted for good.
+        var isAll = false
         var erasure: Erasure { Erasure(items: items, notes: notes) }
     }
 
     var owedURL: URL { databaseURL.appendingPathExtension("erasing") }
 
-    /// A damaged list reads as empty, so it never stands in the way of a recovery; `settle`
-    /// makes it again from the data.
+    /// A damaged list never stands in the way of a recovery or the next delete: it reads as
+    /// one entry for everything, which `settle` makes again from the data.
     func owed() throws -> [Owed] {
         guard owesErasing else { return [] }
         let data = try Data(contentsOf: owedURL)
-        return (try? JSONDecoder().decode([Owed].self, from: data)) ?? []
+        return (try? JSONDecoder().decode([Owed].self, from: data)) ?? [Owed(items: [], notes: [], isAll: true)]
     }
 
     /// Read, changed and written under one lock: another delete can add to it while the
@@ -224,7 +226,10 @@ extension Backups {
             let before = try owed()
             var new = Owed(items: items, notes: notes)
             try save(before + [new])
-            try delete()
+            do { try delete() } catch {
+                try? save(before)   // else the next `settle` sees it is still there
+                throw error
+            }
             new.isSure = true
             try? save(before + [new])   // else the next `settle` sees it in the data
         }
@@ -240,9 +245,9 @@ extension Backups {
     @discardableResult
     func settle(with store: SQLiteStore) throws -> [Owed] {
         try change { owed in
-            if owed.isEmpty, owesErasing {   // an empty list is never kept, so it was damaged
-                let erased = try store.erased()
-                owed = [Owed(items: erased.items, notes: erased.notes)]
+            for i in owed.indices where owed[i].isAll {
+                (owed[i].items, owed[i].notes) = try store.erased()
+                owed[i].isAll = false
             }
             owed = try owed.compactMap { entry in
                 func stays(_ hasWords: Bool?) -> Bool { hasWords.map { !$0 } ?? entry.isSure }
@@ -279,20 +284,28 @@ extension Backups {
                 return owed.filter { ids.contains($0.id) }
             }
         }
-        try removeWorkingFiles()
-        if mine.contains(where: { !$0.isRebuilt }) {
+        if mine.contains(where: { !$0.isRebuilt }) {   // first: it needs no other file
             try store.rebuild()
             try record { $0.isRebuilt = true }
         }
-        var left = 0
-        for name in try copies() {
-            let about = mine.filter { !$0.done.contains(name) }
-            guard !about.isEmpty else { continue }
+        var left = try removeWorkingFiles()
+        // Looked at again after each one, so a copy added meanwhile is found too.
+        var failed: Set<String> = []
+        while let name = try copies().first(where: { name in
+            !failed.contains(name) && mine.contains { !$0.done.contains(state(name)) }
+        }) {
             try beforeCopy(name)
+            let before = state(name), about = mine.filter { !$0.done.contains(before) }
             let erasure = Erasure(items: about.flatMap(\.items), notes: about.flatMap(\.notes))
-            guard (try? clear(erasure, in: name, at: now)) != nil else { left += 1; continue }
-            try record { if !$0.done.contains(name) { $0.done.append(name) } }
+            guard (try? clear(erasure, in: name, at: now)) != nil else { failed.insert(name); continue }
+            let after = state(name)
+            try record { entry in
+                guard !entry.done.contains(after) else { return }
+                entry.done.removeAll { $0 == before }
+                entry.done.append(after)
+            }
         }
+        left += failed.count
         if left == 0 {
             let ids = Set(mine.map(\.id))
             try change { owed in owed.removeAll { ids.contains($0.id) } }
@@ -306,6 +319,14 @@ extension Backups {
     func copies() throws -> [String] {
         let backups = try names(in: directory).filter { $0.hasSuffix(".backup") }
         return (backups + (try names(in: folder).filter { $0 == replacedURL.lastPathComponent })).sorted()
+    }
+
+    /// A copy's name, size and time of change: another file under its name has another.
+    private func state(_ name: String) -> String {
+        let url = name == replacedURL.lastPathComponent ? replacedURL : directory.appendingPathComponent(name)
+        let of = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let changed = (of?[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        return "\(name) \((of?[.size] as? Int) ?? 0) \((of?[.systemFileNumber] as? Int) ?? 0) \(changed)"
     }
 
     /// The names in a folder, none when there is no such folder. One that can't be read is
@@ -331,10 +352,11 @@ extension Backups {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let work = directory.appendingPathComponent(".\(UUID().uuidString).sqlite")
-        defer { for suffix in Self.sideFiles { try? fm.removeItem(atPath: work.path + suffix) } }
+        defer { try? Self.removeWhole(work) }
         if name == replacedURL.lastPathComponent {
             for suffix in ["", "-wal", "-journal"] where fm.fileExists(atPath: replacedURL.path + suffix) {
-                try fm.copyItem(atPath: replacedURL.path + suffix, toPath: work.path + suffix)
+                // Only what is in it: a copy of a locked file would be locked too, and stay.
+                try Data(contentsOf: URL(fileURLWithPath: replacedURL.path + suffix)).write(to: URL(fileURLWithPath: work.path + suffix))
             }
             guard try erasure.rewrite(work, at: now) else { return }
             // Its own log is folded in first (SQLite's part, safe to stop at any moment), so
@@ -355,6 +377,14 @@ extension Backups {
         }
     }
 
+    /// Removes a database file with every file SQLite keeps beside it: a journal left alone
+    /// would be played back into the next file of that name.
+    static func removeWhole(_ url: URL) throws {
+        for path in sideFiles.map({ url.path + $0 }) where FileManager.default.fileExists(atPath: path) {
+            try FileManager.default.removeItem(atPath: path)
+        }
+    }
+
     /// Before a backup becomes the data: what is known to be deleted for good is cleared in
     /// it first. What was only meant is not (its item may still be in Trash).
     func clearOwed(in url: URL) throws {
@@ -363,14 +393,14 @@ extension Backups {
         _ = try Erasure(items: owed.flatMap(\.items), notes: owed.flatMap(\.notes)).rewrite(url, at: Date())
     }
 
-    private static let sideFiles = ["", "-wal", "-shm", "-journal"]
+    static let sideFiles = ["", "-wal", "-shm", "-journal"]
 
     /// What a backup, a restore or a recovery that a crash stopped left: whole copies of
     /// the data not packed yet, and files half written, under the name macOS gives them
     /// until they are whole (`x.sb-1a2b3c4d-AbCdEf`). Nothing reads them again, and nothing
     /// is running now that made them. Only names exactly like those: a backup renamed by
-    /// hand stays. One that can't be removed throws, and all stays owed.
-    private func removeWorkingFiles() throws {
+    /// hand stays. Returns how many couldn't be removed; they don't stop the rest.
+    private func removeWorkingFiles() throws -> Int {
         let staged = [pendingRestoreURL.lastPathComponent + "-checking", recoveringURL.lastPathComponent]
         let inBackups = try names(in: directory).filter { name in
             if let whole = Self.halfWritten(name) { return whole.hasSuffix(".backup") }
@@ -381,9 +411,8 @@ extension Backups {
             if let whole = Self.halfWritten(name) { return (staged + [replacedURL.lastPathComponent]).contains(whole) }
             return staged.contains { base in Self.sideFiles.contains { name == base + $0 } }
         }
-        for url in inBackups.map(directory.appendingPathComponent) + beside.map(folder.appendingPathComponent) {
-            try FileManager.default.removeItem(at: url)
-        }
+        return (inBackups.map(directory.appendingPathComponent) + beside.map(folder.appendingPathComponent))
+            .filter { (try? FileManager.default.removeItem(at: $0)) == nil }.count
     }
 
     /// The name a file being written was to get, if `name` is macOS's for the meantime.

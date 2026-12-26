@@ -170,10 +170,13 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
         let step = try clew.addStep(taskId: task, title: "Call the landlord")
         try clew.deleteItem(itemId: task)
+        #expect(try !clew.isDeletedForGood(task))
         try clew.deleteForGood(try entry(task))
+        #expect(try clew.isDeletedForGood(task) && !clew.isDeletedForGood(UUID()))
         #expect(throws: ClewError.itemNotFound) { try clew.renameStep(id: step.id, title: "Call the landlord today") }
         let late = try clew.addNote("Boxes", during: (task, "Move house"))
         #expect(late.duringTitle == nil && late.duringItemId == task && late.text == "Boxes")
+        #expect(try store.read { try $0.quickNote(id: late.id) } == late)
         let walk = try clew.addItem(NewItem(title: "Walk", shape: .today)).id
         #expect(try clew.addNote("Hat", during: (walk, "Walk")).duringTitle == "Walk")
     }

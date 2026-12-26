@@ -51,10 +51,15 @@ extension Clew {
         }
     }
 
+    /// Whether an item was deleted for good: its row is there, with no name.
+    public func isDeletedForGood(_ id: UUID) throws -> Bool {
+        try storeForQueries.read { try $0.item(id: id) }?.isErased == true
+    }
+
     /// Delete for good (SPEC 2026-12-26): its words go; its ticks stay and keep counting,
     /// so no fact changes. Only something in Trash, deleted when `entry` says (restored and
-    /// deleted again since, it is not what was asked about), and there is no way back. The copies
-    /// on disk are the store's part (ARCHITECTURE §7).
+    /// deleted again since, it is not what was asked about), and there is no way back. The
+    /// copies on disk are the store's part (ARCHITECTURE §7).
     public func deleteForGood(_ entry: TrashEntry) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in

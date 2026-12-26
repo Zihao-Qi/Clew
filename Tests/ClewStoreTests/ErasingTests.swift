@@ -60,6 +60,11 @@ private struct Box {
         }
     }
 
+    /// Every task's name in the data, "" for one deleted for good.
+    func titles(_ store: SQLiteStore) throws -> [String] {
+        try store.writer.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") }
+    }
+
     /// Every file under the folder that still holds one of the words, unpacked if packed:
     /// its path in the folder.
     func filesHolding(_ words: [String] = secrets) throws -> [String] {
@@ -225,7 +230,7 @@ private struct Box {
         #expect(try box.backups.finishErasing(store, at: now) == 1)
         #expect(try box.filesHolding() == [])                               // the other is done
         #expect(try Data(contentsOf: box.backup("clew-2026-11-07.backup")) == bad)
-        #expect(try box.backups.owed().map(\.done) == [["clew-2026-11-08.backup"]])
+        #expect(try box.backups.owed().map { $0.done.map { $0.prefix(22) } } == [["clew-2026-11-08.backup"]])
         // Readable again (a disk that was away): cleared then.
         try good.write(to: box.backup("clew-2026-11-07.backup"))
         #expect(try box.backups.finishErasing(store, at: now) == 0)
@@ -314,8 +319,11 @@ private struct Box {
         try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
         let before = try Data(contentsOf: box.backup("clew-2026-11-08.backup"))
         try box.clew(store).deleteItem(itemId: f.task)
+        // The write fails: nothing is owed.
         #expect(throws: CancellationError.self) { try box.backups.erase(items: [f.task], notes: []) { throw CancellationError() } }
-        #expect(box.backups.owesErasing)
+        #expect(!box.backups.owesErasing)
+        // Clew quits after writing it down and before the write: seen at the next look.
+        try JSONEncoder().encode([Backups.Owed(items: [f.task], notes: [])]).write(to: box.backups.owedURL)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(!box.backups.owesErasing)
         #expect(try Data(contentsOf: box.backup("clew-2026-11-08.backup")) == before)
@@ -355,6 +363,7 @@ private struct Box {
         let f = try box.fill(store)
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         try box.deleteForGood(f, store)
+        _ = try box.clew(store).addItem(NewItem(title: "Added after the backup", shape: .today))
         var owed = try box.backups.owed()
         for i in owed.indices { owed[i].isSure = false }
         try JSONEncoder().encode(owed).write(to: box.backups.owedURL)
@@ -362,6 +371,7 @@ private struct Box {
         try store.close()
         let after = try box.open()
         #expect(try after.read { try $0.item(id: f.task) }?.isErased == true)
+        #expect(try box.titles(after) == ["", "Water plants"])   // the backup's, not today's
         #expect(try box.clew(after).trash().isEmpty)
     }
 
@@ -374,9 +384,8 @@ private struct Box {
             let f = try box.fill(store)
             try box.clew(store).deleteItem(itemId: f.task)
             let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
-            // The write fails, and Clew quits before it looks at the list again.
-            #expect(throws: CancellationError.self) { try box.backups.erase(items: [f.task], notes: []) { throw CancellationError() } }
-            #expect(box.backups.owesErasing)
+            // Clew quits after writing it down and before the write.
+            try JSONEncoder().encode([Backups.Owed(items: [f.task], notes: [])]).write(to: box.backups.owedURL)
             if recovering {
                 try store.close()
                 try box.backups.recover(backup, today: day("2026-11-09"))
@@ -388,6 +397,7 @@ private struct Box {
             #expect(try box.clew(after).trash().map(\.title) == ["Zqxtitle"])
             #expect(try box.backups.finishErasing(after, at: now) == 0)
             #expect(try box.clew(after).trash().map(\.title) == ["Zqxtitle"])
+            #expect(try box.filesHolding(["Zqxtitle"]).contains("Backups/clew-2026-11-08.backup"))
         }
     }
 
@@ -407,6 +417,8 @@ private struct Box {
         #expect(throws: ClewError.notAllowed) {
             try empty.backups.erase(items: [entry.id], notes: []) { try empty.clew(other).deleteForGood(entry) }
         }
+        // And when Clew quit before it could be refused.
+        try JSONEncoder().encode([Backups.Owed(items: [entry.id], notes: [])]).write(to: empty.backups.owedURL)
         #expect(try empty.backups.finishErasing(other, at: now) == 0)
         #expect(try empty.filesHolding(["Zqxtitle"]) == ["Backups/clew-2026-11-08.backup"])
     }
@@ -430,21 +442,114 @@ private struct Box {
         #expect(try box.filesHolding() == [] && !box.backups.owesErasing)
     }
 
+    /// A copy put in the place of one already cleared, and one added while Clew works.
+    @Test func aCopyPutInAClearedOnesPlaceIsClearedToo() throws {
+        let box = Box()
+        let store = try box.open()
+        let f = try box.fill(store)
+        for d in 6...8 { try box.backups.backUpIfNeeded(store, today: day("2026-11-0\(d)")) }
+        try box.deleteForGood(f, store)
+        #expect(throws: CancellationError.self) {
+            try box.backups.finishErasing(store, at: now) { if $0 == "clew-2026-11-07.backup" { throw CancellationError() } }
+        }
+        let fm = FileManager.default
+        try fm.removeItem(at: box.backup("clew-2026-11-06.backup"))
+        try fm.copyItem(at: box.backup("clew-2026-11-07.backup"), to: box.backup("clew-2026-11-06.backup"))
+        var added = false
+        #expect(try box.backups.finishErasing(store, at: now) { name in
+            guard name == "clew-2026-11-08.backup", !added else { return }
+            added = true
+            try fm.copyItem(at: box.backup(name), to: box.backup("a copy.backup"))
+        } == 0)
+        #expect(added && !box.backups.owesErasing)
+        #expect(try box.filesHolding() == [])
+        #expect(try fm.contentsOfDirectory(atPath: box.backups.directory.path).count == 4)
+    }
+
+    /// The data a restore set aside, locked in Finder: owed, and done once it is unlocked.
+    @Test func aLockedCopyIsDoneOnceItIsUnlocked() throws {
+        let box = Box()
+        let store = try box.open()
+        let f = try box.fill(store)
+        let aside = box.db.path + ".replaced"
+        for suffix in ["", "-wal"] { try FileManager.default.copyItem(atPath: box.db.path + suffix, toPath: aside + suffix) }
+        func lock(_ on: Bool) throws {
+            for suffix in ["", "-wal"] { try FileManager.default.setAttributes([.immutable: on], ofItemAtPath: aside + suffix) }
+        }
+        try lock(true)
+        try box.deleteForGood(f, store)
+        #expect(try box.backups.finishErasing(store, at: now) == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: box.backups.directory.path) == [])   // no working file
+        try lock(false)
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(try box.filesHolding() == [])
+    }
+
+    /// A quit while a backup was being cleared for a restore or a recovery leaves a journal
+    /// beside it. The next try starts afresh.
+    @Test func aJournalLeftBehindDoesntStopTheNextTry() throws {
+        for recovering in [false, true] {
+            let box = Box()
+            let store = try box.open()
+            let f = try box.fill(store)
+            let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+            try box.deleteForGood(f, store)
+            let name = recovering ? ".recovering" : ".restore-checking"
+            // As SQLite leaves it: a header that says there is something to play back, which
+            // it can't do for the read-only look at a backup.
+            var journal = Data([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
+            for n in [0, 1, 1, 512, 4096] as [UInt32] { withUnsafeBytes(of: n.bigEndian) { journal.append(contentsOf: $0) } }
+            journal.append(Data(count: 512 - journal.count))
+            try journal.write(to: URL(fileURLWithPath: box.db.path + name + "-journal"))
+            if recovering {
+                try store.close()
+                try box.backups.recover(backup, today: day("2026-11-09"))
+            } else {
+                try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {})
+                try store.close()
+            }
+            #expect(!FileManager.default.fileExists(atPath: box.db.path + name + "-journal"))
+            #expect(try box.titles(try box.open()) == ["", "Water plants"])
+        }
+    }
+
+    /// A working file that can't be removed (locked in Finder) is owed, and stops nothing else.
+    @Test func aWorkingFileThatStaysIsOwedAndStopsNothingElse() throws {
+        let box = Box()
+        let store = try box.open()
+        let f = try box.fill(store)
+        try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
+        let stuck = box.backup("clew-2026-11-07.backup.sb-1a2b3c4d-AbCdE9")
+        try FileManager.default.copyItem(atPath: box.db.path + "-wal", toPath: stuck.path)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stuck.path)
+        try box.deleteForGood(f, store)
+        #expect(try box.backups.finishErasing(store, at: now) == 1)
+        #expect(try box.filesHolding() == ["Backups/" + stuck.lastPathComponent] && box.backups.owesErasing)
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck.path)
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(try box.filesHolding() == [] && !box.backups.owesErasing)
+    }
+
     /// The list itself damaged: a recovery still works, and the list is made again from what
     /// the data says was deleted for good.
     @Test func aDamagedListIsMadeAgainFromTheData() throws {
         let box = Box()
         let store = try box.open()
         let f = try box.fill(store)
+        let later = try box.clew(store).addItem(NewItem(title: "Zqxstep, a task", shape: .today)).id
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
         try box.deleteForGood(f, store)
         try Data("{".utf8).write(to: box.backups.owedURL)
+        // The next delete comes before the list is looked at: both are owed.
+        try box.clew(store).deleteItem(itemId: later)
+        let entry = try #require(try box.clew(store).trash().first)
+        try box.backups.erase(items: [later], notes: []) { try box.clew(store).deleteForGood(entry) }
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding() == [] && !box.backups.owesErasing)
         try store.close()
         try Data("{".utf8).write(to: box.backups.owedURL)
         try box.backups.recover(backup, today: day("2026-11-09"))
-        #expect(try box.clew(try box.open()).trash().isEmpty)
+        #expect(try box.titles(try box.open()) == ["", "", "Water plants"])
     }
 
     /// A backup or a folder that can't be read is not taken for one that is gone.
@@ -456,12 +561,13 @@ private struct Box {
         try box.deleteForGood(f, store)
         func allow(_ path: String, _ mode: Int) throws { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path) }
         let file = box.backup("clew-2026-11-08.backup").path, folder = box.backups.directory.path
-        try allow(file, 0o000)
-        #expect(try box.backups.finishErasing(store, at: now) == 1)
         try allow(folder, 0o000)
         #expect(throws: (any Error).self) { try box.backups.finishErasing(store, at: now) }
-        #expect(box.backups.owesErasing)
+        #expect(try box.backups.owed().map(\.isRebuilt) == [true])   // the data waits for no folder
         try allow(folder, 0o700)
+        try allow(file, 0o000)
+        #expect(try box.backups.finishErasing(store, at: now) == 1)
+        #expect(box.backups.owesErasing)
         try allow(file, 0o600)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding() == [])
@@ -489,6 +595,7 @@ private struct Box {
         #expect(try aside.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") }
                 == ["Added after the backup", "Water plants", "Zqxtitle"])
         try aside.close()
+        #expect(try box.titles(after) == ["Water plants", "Zqxtitle"])   // the backup's
         try box.deleteForGood(f, after)
         #expect(try box.backups.finishErasing(after, at: now) == 0)
         #expect(try box.filesHolding() == [])

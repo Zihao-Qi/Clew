@@ -1084,15 +1084,16 @@ evidence-integrity rules.
     is left alone. An item still live in a copy becomes deleted there, with its
     reminder, so that restoring it brings back no nameless task. `Unopened` is never
     touched. Working files a crash left are removed, by the exact names Clew and macOS
-    give them.
+    give them; one that can't be is owed too.
   - **`clew.sqlite.erasing`** lists what is owed, by ids, with the copies done so far
     (never words). It is written before the words go; if it can't be, nothing is deleted.
-    Every copy found that isn't marked done is still to do, so one renamed or put back
-    isn't missed, and the entry goes only after a run in which none failed. A folder that
+    A copy is done by its name, size, file number and time of change, and the folder is
+    read again after each one, so a copy renamed, added, or put in a cleared one's place
+    isn't missed. The entry goes only after a run in which none failed. A folder that
     can't be read counts as failed, not as empty. A damaged list is made again from the
     tombstones in the data.
   - **Meant and sure.** An entry is only meant until the delete is known to be done (noted
-    right after it, or seen in the data). Words still in the data: the write failed, and
+    right after it, or seen in the data). Words still in the data: it was never done, and
     the entry goes. While the list isn't empty, a Restore or a recovery clears the chosen
     backup of what is sure before it becomes the data, never of what was only meant.
   - The app runs it off the main thread, never beside a daily backup or a restore
