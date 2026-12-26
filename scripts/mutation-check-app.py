@@ -922,23 +922,25 @@ def run(check: str) -> list[str]:
     return fails
 
 
+def label(fail: str) -> str:
+    """A FAIL line without what it found, which can differ from run to run."""
+    return fail.split(" (")[0].strip()
+
+
 def noticed(check: str, known: set[str]) -> list[str]:
-    """What fails that did not before, twice in a row: a click that a slow machine missed
-    is not a kill (run-app-checks.sh runs a failed check again for the same reason)."""
-    fails: list[str] = []
-    for _ in range(2):
-        fails = [f for f in run(check) if f not in known]
-        if not fails:
-            break
-    return fails
+    """What fails in two runs in a row and did not before: a click that a slow machine
+    missed is not a kill, nor are two different ones."""
+    first = [f for f in run(check) if label(f) not in known]
+    again = {label(f) for f in run(check)} if first else set()
+    return [f for f in first if label(f) in again]
 
 
 def before(check: str) -> set[str]:
     """What fails on the unbroken app: nothing if either of two runs passes, else all that
-    failed in both, so none of it counts as a kill later."""
+    failed in one or the other, so none of it counts as a kill later."""
     first = run(check)
     second = run(check) if first else []
-    return {*first, *second} if second else set()
+    return {label(f) for f in [*first, *second]} if second else set()
 
 
 if "--patterns" in sys.argv:
@@ -960,10 +962,9 @@ M = [m for m in M if not only or only in m[0]]
 # --changed: only the entries whose pattern overlaps a line this branch changed.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True   # no __pycache__ left in the tree
-from mutation_changed import changed_lines, part, touches
+from mutation_changed import part, picked
 if "--changed" in sys.argv:
-    lines = changed_lines(repo)
-    M = [m for m in M if touches(repo, m[1], m[2], lines)]
+    M = picked(repo, __file__, M)
     print(f"--changed: {len(M)} entries touch this branch's changes", flush=True)
 if "--part" in sys.argv:
     _i = sys.argv.index("--part")
@@ -987,6 +988,8 @@ try:
         baseline[check] = before(check)
         if baseline[check]:
             print(f"baseline {check}: {sorted(baseline[check])}", flush=True)
+            if "--throwaway" in sys.argv:
+                sys.exit(f"FAIL: {check} doesn't pass on the unbroken app")
     for name, path, old, new, check in M:
         if only and only not in name:
             continue

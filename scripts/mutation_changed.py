@@ -1,13 +1,15 @@
 """Which mutation entries touch what this branch changed (`--changed` in both mutation
 scripts). An entry is picked when the lines its pattern covers overlap a line changed
 since the branch left main (committed, staged, unstaged or untracked), when its pattern
-is not found exactly once, or when its file is gone: those are never skipped silently.
+is not found exactly once, when its file is gone, or when the entry itself is new or
+edited in the list: those are never skipped silently.
 A check you weakened or rewrote: name its entries with --only (AGENTS.md).
 
 Run by itself (.github/workflows/broken-copies.yml) it names this branch's entries and
 splits them into parts, one job each: `parts=[{"script": ..., "part": "1/2"}, ...]`."""
 from __future__ import annotations   # the Mac's own Python is 3.9
 
+import ast
 import json
 import pathlib
 import re
@@ -65,6 +67,25 @@ def touches(repo: pathlib.Path, path: str, old: str, changed: dict[str, set[int]
     first = text.count("\n", 0, text.find(old)) + 1
     last = first + old.count("\n")
     return any(n in changed[path] for n in range(first, last + 1))
+
+
+def edited(script: pathlib.Path, changed: dict[str, set[int] | None]) -> set[str]:
+    """Names of the entries whose own lines in the list changed: a new entry must run once,
+    also when the code it breaks is old."""
+    lines = changed.get(f"scripts/{script.name}", set())
+    names = set()
+    for node in ast.walk(ast.parse(script.read_text())):
+        if isinstance(node, ast.Tuple) and len(node.elts) == 5 and isinstance(node.elts[0], ast.Constant):
+            if lines is None or any(n in lines for n in range(node.lineno, (node.end_lineno or node.lineno) + 1)):
+                names.add(node.elts[0].value)
+    return names
+
+
+def picked(repo: pathlib.Path, script: str, entries: list) -> list:
+    """What --changed runs."""
+    lines = changed_lines(repo)
+    own = edited(pathlib.Path(script).resolve(), lines)
+    return [m for m in entries if m[0] in own or touches(repo, m[1], m[2], lines)]
 
 
 def part(entries: list, which: str) -> list:

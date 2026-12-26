@@ -46,9 +46,9 @@ anything AI-related, [docs/AGENT.md](docs/AGENT.md) before changing code.
   the map doesn't name, run every check. Not all checks each time (user); CI runs them all.
 - Mutations run on GitHub, not on the user's Mac (user, 2026-12-26): the "Broken copies"
   jobs run the entries of `scripts/mutation-check.py` and `scripts/mutation-check-app.py`
-  whose code line the pull request changes, and are red unless every one is killed. They
-  aren't required to merge, so read them first. `--changed --list` names the entries
-  without running anything. Add entries for new rules first. For a check you weakened or
+  that are new or edited, or whose code line the pull request changes (or no longer
+  matches), and are red unless every one is killed. They aren't required to merge, so
+  read them first. `--changed --list` names the entries without running anything. Add entries for new rules first. For a check you weakened or
   rewrote, its entries must run too, though their line didn't change: ask the user first
   (`--only` runs them here).
 - Run only the relevant tests locally (`swift test --filter`, `run-app-checks.sh
