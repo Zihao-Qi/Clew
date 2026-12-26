@@ -1801,13 +1801,13 @@ final class AppModel {
         // Even if this fails: what is still in Trash then goes from the list.
         defer { if backups?.owesErasing == true { finishErasing() } }
         func delete() throws {
-            // Refused as below when it isn't what Trash showed, before anything goes.
-            guard try clew.trash().contains(entry) else { throw ClewError.notAllowed }
             // The AI's record first: a quit in between must not leave the name there.
             if !isNote { ai?.memory.forget(item: entry.id, title: entry.title) }
             try clew.deleteForGood(entry)
         }
         do {
+            // Refused when it isn't what Trash showed, before anything goes or is written down.
+            guard try clew.trash().contains(entry) else { throw ClewError.notAllowed }
             // Written down before, so a quit right after can't leave the copies as they are.
             if let backups {
                 try backups.erase(items: isNote ? [] : [entry.id], notes: isNote ? [entry.id] : [], delete)

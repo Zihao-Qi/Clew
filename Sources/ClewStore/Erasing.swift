@@ -226,10 +226,7 @@ extension Backups {
             let before = try owed()
             var new = Owed(items: items, notes: notes)
             try save(before + [new])
-            do { try delete() } catch {
-                try? save(before)   // else the next `settle` sees it is still there
-                throw error
-            }
+            try delete()   // if it throws, `settle` sees in the data what was done
             new.isSure = true
             try? save(before + [new])   // else the next `settle` sees it in the data
         }
@@ -266,14 +263,15 @@ extension Backups {
     /// the old one. One that fails stays as it was and is owed. Returns how many files
     /// are left of what was owed when it began (what is deleted for good meanwhile needs
     /// the next run). One run at a time, and never while a backup or a restore runs.
-    /// `beforeCopy` (tests only) runs between the files; what it throws stops everything
-    /// there, as a quit would.
+    /// `beforeCopy` and `whileLooking` (tests only) run before each file and just after its
+    /// clearing; what they throw stops everything there, as a quit would.
     @discardableResult
     public func finishErasing(_ store: SQLiteStore, at now: Date) throws -> Int {
         try finishErasing(store, at: now, beforeCopy: { _ in })
     }
 
-    func finishErasing(_ store: SQLiteStore, at now: Date, beforeCopy: (String) throws -> Void) throws -> Int {
+    func finishErasing(_ store: SQLiteStore, at now: Date, whileLooking: (String) throws -> Void = { _ in },
+                       beforeCopy: (String) throws -> Void) throws -> Int {
         var mine = try settle(with: store)
         guard !mine.isEmpty else { return 0 }
         /// What this run did, on what is written down now.
@@ -289,20 +287,24 @@ extension Backups {
             try record { $0.isRebuilt = true }
         }
         var left = try removeWorkingFiles()
-        // Looked at again after each one, so a copy added meanwhile is found too.
-        var failed: Set<String> = []
+        // Looked at again after each one, so a copy added meanwhile is found too. One that
+        // something else keeps changing is left for the next run.
+        let all = Erasure(items: mine.flatMap(\.items), notes: mine.flatMap(\.notes))
+        var failed: Set<String> = [], looks: [String: Int] = [:]
         while let name = try copies().first(where: { name in
             !failed.contains(name) && mine.contains { !$0.done.contains(state(name)) }
         }) {
+            looks[name, default: 0] += 1
             try beforeCopy(name)
-            let before = state(name), about = mine.filter { !$0.done.contains(before) }
-            let erasure = Erasure(items: about.flatMap(\.items), notes: about.flatMap(\.notes))
-            guard (try? clear(erasure, in: name, at: now)) != nil else { failed.insert(name); continue }
-            let after = state(name)
+            let before = state(name)
+            guard looks[name] ?? 0 <= 3, let changed = try? clear(all, in: name, at: now) else { failed.insert(name); continue }
+            try whileLooking(name)
+            // Nothing to change: what was looked at is done, not what may lie there by now.
+            let done = changed ? state(name) : before
             try record { entry in
-                guard !entry.done.contains(after) else { return }
+                guard !entry.done.contains(done) else { return }
                 entry.done.removeAll { $0 == before }
-                entry.done.append(after)
+                entry.done.append(done)
             }
         }
         left += failed.count
@@ -347,8 +349,9 @@ extension Backups {
     /// Data that wouldn't open and was kept (`recover`): Delete for good can't change it.
     public var hasUnopened: Bool { (try? names(in: unopenedDirectory))?.isEmpty != true }
 
-    /// One copy: unpacked beside the others, rewritten, checked, then swapped in.
-    private func clear(_ erasure: Erasure, in name: String, at now: Date) throws {
+    /// One copy: unpacked beside the others, rewritten, checked, then swapped in. False, and
+    /// the copy as it was, when it has nothing of them.
+    private func clear(_ erasure: Erasure, in name: String, at now: Date) throws -> Bool {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let work = directory.appendingPathComponent(".\(UUID().uuidString).sqlite")
@@ -358,7 +361,7 @@ extension Backups {
                 // Only what is in it: a copy of a locked file would be locked too, and stay.
                 try Data(contentsOf: URL(fileURLWithPath: replacedURL.path + suffix)).write(to: URL(fileURLWithPath: work.path + suffix))
             }
-            guard try erasure.rewrite(work, at: now) else { return }
+            guard try erasure.rewrite(work, at: now) else { return false }
             // Its own log is folded in first (SQLite's part, safe to stop at any moment), so
             // that one file replaces one file: a log of its own left beside the new file
             // would not fit it, and one moved away could be lost by a quit in between.
@@ -370,11 +373,12 @@ extension Backups {
         } else {
             let url = directory.appendingPathComponent(name)
             try Self.decompress(try Data(contentsOf: url)).write(to: work)
-            guard try erasure.rewrite(work, at: now) else { return }
+            guard try erasure.rewrite(work, at: now) else { return false }
             let raw = try Data(contentsOf: work), packed = try Self.compress(raw)
             guard try Self.decompress(packed) == raw else { throw BackupError.damaged }
             try packed.write(to: url, options: .atomic)
         }
+        return true
     }
 
     /// Removes a database file with every file SQLite keeps beside it: a journal left alone

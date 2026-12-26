@@ -319,11 +319,9 @@ private struct Box {
         try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
         let before = try Data(contentsOf: box.backup("clew-2026-11-08.backup"))
         try box.clew(store).deleteItem(itemId: f.task)
-        // The write fails: nothing is owed.
+        // The write fails, or Clew quits before it: seen at the next look.
         #expect(throws: CancellationError.self) { try box.backups.erase(items: [f.task], notes: []) { throw CancellationError() } }
-        #expect(!box.backups.owesErasing)
-        // Clew quits after writing it down and before the write: seen at the next look.
-        try JSONEncoder().encode([Backups.Owed(items: [f.task], notes: [])]).write(to: box.backups.owedURL)
+        #expect(box.backups.owesErasing)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(!box.backups.owesErasing)
         #expect(try Data(contentsOf: box.backup("clew-2026-11-08.backup")) == before)
@@ -466,6 +464,44 @@ private struct Box {
         #expect(try fm.contentsOfDirectory(atPath: box.backups.directory.path).count == 4)
     }
 
+    /// A copy swapped while Clew looks at it is looked at again; one that never keeps still
+    /// is left for the next run.
+    @Test func aCopySwappedWhileClewLooksIsLookedAtAgain() throws {
+        let box = Box()
+        let store = try box.open()
+        let clean = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-06"))).url
+        let empty = try Data(contentsOf: clean)
+        let f = try box.fill(store)
+        let dirty = try Data(contentsOf: try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-07"))).url)
+        try box.deleteForGood(f, store)
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        var owed = Backups.Owed(items: [f.task], notes: [f.note])
+        owed.isSure = true
+        func again() throws {
+            try JSONEncoder().encode([owed]).write(to: box.backups.owedURL)
+            try empty.write(to: clean)   // from before the task: nothing to clear
+        }
+        try again()
+        var swaps = 0
+        #expect(try box.backups.finishErasing(store, at: now, whileLooking: { name in
+            guard name == clean.lastPathComponent, swaps == 0 else { return }
+            swaps += 1
+            try dirty.write(to: clean)
+        }, beforeCopy: { _ in }) == 0)
+        #expect(swaps == 1 && !box.backups.owesErasing)
+        #expect(try box.filesHolding() == [])
+
+        try again()
+        var looks = 0
+        #expect(try box.backups.finishErasing(store, at: now, whileLooking: { name in
+            guard name == clean.lastPathComponent else { return }
+            looks += 1
+            guard looks < 20 else { throw CancellationError() }
+            try empty.write(to: clean, options: .atomic)
+        }, beforeCopy: { _ in }) == 1)
+        #expect(box.backups.owesErasing)
+    }
+
     /// The data a restore set aside, locked in Finder: owed, and done once it is unlocked.
     @Test func aLockedCopyIsDoneOnceItIsUnlocked() throws {
         let box = Box()
@@ -483,6 +519,9 @@ private struct Box {
         try lock(false)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding() == [])
+        let cleared = try DatabaseQueue(path: aside)
+        #expect(try cleared.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") } == ["", "Water plants"])
+        try cleared.close()
     }
 
     /// A quit while a backup was being cleared for a restore or a recovery leaves a journal
@@ -494,6 +533,7 @@ private struct Box {
             let f = try box.fill(store)
             let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
             try box.deleteForGood(f, store)
+            _ = try box.clew(store).addItem(NewItem(title: "Added after the backup", shape: .today))
             let name = recovering ? ".recovering" : ".restore-checking"
             // As SQLite leaves it: a header that says there is something to play back, which
             // it can't do for the read-only look at a backup.
@@ -509,7 +549,7 @@ private struct Box {
                 try store.close()
             }
             #expect(!FileManager.default.fileExists(atPath: box.db.path + name + "-journal"))
-            #expect(try box.titles(try box.open()) == ["", "Water plants"])
+            #expect(try box.titles(try box.open()) == ["", "Water plants"])   // the backup's
         }
     }
 
