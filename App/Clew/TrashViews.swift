@@ -175,7 +175,7 @@ struct TrashSection: View {
             read()
             failure = failure ?? kept
         }
-        .alert(Text(asking?.title ?? ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+        .alert(asking.map { Text($0.title) } ?? Text(verbatim: ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                presenting: asking) { asked in
             Button(role: .destructive) { deleteForGood(asked.entries) } label: { Text(asked.button) }
             Button("Cancel", role: .cancel) {}
