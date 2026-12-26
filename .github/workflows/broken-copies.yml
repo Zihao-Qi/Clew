@@ -18,16 +18,16 @@ jobs:
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
     steps:
+      # The pull request merged into its base, and the two commits it joins. The scripts
+      # compare with `main`: here the base side of that merge, not wherever main is by now,
+      # so every job picks the same entries.
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Which entries this pull request touches
         id: parts
-        env:
-          BASE: ${{ github.base_ref }}
-        # The scripts compare with `main`, which a checkout here doesn't have.
         run: |
-          git branch -f main "origin/$BASE"
+          git branch -f main HEAD^1
           python3 -I scripts/mutation_changed.py >> "$GITHUB_OUTPUT"
 
   run:
@@ -35,23 +35,26 @@ jobs:
     if: ${{ needs.list.outputs.parts != '[]' }}
     name: ${{ matrix.kind }} ${{ matrix.part }}
     runs-on: macos-latest
+    timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 4   # GitHub runs 5 Macs at a time: one is left for CI
+      max-parallel: 4   # GitHub runs 5 Macs at a time: one pull request leaves one for CI
       matrix:
         include: ${{ fromJSON(needs.list.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: The branch to compare with
-        env:
-          BASE: ${{ github.base_ref }}
-        run: git branch -f main "origin/$BASE"
+          fetch-depth: 2
+      - name: The commit to compare with
+        run: git branch -f main HEAD^1
       - name: The app's project
         if: ${{ matrix.kind == 'app' }}
         run: |
           brew install xcodegen
           xcodegen generate
       - name: Every broken copy is noticed
-        run: python3 -I "scripts/${{ matrix.script }}" . --changed --part "${{ matrix.part }}" ${{ matrix.kind == 'app' && '--throwaway' || '' }}
+        env:
+          SCRIPT: ${{ matrix.script }}
+          PART: ${{ matrix.part }}
+          THROWAWAY: ${{ matrix.kind == 'app' && '--throwaway' || '' }}
+        run: python3 -I "scripts/$SCRIPT" . --changed --part "$PART" $THROWAWAY
