@@ -145,6 +145,14 @@ public enum NotificationPlanner {
         delivered.filter { id in reminderDay(id).map { $0 < today } ?? false }.sorted()
     }
 
+    /// Delivered alerts that name `item` (SPEC "Trash": Delete for good): its reminders,
+    /// its `blocks`' starts and questions, and the focus timer's alert, whose one id says
+    /// no task.
+    static func naming(item: UUID, blocks: Set<UUID>, among delivered: [String]) -> [String] {
+        let of = Set(blocks.flatMap { [idPrefix + "block." + $0.uuidString, idPrefix + "ask." + $0.uuidString] } + [idPrefix + "focus"])
+        return delivered.filter { of.contains($0) || reminderItem($0) == item }.sorted()
+    }
+
     /// Rotates through the kind lines so two evenings in a row never repeat.
     public static func kindLine(for day: LocalDay) -> Int {
         ((day.ordinal % kindLineCount) + kindLineCount) % kindLineCount

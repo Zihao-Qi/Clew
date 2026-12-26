@@ -53,4 +53,110 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try clew.notes().open.contains { $0.id == note })
         #expect(try clew.trash().isEmpty)
     }
+
+    // MARK: Delete for good (SPEC 2026-12-26)
+
+    private func entry(_ id: UUID) throws -> TrashEntry { try #require(try clew.trash().first { $0.id == id }) }
+
+    @Test func deleteForGoodClearsTheWordsAndKeepsTheTicks() throws {
+        let habit = try clew.addItem(NewItem(title: "Stretch", url: URL(string: "https://a.example"), shape: .habit(.daily))).id
+        for d in [1, 2, 4] {
+            clock.set(at(d, 9))
+            try clew.recordDay(try clew.today())
+            _ = try clew.checkIn(itemId: habit)
+        }
+        try clew.setFeeling(4, on: LocalDay(string: "2026-11-04")!)
+        try clew.setBest(habit, on: LocalDay(string: "2026-11-04")!)
+        clock.set(at(6, 9))
+        try clew.deleteItem(itemId: habit)
+        #expect(try clew.dayDetail(LocalDay(string: "2026-11-04")!)?.best == "Stretch")
+        let facts = try store.read { try $0.allRecords() }
+        #expect(try entry(habit).daysDone == 3)
+        try clew.deleteForGood(try entry(habit))
+        let item = try #require(try store.read { try $0.item(id: habit) })
+        #expect(item.isErased && item.title == "" && item.url == nil && item.deletedAt != nil && item.kind == .habit)
+        #expect(try clew.trash().isEmpty)
+        let after = try store.read { try $0.allRecords() }
+        #expect(after.checkIns == facts.checkIns && after.dayRecords == facts.dayRecords && after.dayReflections == facts.dayReflections)
+        // The past day keeps its row and count, with no name; it isn't named as the best.
+        let past = try #require(try clew.dayDetail(LocalDay(string: "2026-11-04")!))
+        #expect(past.counts.done == 1 && past.rows.map(\.item.id) == [habit] && past.level == 4 && past.best == nil)
+        #expect(try clew.daysMonth(year: 2026, month: 11).bests.isEmpty)
+    }
+
+    @Test func daysDoneCountsEachDayOnceAndNoUndoneTick() throws {
+        let goal = try clew.addItem(NewItem(title: "Read", shape: .goal(target: 30))).id
+        _ = try clew.checkIn(itemId: goal); _ = try clew.checkIn(itemId: goal)
+        clock.set(at(2, 9))
+        _ = try clew.checkIn(itemId: goal)
+        _ = try clew.undoToday(itemId: goal)
+        try clew.deleteItem(itemId: goal)
+        #expect(try entry(goal).daysDone == 1)
+    }
+
+    @Test func aNoteDeletedForGoodLeavesNothingAndOtherNotesStay() throws {
+        let task = try clew.addItem(NewItem(title: "Book flights", shape: .today)).id
+        let during = try clew.addNote("Window seat", during: (task, "Book flights")).id
+        let own = try clew.addNote("Ask Dr. Lin", during: (task, "Book flights")).id
+        let other = try clew.addNote("Unrelated", during: (UUID(), "Walk")).id
+        try clew.deleteNote(id: own)
+        try clew.deleteForGood(try entry(own))
+        #expect(try store.read { try $0.quickNote(id: own) }?.isErased == true)
+        #expect(try clew.trash().isEmpty)
+        #expect(try store.read { try $0.quickNote(id: during) }?.duringTitle == "Book flights")   // the task is still there
+        try clew.deleteItem(itemId: task)
+        try clew.deleteForGood(try entry(task))
+        let kept = try #require(try store.read { try $0.quickNote(id: during) })
+        #expect(kept.text == "Window seat" && kept.duringTitle == nil)
+        #expect(try store.read { try $0.quickNote(id: other) }?.duringTitle == "Walk")
+    }
+
+    @Test func aTasksStepsLoseTheirWordsToo() throws {
+        let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        try clew.addStep(taskId: task, title: "Call the landlord")
+        let step = try #require(try store.read { try $0.steps(taskIds: [task]) }.first)
+        try clew.deleteStep(id: step.id)
+        try clew.deleteItem(itemId: task)
+        try clew.deleteForGood(try entry(task))
+        #expect(try store.read { try $0.step(id: step.id) }?.title == "")
+        #expect(throws: ClewError.notAllowed) { try clew.undeleteStep(id: step.id) }
+    }
+
+    @Test func nothingComesBackAfterDeleteForGood() throws {
+        let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
+        let note = try clew.addNote("Call the bank").id
+        try clew.deleteItem(itemId: task)
+        try clew.deleteNote(id: note)
+        let entries = try clew.trash()
+        for e in entries { try clew.deleteForGood(e) }
+        // Undo and Restore still on screen.
+        for e in entries { #expect(throws: ClewError.notAllowed) { try clew.restore(e) } }
+        #expect(try clew.item(id: task) == nil && clew.notes().open.isEmpty)
+    }
+
+    @Test func onlyWhatIsInTrashCanBeDeletedForGood() throws {
+        let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
+        let note = try clew.addNote("Call the bank").id
+        try clew.deleteItem(itemId: task); try clew.deleteNote(id: note)
+        let entries = try clew.trash()
+        for e in entries { try clew.restore(e) }
+        for e in entries { #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(e) } }
+        #expect(try clew.item(id: task)?.title == "Write intro" && clew.notes().open.map(\.text) == ["Call the bank"])
+        // A list's video: its own list decides (SPEC "Trash").
+        var video = Item(id: task, kind: .link, title: "A video", schedule: .unscheduled, progress: .none, state: .active,
+                         sortKey: 1, source: .extensionYouTube, createdAt: at(1, 9), updatedAt: at(1, 9))
+        video.deletedAt = at(1, 9)
+        try store.write { try $0.update(video) }
+        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(try #require(entries.first { $0.id == task })) }
+    }
+
+    @Test func alertsThatNameItAreFoundAndNoOthers() throws {
+        let task = try clew.addItem(NewItem(title: "Write intro", shape: .today)).id
+        let block = try clew.placeOnTimeline(itemId: task, start: at(1, 10), minutes: 30).id
+        let other = try clew.addItem(NewItem(title: "Read", shape: .today)).id
+        let otherBlock = try clew.placeOnTimeline(itemId: other, start: at(1, 11), minutes: 30).id
+        let mine = ["clew.ask.\(block)", "clew.block.\(block)", "clew.focus", "clew.reminder.\(task).2026-11-01"]
+        let others = ["clew.ask.\(otherBlock)", "clew.block.\(otherBlock)", "clew.reminder.\(other).2026-11-01", "clew.morning.2026-11-01", "clew.evening.2026-11-01"]
+        #expect(try clew.shownAlerts(ofItem: task, among: others + mine) == mine)
+    }
 }

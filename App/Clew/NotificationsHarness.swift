@@ -190,6 +190,12 @@ extension Snapshot {
                 mac.zone = chicago
                 try await look()
                 report("one taken back by a tick is set again after Undo", gone && center.waiting[ids[0]] != nil)
+
+                // 8. Delete for good: alerts on screen that name the task go, others stay.
+                center.listed = ["clew.focus", "clew.evening.\(today)", ids[0]]
+                await NotificationsAdapter(center: center) { _ in }
+                    .withdraw { (try? day.shownAlerts(ofItem: item, among: $0)) ?? [] }
+                report("Delete for good takes down the alerts that name the task", center.listed == ["clew.evening.\(today)"])
                 AppModel.foldDefaults.removePersistentDomain(forName: suite)
                 exit(failures == 0 ? 0 : 1)
             } catch {

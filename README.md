@@ -150,8 +150,9 @@ or export your data as JSON, open **Settings › Data**. Neither includes what t
 or your AI settings.
 
 **Trash:** you can restore deleted tasks, habits, goals and notes from **Settings › Trash** for
-30 days. After that they leave the list, but Clew doesn't erase them: they stay in its database,
-backups and exports.
+30 days. After that they leave the list, but Clew doesn't erase them by itself. To erase one,
+click the trash button beside it: its words go from Clew and from its backups on this Mac, and the
+days you did it still count. Exported files and Time Machine copies keep what they have.
 
 ## Develop
 

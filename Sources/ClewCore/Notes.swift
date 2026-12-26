@@ -101,6 +101,7 @@ extension Clew {
         try storeForQueries.write { w in
             guard var note = try w.quickNote(id: id) else { throw ClewError.itemNotFound }
             guard (note.deletedAt != nil) != deleted else { return }
+            guard !note.isErased else { throw ClewError.notAllowed }   // deleted for good
             note.deletedAt = deleted ? now : nil
             note.updatedAt = now
             try w.save(note)

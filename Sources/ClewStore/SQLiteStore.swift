@@ -529,6 +529,10 @@ private struct Access: StoreWriter {
                          arguments: [since]).map(Self.item)
     }
 
+    func erase(items: [UUID], notes: [UUID], at: Date) throws {
+        try Erasure(items: items, notes: notes).clear(db, at: at)
+    }
+
     func deletedQuickNotes(since: Date) throws -> [QuickNote] {
         try Row.fetchAll(db, sql: "SELECT * FROM quickNote WHERE deletedAt IS NOT NULL AND deletedAt >= ?",
                          arguments: [since]).map(Self.quickNote)

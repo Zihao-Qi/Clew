@@ -128,7 +128,7 @@ extension Clew {
         let now = clockForQueries.now()
         let today = currentDay()
         try storeForQueries.write { w in
-            guard var step = try w.step(id: id), let deletedAt = step.deletedAt else { throw ClewError.notAllowed }
+            guard var step = try w.step(id: id), let deletedAt = step.deletedAt, !step.title.isEmpty else { throw ClewError.notAllowed }
             step.deletedAt = nil
             step.updatedAt = now
             try w.save(step)

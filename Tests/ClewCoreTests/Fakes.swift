@@ -236,6 +236,23 @@ final class FakeStore: ClewStore, @unchecked Sendable {
         func deletedItems(since: Date) throws -> [Item] {
             state.items.values.filter { ($0.deletedAt ?? .distantPast) >= since && $0.deletedAt != nil }
         }
+        func erase(items: [UUID], notes: [UUID], at: Date) throws {
+            for id in items {
+                guard var item = state.items[id] else { continue }
+                item.title = ""; item.note = nil; item.url = nil; item.externalRef = nil
+                item.updatedAt = at
+                state.items[id] = item
+            }
+            for var step in state.steps.values where items.contains(step.taskId) {
+                step.title = ""; step.updatedAt = at
+                state.steps[step.id] = step
+            }
+            for n in state.quickNotes.values where notes.contains(n.id) || n.duringItemId.map(items.contains) == true {
+                state.quickNotes[n.id] = QuickNote(
+                    id: n.id, text: notes.contains(n.id) ? "" : n.text, createdAt: n.createdAt, duringItemId: n.duringItemId,
+                    duringTitle: nil, doneAt: n.doneAt, taskId: n.taskId, madeTo: n.madeTo, updatedAt: at, deletedAt: n.deletedAt)
+            }
+        }
         func deletedQuickNotes(since: Date) throws -> [QuickNote] {
             state.quickNotes.values.filter { ($0.deletedAt ?? .distantPast) >= since && $0.deletedAt != nil }
         }

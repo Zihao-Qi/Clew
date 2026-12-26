@@ -60,7 +60,7 @@ final class WhatNextPanelState {
     func focus(_ model: AppModel) {
         guard let pick = picks.first, let row = model.row(pick.itemId) else { return }
         model.ai?.recordNext(task: row.item.title, typed: row.item.titleOrigin == .typed, focus: true,
-                             other: pick.itemId != first)
+                             other: pick.itemId != first, item: pick.itemId)
         close()
         model.startFocus(row, minutes: 25)
     }
@@ -69,7 +69,7 @@ final class WhatNextPanelState {
     func goTo(_ model: AppModel) {
         guard let pick = picks.first, let row = model.row(pick.itemId) else { return }
         model.ai?.recordNext(task: row.item.title, typed: row.item.titleOrigin == .typed, focus: false,
-                             other: pick.itemId != first)
+                             other: pick.itemId != first, item: pick.itemId)
         close()
         model.requestReveal(pick.itemId)
     }

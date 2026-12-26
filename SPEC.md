@@ -613,7 +613,8 @@ stopped daily use, not adding features.
     day's order (Today's rows, then Goals & Later items ticked that day). Each row is
     drawn as Today's list draws it: its circle, filled with a ✓ when done; a
     priority's circle gold, done or not, the others' the accent colour when done and
-    plain when not; a done title in the secondary colour; title only; a deleted item keeps its title (history is kept).
+    plain when not; a done title in the secondary colour; title only; a deleted item keeps its title (history is kept), one deleted for good
+    reads *Deleted task* (Trash).
     (The user's mock drew them otherwise; this follows the list.) Read-only: nothing to
     tick or change here. Days without a ring do nothing.
   - **Fresh:** read when the pane opens, Settings comes forward, or Today changes (so
@@ -922,7 +923,8 @@ stopped daily use, not adding features.
     rollover), as History's day records. A cleared level stays a row (no level, its
     best kept). A best item is shown as the day's best only while it has any live tick
     dated that day (a goal's several ticks: any one; a tick undone hides the star and a
-    tick back shows it again); a deleted item keeps its title in History. Changing the
+    tick back shows it again); a deleted item keeps its title in History, and one deleted
+    for good is no longer named (Trash). Changing the
     level keeps the best. In backups and the JSON export (every row, cleared ones too);
     never sent anywhere; the AI and Memory do not read it (not in this step). Rows dated
     after today (the clock set back) are left out until their day, as History's rings
@@ -986,7 +988,8 @@ stopped daily use, not adding features.
     - **A few words:** the day's words in a faint tinted box (as Reflect's box), line
       breaks kept, selectable. Left out when blank.
     - **Tasks** (a later day: **Planned**): the day's rows, as History's selected day
-      lists them (the same rows, done or not, a deleted item keeping its title), each a
+      lists them (the same rows, done or not, a deleted item keeping its title, one deleted for
+      good as *Deleted task*), each a
       small card with its circle, ✓ when done, gold for a priority; done first, then
       the rest, priorities first in each; a ★ before the day's best; a ↻ at the end of a
       habit. Not done on a past day (*user*: kept, faint): the title in the tertiary
@@ -1228,7 +1231,8 @@ stopped daily use, not adding features.
     **30 days** (*user*), the newest first. Not steps (a task's Undo covers them), and not
     a collection's videos, posts and articles (their own list's sync decides those).
     Each row: an icon for its kind, its title (a note's first line), "Task · Deleted
-    Dec 5" under it, and **Restore**. Nothing deleted in that time: "Nothing deleted in
+    Dec 5" under it, **Restore**, and a small trash button (**Delete for good**, below).
+    Nothing deleted in that time: "Nothing deleted in
     the last 30 days." The footer: "What you delete stays here for 30 days. Restore puts
     it back as it was."
   - **Restore** does what Undo would have: a task comes back with its reminder and its
@@ -1236,11 +1240,36 @@ stopped daily use, not adding features.
     it was deleted: that one stays removed, as back it would tick the task at once
     (Gemini review); a note open or done as it was. A failure shows in the pane ("Couldn't read
     Trash. Try again.", or why Restore was refused), not in the menu. The row goes.
-  - **Nothing is erased.** A delete only marks it deleted (ARCHITECTURE §4.2), so after
-    30 days it only stops being listed; there is no Delete Forever and no Empty Trash.
+  - **Clew never erases by itself (*user*, 2026-12-26).** A delete only marks it deleted
+    (ARCHITECTURE §4.2), so after 30 days it only stops being listed. Only Delete for
+    good erases. There is no Empty Trash yet.
+  - **Delete for good (*user*, 2026-12-26; it replaces "no Delete Forever").** The trash
+    button on a row always asks first: "Delete “Book flights” for good?", then what goes
+    and what stays. Never done, or a note: "It's removed from Clew and its backups on this
+    Mac. You can't undo this." Done on some days: "Its name is removed from Clew and its
+    backups on this Mac. The 35 days you did it still count in your history. You can't
+    undo this." Buttons: **Delete for Good**, **Cancel**.
+    - **What goes:** its title, note, link and steps, or the note's whole text; its name
+      in other notes ("During …"); alerts on screen that name it; what the AI's recent
+      activity says about it. All this at once from the data, and right after from every
+      backup Clew keeps (daily, weekly, before a restore, before an update) and from the
+      data the last restore set aside (ARCHITECTURE §7 "Erasing").
+    - **What stays (*user*):** the ticks, so no day's count, total, Daruma or focus time
+      changes. A past day shows its row as *Deleted task* (habit, goal, link), in
+      History and on the Board; it is no longer named as a day's best. Restore and any
+      Undo still on screen no longer bring it back, nor does restoring an old backup.
+    - **While the backups are being cleared** the footer says "Removing it from your
+      backups…". One that can't be cleared stays as it was, and the footer says so: "Some
+      deleted words may still be in 2 of Clew's files. Clew will try again." It tries
+      again at the next launch and once a day.
+    - **What Clew can't reach:** files you exported, copies made by Time Machine or by
+      hand elsewhere, what was already sent to the AI, and what Clew noticed about how you
+      work (its notes are in Settings › AI, each with Delete). Data that once wouldn't open
+      is kept as it was; when there is any, the footer says so, with **Show in Finder**.
+    - A collection's videos, posts and articles aren't in Trash, so they have none.
   - **Read** when the pane opens and when Settings comes forward, like History.
-  - **VoiceOver:** each row reads its title, kind and date; its button is "Restore Book
-    flights".
+  - **VoiceOver:** each row reads its title, kind and date; its buttons are "Restore Book
+    flights" and "Delete Book flights for good".
 
 - **About and updates (user, 2026-11-13).**
   - **Opening Settings closes the menu** (the gear button and ⌘,), like any menu
@@ -2606,7 +2635,8 @@ stopped daily use, not adding features.
     changed meanwhile is left as it is. The banner still goes by itself.
   - **What a note keeps:** its text; when it was written; and the task it was written
     during (the same choice as above): which task and its title then. That title never
-    changes afterwards, even if the task is renamed or deleted. Notes are the person's
+    changes afterwards, even if the task is renamed or deleted; only deleting the task
+    for good removes it (Trash). Notes are the person's
     data: in Clew's database, in exports (older exports without notes still import)
     and backups. Sent to AI only as Settings › AI › Notes allows (*changed* 2026-11-25,
     *user*: see "Notes to tasks"; before, never), and writing, editing, finishing or

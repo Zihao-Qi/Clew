@@ -88,6 +88,12 @@ final class MemoryBook {
         save()
     }
 
+    /// A task deleted for good (SPEC "Trash").
+    func forget(item: UUID, title: String) {
+        activity.forget(item: item, title: title)
+        save()
+    }
+
     func suggested(_ step: UUID) {
         activity.suggested(step)
         save()

@@ -245,6 +245,9 @@ public final class Backups: Sendable {
         // A backup from a newer Clew would be refused at the next open, with today's
         // data already swapped out (SPEC 12).
         if try Self.isFromANewerClew(checking, migrator: Schema.migrator) { throw BackupError.newerVersion }
+        // Something deleted for good whose words this backup still holds (its own
+        // rewriting failed or hasn't come yet) must not come back with it.
+        try clearOwed(in: checking)
         quiet()
         try safetyCopy(store, today: today)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
@@ -303,6 +306,7 @@ public final class Backups: Sendable {
         do {
             guard Self.isHealthyClewDatabase(recoveringURL) else { throw BackupError.damaged }
             if try Self.isFromANewerClew(recoveringURL, migrator: migrator) { throw BackupError.newerVersion }
+            try clearOwed(in: recoveringURL)   // as for a Restore
             let queue = try DatabaseQueue(path: recoveringURL.path)
             do {
                 try migrator.migrate(queue)

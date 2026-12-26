@@ -246,6 +246,12 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         if !stale.isEmpty { center.removeDelivered(stale) }
     }
 
+    /// Alerts on screen that name something deleted for good (SPEC "Trash").
+    func withdraw(_ choose: @MainActor ([String]) -> [String]) async {
+        let ids = choose(await center.deliveredIds())
+        if !ids.isEmpty { center.removeDelivered(ids) }
+    }
+
     /// A reminder's buttons: Done, and Open for a link (the Later button is gone,
     /// SPEC 2026-11-15: moving tasks happens in the menu).
     private static func category(open: Bool) -> String {

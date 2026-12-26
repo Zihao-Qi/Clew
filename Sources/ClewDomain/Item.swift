@@ -116,6 +116,12 @@ public struct Item: Hashable, Sendable, Identifiable, Codable {
 }
 
 extension Item {
+    /// Deleted for good (SPEC "Trash"): its words are gone, its row and facts stay. A
+    /// title is never empty otherwise, so a restored older backup needs no new column.
+    public var isErased: Bool { deletedAt != nil && title.isEmpty }
+}
+
+extension Item {
     private enum CodingKeys: String, CodingKey {
         case id, kind, title, titleOrigin, url, note, parentId, schedule, progress, state, plannedDay, sortKey, source,
              externalRef, slot, priority, createdAt, updatedAt, deletedAt

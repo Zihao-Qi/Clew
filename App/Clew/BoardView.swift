@@ -580,7 +580,7 @@ private struct BoardColumn: View {
                         BoardTaskCard(row: row, when: day.when, isBest: row.done && row.item.title == day.best,
                                       goal: goalCount(row), circle: circle(for: row), trailing: movedOn(row))
                     }
-                    .debugFrame("boardTask:\(day.day):\(row.item.title)")
+                    .debugFrame("boardTask:\(day.day):\(row.item.shownTitle)")
                 }
                 // Where the dragged card will land: at the end (SPEC "Board": the feel).
                 if dragger.landing == day.day, let drag = dragger.drag {
@@ -1136,8 +1136,8 @@ struct BoardMonthCell: View {
             for row in day.when == .later ? day.rows : day.cards {
                 let style = row.done ? AnyShapeStyle(.secondary) : day.when == .past ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)
                 let state = day.when == .later ? "" : ", " + (row.done ? String(localized: "done") : String(localized: "not done"))
-                out.append(Line(id: row.item.id.uuidString, key: row.item.title, text: (row.done ? "✓ " : "○ ") + row.item.title,
-                                spoken: row.item.title + state, style: style, row: row))
+                out.append(Line(id: row.item.id.uuidString, key: row.item.shownTitle, text: (row.done ? "✓ " : "○ ") + row.item.shownTitle,
+                                spoken: row.item.shownTitle + state, style: style, row: row))
             }
         }
         if part == .notes {
@@ -1209,7 +1209,7 @@ struct BoardTaskCard: View {
             }
             Group {
                 (isBest ? Text(Image(systemName: "star.fill")).foregroundStyle(PriorityGold.color) + Text(verbatim: " ") : Text(verbatim: ""))
-                    + Text(row.item.title)
+                    + Text(verbatim: row.item.shownTitle).italic(row.item.isErased)
                     + (goal.map { Text(verbatim: "  \($0.done)/\($0.target)").foregroundStyle(.secondary).font(.system(size: 11).monospacedDigit()) }
                         ?? Text(verbatim: ""))
             }
@@ -1256,7 +1256,7 @@ struct BoardTaskCard: View {
     }
 
     private var spoken: String {
-        var parts = [row.item.title]
+        var parts = [row.item.shownTitle]
         // A reached goal: "Read, reached" (SPEC "Board": VoiceOver).
         if let goal {
             if goal.reached { return row.item.title + ", " + String(localized: "reached") }

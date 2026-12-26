@@ -76,6 +76,14 @@ final class AppModel {
     @ObservationIgnored private var store: SQLiteStore?
     @ObservationIgnored private(set) var backups: Backups?
     @ObservationIgnored private var backupTask: Task<Void, Never>?
+    /// Clearing the copies of what was deleted for good (ARCHITECTURE §7 "Erasing"),
+    /// never at the same time as a backup.
+    @ObservationIgnored private var eraseTask: Task<Void, Never>?
+    /// The newest of them: an earlier one that ends leaves the state to it.
+    @ObservationIgnored private var eraseRun = 0
+    @ObservationIgnored private var eraseTriedOn: LocalDay?
+    /// What Trash says about it.
+    private(set) var erasing = ErasingState.done
     /// A failed backup is tried again after a while, not at every refresh.
     @ObservationIgnored private var backupFailedAt: Date?
     /// The data file whose backup record is read and kept.
@@ -451,6 +459,7 @@ final class AppModel {
         reconcileNotifications()
         timings.mark("notifications")
         backUpIfNeeded()
+        eraseIfOwed()
         timings.mark("backup")
     }
 
@@ -461,7 +470,7 @@ final class AppModel {
 
     /// Once a day, off the main thread: launch, rollover, wake and every refresh check.
     private func backUpIfNeeded() {
-        guard let store, let backups, let clew, backupTask == nil else { return }
+        guard let store, let backups, let clew, backupTask == nil, eraseTask == nil else { return }
         let today = clew.currentDay()
         // After a failure, once in ten minutes (each attempt copies the whole database).
         if let backupFailedAt, Date().timeIntervalSince(backupFailedAt) < Self.backupRetryDelay { return }
@@ -577,12 +586,14 @@ final class AppModel {
     #if DEBUG
     /// The data check: a backup still running ends first (a refresh meanwhile starts none).
     func backupSettled() async { await backupTask?.value }
+    func erasingSettled() async { await eraseTask?.value }
     #endif
 
     func restore(_ entry: Backups.Entry) async -> String {
         // A backup still running would finish after the swap and save the old data as
-        // today's backup; wait for it first.
-        await backupTask?.value
+        // today's backup; wait for it first. So would clearing the copies: it would work
+        // on files being swapped.
+        while let running = eraseTask ?? backupTask { await running.value }
         guard let store, let backups, let clew else { return String(localized: "Restore isn't available.") }
         // Imports pause (and one running finishes) before the safety copy, and stay
         // paused through the swap: the client retries them (GPT review 2026-12-02).
@@ -610,6 +621,7 @@ final class AppModel {
             observation = fresh.observeChanges { [weak self] in Task { @MainActor in self?.refreshSoon() } }
             // A backup from before Notes: the note shortcut's first choice, saved (SPEC "Notes").
             try? fresh.settleWriteNoteShortcut()
+            eraseTriedOn = nil
             refresh()
             let date = SettingsView.dayText(entry.day)
             return String(localized: "Restored the backup from \(date). Your data from before is saved as a backup too.")
@@ -1774,6 +1786,67 @@ final class AppModel {
         }
     }
 
+    /// Delete for good in Trash (SPEC 2026-12-26): the words go from the data now, and from
+    /// the copies Clew keeps in the background. Why it failed, if it did.
+    func deleteForGood(_ entry: TrashEntry) -> String? {
+        guard let clew else { return String(localized: "That didn't save. Try again.") }
+        let isNote = entry.kind == .note
+        // Tried again below even if this fails: what is still in Trash is then let be.
+        defer { finishErasing() }
+        do {
+            // Written down first, so a quit right after can't leave the copies as they are.
+            if let backups {
+                try backups.erase(items: isNote ? [] : [entry.id], notes: isNote ? [entry.id] : []) { try clew.deleteForGood(entry) }
+            } else {
+                try clew.deleteForGood(entry)
+            }
+        } catch let error as ClewError {
+            return Self.message(for: error)
+        } catch {
+            return String(localized: "That didn't save. Try again.")
+        }
+        // An Undo still on screen has nothing left to bring back.
+        if lastDeleted?.id == entry.id { lastDeleted = nil }
+        if lastDeletedNote == entry.id { lastDeletedNote = nil }
+        if !isNote {
+            ai?.memory.forget(item: entry.id, title: entry.title)
+            if let notifications {
+                Task { await notifications.withdraw { (try? clew.shownAlerts(ofItem: entry.id, among: $0)) ?? [] } }
+            }
+        }
+        refresh()
+        return nil
+    }
+
+    /// Once a day, and at launch: what a quit or a failure left.
+    private func eraseIfOwed() {
+        guard eraseTask == nil, let backups, let today = clew?.currentDay(), eraseTriedOn != today else { return }
+        eraseTriedOn = today
+        if backups.owesErasing { finishErasing() }
+    }
+
+    /// Clears the copies, off the main thread, after a backup or an earlier run ends.
+    private func finishErasing() {
+        guard let store, let backups else { return }
+        erasing = .running
+        eraseRun += 1
+        let run = eraseRun, earlier = eraseTask, backup = backupTask
+        eraseTask = Task.detached(priority: .utility) { [weak self] in
+            await earlier?.value
+            await backup?.value
+            let left = try? backups.finishErasing(store, at: Date())
+            await MainActor.run { [weak self] in
+                guard let self, self.eraseRun == run else { return }
+                self.erasing = left.map { $0 == 0 ? .done : .left($0) } ?? .failed
+                self.eraseTask = nil
+                self.backUpIfNeeded()   // held back meanwhile
+            }
+        }
+    }
+
+    /// Files Clew once couldn't open and kept (SPEC 12); nil when there are none.
+    var unopenedFiles: URL? { backups.flatMap { $0.hasUnopened ? $0.unopenedDirectory : nil } }
+
     /// Settings › History › Goals reached (SPEC 2026-12-09); nil if it could not be read.
     func goalsReached() -> [GoalReached]? {
         guard let clew else { return nil }
@@ -1863,7 +1936,8 @@ final class AppModel {
     /// What the person did, for Clew's notes: only while AI is ready, and text only for
     /// a task whose title they typed (docs/AGENT.md §7).
     func remember(_ kind: ActivityEvent.Kind, _ task: Item, step: String? = nil, value: Int? = nil, tick: UUID? = nil) {
-        ai?.record(kind, task: task.title, typed: task.titleOrigin == .typed, step: step, value: value, tick: tick)
+        ai?.record(kind, task: task.title, typed: task.titleOrigin == .typed, step: step, value: value, tick: tick,
+                   item: task.id)
     }
     @discardableResult
     func renameStep(_ id: UUID, _ title: String) -> Bool { run { try $0.renameStep(id: id, title: title) } }

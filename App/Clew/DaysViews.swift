@@ -234,7 +234,7 @@ struct DayRingMark: View {
 }
 
 /// The selected day under the grid: its line, then its tasks as Today's list draws them.
-private struct DayDetailView: View {
+struct DayDetailView: View {
     let detail: DayDetail
     let today: LocalDay
 
@@ -256,13 +256,15 @@ private struct DayDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(row.priority ? PriorityGold.color : row.done ? Color.accentColor : Color.secondary)
-                    Text(row.item.title)
+                    Text(verbatim: row.item.shownTitle)
+                        .italic(row.item.isErased)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .foregroundStyle(row.done ? .secondary : .primary)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: Self.spokenRow(row)))
+                .debugFrame("daysRow:\(row.item.shownTitle)")
             }
         }
     }
@@ -295,7 +297,7 @@ private struct DayDetailView: View {
     }
 
     static func spokenRow(_ row: DayDetail.Row) -> String {
-        var parts = [row.item.title]
+        var parts = [row.item.shownTitle]
         if row.priority { parts.append(String(localized: "priority")) }
         parts.append(row.done ? String(localized: "done") : String(localized: "not done"))
         return parts.joined(separator: ", ")

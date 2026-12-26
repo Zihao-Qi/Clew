@@ -24,15 +24,15 @@ final class SuggestionAsk {
     #endif
     @ObservationIgnored private var generation = 0
     /// Who asked and for which task, to record a dismissal (SPEC "Memory").
-    @ObservationIgnored private var asked: (ai: AIModel, input: SuggestSteps.Input)?
+    @ObservationIgnored private var asked: (ai: AIModel, input: SuggestSteps.Input, item: UUID?)?
 
     var isThinking: Bool { state == .thinking }
     var isShown: Bool { if case .shown = state { true } else { false } }
 
     /// Asks again; a new set replaces the old one.
-    func ask(_ ai: AIModel, _ input: SuggestSteps.Input) {
+    func ask(_ ai: AIModel, _ input: SuggestSteps.Input, item: UUID? = nil) {
         reset()   // asking again replaces the set; not a dismissal
-        asked = (ai, input)
+        asked = (ai, input, item)
         generation += 1
         let mine = generation
         state = .thinking
@@ -55,7 +55,7 @@ final class SuggestionAsk {
     func cancel() {
         if case .shown(let steps) = state, !steps.isEmpty, let asked {
             asked.ai.record(.suggestionsDismissed, task: asked.input.title, typed: !asked.input.untrusted,
-                            value: steps.count)
+                            value: steps.count, item: asked.item)
         }
         reset()
     }

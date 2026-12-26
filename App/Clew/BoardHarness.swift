@@ -696,6 +696,18 @@ extension Snapshot {
                 report("a task deleted already keeps its past card, with no Delete and no Undo (deleted \(postDeleted), card \(has("boardTask:\(past):Post the letter")), menu \(model.boardMenuOffered), undo \(has("boardUndo:Post the letter")))",
                        postDeleted && has("boardTask:\(past):Post the letter") && !model.boardMenuOffered.contains { $0.contains("Delete") }
                            && !has("boardUndo:Post the letter"))
+                // Deleted for good: the card stays, with no name (SPEC "Trash").
+                if let gone = try clew.trash().first(where: { $0.id == post }) { try clew.deleteForGood(gone) }
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(400))
+                let nameless = has("boardTask:\(past):Deleted task") && !has("boardTask:\(past):Post the letter")
+                model.boardScope = .month
+                model.boardMonth = MonthGrid.month(of: past)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(700))
+                report("one deleted for good keeps its past card and its line in Month as Deleted task",
+                       nameless && has("boardLine:\(past):Deleted task"))
+                model.boardScope = .week
                 try await press("boardToday")
 
                 // Month's cells show more text when there is room (user, 2026-12-17): the
