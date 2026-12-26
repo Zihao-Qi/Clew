@@ -4,13 +4,16 @@
 Each entry breaks one rule in the app on purpose, rebuilds the Debug app, runs the
 named debug check and expects a FAIL. "SURVIVED" means no check noticed: add or fix a
 check. The source is always restored and the app rebuilt at the end. Each mutation
-rebuilds the app (about a minute), so this runs locally, not in CI; `--patterns` is
-fast and only checks that every entry still matches its source once.
+rebuilds the app (about a minute), so GitHub runs only the entries a pull request
+touches (.github/workflows/broken-copies.yml); `--patterns` is fast and only checks
+that every entry still matches its source once.
 
   python3 -I scripts/mutation-check-app.py .                 # all
   python3 -I scripts/mutation-check-app.py . --only Notes    # names containing "Notes"
   python3 -I scripts/mutation-check-app.py . --patterns
   python3 -I scripts/mutation-check-app.py . --changed       # only what this branch changed (--list: just name them)
+  python3 -I scripts/mutation-check-app.py . --changed --part 1/3 --throwaway   # one of three parts, in a copy
+      # nobody keeps (GitHub): the app isn't rebuilt at the end
 """
 import pathlib
 import signal
@@ -894,7 +897,7 @@ binary = repo / "DerivedData/Build/Products/Debug/Clew.app/Contents/MacOS/Clew"
 def build() -> bool:
     result = subprocess.run(["xcodebuild", "-project", "Clew.xcodeproj", "-scheme", "Clew", "-configuration", "Debug",
                              "-derivedDataPath", "DerivedData", "build"], cwd=repo, capture_output=True, text=True)
-    return "BUILD SUCCEEDED" in result.stdout
+    return result.returncode == 0 and "BUILD SUCCEEDED" in result.stdout
 
 
 def run(check: str) -> list[str]:
@@ -908,6 +911,27 @@ def run(check: str) -> list[str]:
     if result.returncode != 0 and not fails:
         fails = [f"exit {result.returncode} (crashed or stopped)"]
     return fails
+
+
+def label(fail: str) -> str:
+    """A FAIL line without what it found, which can differ from run to run."""
+    return fail.split(" (")[0].strip()
+
+
+def noticed(check: str, known: set[str]) -> list[str]:
+    """What fails in two runs in a row and did not before: a click that a slow machine
+    missed is not a kill, nor are two different ones."""
+    first = [f for f in run(check) if label(f) not in known]
+    again = {label(f) for f in run(check)} if first else set()
+    return [f for f in first if label(f) in again]
+
+
+def before(check: str) -> set[str]:
+    """What fails on the unbroken app: nothing if either of two runs passes, else all that
+    failed in one or the other, so none of it counts as a kill later."""
+    first = run(check)
+    second = run(check) if first else []
+    return {label(f) for f in [*first, *second]} if second else set()
 
 
 if "--patterns" in sys.argv:
@@ -927,13 +951,17 @@ if _i >= 0 and not only:
     sys.exit("FAIL: --only needs a name")
 M = [m for m in M if not only or only in m[0]]
 # --changed: only the entries whose pattern overlaps a line this branch changed.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True   # no __pycache__ left in the tree
+from mutation_changed import part, picked
 if "--changed" in sys.argv:
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    sys.dont_write_bytecode = True   # no __pycache__ left in the tree
-    from mutation_changed import changed_lines, touches
-    lines = changed_lines(repo)
-    M = [m for m in M if touches(repo, m[1], m[2], lines)]
+    M = picked(repo, __file__, M)
     print(f"--changed: {len(M)} entries touch this branch's changes", flush=True)
+if "--part" in sys.argv:
+    _i = sys.argv.index("--part")
+    which = sys.argv[_i + 1] if _i + 1 < len(sys.argv) else ""
+    M = part(M, which)
+    print(f"--part {which}: {len(M)} of them", flush=True)
 if "--list" in sys.argv:   # what would run, without building or testing anything
     for m in M:
         print(" ", m[0])
@@ -948,9 +976,11 @@ try:
     if not build():
         sys.exit("FAIL: the unmutated app did not build")
     for check in sorted({m[4] for m in M if not only or only in m[0]}):
-        baseline[check] = set(run(check))
+        baseline[check] = before(check)
         if baseline[check]:
             print(f"baseline {check}: {sorted(baseline[check])}", flush=True)
+            if "--throwaway" in sys.argv:
+                sys.exit(f"FAIL: {check} doesn't pass on the unbroken app")
     for name, path, old, new, check in M:
         if only and only not in name:
             continue
@@ -966,14 +996,16 @@ try:
                 print(f"{name:40} BUILD FAILED", flush=True)
                 survived += 1
                 continue
-            fails = [f for f in run(check) if f not in baseline.get(check, set())]
+            fails = noticed(check, baseline.get(check, set()))
             print(f"{name:40} {'KILLED' if fails else 'SURVIVED'}  {fails[:1]}", flush=True)
             survived += 0 if fails else 1
         finally:
             f.write_text(orig)
 finally:
-    print("rebuilding the unmutated app…", flush=True)
-    if not build():
-        print("FAIL: the unmutated app did not build", flush=True)
-        survived += 1
+    if "--throwaway" not in sys.argv:
+        print("rebuilding the unmutated app…", flush=True)
+        if not build():
+            print("FAIL: the unmutated app did not build", flush=True)
+            survived += 1
+print(f"{len(M) - survived} of {len(M)} killed", flush=True)
 sys.exit(1 if survived else 0)

@@ -1,0 +1,62 @@
+# AGENTS.md rule 1: every test must fail against a deliberately broken copy. Breaks the
+# code on purpose, one entry of the two mutation lists at a time, and is red unless a test
+# notices each. Only the entries that are new or edited, or whose code line the pull
+# request changes, so nobody's Mac has to run them (user, 2026-12-26). Not required to
+# merge: read it before merging.
+name: Broken copies
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: broken-copies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Cheap, on Linux: most pull requests touch no entry, and then no Mac starts.
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      # The pull request merged into its base, and the two commits it joins. The scripts
+      # compare with `main`: here the base side of that merge, not wherever main is by now,
+      # so every job picks the same entries.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Which entries this pull request touches
+        id: parts
+        run: |
+          git branch -f main HEAD^1
+          python3 -I scripts/mutation_changed.py >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: list
+    if: ${{ needs.list.outputs.parts != '[]' }}
+    name: ${{ matrix.kind }} ${{ matrix.part }}
+    runs-on: macos-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4   # GitHub runs 5 Macs at a time: one pull request leaves one for CI
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: The commit to compare with
+        run: git branch -f main HEAD^1
+      - name: The app's project
+        if: ${{ matrix.kind == 'app' }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Every broken copy is noticed
+        env:
+          SCRIPT: ${{ matrix.script }}
+          PART: ${{ matrix.part }}
+          THROWAWAY: ${{ matrix.kind == 'app' && '--throwaway' || '' }}
+        run: python3 -I "scripts/$SCRIPT" . --changed --part "$PART" $THROWAWAY

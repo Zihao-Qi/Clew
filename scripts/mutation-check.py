@@ -11,8 +11,11 @@ source file is always restored, even on error.
   python3 -I scripts/mutation-check.py . --patterns           # only check the patterns
   python3 -I scripts/mutation-check.py . --changed            # only what this branch changed (--list: just name them)
   python3 -I scripts/mutation-check.py . --only AG7            # names containing "AG7"
+  python3 -I scripts/mutation-check.py . --changed --part 1/3  # the first of three parts (GitHub)
+
+Exits 1 unless every entry was killed.
 """
-import json, pathlib, re, subprocess, sys
+import json, pathlib, re, signal, subprocess, sys
 
 repo = pathlib.Path(sys.argv[1])
 D, C, S, W = "Sources/ClewDomain/", "Sources/ClewCore/", "Sources/ClewStore/", "Sources/ClewGateway/"
@@ -1642,37 +1645,62 @@ if "--only" in args:
     only = args.pop(i + 1)
     args.pop(i)
     M = [m for m in M if only in m[0]]
+which = ""
+if "--part" in args:
+    i = args.index("--part")
+    which = args.pop(i + 1) if i + 1 < len(args) else ""
+    args.pop(i)
+    if not which:
+        sys.exit("FAIL: --part needs something like 1/3")
 changed = "--changed" in args
 listing = "--list" in args
 args = [a for a in args if a not in ("--changed", "--list")]
 if any(not a.isdigit() for a in args):
     sys.exit(f"FAIL: unknown arguments {args}")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True   # no __pycache__ left in the tree
+from mutation_changed import part, picked
 if changed:
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-    sys.dont_write_bytecode = True   # no __pycache__ left in the tree
-    from mutation_changed import changed_lines, touches
-    lines = changed_lines(repo)
-    M = [m for m in M if touches(repo, m[1], m[2], lines)]
+    M = picked(repo, __file__, M)
     print(f"--changed: {len(M)} entries touch this branch's changes", flush=True)
+if which:
+    M = part(M, which)
+    print(f"--part {which}: {len(M)} of them", flush=True)
 lo = int(args[0]) if args else 0
 hi = int(args[1]) if len(args) > 1 else len(M)
 if listing:   # what would run, without testing anything
     for m in M[lo:hi]:
         print(" ", m[0])
     sys.exit(0)
+# A SIGTERM (a time limit) restores the source too, as Ctrl-C does.
+signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
 results = []
+
+
+def note(name: str, verdict: str, failed: list) -> None:
+    results.append(verdict)
+    print(f"{name:28} {verdict:10} {', '.join(failed)}", flush=True)
+
+
+# Tests that fail before anything is broken would "kill" every entry. Each filter by
+# itself, as the entries run it: a test may pass only beside another one.
+for flt in sorted({m[4] for m in M[lo:hi]}):
+    p = subprocess.run(["swift", "test", "--filter", flt], cwd=repo, capture_output=True, text=True, timeout=1800)
+    if p.returncode != 0:
+        print("\n".join((p.stdout + p.stderr).splitlines()[-40:]))
+        sys.exit(f"FAIL: {flt} doesn't pass on the unbroken code")
 for name, path, old, new, flt in M[lo:hi]:
     f = repo / path
     orig = f.read_text()
     if orig.count(old) != 1:
-        results.append((name, f"PATTERN NOT UNIQUE ({orig.count(old)})", []))
+        note(name, f"PATTERN NOT UNIQUE ({orig.count(old)})", [])
         continue
     try:
         f.write_text(orig.replace(old, new))
         try:
             p = subprocess.run(["swift", "test", "--filter", flt], cwd=repo, capture_output=True, text=True, timeout=600)
         except subprocess.TimeoutExpired:
-            results.append((name, "TIMEOUT", []))   # hung: a test should fail, not wait
+            note(name, "TIMEOUT", [])   # hung: a test should fail, not wait
             continue
         out = p.stdout + p.stderr
         failed = sorted(set(re.findall(r"✘ Test (\w+)\(", out)))
@@ -1681,11 +1709,12 @@ for name, path, old, new, flt in M[lo:hi]:
             failed = [l for l in out.splitlines() if "error:" in l][:2]
         else:
             crashed = "Fatal error" in out or "unexpected signal" in out
-            verdict = "KILLED" if failed or crashed else "SURVIVED"
+            verdict = "KILLED" if p.returncode != 0 and (failed or crashed) else "SURVIVED"
             if crashed and not failed:
                 failed = ["(crashed: " + next(l for l in out.splitlines() if "Fatal error" in l or "unexpected signal" in l)[:80] + ")"]
-        results.append((name, verdict, failed))
+        note(name, verdict, failed)
     finally:
         f.write_text(orig)
-for name, verdict, failed in results:
-    print(f"{name:28} {verdict:10} {', '.join(failed)}")
+killed = results.count("KILLED")
+print(f"{killed} of {len(results)} killed")
+sys.exit(0 if killed == len(results) else 1)
