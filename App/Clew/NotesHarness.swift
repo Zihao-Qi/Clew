@@ -79,11 +79,11 @@ extension Snapshot {
                 // Empty Trash clears the step while the note is being typed.
                 try clew.deleteStep(id: notes)
                 let refused = model.deleteForGood(model.wholeTrash()?.steps ?? [])
-                let saved = model.addNote("Slower here", during: typing)
-                let late = try clew.notes().open.first { $0.text == "Slower here" }
+                let added = model.addNote("Slower here", during: typing)
+                let slower = try clew.notes().open.first { $0.text == "Slower here" }
                 report("a note saved after its step was cleared names only the task",
-                       refused == nil && saved && late?.duringItemId == talk && late?.duringTitle == "Prepare the talk")
-                if let late { try clew.deleteNote(id: late.id) }
+                       refused == nil && added && slower?.duringItemId == talk && slower?.duringTitle == "Prepare the talk")
+                if let slower { try clew.deleteNote(id: slower.id) }
                 model.refresh()
 
                 // Times on the page: this Mac's clock; a weekday within 6 days; a date before.

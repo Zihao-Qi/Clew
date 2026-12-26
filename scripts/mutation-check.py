@@ -976,7 +976,7 @@ M = [
  ("ER90 steps aren't written down as owed", S+"Erasing.swift", "var new = Owed(items: items, notes: notes, steps: steps)", "var new = Owed(items: items, notes: notes)", "ErasingTests"),
  ("ER91 a damaged list forgets the steps", S+"Erasing.swift", "(owed[i].items, owed[i].notes, owed[i].steps) = try store.erased()", "(owed[i].items, owed[i].notes, _) = try store.erased()", "ErasingTests"),
  ("ER92 steps only: nothing is owed", S+"Erasing.swift", "now.items.isEmpty && now.notes.isEmpty && now.steps.isEmpty ? nil : now", "now.items.isEmpty && now.notes.isEmpty ? nil : now", "ErasingTests"),
- ("ER93 a step only meant is cleared in the backups", S+"Erasing.swift", "stays(try store.hasWords(step: $0))", "stays(false)", "ErasingTests"),
+ ("ER93 a step only meant is cleared in the backups", S+"Erasing.swift", "stays(try store.hasWords(step: $0))", "stays(try store.hasWords(step: $0).map { _ in false })", "ErasingTests"),
  ("ER94 the copies keep the steps", S+"Erasing.swift", "notes: mine.flatMap(\\.notes), steps: mine.flatMap(\\.steps))", "notes: mine.flatMap(\\.notes))", "ErasingTests"),
  ("ER95 a backup restored before it was cleared brings the step back", S+"Erasing.swift", "notes: owed.flatMap(\\.notes), steps: owed.flatMap(\\.steps))", "notes: owed.flatMap(\\.notes))", "ErasingTests"),
  ("ER96 the steps of a deleted task named apart", S+"SQLiteStore.swift", "AND step.title <> '' AND item.deletedAt IS NULL", "AND step.title <> ''", "ErasingTests"),
