@@ -266,6 +266,90 @@ private struct Sandbox {
         #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
+    /// The data (A in its file, B maybe only in its log) as a quit in the middle of a swap
+    /// leaves it: the first `moved` of its files set aside, the others still in place.
+    /// Staged is what the next launch finds.
+    private func stoppedSwap(_ box: Sandbox, moved: Int, staged: Data?) throws {
+        let fm = FileManager.default, path = box.db.path
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        try store.writer.writeWithoutTransaction { try $0.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)") }
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        let files = ["", "-wal", "-shm"]
+        for suffix in files { try fm.copyItem(atPath: path + suffix, toPath: path + ".kept" + suffix) }
+        try store.close()
+        for suffix in files { try? fm.removeItem(atPath: path + suffix) }
+        for (n, suffix) in files.enumerated() {
+            try fm.moveItem(atPath: path + ".kept" + suffix, toPath: path + (n < moved ? ".replaced" : "") + suffix)
+        }
+        try staged?.write(to: box.backups.pendingRestoreURL)
+    }
+
+    private func setAside(_ box: Sandbox) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: box.dir.path).filter { $0.contains(".replaced") }.sorted()
+    }
+
+    /// Clew quit in the middle of a Restore and the staged file is damaged at the next
+    /// launch (a power cut can do both): it started with no tasks, and the data stayed in
+    /// `clew.sqlite.replaced`.
+    @Test(arguments: [1, 2, 3])
+    func aSwapStoppedHalfwayWithADamagedStagedFilePutsTheDataBack(moved: Int) throws {
+        let box = Sandbox()
+        try stoppedSwap(box, moved: moved, staged: Data("garbage".utf8))
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])                         // its log too
+        #expect(try setAside(box) == [])
+        #expect(!FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
+    }
+
+    /// A log still in its place is the data's own. One set aside too is left from an
+    /// earlier restore: it neither replaces that one nor stays, where Delete for good
+    /// wouldn't look.
+    @Test func aLogFromAnEarlierRestoreIsNotPutBack() throws {
+        let box = Sandbox()
+        try stoppedSwap(box, moved: 1, staged: Data("garbage".utf8))
+        try Data("an earlier restore's".utf8).write(to: URL(fileURLWithPath: box.db.path + ".replaced-wal"))
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+        #expect(try setAside(box) == [])
+    }
+
+    /// Putting the data back fails halfway: the data doesn't open, rather than empty or
+    /// without its log, and the next launch finishes it.
+    @Test func dataThatCantBePutBackNeverStartsEmpty() throws {
+        let box = Sandbox(), fm = FileManager.default
+        try stoppedSwap(box, moved: 3, staged: Data("garbage".utf8))
+        let log = box.db.path + ".replaced-wal"
+        try fm.setAttributes([.immutable: true], ofItemAtPath: log)          // can't be moved
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: log) }
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(!fm.fileExists(atPath: box.db.path))
+        #expect(fm.fileExists(atPath: box.backups.pendingRestoreURL.path))   // says that a swap was stopped
+        try fm.setAttributes([.immutable: false], ofItemAtPath: log)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+    }
+
+    /// The data is in its place: what an earlier restore set aside stays set aside.
+    @Test func aDamagedStagedFileLeavesAnEarlierRestoresDataAside() throws {
+        let box = Sandbox()
+        try stoppedSwap(box, moved: 0, staged: Data("garbage".utf8))
+        try Data("an earlier restore's".utf8).write(to: URL(fileURLWithPath: box.db.path + ".replaced"))
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+        #expect(try setAside(box) == ["clew.sqlite.replaced"])
+    }
+
+    /// No swap was under way (nothing staged), so the data set aside may be months old:
+    /// it isn't passed off as today's.
+    @Test func dataSetAsideByAFinishedRestoreIsNotBroughtBack() throws {
+        let box = Sandbox()
+        try stoppedSwap(box, moved: 3, staged: nil)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == [])
+        #expect(try setAside(box) == ["clew.sqlite.replaced", "clew.sqlite.replaced-shm", "clew.sqlite.replaced-wal"])
+    }
+
     @Test func onlyClewBackupNamesAreListed() {
         #expect(Backups.parse("clew-2026-11-09.backup")! == (day("2026-11-09"), .daily))
         #expect(Backups.parse("clew-2026-11-09-before-restore-2.backup")! == (day("2026-11-09"), .beforeRestore))

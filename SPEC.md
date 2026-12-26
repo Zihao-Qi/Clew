@@ -131,7 +131,9 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     manual order isn't enough.
 12. **Backups.** A compressed copy every day on this Mac (the last 14 days, plus 8
     weeks before that). Settings › Restore… brings one back; the current data is
-    saved first, so a restore can be undone. Before an update changes the data, Clew
+    saved first, so a restore can be undone. One that a quit stops halfway is finished at
+    the next launch, or, if its backup is damaged by then, the data from before is
+    back; Clew never starts empty instead. Before an update changes the data, Clew
     saves a separate backup; if it can't, the data is not changed. Data saved by a
     newer Clew is not opened or changed: Clew says to update. If the data can't be
     opened, Clew says what failed and offers the backups; recovery keeps the original

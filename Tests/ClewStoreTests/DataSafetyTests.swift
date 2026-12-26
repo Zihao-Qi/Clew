@@ -395,6 +395,45 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(FileManager.default.fileExists(atPath: box.backups.pendingRestoreURL.path))
     }
 
+    /// The error screen after a Restore that stopped with the data set aside: choosing a
+    /// backup there drops that restore. The data it had set aside goes back first, so it is
+    /// there if this one fails, and is kept with its log if it works.
+    @Test func aRecoveryAfterAStoppedRestoreKeepsTheDataSetAside() throws {
+        let box = Box(), fm = FileManager.default, path = box.db.path
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.writer.writeWithoutTransaction { try $0.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)") }
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))   // only in the log
+        for suffix in ["", "-wal"] { try fm.copyItem(atPath: path + suffix, toPath: path + ".replaced" + suffix) }
+        try box.backups.stageRestore(backup, current: store, today: day("2026-12-20")) {}
+        try store.close()
+        for suffix in ["", "-wal", "-shm"] { try? fm.removeItem(atPath: path + suffix) }
+
+        // It can't go back: the restore stays staged, the only sign that a swap was stopped.
+        try fm.setAttributes([.immutable: true], ofItemAtPath: path + ".replaced-wal")
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: path + ".replaced-wal") }
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(!fm.fileExists(atPath: path) && fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+        try fm.setAttributes([.immutable: false], ofItemAtPath: path + ".replaced-wal")
+
+        try Data().write(to: box.backups.unopenedDirectory)                 // no folder can be made there
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(try box.titles(at: box.db) == ["A", "B"])
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+
+        // Again, stopped the same way, and this time the recovery works.
+        try fm.removeItem(at: box.backups.unopenedDirectory)
+        try box.checkpoint()
+        try fm.moveItem(atPath: path, toPath: path + ".replaced")
+        try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL)
+        try box.backups.recover(backup, today: day("2026-12-20"))
+        #expect(try box.titles(at: box.db) == ["A"])
+        let kept = try #require(try fm.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil).first)
+        #expect(try box.titles(at: kept.appendingPathComponent("clew.sqlite")) == ["A", "B"])
+        #expect(!fm.fileExists(atPath: path + ".replaced"))
+    }
+
     @Test func aWellCompressedFileThatIsntClewsIsNotRecovered() throws {
         let box = Box()
         try box.make(["A"])

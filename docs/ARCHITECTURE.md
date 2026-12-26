@@ -1065,7 +1065,12 @@ evidence-integrity rules.
   app (v1c: same guarantee as a relaunch, without one). `SQLiteStore.open` also
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
-  current data opens.
+  current data opens. If that quit came after the data was set aside
+  (`clew.sqlite.replaced`), the data goes back to its place first, log before main file, and
+  only then is the staged file dropped: a quit in between starts there again, and if it
+  can't go back the data doesn't open, rather than start empty. A recovery that drops a
+  staged restore does the same. With nothing staged, `clew.sqlite.replaced` is a finished
+  restore's and may be old: it is never brought back by itself.
 - **Erasing (SPEC "Trash": Delete for good, 2026-12-26).** `StoreWriter.erase` empties the
   words of an item (title, note, url, externalRef, its steps' titles, `duringTitle` in
   notes written during it) or of a note (text), in one transaction. The row stays a
