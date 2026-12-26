@@ -1,7 +1,8 @@
 # AGENTS.md rule 1: every test must fail against a deliberately broken copy. Breaks the
 # code on purpose, one entry of the two mutation lists at a time, and is red unless a test
-# notices each. Only the entries whose code line the pull request changes, so nobody's Mac
-# has to run them (user, 2026-12-26). Not required to merge: read it before merging.
+# notices each. Only the entries that are new or edited, or whose code line the pull
+# request changes, so nobody's Mac has to run them (user, 2026-12-26). Not required to
+# merge: read it before merging.
 name: Broken copies
 on:
   pull_request:

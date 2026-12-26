@@ -15,7 +15,7 @@ source file is always restored, even on error.
 
 Exits 1 unless every entry was killed.
 """
-import json, pathlib, re, subprocess, sys
+import json, pathlib, re, signal, subprocess, sys
 
 repo = pathlib.Path(sys.argv[1])
 D, C, S, W = "Sources/ClewDomain/", "Sources/ClewCore/", "Sources/ClewStore/", "Sources/ClewGateway/"
@@ -1659,10 +1659,9 @@ if any(not a.isdigit() for a in args):
     sys.exit(f"FAIL: unknown arguments {args}")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True   # no __pycache__ left in the tree
-from mutation_changed import changed_lines, part, touches
+from mutation_changed import part, picked
 if changed:
-    lines = changed_lines(repo)
-    M = [m for m in M if touches(repo, m[1], m[2], lines)]
+    M = picked(repo, __file__, M)
     print(f"--changed: {len(M)} entries touch this branch's changes", flush=True)
 if which:
     M = part(M, which)
@@ -1673,6 +1672,8 @@ if listing:   # what would run, without testing anything
     for m in M[lo:hi]:
         print(" ", m[0])
     sys.exit(0)
+# A SIGTERM (a time limit) restores the source too, as Ctrl-C does.
+signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
 results = []
 
 
@@ -1684,7 +1685,7 @@ def note(name: str, verdict: str, failed: list) -> None:
 # Tests that fail before anything is broken would "kill" every entry. Each filter by
 # itself, as the entries run it: a test may pass only beside another one.
 for flt in sorted({m[4] for m in M[lo:hi]}):
-    p = subprocess.run(["swift", "test", "--filter", flt], cwd=repo, capture_output=True, text=True)
+    p = subprocess.run(["swift", "test", "--filter", flt], cwd=repo, capture_output=True, text=True, timeout=1800)
     if p.returncode != 0:
         print("\n".join((p.stdout + p.stderr).splitlines()[-40:]))
         sys.exit(f"FAIL: {flt} doesn't pass on the unbroken code")
