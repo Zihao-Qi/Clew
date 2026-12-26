@@ -15,6 +15,7 @@ jobs:
   # Cheap, on Linux: most pull requests touch no entry, and then no Mac starts.
   list:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
     steps:

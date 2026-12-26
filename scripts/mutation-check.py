@@ -1681,13 +1681,13 @@ def note(name: str, verdict: str, failed: list) -> None:
     print(f"{name:28} {verdict:10} {', '.join(failed)}", flush=True)
 
 
-# Tests that fail before anything is broken would "kill" every entry.
-if M[lo:hi]:
-    p = subprocess.run(["swift", "test", "--filter", "|".join(sorted({m[4] for m in M[lo:hi]}))],
-                       cwd=repo, capture_output=True, text=True)
+# Tests that fail before anything is broken would "kill" every entry. Each filter by
+# itself, as the entries run it: a test may pass only beside another one.
+for flt in sorted({m[4] for m in M[lo:hi]}):
+    p = subprocess.run(["swift", "test", "--filter", flt], cwd=repo, capture_output=True, text=True)
     if p.returncode != 0:
         print("\n".join((p.stdout + p.stderr).splitlines()[-40:]))
-        sys.exit("FAIL: the tests don't pass on the unbroken code")
+        sys.exit(f"FAIL: {flt} doesn't pass on the unbroken code")
 for name, path, old, new, flt in M[lo:hi]:
     f = repo / path
     orig = f.read_text()
