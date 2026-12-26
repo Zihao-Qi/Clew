@@ -443,6 +443,22 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(try fm.contentsOfDirectory(atPath: box.dir.path).filter { $0.contains(".replaced") } == [])
     }
 
+    /// As in a restore's swap, the main file is moved first, or its log could end up in
+    /// `Unopened` without it.
+    @Test func aRecoveryMovesTheMainFileBeforeItsLog() throws {
+        let box = Box(), fm = FileManager.default
+        try box.make(["A"])
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-12-19")))
+        try store.close()
+        try Data("log".utf8).write(to: URL(fileURLWithPath: box.db.path + "-wal"))
+        try fm.setAttributes([.immutable: true], ofItemAtPath: box.db.path)  // can't be moved
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path) }
+        #expect(throws: (any Error).self) { try box.backups.recover(backup, today: day("2026-12-20")) }
+        #expect(try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")) == Data("log".utf8))
+        #expect(!fm.fileExists(atPath: box.backups.recoveryMarkerURL.path))
+    }
+
     /// With nothing staged, what is set aside is an earlier restore's: not moved here either.
     @Test func aRecoveryLeavesAnEarlierRestoresDataAside() throws {
         let box = Box(), fm = FileManager.default

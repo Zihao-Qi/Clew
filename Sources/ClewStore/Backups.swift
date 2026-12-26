@@ -250,9 +250,9 @@ public final class Backups: Sendable {
         // rewriting failed or hasn't come yet) must not come back with it.
         try settle(with: store)
         try clearOwed(in: checking)
+        try Self.flush(checking)   // before the copy, which may prune the chosen backup
         quiet()
         try safetyCopy(store, today: today)
-        try Self.flush(checking)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 
@@ -364,6 +364,7 @@ public final class Backups: Sendable {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try Self.flush(recoveringURL)
             try folder.path.write(to: recoveryMarkerURL, atomically: true, encoding: .utf8)
+            try Self.flush(recoveryMarkerURL)
             for suffix in Self.sideFiles {
                 let current = URL(fileURLWithPath: databaseURL.path + suffix)
                 if fm.fileExists(atPath: current.path) {

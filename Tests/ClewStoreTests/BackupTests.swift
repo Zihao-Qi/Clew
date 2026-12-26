@@ -350,11 +350,29 @@ private struct Sandbox {
         #expect(fm.fileExists(atPath: box.db.path))
         #expect(try setAside(box) == ["clew.sqlite.replaced", "clew.sqlite.replaced-wal"])
         try fm.setAttributes([.immutable: false], ofItemAtPath: aside + "-wal")
+        // An ended journal (zeros) goes aside with its file: it isn't the backup's.
+        try Data(count: 512).write(to: URL(fileURLWithPath: box.db.path + "-journal"))
         store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try box.titles(store) == ["A"])
+        #expect(fm.fileExists(atPath: aside + "-journal"))
         let set = try DatabaseQueue(path: aside)                             // this restore's, its log too
         #expect(try set.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") } == ["A", "B"])
         try set.close()
+    }
+
+    /// The main file is moved first: whether it is in its place says how far a swap got,
+    /// and its log (often most of the data) must not be aside without it.
+    @Test func aSwapMovesTheMainFileBeforeItsLog() throws {
+        let box = Sandbox(), fm = FileManager.default
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+        try store.close()
+        try stoppedSwap(box, moved: 0, staged: try Backups.decompress(try Data(contentsOf: backup.url)))
+        try fm.setAttributes([.immutable: true], ofItemAtPath: box.db.path)  // can't be moved
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path) }
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(fm.fileExists(atPath: box.db.path + "-wal"))
+        #expect(try setAside(box) == [])
     }
 
     /// The data is in its place: what an earlier restore set aside stays set aside.

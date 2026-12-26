@@ -1071,7 +1071,8 @@ evidence-integrity rules.
   can't go back the data doesn't open, rather than start empty. A recovery that drops a
   staged restore does the same. With nothing staged, `clew.sqlite.replaced` is a finished
   restore's and may be old: it is never brought back by itself. A swap begins by removing
-  it, and doesn't begin if it can't. A staged or recovered file is flushed to the disk
+  it, and doesn't begin if it can't; the main file moves first, as its place says how far
+  a swap got. A staged or recovered file is flushed to the disk
   before it is moved in (after a power cut it could be empty, which SQLite opens as new).
 - **Erasing (SPEC "Trash": Delete for good, 2026-12-26).** `StoreWriter.erase` empties the
   words of an item (title, note, url, externalRef, its steps' titles, `duringTitle` in
