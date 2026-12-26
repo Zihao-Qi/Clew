@@ -179,6 +179,8 @@ M = [
  ("NZ16 never forgotten", C+"NotificationTiming.swift", "-3 * 86_400", "-300 * 86_400", "ClewCoreTests"),
  ("NZ17 Today or Every day not a change", C+"NotificationPlanner.swift", "choice: reminder.day == nil ? \" every day\" : \" today\")", "choice: \"\")", "ClewCoreTests"),
  ("NZ18 the time not a change", C+"NotificationPlanner.swift", "choice: \"\\(time.hour):\\(time.minute)\\(choice)\"", "choice: choice", "ClewCoreTests"),
+ ("NZ19 lost one kept, later taken for shown", C+"NotificationTiming.swift", "{ entries[id]?.shown = true } else { entries[id] = nil }", "{ entries[id]?.shown = true }", "ClewCoreTests"),
+ ("NZ20 the minutes dropped", C+"NotificationTiming.swift", "hour: hour, minute: minute, second: 0)", "hour: hour, minute: 0, second: 0)", "ClewCoreTests"),
  ("N16 reminder new id", C+"Reminders.swift", "var reminder = existing ?? Reminder(id: newID(), itemId: itemId, time: time, updatedAt: now)", "var reminder = Reminder(id: existing.map { _ in newID() } ?? newID(), itemId: itemId, time: time, updatedAt: now)", "ClewCoreTests"),
  ("N17 nil keeps", C+"Reminders.swift", "                gone.deletedAt = now\n", "", "ClewCoreTests"),
  ("N18 dead item ok", C+"Reminders.swift", "guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }\n            let existing", "guard try w.item(id: itemId) != nil else { throw ClewError.itemNotFound }\n            let existing", "ClewCoreTests"),

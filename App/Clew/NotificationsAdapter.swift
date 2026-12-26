@@ -157,6 +157,10 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func request(for planned: PlannedNotification) -> UNNotificationRequest {
+        request(for: planned, macCalendar: Calendar.current.identifier)
+    }
+
+    static func request(for planned: PlannedNotification, macCalendar: Calendar.Identifier) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         var category = ""
         switch planned.content {
@@ -197,7 +201,16 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         // Same trigger, text and buttons: nothing to change (the body too: a resized
         // block's "until" changes only there).
         content.userInfo["fp"] = planned.fingerprint(title: content.title, body: content.body, category: category)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: planned.triggerComponents, repeats: false)
+        var when = planned.triggerComponents
+        // Without a calendar the system reads them in the one the Mac is set to. In the
+        // Buddhist one 2026 is long past, so nothing ever fired (Gemini review): there they
+        // say that they are Gregorian. A clock time's zone still follows the Mac.
+        if macCalendar != .gregorian {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = when.timeZone ?? .autoupdatingCurrent
+            when.calendar = gregorian
+        }
+        let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
         return UNNotificationRequest(identifier: planned.id, content: content, trigger: trigger)
     }
 

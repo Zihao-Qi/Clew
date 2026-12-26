@@ -52,7 +52,7 @@ extension PlannedNotification {
     }
 
     /// Same trigger, text and buttons: nothing to change. A wall-clock time's instant
-    /// is left out, so travelling alone replaces nothing.
+    /// is left out, so travelling alone replaces no reminder or summary.
     public func fingerprint(title: String, body: String, category: String) -> String {
         let c = triggerComponents
         let policy = switch timing {
@@ -83,12 +83,13 @@ public struct WallClockMemory: Hashable, Sendable, Codable {
 
     /// Marks what was shown since last time. `pending` and `inCenter` are the ids still
     /// waiting and those still listed in Notification Center. One missing before its
-    /// time was lost, not shown (permission reset, say): it is set again.
+    /// time was lost, not shown (permission reset, say): it is forgotten, so it is set
+    /// again and its time passing later is no showing (Gemini review).
     public mutating func markShown(pending: Set<String>, inCenter: Set<String>, now: Date, zone: TimeZone) {
         for (id, entry) in entries where !entry.shown && !pending.contains(id) {
             // Due in the zone it was planned in, or in the one the Mac is in now.
             let due = entry.fireAt <= now || entry.clock.instant(in: zone).map { $0 <= now } ?? false
-            if due || inCenter.contains(id) { entries[id]?.shown = true }
+            if due || inCenter.contains(id) { entries[id]?.shown = true } else { entries[id] = nil }
         }
         // Three days: no travel brings an older day back.
         entries = entries.filter { $0.value.fireAt > now.addingTimeInterval(-3 * 86_400) }

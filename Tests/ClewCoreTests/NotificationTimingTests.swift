@@ -18,15 +18,15 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
 
     /// Today's reminder and summaries as planned at `now` in `zone`.
     private func plan(_ now: Date, _ zone: TimeZone, reminder hour: Int? = 9, todayOnly: Bool = false,
-                      morning: Int? = nil, title: String = "Stretch") -> [PlannedNotification] {
+                      morning: Int? = nil, minute: Int = 0, title: String = "Stretch") -> [PlannedNotification] {
         var item = habit
         item.title = title
         let reminders = hour.map {
-            [Reminder(id: UUID(), itemId: item.id, time: TimeOfDay(hour: $0, minute: 0)!,
+            [Reminder(id: UUID(), itemId: item.id, time: TimeOfDay(hour: $0, minute: minute)!,
                       day: todayOnly ? LocalDay(string: "2026-11-11") : nil, updatedAt: now)]
         } ?? []
         var summaries = SummarySettings.defaults
-        if let morning { summaries.morningEnabled = true; summaries.morningTime = TimeOfDay(hour: morning, minute: 0)! }
+        if let morning { summaries.morningEnabled = true; summaries.morningTime = TimeOfDay(hour: morning, minute: minute)! }
         return NotificationPlanner.plan(now: now, zone: zone, rolloverHour: 4, items: [item], facts: [:],
                                         reminders: reminders, summaries: summaries)
             .filter { $0.id.hasSuffix("2026-11-11") }
@@ -46,12 +46,12 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
     }
 
     @Test func aReminderAndASummaryKeepTheirClockTimeAndNoZone() throws {
-        let planned = plan(at(8), ny, morning: 10)
+        let planned = plan(at(8), ny, morning: 10, minute: 45)
         #expect(planned.count == 2)
         for (p, hour) in zip(planned, [9, 10]) {
             let c = p.triggerComponents
             #expect(c.timeZone == nil && c.calendar == nil)
-            #expect((c.year, c.month, c.day, c.hour, c.minute, c.second) == (2026, 11, 11, hour, 0, 0))
+            #expect((c.year, c.month, c.day, c.hour, c.minute, c.second) == (2026, 11, 11, hour, 45, 0))
         }
     }
 
@@ -107,9 +107,13 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
         var lost = set(nine)
         lost.markShown(pending: [], inCenter: [], now: at(8, 30), zone: ny)
         #expect(nine.allSatisfy(lost.allows))
+        // Not set again before 9:00 passed in New York: still not shown.
+        lost.markShown(pending: [], inCenter: [], now: at(8, 30, chicago), zone: chicago)
+        #expect(nine.allSatisfy(lost.allows))
         // Listed in Notification Center: shown, whatever the clocks say.
-        lost.markShown(pending: [], inCenter: [id], now: at(8, 30), zone: ny)
-        #expect(!nine.contains(where: lost.allows))
+        var listed = set(nine)
+        listed.markShown(pending: [], inCenter: [id], now: at(8, 30), zone: ny)
+        #expect(!nine.contains(where: listed.allows))
     }
 
     /// Set in Chicago, shown at 9:00 in New York (8:00 in Chicago), then back west.

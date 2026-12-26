@@ -12,8 +12,8 @@ ALL = {AI, NOTES, STEPS, NEWTASK, EVENT, MAKEUP, ARTICLES, DAYS, TRASH, KEYS, LA
 # not named here runs them all too, and says so: add it. CI always runs them all.
 COVERS = {
     # Shared by every check: the model and what it builds or calls (Updates, the
-    # shortcut hotkeys, notifications, title fetching, the browser's keychain, What
-    # next?'s state), the menu's root and label, the switches, the strings, the build.
+    # shortcut hotkeys, title fetching, the browser's keychain, What next?'s state), the
+    # menu's root and label, the switches, the strings, the build.
     "App/Clew/AppModel.swift": ALL, "App/Clew/ClewApp.swift": ALL, "App/Clew/DebugSwitches.swift": ALL,
     "App/Clew/Localizable.xcstrings": ALL, "scripts/run-app-checks.sh": ALL, "scripts/app_checks_map.py": ALL,
     "project.yml": ALL, "Package.swift": ALL, "Package.resolved": ALL,

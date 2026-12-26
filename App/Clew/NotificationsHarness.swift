@@ -54,13 +54,14 @@ extension Snapshot {
                 (request?.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
             }
             do {
-                // The next autumn change in New York: the hour before it comes twice.
-                var change = Date()
+                // The next autumn change in New York, over an hour away: the hour before it
+                // comes twice, and both must be ahead.
+                var change = Date().addingTimeInterval(3_600)
                 repeat { change = ny.nextDaylightSavingTimeTransition(after: change)! } while ny.isDaylightSavingTime(for: change)
                 let first = change.addingTimeInterval(-1_800), second = change.addingTimeInterval(1_800)
                 NSTimeZone.default = ny
 
-                // 1. Every moment, from the real plan, at the second 1:30.
+                // 1. Every kind of moment at the second 1:30; the focus timer's from the real plan.
                 let night = Setting(second.addingTimeInterval(-1_500), ny)
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: night, zones: night)
                 try clew.closeCalendarPrompt()
@@ -115,6 +116,21 @@ extension Snapshot {
                 NSTimeZone.default = chicago
                 report("a moment doesn't move with the zone", fires(moment) == morning + hour)
                 NSTimeZone.default = ny
+                // The same two on a Mac set to the Buddhist calendar, and on any other.
+                let reminder = try day.plannedNotifications().first { $0.id == ids[0] }
+                let later = PlannedNotification(id: "clew.x", fireAt: second, content: .breakEnded(title: "x"), timing: .moment)
+                func when(_ planned: PlannedNotification?, _ calendar: Calendar.Identifier) -> DateComponents? {
+                    planned.flatMap { NotificationsAdapter.request(for: $0, macCalendar: calendar).trigger as? UNCalendarNotificationTrigger }?.dateComponents
+                }
+                report("with the Mac on another calendar, a moment says it is Gregorian",
+                       when(later, .buddhist)?.calendar?.identifier == .gregorian
+                       && fires(NotificationsAdapter.request(for: later, macCalendar: .buddhist)) == second)
+                report("and so does a clock time, still in the Mac's own zone",
+                       when(reminder, .buddhist)?.calendar?.identifier == .gregorian && when(reminder, .buddhist)?.timeZone == nil
+                       && when(reminder, .buddhist)?.calendar?.timeZone == .autoupdatingCurrent && when(reminder, .buddhist)?.hour == 9)
+                report("with the usual one, neither names a calendar",
+                       when(later, .gregorian) != nil && when(later, .gregorian)?.calendar == nil
+                       && when(reminder, .gregorian) != nil && when(reminder, .gregorian)?.calendar == nil)
 
                 // 3. A link added later brings Open to a reminder already waiting.
                 let plain = center.waiting[ids[0]]?.content.categoryIdentifier
