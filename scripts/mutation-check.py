@@ -997,6 +997,8 @@ M = [
  ("ER108 a step only deleted taken for one deleted for good", C+"Trash.swift", "return try r.step(id: step)?.isErased == true", "return try r.step(id: step)?.deletedAt != nil", "TrashTests"),
  ("ER109 a slot's question taken for a block's alert", C+"NotificationPlanner.swift", "return id.hasPrefix(prefix) ? UUID(uuidString: String(id.dropFirst(prefix.count))) : nil", "return id.split(separator: \".\").last.flatMap { UUID(uuidString: String($0)) }", "TrashTests"),
  ("ER110 a kept step whose name ends the same loses it", S+"Erasing.swift", "THEN length(step.title) ELSE 0 END", "THEN 999 ELSE 0 END", "ErasingTests"),
+ ("ER113 a note older than the step changed too", S+"Erasing.swift", " OR quickNote.createdAt >= step.createdAt)", " OR 1)", "ErasingTests"),
+ ("ER114 a step's name stays in a note the clock says is older", S+"Erasing.swift", "AND (\\(named(\"step\")) OR quickNote.createdAt >= step.createdAt)", "AND quickNote.createdAt >= step.createdAt", "ErasingTests"),
  ("ER111 a step cleared under its deleted task", C+"Trash.swift", "let task = try w.item(id: step.taskId), task.deletedAt == nil else", "try w.item(id: step.taskId) != nil else", "TrashTests"),
  ("ER112 a late note writes a step's name back", C+"Notes.swift", " else if let step, try w.step(id: step)?.isErased == true { title = task.title }", "", "TrashTests"),
  ("GR1 a deleted goal among goals reached", C+"GoalsReached.swift", "try r.goals().filter { $0.deletedAt == nil }", "try r.goals()", "GoalsReachedTests"),

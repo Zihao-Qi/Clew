@@ -1105,7 +1105,7 @@ evidence-integrity rules.
     during a step's block holds "task - step" and only the task's id, so each copy finds
     those notes itself, before the step's title goes: those whose title ends with its name
     (the longest step name that fits), or with no step's name at all, as an older name of
-    it would. They then hold the task's title.
+    it would, unless the note is older than the step. They then hold the task's title.
   - The app runs it off the main thread, never beside a daily backup or a restore
     (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,

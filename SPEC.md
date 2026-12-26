@@ -1285,11 +1285,13 @@ stopped daily use, not adding features.
       about that task's steps, and its name in a note written during its block ("During:
       Move house - Call the landlord" becomes "During: Move house"). A note that ends with
       no step's name of today has an older one, maybe this step's: it becomes the task's
-      name too. Its task deleted while the question was open: none goes, as below.
+      name too, unless the note is older than the step. Its task deleted while the question was open: none goes, as below.
     - **It asks first:** "Empty Trash?", then "42 things are removed from Clew and its backups
       on this Mac, 38 of them deleted more than 30 days ago. What you did still counts in
       your history, without the names. You can't undo this." (the second sentence only when
-      any was done). With steps it adds "5 steps you deleted from tasks go too."; steps only:
+      any was done). With steps it adds "5 steps you deleted from tasks go too."; one thing and
+      steps: "“Walk” is removed from Clew and its backups on this Mac. 5 steps you deleted
+      from tasks go too. You can't undo this."; steps only:
       "5 steps you deleted from tasks are removed from Clew and its backups on this Mac. You
       can't undo this." Buttons: **Empty Trash**, **Cancel**. With one thing in Trash it asks
       about that one, by its name, as its trash button does: it may be one not listed.

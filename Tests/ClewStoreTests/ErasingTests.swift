@@ -17,10 +17,10 @@ private struct Box {
     var backups: Backups { Backups(databaseURL: db) }
     func backup(_ name: String) -> URL { backups.directory.appendingPathComponent(name) }
 
-    func clew(_ store: SQLiteStore) -> Clew {
-        struct C: ClewDomain.Clock { func now() -> Date { Date(timeIntervalSince1970: 1_800_000_000) } }
+    func clew(_ store: SQLiteStore, at date: Date = Date(timeIntervalSince1970: 1_800_000_000)) -> Clew {
+        struct C: ClewDomain.Clock { let date: Date; func now() -> Date { date } }
         struct Z: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "UTC")! } }
-        return Clew(store: store, clock: C(), zones: Z())
+        return Clew(store: store, clock: C(date: date), zones: Z())
     }
 
     func open() throws -> SQLiteStore { try SQLiteStore.open(at: db, copyBeforeUpdate: nil) }
@@ -840,8 +840,11 @@ private struct Box {
             (task, "Move house - Boxes", "Move house"), (task, "Move house - Pack", "Move house - Pack"),
             (task, "Move house - Buy - Boxes", "Move house - Buy - Boxes"), (task, "Move house", "Move house"),
             (task, "Old house", "Old house"), (party, "Party - Boxes", "Party - Boxes"),
+            // An hour before the steps were made: only a step's own name says it is about one.
+            (task, "Paris - hotels", "Paris - hotels"), (task, "Move house - Zqxstray", "Move house"),
         ]
-        for (i, n) in notes.enumerated() { try clew.addNote("Note \(i)", during: (n.task, n.during)) }
+        let earlier = box.clew(store, at: now.addingTimeInterval(-3600))
+        for (i, n) in notes.enumerated() { try (i < 8 ? clew : earlier).addNote("Note \(i)", during: (n.task, n.during)) }
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-07"))).url
         for step in [stray, boxes] { try clew.deleteStep(id: step) }
         let trash = try clew.wholeTrash().all

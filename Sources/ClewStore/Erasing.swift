@@ -18,8 +18,8 @@ struct Erasure: Equatable {
     /// A note written during a step's block names it after the task ("Move house - Call the
     /// landlord") but keeps only the task's id. It names the step whose name, the longest
     /// one, it ends with. One that ends with none of them has a step's older name, maybe
-    /// one of these: it counts too. Notes came after steps, so where there are notes there
-    /// are steps.
+    /// one of these: it counts too, unless it was written before the step was made. Notes
+    /// came after steps, so where there are notes there are steps.
     private var ofStep: String {
         func named(_ step: String) -> String {
             "(\(step).title <> '' AND substr(quickNote.duringTitle, -length(\(step).title) - 3) = ' - ' || \(step).title)"
@@ -29,6 +29,7 @@ struct Erasure: Equatable {
             SELECT 1 FROM step JOIN item ON item.id = step.taskId
             WHERE step.id IN (\(Self.marks(steps))) AND step.taskId = quickNote.duringItemId
               AND quickNote.duringTitle LIKE '% - %' AND quickNote.duringTitle <> item.title
+              AND (\(named("step")) OR quickNote.createdAt >= step.createdAt)
               AND NOT EXISTS (
                 SELECT 1 FROM step AS other WHERE other.taskId = step.taskId AND \(named("other"))
                   AND length(other.title) > CASE WHEN \(named("step")) THEN length(step.title) ELSE 0 END)))
