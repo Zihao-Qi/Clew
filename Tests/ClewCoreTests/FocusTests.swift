@@ -192,7 +192,7 @@ private func local(_ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(try clew.plannedNotifications().allSatisfy { $0.id != "clew.focus" })
         try clew.startBreak()
         plan = try clew.plannedNotifications()
-        #expect(plan.first?.content == .breakEnded(title: "write the essay") && plan.first?.fireAt == local(10, 35)
+        #expect(plan.first?.content == .breakEnded(itemId: id, title: "write the essay") && plan.first?.fireAt == local(10, 35)
                 && plan.first?.timing == .moment)
         // Moved to Later: nothing to notify about (Gemini review).
         try clew.moveToLater(itemId: id)

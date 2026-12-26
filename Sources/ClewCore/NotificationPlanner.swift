@@ -16,7 +16,7 @@ public enum PlannedContent: Hashable, Sendable {
     /// Focus time on a task is up (SPEC 2026-11-10).
     case focusEnded(itemId: UUID, title: String)
     /// The 5-minute break is over.
-    case breakEnded(title: String)
+    case breakEnded(itemId: UUID, title: String)
     /// A task's time block on the day timeline starts (SPEC 2026-11-10).
     case blockStarts(itemId: UUID, title: String, until: Date)
     /// A slot block ended: "Done with Write intro?" with Done or +1 (SPEC 2026-11-10).

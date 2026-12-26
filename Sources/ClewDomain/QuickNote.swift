@@ -2,7 +2,7 @@ import Foundation
 
 /// A thought the person wrote down mid-task (SPEC "Notes", 2026-11-22). A definition:
 /// its text, done and task change; Delete is a tombstone; when and during what it was
-/// written never change. Sent to AI only as Settings › AI › Notes allows (SPEC "Notes to tasks").
+/// written never change (the task's title goes when either is deleted for good). Sent to AI only as Settings › AI › Notes allows (SPEC "Notes to tasks").
 public struct QuickNote: Hashable, Sendable, Identifiable, Codable {
     /// Where Make a task put the task, kept with the note (moving the task later does not
     /// change it).
@@ -38,6 +38,10 @@ public struct QuickNote: Hashable, Sendable, Identifiable, Codable {
 
     /// Not done and not deleted: counted in "3 notes ›".
     public var isOpen: Bool { doneAt == nil && deletedAt == nil }
+
+    /// Deleted for good (SPEC "Trash"): its row stays with no words. A kept note always
+    /// has some.
+    public var isErased: Bool { deletedAt != nil && text.isEmpty }
 
     public static let maxLength = 1000
 

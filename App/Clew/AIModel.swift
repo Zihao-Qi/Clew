@@ -300,17 +300,17 @@ final class AIModel {
 
     /// Records what the person did, only while ready; text only if they typed it (§7).
     func record(_ kind: ActivityEvent.Kind, task: String, typed: Bool, step: String? = nil, value: Int? = nil,
-                tick: UUID? = nil) {
+                tick: UUID? = nil, item: UUID? = nil) {
         guard isReady else { return }
         memory.record(ActivityEvent.make(kind, at: Date(), calendar: .current, task: task, typed: typed,
-                                         step: step, value: value, tick: tick))
+                                         step: step, value: value, tick: tick, item: item))
     }
 
     /// What next?'s pick taken (▶ Focus or its title), or its answer dismissed (§7).
-    func recordNext(task: String, typed: Bool, focus: Bool, other: Bool) {
+    func recordNext(task: String, typed: Bool, focus: Bool, other: Bool, item: UUID) {
         guard isReady else { return }
         memory.record(ActivityEvent.chosen(task: task, typed: typed, focus: focus, other: other, at: Date(),
-                                           calendar: .current))
+                                           calendar: .current, item: item))
     }
 
     func recordNextDismissed() {

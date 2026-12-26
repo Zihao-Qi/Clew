@@ -50,6 +50,8 @@ public struct ActivityEvent: Codable, Sendable, Equatable, Identifiable {
     public var value: Int?
     /// Ties a tick to its rating, so unticking drops both. Never sent.
     public var tick: UUID?
+    /// The task, so Delete for good drops what names it, renamed since or not. Never sent.
+    public var item: UUID?
     /// The note's line, for `noteConfirmed` and `noteRejected` only.
     public var note: String?
     /// `nextChosen`: "focus" or "open", and whether the task was not the answer's first pick.
@@ -61,13 +63,13 @@ public struct ActivityEvent: Codable, Sendable, Equatable, Identifiable {
     /// Builds an event, leaving out every text the person did not type: `typed` is
     /// whether the task's title was typed, and a step's name goes only with a typed task.
     public static func make(_ kind: Kind, at date: Date, calendar: Calendar, task: String, typed: Bool,
-                            step: String? = nil, value: Int? = nil, tick: UUID? = nil,
+                            step: String? = nil, value: Int? = nil, tick: UUID? = nil, item: UUID? = nil,
                             id: UUID = UUID()) -> ActivityEvent {
         let c = calendar.dateComponents([.weekday, .hour, .minute], from: date)
         return ActivityEvent(id: id, kind: kind, weekday: weekdays[((c.weekday ?? 1) - 1) % 7],
                              time: String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0),
                              task: typed ? task : nil, link: !typed, step: typed ? step : nil,
-                             value: value, tick: tick)
+                             value: value, tick: tick, item: item)
     }
 
     /// The person's answer to a note in "What Clew noticed": the note's line, no task
@@ -83,8 +85,8 @@ public struct ActivityEvent: Codable, Sendable, Equatable, Identifiable {
     /// What next?'s pick taken (SPEC "What next?"): how, and whether it was not the
     /// answer's first pick; the task as any event carries it.
     public static func chosen(task: String, typed: Bool, focus: Bool, other: Bool, at date: Date,
-                              calendar: Calendar, id: UUID = UUID()) -> ActivityEvent {
-        var event = make(.nextChosen, at: date, calendar: calendar, task: task, typed: typed, id: id)
+                              calendar: Calendar, item: UUID? = nil, id: UUID = UUID()) -> ActivityEvent {
+        var event = make(.nextChosen, at: date, calendar: calendar, task: task, typed: typed, item: item, id: id)
         event.how = focus ? "focus" : "open"
         event.other = other ? true : nil
         return event
@@ -137,6 +139,12 @@ public struct Activity: Codable, Sendable, Equatable {
     /// Unticking drops that tick's unsent events (the tick and its rating).
     public mutating func untick(_ tick: UUID) {
         events.removeAll { $0.tick == tick }
+    }
+
+    /// A task deleted for good (SPEC "Trash"): what names it goes. An event kept from
+    /// before events said which task is matched by the title.
+    public mutating func forget(item: UUID, title: String) {
+        events.removeAll { $0.item == item || ($0.item == nil && $0.task == title) }
     }
 
     public mutating func suggested(_ step: UUID) {

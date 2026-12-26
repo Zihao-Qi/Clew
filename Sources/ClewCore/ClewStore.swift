@@ -220,6 +220,10 @@ public protocol StoreWriter: StoreReader {
     func save(_ reflection: DayReflection) throws
     /// Inserts, or replaces the row of the same day (the diary).
     func save(_ diary: DayDiary) throws
+    /// Delete for good (SPEC "Trash"): clears every word of these items (title, note,
+    /// link, their steps' titles, and their title in the notes written during them) and
+    /// of these notes. Rows, facts and everything that is not words stay.
+    func erase(items: [UUID], notes: [UUID], at: Date) throws
 }
 
 /// A row of the `settings` table: a definition with last-writer-wins by `updatedAt`.

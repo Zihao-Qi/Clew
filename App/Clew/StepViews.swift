@@ -388,7 +388,7 @@ struct NewStepLine: View {
 
     private func suggest() {
         guard let ai = model.ai, model.canSuggestSteps(taskId), let input = model.suggestInput(taskId) else { return }
-        ask.ask(ai, input)
+        ask.ask(ai, input, item: taskId)
     }
 
     private func save() {

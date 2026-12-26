@@ -648,7 +648,8 @@ public final class Clew: Sendable {
         let today = currentDay()
         try store.write { w in
             guard var item = try w.item(id: itemId) else { throw ClewError.itemNotFound }
-            guard let deletedAt = item.deletedAt else { throw ClewError.notAllowed }
+            // Deleted for good: nothing is left to bring back.
+            guard let deletedAt = item.deletedAt, !item.isErased else { throw ClewError.notAllowed }
             item.deletedAt = nil
             item.updatedAt = now
             try w.update(item)

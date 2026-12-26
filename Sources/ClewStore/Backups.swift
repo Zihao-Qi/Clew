@@ -238,13 +238,18 @@ public final class Backups: Sendable {
         // One left from an earlier run must not be applied with this run's safety copy.
         if fm.fileExists(atPath: pendingRestoreURL.path) { try fm.removeItem(at: pendingRestoreURL) }
         let checking = URL(fileURLWithPath: pendingRestoreURL.path + "-checking")
-        defer { try? fm.removeItem(at: checking) }
+        try Self.removeWhole(checking)   // and what a quit left beside one
+        defer { try? Self.removeWhole(checking) }
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: checking, options: .atomic)
         guard Self.isHealthyClewDatabase(checking) else { throw BackupError.damaged }
         // A backup from a newer Clew would be refused at the next open, with today's
         // data already swapped out (SPEC 12).
         if try Self.isFromANewerClew(checking, migrator: Schema.migrator) { throw BackupError.newerVersion }
+        // Something deleted for good whose words this backup still holds (its own
+        // rewriting failed or hasn't come yet) must not come back with it.
+        try settle(with: store)
+        try clearOwed(in: checking)
         quiet()
         try safetyCopy(store, today: today)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
@@ -262,11 +267,16 @@ public final class Backups: Sendable {
             try? fm.removeItem(at: pending)
             throw BackupError.damaged
         }
-        for suffix in ["", "-wal", "-shm"] {
+        // No main file: a swap a crash stopped after moving it. What it moved stays, and
+        // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
+        let aside = URL(fileURLWithPath: databaseURL.path + ".replaced")
+        if fm.fileExists(atPath: databaseURL.path) { try? removeWhole(aside) }
+        for suffix in sideFiles {
             let current = URL(fileURLWithPath: databaseURL.path + suffix)
-            let replaced = URL(fileURLWithPath: databaseURL.path + ".replaced" + suffix)
+            let replaced = URL(fileURLWithPath: aside.path + suffix)
+            guard fm.fileExists(atPath: current.path) else { continue }
             try? fm.removeItem(at: replaced)
-            if fm.fileExists(atPath: current.path) { try fm.moveItem(at: current, to: replaced) }
+            try fm.moveItem(at: current, to: replaced)
         }
         try fm.moveItem(at: pending, to: databaseURL)
         return true
@@ -297,12 +307,13 @@ public final class Backups: Sendable {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
         let fm = FileManager.default
         try Self.finishInterruptedRecovery(databaseURL: databaseURL)   // one left from a crash
-        if fm.fileExists(atPath: recoveringURL.path) { try fm.removeItem(at: recoveringURL) }
+        try Self.removeWhole(recoveringURL)
         let raw = try Self.decompress(try Data(contentsOf: entry.url))
         try raw.write(to: recoveringURL, options: .atomic)
         do {
             guard Self.isHealthyClewDatabase(recoveringURL) else { throw BackupError.damaged }
             if try Self.isFromANewerClew(recoveringURL, migrator: migrator) { throw BackupError.newerVersion }
+            try clearOwed(in: recoveringURL)   // as for a Restore
             let queue = try DatabaseQueue(path: recoveringURL.path)
             do {
                 try migrator.migrate(queue)
@@ -312,7 +323,7 @@ public final class Backups: Sendable {
             }
             try queue.close()
         } catch {
-            try? fm.removeItem(at: recoveringURL)
+            try? Self.removeWhole(recoveringURL)
             throw error
         }
         // A restore staged earlier and never applied would replace this one at the next

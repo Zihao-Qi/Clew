@@ -14,6 +14,8 @@ protocol NotificationCenterPort: AnyObject {
     /// Id → fingerprint of each pending request.
     func pending() async -> [String: String]
     func deliveredIds() async -> [String]
+    /// The listed alerts that name a task: their ids, and the task's.
+    func deliveredItems() async -> [String: String]
     func add(_ request: UNNotificationRequest) async throws
     func removePending(_ ids: [String])
     func removeDelivered(_ ids: [String])
@@ -37,6 +39,11 @@ final class SystemNotificationCenter: NotificationCenterPort {
         }, uniquingKeysWith: { a, _ in a })
     }
     func deliveredIds() async -> [String] { await center.deliveredNotifications().map(\.request.identifier) }
+    func deliveredItems() async -> [String: String] {
+        Dictionary(await center.deliveredNotifications().compactMap { shown in
+            (shown.request.content.userInfo["itemId"] as? String).map { (shown.request.identifier, $0) }
+        }, uniquingKeysWith: { a, _ in a })
+    }
     func add(_ request: UNNotificationRequest) async throws { try await center.add(request) }
     func removePending(_ ids: [String]) { center.removePendingNotificationRequests(withIdentifiers: ids) }
     func removeDelivered(_ ids: [String]) { center.removeDeliveredNotifications(withIdentifiers: ids) }
@@ -180,10 +187,11 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
             content.body = String(localized: "Open Clew to tick it, add 5 minutes or take a break.")
             content.sound = .default
             content.userInfo["itemId"] = itemId.uuidString
-        case .breakEnded(let title):
+        case .breakEnded(let itemId, let title):
             content.title = String(localized: "Break's over")
             content.body = String(localized: "Back to \(title) when you're ready.")
             content.sound = .default
+            content.userInfo["itemId"] = itemId.uuidString
         case .slotAsks(let blockId, let itemId, let title, let isGoal):
             content.title = String(localized: "Done with \(title)?")
             content.sound = .default
@@ -244,6 +252,12 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         let stale = (asking.map { NotificationPlanner.staleQuestions(delivered: delivered, asking: $0) } ?? [])
             + NotificationPlanner.staleReminders(delivered: delivered, today: today)
         if !stale.isEmpty { center.removeDelivered(stale) }
+    }
+
+    /// The alerts still listed that name a task deleted for good (SPEC "Trash").
+    func withdraw(naming isErased: (UUID) -> Bool) async {
+        let ids = await center.deliveredItems().filter { UUID(uuidString: $0.value).map(isErased) == true }.map(\.key)
+        if !ids.isEmpty { center.removeDelivered(ids) }
     }
 
     /// A reminder's buttons: Done, and Open for a link (the Later button is gone,

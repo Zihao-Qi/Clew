@@ -33,7 +33,7 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
     }
 
     private func moment(_ date: Date) -> PlannedNotification {
-        PlannedNotification(id: "clew.focus", fireAt: date, content: .breakEnded(title: "x"), timing: .moment)
+        PlannedNotification(id: "clew.focus", fireAt: date, content: .breakEnded(itemId: UUID(), title: "x"), timing: .moment)
     }
 
     /// The autumn clock change has two 1:30s an hour apart (New York, Nov 1, 2026).

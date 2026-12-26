@@ -77,6 +77,7 @@ The core split: **what you intend** is mutable; **what happened** is append-only
 
 - **Definitions** (edited freely, soft-deleted): `Item`, `Reminder`, `Settings`,
   `TimeBlock` (v1.2), `Step` (2026-11-21), `QuickNote` (2026-11-22, SPEC "Notes").
+  Delete for good (2026-12-26) clears a tombstone's words and keeps the row: §7 "Erasing".
 - **Facts** (inserted, never updated in substance; corrected by voiding):
   `CheckIn`, `Plan`, `GoalRound`, `LaterReview` (`Award` is derived, not stored: §9),
   `StepTick` (2026-11-21). (`WatchProgress` is
@@ -120,7 +121,8 @@ StepTick        id, stepId, taskId, localDay, at, source, finishedCheckInId?, vo
 QuickNote       id, text, createdAt, duringItemId?, duringTitle?, doneAt?, taskId?, madeTo: today | later?,
                 updatedAt, deletedAt?
                   (2026-11-22) ← a definition: the person's own note (SPEC "Notes"); text, done and
-                  task are mutable (latest updatedAt wins), Delete is a tombstone; exported and backed up
+                  task are mutable (latest updatedAt wins), Delete is a tombstone; exported and backed up;
+                  during* are fixed (a trigger), but for Delete for good (§7 "Erasing")
 DayRecord       localDay (PK), itemIds (JSON, Today's order), priorityIds (JSON), updatedAt
                   (2026-12-07) ← a snapshot, not a fact: what `done/total` counted on that day
                   (SPEC "Days"); written only while its day is today, frozen after
@@ -1064,6 +1066,38 @@ evidence-integrity rules.
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
   current data opens.
+- **Erasing (SPEC "Trash": Delete for good, 2026-12-26).** `StoreWriter.erase` empties the
+  words of an item (title, note, url, externalRef, its steps' titles, `duringTitle` in
+  notes written during it) or of a note (text), in one transaction. The row stays a
+  tombstone, told by its empty title or text (`isErased`; no live one can be empty), so
+  no migration and no fact changes. `quickNote_fixed`, which keeps `duringTitle` as
+  written, is dropped and put back word for word inside that transaction.
+  - **SQLite keeps cleared words** in freed pages and in the WAL (measured 2026-12-26,
+    with `secure_delete` too). So the data file is rebuilt (`VACUUM`) and its log emptied
+    (a truncating checkpoint).
+  - **Every copy** (all of `Backups/*.backup`, and `clew.sqlite.replaced`) is unpacked,
+    cleared by the same code whichever version wrote it, rebuilt, checked
+    (`integrity_check`, none of the words left in the rows, and every table and rule equal
+    to before except the columns that may change in those rows), packed and only then
+    swapped in, as one atomic write. The log of `clew.sqlite.replaced` is folded in by
+    SQLite first, so that is one file too, and a quit at any point loses nothing. A copy with nothing of it
+    is left alone. An item still live in a copy becomes deleted there, with its
+    reminder, so that restoring it brings back no nameless task. `Unopened` is never
+    touched. Working files a crash left are removed, by the exact names Clew and macOS
+    give them; one that can't be is owed too.
+  - **`clew.sqlite.erasing`** lists what is owed, by ids, with the copies done so far
+    (never words). It is written before the words go; if it can't be, nothing is deleted.
+    A copy is done by its name, size, file number and time of change, and the folder is
+    read again after each one, so a copy renamed, added, or put in a cleared one's place
+    isn't missed. The entry goes only after a run in which none failed. A folder that
+    can't be read counts as failed, not as empty. A damaged list is made again from the
+    tombstones in the data.
+  - **Meant and sure.** An entry is only meant until the delete is known to be done (noted
+    right after it, or seen in the data). Words still in the data: it was never done, and
+    the entry goes. While the list isn't empty, a Restore or a recovery clears the chosen
+    backup of what is sure before it becomes the data, never of what was only meant.
+  - The app runs it off the main thread, never beside a daily backup or a restore
+    (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,
   including soft-deleted items and voided facts, which is a complete and lossless
   round-trip at the database's millisecond precision (times are ISO 8601 UTC with
@@ -1094,7 +1128,7 @@ was false, because some fact fields change after insert.)
 | Settings `celebratedAwards` | set union (2026-12-10: a Daruma celebrated on either device stays celebrated) |
 | WatchProgress | newest `observedAt` wins |
 | DayRecord | one row per `localDay`; last writer wins by `updatedAt` (two Macs on one day: the later list) |
-| Deletes | tombstones (`deletedAt`), never hard deletes |
+| Deletes | tombstones (`deletedAt`), never hard deletes; Delete for good empties the tombstone's words and sets `updatedAt`, so it wins as any change does (2026-12-26). Another device's own backups are for v2 |
 
 Two devices ticking the same daily habit offline produce two CheckIns. That is
 correct data, not a conflict: "done today" is a yes/no derived from ≥1 check-in,

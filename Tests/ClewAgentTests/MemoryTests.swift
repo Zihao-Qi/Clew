@@ -76,6 +76,23 @@ import Testing
 
     let input = SuggestSteps.Input(title: "Prepare the talk")
 
+    /// Delete for good (SPEC "Trash"): by the task, whatever it was called then; an event
+    /// from before events said which task, by its title.
+    @Test func deletingATaskForGoodDropsWhatNamesIt() throws {
+        let task = UUID(), other = UUID()
+        func event(_ title: String, _ item: UUID?) -> ActivityEvent {
+            ActivityEvent.make(.taskTicked, at: t0, calendar: utc, task: title, typed: true, item: item)
+        }
+        var a = Activity()
+        for e in [event("Old name", task), event("Walk", task), event("Walk", nil), event("Walk", other), event("Read", nil)] { a.record(e) }
+        a.record(ActivityEvent.chosen(task: "Old name", typed: true, focus: true, other: false, at: t0, calendar: utc, item: task))
+        a.forget(item: task, title: "Walk")
+        #expect(a.events.map(\.item) == [other, nil] && a.events.map(\.task) == ["Walk", "Read"])
+        // The id is never sent.
+        let sent = String(decoding: try JSONEncoder().encode(ActivityEvent.Sent(event: event("Walk", task))), as: UTF8.self)
+        #expect(!sent.contains(task.uuidString))
+    }
+
     @Test func everyRequestCarriesTheNotesAndActivityAndAsksForANote() async throws {
         let note = clew("Goes better before noon")
         let event = ActivityEvent.make(.taskTicked, at: t0, calendar: utc, task: "Write intro", typed: true)

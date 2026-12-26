@@ -78,7 +78,8 @@ public struct DayDetail: Hashable, Sendable {
     /// Live focus sessions dated that day, any item.
     public let focusMinutes: Int
     /// That day's level (SPEC "How did today feel?"), and its best's title while the best
-    /// has a live tick dated that day (a deleted item keeps its title).
+    /// has a live tick dated that day (a deleted item keeps its title; one deleted for
+    /// good has none and isn't named).
     public var level: Int? = nil
     public var best: String? = nil
     /// That day's diary, when it has any words (blank: nil).
@@ -161,7 +162,7 @@ extension Clew {
                     guard let level = reflection.level else { continue }
                     feelings[reflection.day] = level
                     if let best = reflection.bestItemId, ticks.contains("\(reflection.day) \(best)") {
-                        bests[reflection.day] = try r.item(id: best)?.title
+                        bests[reflection.day] = try r.item(id: best)?.bestTitle
                     }
                 }
             }
@@ -247,7 +248,7 @@ struct DaysFacts {
     mutating func levelAndBest(_ day: LocalDay) throws -> (level: Int?, best: String?) {
         guard let reflection = reflections[day], let level = reflection.level else { return (nil, nil) }
         if let best = reflection.bestItemId, ticked[day]?.contains(best) == true {
-            return (level, try item(best)?.title)
+            return (level, try item(best)?.bestTitle)
         }
         return (level, nil)
     }
@@ -258,6 +259,11 @@ struct DaysFacts {
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return text
     }
+}
+
+extension Item {
+    /// Its title as a day's best; nil when deleted for good (SPEC "Trash").
+    var bestTitle: String? { isErased ? nil : title }
 }
 
 // The section's rules (SPEC "Days"): which month shows, and which day stays selected.

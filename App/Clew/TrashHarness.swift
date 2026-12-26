@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import ClewAgent
 import ClewCore
 import ClewDomain
 import ClewStore
@@ -9,7 +10,10 @@ extension Snapshot {
     /// `CLEW_TRASH_TEST=1`: Settings › Trash (SPEC 2026-12-08) with real clicks in an
     /// off-screen window: what was deleted in the last 30 days is listed, the newest
     /// first; Restore brings a task back to Today and a note back to Notes, and takes it
-    /// off the list; the pane reads again when Settings opens it. In-memory data.
+    /// off the list; the pane reads again when Settings opens it. Delete for good (SPEC
+    /// 2026-12-26) asks first; Cancel leaves it; then it is gone from Trash, from the AI's
+    /// record and by name from History. In-memory data, and a temporary file with a backup
+    /// for the copies on disk.
     /// `CLEW_TRASH_RENDER=1` also prints the real Settings pane as PNG, for a visual review.
     static func startTrashTest() {
         Task { @MainActor in
@@ -40,7 +44,6 @@ extension Snapshot {
                 let clock = TrashClock()
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
                 try clew.closeCalendarPrompt()
-                let model = AppModel(clew: clew, notify: false)
                 // Deleted 31 days ago (past Trash), 3 days ago, and today.
                 clock.by = -40 * 86_400
                 let old = try clew.addItem(NewItem(title: "Old receipt", shape: .today)).id
@@ -49,10 +52,16 @@ extension Snapshot {
                 clock.by = -3 * 86_400
                 let flights = try clew.addItem(NewItem(title: "Book flights", shape: .today)).id
                 try clew.deleteItem(itemId: flights)
+                // Done yesterday, and deleted later on.
+                clock.by = -86_400
+                let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
+                _ = try clew.checkIn(itemId: walk)
+                try clew.recordDay(try clew.today())   // before the model records today: a past list is fixed then
+                let yesterday = clew.currentDay()
                 clock.by = 0
+                let model = AppModel(clew: clew, notify: false)
                 let charger = try clew.addNote("Pack the charger").id
                 try clew.deleteNote(id: charger)
-                let walk = try clew.addItem(NewItem(title: "Walk", shape: .habit(.daily))).id
                 model.refresh()
 
                 let reads = TrashReads()
@@ -109,6 +118,74 @@ extension Snapshot {
                 try await waitFor { frame("restore:\(walk)") != nil }
                 report("the pane reads again when Settings opens it",
                        frame("restore:\(walk)") != nil && frame("trashEmpty") == nil)
+
+                // Delete for good: the question, Cancel, then the button itself.
+                let ai = testAI(MemorySession.signedIn(), RecordedAI(), "trash")
+                model.useAI(ai)
+                for (title, id) in [("Walk", walk), ("Read", flights)] {
+                    ai.memory.record(.make(.taskTicked, at: Date(), calendar: .current, task: title, typed: true, item: id))
+                }
+                // Restored and deleted again since the question: refused, before anything goes.
+                if let earlier = model.trash()?.first(where: { $0.id == walk }) {
+                    _ = model.restore(earlier)
+                    try await Task.sleep(for: .milliseconds(5))
+                    try clew.deleteItem(itemId: walk)
+                    let refused = model.deleteForGood(earlier)
+                    report("a question about an earlier delete is refused, and the AI's record stays",
+                           refused != nil && model.trash()?.map(\.title) == ["Walk"] && ai.memory.activity.events.count == 2)
+                    reads.count += 1   // as Settings coming forward
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                @MainActor func inSheet<V: NSView>(_ type: V.Type) -> [V] {
+                    func all(_ v: NSView) -> [V] { (v as? V).map { [$0] } ?? v.subviews.flatMap(all) }
+                    return window.attachedSheet?.contentView.map(all) ?? []
+                }
+                @MainActor func answer(_ button: String) async throws {
+                    try await waitFor { !inSheet(NSButton.self).isEmpty }
+                    inSheet(NSButton.self).first { $0.title == button }?.performClick(nil)
+                    try await waitFor { window.attachedSheet == nil }
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                try await press("deleteForGood:\(walk)")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                let asked = inSheet(NSTextField.self).map(\.stringValue), choices = inSheet(NSButton.self)
+                report("Delete for good asks first, and says what stays (\(asked))",
+                       asked.contains("Delete “Walk” for good?")
+                       && asked.contains { $0.contains("Its name is removed") && $0.contains("The day you did it still counts") }
+                       && Set(choices.map(\.title)) == ["Delete for Good", "Cancel"]
+                       && choices.first { $0.title == "Delete for Good" }?.hasDestructiveAction == true)
+                try await answer("Cancel")
+                report("Cancel leaves it in Trash", frame("restore:\(walk)") != nil && model.trash()?.map(\.title) == ["Walk"])
+                try await press("deleteForGood:\(walk)")
+                try await answer("Delete for Good")
+                report("Delete for Good takes it off the list for good",
+                       frame("restore:\(walk)") == nil && frame("trashEmpty") != nil && model.trash()?.isEmpty == true)
+                report("the AI's record no longer names it", ai.memory.activity.events.map(\.task) == ["Read"])
+                // Its day still counts it, with no name.
+                if let detail = try clew.dayDetail(yesterday), let row = detail.rows.first(where: { $0.item.id == walk }) {
+                    let w = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 420, height: 300),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+                    w.isReleasedWhenClosed = false
+                    w.contentView = NSHostingView(rootView: DayDetailView(detail: detail, today: clew.currentDay()).frame(width: 420, height: 300))
+                    w.orderFront(nil)
+                    try await waitFor { frame("daysRow:Deleted habit") != nil }
+                    report("History keeps the tick and says Deleted habit",
+                           row.done && detail.counts.done == 1 && frame("daysRow:Deleted habit") != nil && DayDetailView.spokenRow(row).hasPrefix("Deleted habit"))
+                    w.close()
+                } else {
+                    report("History keeps the tick and says Deleted habit", false)
+                }
+                report("each kind has words for one with no name",
+                       try [ItemKind.once, .goal, .link].map { kind -> String in
+                           var item = try clew.addItem(NewItem(title: "x", shape: .today))
+                           item.kind = kind; item.title = ""; item.deletedAt = Date()
+                           return item.shownTitle
+                       } == ["Deleted task", "Deleted goal", "Deleted link"])
+                func says(_ days: Int) -> String { String(localized: TrashSection.warning(daysDone: days)) }
+                report("the question counts the days it was done",
+                       !says(0).contains("history") && says(35).contains("The 35 days you did it still count in your history."))
+
+                try await eraseOnDisk(report, waitFor)
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }
@@ -118,6 +195,107 @@ extension Snapshot {
                 exit(1)
             }
         }
+    }
+
+    /// The copies on disk: cleared after the button, a copy that fails said and kept for
+    /// later, and tried again at the next launch.
+    @MainActor private static func eraseOnDisk(_ report: @MainActor (String, Bool) -> Void,
+                                               _ waitFor: @MainActor (() -> Bool) async throws -> Void) async throws {
+        let kept = AppModel.foldDefaults
+        AppModel.foldDefaults = UserDefaults(suiteName: "clew-trash-test")!
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("clew-trash-test-\(UUID().uuidString)")
+        defer {
+            AppModel.foldDefaults = kept
+            UserDefaults(suiteName: "clew-trash-test")?.removePersistentDomain(forName: "clew-trash-test")
+            try? fm.removeItem(at: root)
+        }
+        let url = root.appendingPathComponent("clew.sqlite"), backups = Backups(databaseURL: url)
+        let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+        let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
+        try clew.closeCalendarPrompt()
+        for title in ["Zqxfirst", "Zqxsecond"] {
+            try clew.deleteItem(itemId: try clew.addItem(NewItem(title: title, shape: .today)).id)
+        }
+        guard let first = try backups.backUpIfNeeded(store, today: clew.currentDay().adding(days: -1))?.url else {
+            return report("a backup from yesterday", false)
+        }
+        try store.close()
+        @MainActor func holds(_ word: String) -> Bool {
+            ["", "-wal"].contains { (try? Data(contentsOf: URL(fileURLWithPath: url.path + $0)))?.range(of: Data(word.utf8)) != nil }
+        }
+        /// Whether the backup, unpacked, still holds the word; nil when it can't be unpacked.
+        @MainActor func backupHolds(_ word: String) -> Bool? {
+            guard let raw = try? (NSData(contentsOf: first) as NSData).decompressed(using: .lzfse) as Data,
+                  raw.starts(with: Data("SQLite format 3".utf8)) else { return nil }
+            return raw.range(of: Data(word.utf8)) != nil
+        }
+        let inBackup = backupHolds("Zqxfirst") == true && backupHolds("Zqxsecond") == true
+
+        let model = AppModel(databaseAt: url, notify: false)
+        await model.backupSettled()
+        guard let old = model.trash()?.first(where: { $0.title == "Zqxfirst" }),
+              let two = model.trash()?.first(where: { $0.title == "Zqxsecond" }) else { return report("both are in Trash", false) }
+        // Its Undo is still on screen, as right after a delete on the Board.
+        _ = model.restore(old)
+        model.boardDelete(old.id)
+        guard let one = model.trash()?.first(where: { $0.id == old.id }) else { return report("it is in Trash again", false) }
+        let stale = model.deleteForGood(old)
+        await model.erasingSettled()
+        report("a question about the first time is refused, and nothing goes",
+               stale != nil && model.trash()?.contains { $0.id == old.id } == true && backupHolds("Zqxfirst") == true)
+        let undo = model.lastDeleted?.id == one.id
+        let had = holds("Zqxfirst")
+        let failed = model.deleteForGood(one)
+        report("it says it is still removing it from the backups", failed == nil && model.erasing == .running)
+        report("an Undo still on screen goes", undo && model.lastDeleted == nil)
+        await model.erasingSettled()
+        let after = try Data(contentsOf: first)
+        report("the words are gone from the data file, and the backups are rewritten",
+               had && inBackup && !holds("Zqxfirst") && holds("Zqxsecond") && backupHolds("Zqxfirst") == false
+               && backupHolds("Zqxsecond") == true && model.erasing == .done && !backups.owesErasing)
+
+        try Data("not a backup".utf8).write(to: first)
+        _ = model.deleteForGood(two)
+        await model.erasingSettled()
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 520, height: 400),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: TrashTestPane(model: model, reads: TrashReads()).frame(width: 520, height: 400))
+        window.orderFront(nil)
+        try await waitFor { DebugFrames.frames["eraseLeft"] != nil }
+        report("a backup that can't be cleared is said, and still owed",
+               model.erasing == .left(1) && DebugFrames.frames["eraseLeft"] != nil && backups.owesErasing)
+        window.close()
+        try after.write(to: first)
+        let relaunched = AppModel(databaseAt: url, notify: false)
+        await relaunched.erasingSettled()
+        report("the next launch finishes it",
+               relaunched.erasing == .done && !backups.owesErasing && !holds("Zqxsecond") && backupHolds("Zqxsecond") == false)
+        let line = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 420, height: 60),
+                            styleMask: [.titled], backing: .buffered, defer: false)
+        line.isReleasedWhenClosed = false
+        line.contentView = NSHostingView(rootView: ErasingLine(state: .running))
+        line.orderFront(nil)
+        try await waitFor { DebugFrames.frames["erasing"] != nil }
+        report("while it works, Trash says so", DebugFrames.frames["erasing"] != nil)
+        line.close()
+
+        // Nothing written down and nothing deleted (a folder that can't be written): that is
+        // said, and Trash doesn't claim that words are left.
+        let again = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+        let id = try Clew(store: again, clock: SystemClock(), zones: SystemTimeZone()).addItem(NewItem(title: "Zqxthird", shape: .today)).id
+        try again.close()
+        let last = AppModel(databaseAt: url, notify: false)
+        await last.backupSettled()
+        last.boardDelete(id)
+        let third = last.trash()?.first { $0.id == id }
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root.path)
+        let refused = third.flatMap(last.deleteForGood)
+        await last.erasingSettled()
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+        report("one that can't be written down is not deleted, and says so",
+               refused != nil && last.erasing == .done && last.trash()?.contains { $0.id == id } == true)
     }
 
     /// `CLEW_TRASH_RENDER=1`: the real Settings window on Trash, light then dark, printed

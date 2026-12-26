@@ -1,16 +1,58 @@
+import AppKit
 import ClewCore
 import ClewDomain
 import SwiftUI
 
+/// Clearing the copies of what was deleted for good, as Trash shows it.
+enum ErasingState: Equatable {
+    case done, running
+    /// This many of Clew's files couldn't be cleared; tried again later.
+    case left(Int)
+    /// None could be looked at.
+    case failed
+}
+
+extension Item {
+    /// The title as the lists show it: one deleted for good has none left (SPEC "Trash").
+    var shownTitle: String {
+        guard isErased else { return title }
+        return switch kind {
+        case .once: String(localized: "Deleted task")
+        case .habit: String(localized: "Deleted habit")
+        case .goal: String(localized: "Deleted goal")
+        case .link: String(localized: "Deleted link")
+        }
+    }
+}
+
+/// How far the clearing is, under Trash's list; nothing when it is done.
+struct ErasingLine: View {
+    let state: ErasingState
+
+    var body: some View {
+        switch state {
+        case .done: EmptyView()
+        case .running: Text("Removing it from your backups…").debugFrame("erasing")
+        case .left(let files):
+            Text("Some deleted words may still be in \(files) of Clew's files. Clew will try again.").debugFrame("eraseLeft")
+        case .failed:
+            Text("Some deleted words may still be in Clew's files. Clew will try again.").debugFrame("eraseFailed")
+        }
+    }
+}
+
 /// Settings › Trash (SPEC 2026-12-08, *user*): tasks, habits, goals and notes deleted
-/// in the last 30 days, the newest first, each with Restore. Nothing is erased: a
-/// delete only marks it deleted, so there is no Delete Forever.
+/// in the last 30 days, the newest first, each with Restore, and a trash button that
+/// deletes it for good after asking (SPEC 2026-12-26).
 struct TrashSection: View {
     let model: AppModel
     /// Bumped by Settings when it reads the pane again.
     let reads: Int
     @State private var entries: [TrashEntry] = []
     @State private var failure: String?
+    @State private var asking: TrashEntry?
+    /// Read with the pane, not at every redraw (it looks at the disk).
+    @State private var unopened: URL?
 
     var body: some View {
         Section {
@@ -36,6 +78,13 @@ struct TrashSection: View {
                     Button("Restore") { restore(entry) }
                         .accessibilityLabel(Text("Restore \(entry.title)"))
                         .debugFrame("restore:\(entry.id)")
+                    Button { asking = entry } label: { Image(systemName: "trash") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 4)
+                        .help(Text("Delete for good…"))
+                        .accessibilityLabel(Text("Delete \(entry.title) for good"))
+                        .debugFrame("deleteForGood:\(entry.id)")
                 }
             }
             if let failure {
@@ -44,16 +93,35 @@ struct TrashSection: View {
         } header: {
             Text("Trash")
         } footer: {
-            Text("What you delete stays here for 30 days. Restore puts it back as it was.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What you delete stays here for 30 days. Restore puts it back as it was.")
+                ErasingLine(state: model.erasing)
+                if let unopened {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Clew also keeps data it once couldn't open. Delete for good doesn't change it.")
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([unopened]) }
+                            .buttonStyle(.link)
+                    }
+                    .debugFrame("trashUnopened")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .onAppear(perform: read)
         .onChange(of: reads) { _, _ in read() }
+        .alert(Text("Delete “\(asking?.title ?? "")” for good?"),
+               isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { entry in
+            Button("Delete for Good", role: .destructive) { deleteForGood(entry) }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            Text(Self.warning(daysDone: entry.daysDone))
+        }
     }
 
     /// Reading again drops an old failure (Gemini review).
     private func read() {
+        unopened = model.unopenedFiles
         if let read = model.trash() {
             entries = read
             failure = nil
@@ -67,6 +135,21 @@ struct TrashSection: View {
         let failed = model.restore(entry)
         read()
         failure = failed ?? failure
+    }
+
+    private func deleteForGood(_ entry: TrashEntry) {
+        let failed = model.deleteForGood(entry)
+        read()
+        failure = failed ?? failure
+    }
+
+    /// What goes and what stays, before it is too late to change your mind.
+    static func warning(daysDone: Int) -> LocalizedStringResource {
+        switch daysDone {
+        case 0: "It's removed from Clew and its backups on this Mac. You can't undo this."
+        case 1: "Its name is removed from Clew and its backups on this Mac. The day you did it still counts in your history. You can't undo this."
+        default: "Its name is removed from Clew and its backups on this Mac. The \(daysDone) days you did it still count in your history. You can't undo this."
+        }
     }
 
     static func icon(_ kind: TrashEntry.Kind) -> String {

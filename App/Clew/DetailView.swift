@@ -551,7 +551,7 @@ struct DetailSteps: View {
 
     private func suggest() {
         guard let ai = model.ai, model.canSuggestSteps(task.id), let input = model.suggestInput(task.id) else { return }
-        ask.ask(ai, input)
+        ask.ask(ai, input, item: task.id)
     }
 
     /// Return adds the step and keeps the line for another; Return on an empty line closes it.
