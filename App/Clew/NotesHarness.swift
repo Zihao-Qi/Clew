@@ -74,7 +74,17 @@ extension Snapshot {
                 for b in model.timeline?.blocks ?? [] where b.block.itemId == anna { _ = model.removeBlock(b.id) }
                 report("a step's block names task and step",
                        model.noteContext()?.itemId == talk && model.noteContext()?.title == "Prepare the talk - Speech notes")
+                let typing = model.noteContext()
                 for b in model.timeline?.blocks ?? [] { _ = model.removeBlock(b.id) }
+                // Empty Trash clears the step while the note is being typed.
+                try clew.deleteStep(id: notes)
+                let refused = model.deleteForGood(model.wholeTrash()?.steps ?? [])
+                let saved = model.addNote("Slower here", during: typing)
+                let late = try clew.notes().open.first { $0.text == "Slower here" }
+                report("a note saved after its step was cleared names only the task",
+                       refused == nil && saved && late?.duringItemId == talk && late?.duringTitle == "Prepare the talk")
+                if let late { try clew.deleteNote(id: late.id) }
+                model.refresh()
 
                 // Times on the page: this Mac's clock; a weekday within 6 days; a date before.
                 var cal = Calendar(identifier: .gregorian)

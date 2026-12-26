@@ -824,30 +824,28 @@ private struct Box {
     }
 
     /// A note written during a step's block names the step. That goes too, also when the
-    /// step was renamed since; the note, its task and the other notes stay as they are.
+    /// step was renamed since; the note, its task and what the other notes say stay.
     @Test func aNoteWrittenDuringAStepNamesOnlyItsTask() throws {
         let box = Box()
         let store = try box.open()
         let clew = box.clew(store)
         let task = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
-        let step = try clew.addStep(taskId: task, title: "Zqxolder").id
-        try clew.addStep(taskId: task, title: "Pack")
-        #expect(try clew.placeStepOnTimeline(stepId: step, start: now).minutes == 30)
-        try clew.renameStep(id: step, title: "Zqxstray")
-        // Written in its block; as the block ended; and an hour later, in a block since moved.
-        let notes: [(during: String, after: TimeInterval, kept: String)] = [
-            ("Old house - Zqxolder", 0, "Move house"), ("Move house - Zqxolder", 1_799, "Move house"), ("Move house", 60, "Move house"),
-            ("Move house - Pack", 1_800, "Move house - Pack"), ("Move house - Zqxstray", 3_600, "Move house"),
+        let party = try clew.addItem(NewItem(title: "Party", shape: .today)).id
+        let stray = try clew.addStep(taskId: task, title: "Zqxolder").id
+        try clew.renameStep(id: stray, title: "Zqxstray")
+        let boxes = try clew.addStep(taskId: task, title: "Boxes").id
+        for kept in ["Pack", "Buy - Boxes"] { try clew.addStep(taskId: task, title: kept) }
+        let notes: [(task: UUID, during: String, kept: String)] = [
+            (task, "Move house - Zqxstray", "Move house"), (task, "Old house - Zqxolder", "Move house"),
+            (task, "Move house - Boxes", "Move house"), (task, "Move house - Pack", "Move house - Pack"),
+            (task, "Move house - Buy - Boxes", "Move house - Buy - Boxes"), (task, "Move house", "Move house"),
+            (task, "Old house", "Old house"), (party, "Party - Boxes", "Party - Boxes"),
         ]
-        try store.write { w in
-            for (i, n) in notes.enumerated() {
-                try w.save(QuickNote(id: UUID(), text: "Note \(i)", createdAt: now + n.after, duringItemId: task, duringTitle: n.during, updatedAt: now))
-            }
-        }
+        for (i, n) in notes.enumerated() { try clew.addNote("Note \(i)", during: (n.task, n.during)) }
         let backup = try #require(try box.backups.backUpIfNeeded(store, today: day("2026-11-07"))).url
-        try clew.deleteStep(id: step)
+        for step in [stray, boxes] { try clew.deleteStep(id: step) }
         let trash = try clew.wholeTrash().all
-        try box.backups.erase(items: [], notes: [], steps: [step]) { try clew.deleteForGood(trash) }
+        try box.backups.erase(items: [], notes: [], steps: trash.map(\.id)) { try clew.deleteForGood(trash) }
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding(["Zqxstray", "Zqxolder"]) == [] && !box.backups.owesErasing)
         let sql = "SELECT text || ': ' || duringTitle FROM quickNote WHERE deletedAt IS NULL ORDER BY text"

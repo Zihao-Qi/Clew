@@ -1233,8 +1233,8 @@ stopped daily use, not adding features.
     own list's sync decides those).
     Each row: an icon for its kind, its title (a note's first line), "Task · Deleted
     Dec 5" under it, **Restore**, and a small trash button (**Delete for good**, below).
-    Nothing deleted in that time: "Nothing deleted in
-    the last 30 days." The footer: "What you delete stays here for 30 days. Restore puts
+    Nothing deleted in that time: "Nothing to restore from the last 30 days." (*changed*
+    2026-12-26: "Nothing deleted" was wrong above a box that counts a step). The footer: "What you delete stays here for 30 days. Restore puts
     it back as it was."
   - **Restore** does what Undo would have: a task comes back with its reminder and its
     blocks from today on that the delete took, except a block whose time passed while
@@ -1283,8 +1283,9 @@ stopped daily use, not adding features.
       tasks you keep". The steps of a deleted task aren't counted: they go with it.
       What else names such a step goes too: its alert, what the AI's recent activity says
       about that task's steps, and its name in a note written during its block ("During:
-      Move house - Call the landlord" becomes "During: Move house", an older name of the
-      step too). Its task deleted while the question was open: none goes, as below.
+      Move house - Call the landlord" becomes "During: Move house"). A note that ends with
+      no step's name of today has an older one, maybe this step's: it becomes the task's
+      name too. Its task deleted while the question was open: none goes, as below.
     - **It asks first:** "Empty Trash?", then "42 things are removed from Clew and its backups
       on this Mac, 38 of them deleted more than 30 days ago. What you did still counts in
       your history, without the names. You can't undo this." (the second sentence only when

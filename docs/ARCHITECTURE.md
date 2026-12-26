@@ -1103,8 +1103,9 @@ evidence-integrity rules.
     the title goes, the row, its place and its ticks stay. In a copy where the step was still
     there it becomes deleted. The steps of an erased item go with the item. A note written
     during a step's block holds "task - step" and only the task's id, so each copy finds
-    those notes itself, before the step's title goes: by the name at the end, or, the step
-    renamed since, by being written within its block. They then hold the task's title.
+    those notes itself, before the step's title goes: those whose title ends with its name
+    (the longest step name that fits), or with no step's name at all, as an older name of
+    it would. They then hold the task's title.
   - The app runs it off the main thread, never beside a daily backup or a restore
     (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,

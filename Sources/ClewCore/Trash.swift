@@ -127,7 +127,8 @@ extension Clew {
                     }
                     notes.append(entry.id)
                 case .step:
-                    guard let step = try w.step(id: entry.id), step.deletedAt == entry.deletedAt, !step.title.isEmpty else {
+                    guard let step = try w.step(id: entry.id), step.deletedAt == entry.deletedAt, !step.title.isEmpty,
+                          let task = try w.item(id: step.taskId), task.deletedAt == nil else {
                         throw ClewError.notAllowed
                     }
                     steps.append(entry.id)

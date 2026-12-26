@@ -289,6 +289,12 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try store.read { try $0.step(id: call) }?.title == "Call the landlord")
         clock.set(at(1, 11)); try clew.deleteStep(id: boxes)
         #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(asked) }   // deleted again since
+        // Their task deleted meanwhile: they go with it now.
+        let kept = try clew.wholeTrash().all
+        try clew.deleteItem(itemId: task)
+        #expect(throws: ClewError.notAllowed) { try clew.deleteForGood(kept) }
+        #expect(try store.read { try $0.step(id: call) }?.title == "Call the landlord")
+        try clew.undeleteItem(itemId: task)
         try clew.deleteForGood(try clew.wholeTrash().all)
         #expect(try clew.wholeTrash().all.isEmpty)
         for id in [call, boxes] {
@@ -317,6 +323,9 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try !clew.isDeletedForGood(task))
         let kept = try #require(try store.read { try $0.quickNote(id: note) })
         #expect(kept.duringTitle == "Move house" && kept.duringItemId == task && kept.text == "Ask about the deposit")
+        // One being typed since before writes the name back no more; another step's stays.
+        #expect(try clew.addNote("Keys", during: (task, "Move house - Call the landlord"), step: call).duringTitle == "Move house")
+        #expect(try clew.addNote("Tape", during: (task, "Move house - Pack"), step: pack).duringTitle == "Move house - Pack")
         // The block is in the alert's id; other alerts have none.
         #expect(NotificationPlanner.block("clew.block.\(its.uuidString)") == its)
         for id in ["clew.ask.\(its.uuidString)", "clew.focus", "clew.block.x", its.uuidString] { #expect(NotificationPlanner.block(id) == nil) }

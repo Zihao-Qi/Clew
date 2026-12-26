@@ -129,7 +129,7 @@ struct TrashSection: View {
     var body: some View {
         Section {
             if trash.listed.isEmpty && failure == nil {
-                Text("Nothing deleted in the last 30 days.")
+                Text("Nothing to restore from the last 30 days.")
                     .foregroundStyle(.secondary)
                     .debugFrame("trashEmpty")
             }

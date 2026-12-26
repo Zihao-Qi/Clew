@@ -285,7 +285,7 @@ extension Snapshot {
                 }
                 try clew.deleteStep(id: call.id)
                 reads.count += 1
-                try await waitFor { frame("emptyTrash:1") != nil }
+                try await waitFor { frame("emptyTrash:1") != nil && frame("trashWhich:A step deleted from a task you keep") != nil }
                 let counted = frame("trashWhich:A step deleted from a task you keep") != nil && frame("trashEmpty") != nil
                 try await press("emptyTrash:1")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }

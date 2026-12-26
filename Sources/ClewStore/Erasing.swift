@@ -16,19 +16,22 @@ struct Erasure: Equatable {
     private var noteArguments: StatementArguments { Self.ids(notes) + Self.ids(items) }
 
     /// A note written during a step's block names it after the task ("Move house - Call the
-    /// landlord") but keeps only the task's id. It is about one of these steps when its title
-    /// ends with the step's name, or, the step renamed since, when it was written in that
-    /// step's block and isn't just the task's title. Notes came after step blocks, so where
-    /// there are notes the other tables are there too.
+    /// landlord") but keeps only the task's id. It names the step whose name, the longest
+    /// one, it ends with. One that ends with none of them has a step's older name, maybe
+    /// one of these: it counts too. Notes came after steps, so where there are notes there
+    /// are steps.
     private var ofStep: String {
-        """
+        func named(_ step: String) -> String {
+            "(\(step).title <> '' AND substr(quickNote.duringTitle, -length(\(step).title) - 3) = ' - ' || \(step).title)"
+        }
+        return """
         (duringTitle IS NOT NULL AND EXISTS (
             SELECT 1 FROM step JOIN item ON item.id = step.taskId
             WHERE step.id IN (\(Self.marks(steps))) AND step.taskId = quickNote.duringItemId
-              AND ((step.title <> '' AND substr(quickNote.duringTitle, -length(step.title) - 3) = ' - ' || step.title)
-                OR (quickNote.duringTitle <> item.title AND EXISTS (
-                    SELECT 1 FROM timeBlock WHERE timeBlock.stepId = step.id AND quickNote.createdAt >= timeBlock.start
-                      AND quickNote.createdAt < strftime('%Y-%m-%d %H:%M:%f', timeBlock.start, '+' || timeBlock.minutes || ' minutes'))))))
+              AND quickNote.duringTitle LIKE '% - %' AND quickNote.duringTitle <> item.title
+              AND NOT EXISTS (
+                SELECT 1 FROM step AS other WHERE other.taskId = step.taskId AND \(named("other"))
+                  AND length(other.title) > CASE WHEN \(named("step")) THEN length(step.title) ELSE 0 END)))
         """
     }
 
