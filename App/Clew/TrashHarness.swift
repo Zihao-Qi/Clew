@@ -202,8 +202,7 @@ extension Snapshot {
 
                 ai.memory.record(.make(.taskTicked, at: Date(), calendar: .current, task: "Old receipt", typed: true, item: old))
                 let stamps = try clew.addItem(NewItem(title: "Buy stamps", shape: .today)).id
-                model.refresh()
-                model.boardDelete(flights)   // its Undo is on screen, and it isn't the newest
+                try clew.deleteItem(itemId: flights)
                 try await Task.sleep(for: .milliseconds(5))
                 try clew.deleteItem(itemId: stamps)
                 reads.count += 1
@@ -222,34 +221,39 @@ extension Snapshot {
                 report("Cancel leaves all of it", model.wholeTrash()?.all.map(\.title) == names)
 
                 // One restored while the question is open: none goes, and it says so. Settings
-                // comes forward as the question closes: the reason must still be there.
+                // reads again as the question closes: the reason must still be there.
+                let why = "trashFailure:That can't be done right now."
                 try await press("emptyTrash:3")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
                 try clew.undeleteItem(itemId: stamps)
                 try await answer("Empty Trash")
                 reads.count += 1
                 try await Task.sleep(for: .milliseconds(300))
-                let said = frame("trashFailure") != nil
-                reads.count += 1
-                try await waitFor { frame("trashFailure") == nil }
-                report("one restored meanwhile: none goes, the AI's record stays, and Trash says why until it is read again",
-                       said && frame("trashFailure") == nil && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
-                       && ai.memory.activity.events.count == 2 && model.lastDeleted?.id == flights)
+                report("one restored meanwhile: none goes, the AI's record stays, and Trash says why",
+                       frame(why) != nil && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
+                       && ai.memory.activity.events.count == 2)
 
-                // Deleted while the question is open, and the list behind it read again.
+                // Deleted while the question is open, and the list behind it read again. The
+                // Undo of the one that isn't the newest is on screen.
+                try clew.undeleteItem(itemId: flights)
+                model.refresh()
+                model.boardDelete(flights)
+                try await Task.sleep(for: .milliseconds(5))
                 try clew.deleteItem(itemId: stamps)
                 reads.count += 1
                 try await waitFor { frame("emptyTrash:3") != nil }
                 try await press("emptyTrash:3")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
+                report("the next question drops the reason", !DebugFrames.frames.keys.contains { $0.hasPrefix("trashFailure") })
                 try clew.deleteNote(id: charger)
                 reads.count += 1
                 try await waitFor { frame("emptyTrash:4") != nil }
+                let readAgain = frame("emptyTrash:4") != nil, undo = model.lastDeleted?.id == flights
                 try await answer("Empty Trash")
                 report("Empty Trash clears what it asked about, and leaves what was deleted since",
-                       model.wholeTrash()?.all.map(\.title) == ["Pack the charger"] && frame("restore:\(charger)") != nil
+                       readAgain && model.wholeTrash()?.all.map(\.title) == ["Pack the charger"] && frame("restore:\(charger)") != nil
                        && frame("restore:\(flights)") == nil && ai.memory.activity.events.isEmpty)
-                report("the Undo of one of them goes", model.lastDeleted == nil)
+                report("the Undo of one of them goes", undo && model.lastDeleted == nil)
                 model.lastDeletedNote = charger   // its Undo, still on screen
                 try await press("emptyTrash:1")
                 try await answer("Delete for Good")

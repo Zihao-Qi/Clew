@@ -106,11 +106,12 @@ struct TrashSection: View {
     /// Bumped by Settings when it reads the pane again.
     let reads: Int
     @State private var trash = TrashContents(listed: [], older: [])
+    /// Trash couldn't be read.
     @State private var failure: String?
+    /// Why the last button didn't work. Reading again keeps it: Settings reads as a question
+    /// closes, before or after its button acts. The next button drops it.
+    @State private var refused: String?
     @State private var asking: TrashQuestion?
-    /// An answer just failed. As the question closes, Settings comes forward and reads
-    /// again: that reading keeps `failure`, the next one drops it (Gemini review).
-    @State private var justFailed = false
     /// Read with the pane, not at every redraw (it looks at the disk).
     @State private var unopened: URL?
 
@@ -138,7 +139,7 @@ struct TrashSection: View {
                     Button("Restore") { restore(entry) }
                         .accessibilityLabel(Text("Restore \(entry.title)"))
                         .debugFrame("restore:\(entry.id)")
-                    Button { asking = .one(entry) } label: { Image(systemName: "trash") }
+                    Button { ask(.one(entry)) } label: { Image(systemName: "trash") }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 4)
@@ -147,8 +148,8 @@ struct TrashSection: View {
                         .debugFrame("deleteForGood:\(entry.id)")
                 }
             }
-            if let failure {
-                Text(verbatim: failure).font(.caption).foregroundStyle(.red).debugFrame("trashFailure")
+            if let message = failure ?? refused {
+                Text(verbatim: message).font(.caption).foregroundStyle(.red).debugFrame("trashFailure:\(message)")
             }
         } header: {
             Text("Trash")
@@ -169,12 +170,7 @@ struct TrashSection: View {
             .foregroundStyle(.secondary)
         }
         .onAppear(perform: read)
-        .onChange(of: reads) { _, _ in
-            let kept = justFailed ? failure : nil
-            justFailed = false
-            read()
-            failure = failure ?? kept
-        }
+        .onChange(of: reads) { _, _ in read() }
         .alert(asking.map { Text($0.title) } ?? Text(verbatim: ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                presenting: asking) { asked in
             Button(role: .destructive) { deleteForGood(asked.entries) } label: { Text(asked.button) }
@@ -193,7 +189,7 @@ struct TrashSection: View {
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
-                    Button("Empty Trash…") { asking = .empty(trash) }
+                    Button("Empty Trash…") { ask(.empty(trash)) }
                         .debugFrame("emptyTrash:\(trash.all.count)")
                 }
             } footer: {
@@ -216,17 +212,19 @@ struct TrashSection: View {
         }
     }
 
+    private func ask(_ question: TrashQuestion) {
+        refused = nil
+        asking = question
+    }
+
     private func restore(_ entry: TrashEntry) {
-        let failed = model.restore(entry)
+        refused = model.restore(entry)
         read()
-        failure = failed ?? failure
     }
 
     private func deleteForGood(_ entries: [TrashEntry]) {
-        let failed = model.deleteForGood(entries)
+        refused = model.deleteForGood(entries)
         read()
-        failure = failed ?? failure
-        justFailed = failed != nil
     }
 
     /// Which ones Empty Trash is about: those listed, and those that left the list.

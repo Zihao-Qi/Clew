@@ -1282,7 +1282,7 @@ stopped daily use, not adding features.
       about that one, by its name, as its trash button does: it may be one not listed.
     - **Only what was asked about, all or nothing:** deleted while the question was open, it
       stays in Trash. One restored meanwhile: none goes, and Trash says it couldn't be done
-      (the reason stays as the question closes, until Trash is next read).
+      (the reason stays until the next button in Trash is pressed).
   - **Read** when the pane opens and when Settings comes forward, like History.
   - **VoiceOver:** each row reads its title, kind and date; its buttons are "Restore Book
     flights" and "Delete Book flights for good".
