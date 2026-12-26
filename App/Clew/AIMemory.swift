@@ -1,4 +1,5 @@
 import ClewAgent
+import ClewCore
 import ClewDomain
 import Foundation
 import Observation
@@ -88,9 +89,10 @@ final class MemoryBook {
         save()
     }
 
-    /// A task deleted for good (SPEC "Trash").
-    func forget(item: UUID, title: String) {
-        activity.forget(item: item, title: title)
+    /// Tasks deleted for good (SPEC "Trash").
+    func forget(_ tasks: [TrashEntry]) {
+        guard !tasks.isEmpty else { return }
+        for task in tasks { activity.forget(item: task.id, title: task.title) }
         save()
     }
 

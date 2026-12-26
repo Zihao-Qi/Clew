@@ -56,7 +56,7 @@ private struct Box {
         try clew.deleteItem(itemId: f.task)
         try clew.deleteNote(id: f.note)
         try backups.erase(items: [f.task], notes: [f.note]) {
-            for entry in try clew.trash() { try clew.deleteForGood(entry) }
+            try clew.deleteForGood(try clew.trash())
         }
     }
 
@@ -288,7 +288,7 @@ private struct Box {
         try store.writer.write { try $0.execute(sql: "DROP TRIGGER skips") }
         for entry in try box.clew(store).trash() {
             try box.backups.erase(items: entry.kind == .note ? [] : [entry.id], notes: entry.kind == .note ? [entry.id] : []) {
-                try box.clew(store).deleteForGood(entry)
+                try box.clew(store).deleteForGood([entry])
             }
         }
         #expect(try box.backups.finishErasing(store, at: now) == 1)
@@ -413,7 +413,7 @@ private struct Box {
         try FileManager.default.createDirectory(at: empty.backups.directory, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: box.backup("clew-2026-11-08.backup"), to: empty.backup("clew-2026-11-08.backup"))
         #expect(throws: ClewError.notAllowed) {
-            try empty.backups.erase(items: [entry.id], notes: []) { try empty.clew(other).deleteForGood(entry) }
+            try empty.backups.erase(items: [entry.id], notes: []) { try empty.clew(other).deleteForGood([entry]) }
         }
         // And when Clew quit before it could be refused.
         try JSONEncoder().encode([Backups.Owed(items: [entry.id], notes: [])]).write(to: empty.backups.owedURL)
@@ -583,7 +583,7 @@ private struct Box {
         // The next delete comes before the list is looked at: both are owed.
         try box.clew(store).deleteItem(itemId: later)
         let entry = try #require(try box.clew(store).trash().first)
-        try box.backups.erase(items: [later], notes: []) { try box.clew(store).deleteForGood(entry) }
+        try box.backups.erase(items: [later], notes: []) { try box.clew(store).deleteForGood([entry]) }
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding() == [] && !box.backups.owesErasing)
         try store.close()
@@ -706,7 +706,7 @@ private struct Box {
         for id in tasks { try clew.deleteItem(itemId: id) }
         let entries = try tasks.map { id in try #require(try clew.trash().first { $0.id == id }) }
         func delete(_ entry: TrashEntry) throws {
-            try box.backups.erase(items: [entry.id], notes: []) { try clew.deleteForGood(entry) }
+            try box.backups.erase(items: [entry.id], notes: []) { try clew.deleteForGood([entry]) }
         }
         try delete(entries[0])
         let left = try box.backups.finishErasing(store, at: now) { if $0 == "clew-2026-11-07.backup" { try delete(entries[1]) } }
@@ -731,7 +731,7 @@ private struct Box {
         try box.backups.erase(items: [task], notes: []) {
             DispatchQueue.global().async(group: clearing) { _ = try? box.backups.finishErasing(store, at: now) }
             _ = clearing.wait(timeout: .now() + 0.3)
-            try clew.deleteForGood(entry)
+            try clew.deleteForGood([entry])
         }
         clearing.wait()
         #expect(!box.backups.owesErasing)
@@ -750,6 +750,35 @@ private struct Box {
         try box.deleteForGood(f, store)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date == old)
+    }
+
+    /// Empty Trash, with far more than one question's worth: what left the list years ago
+    /// goes too, from the data and every copy, and nothing else does.
+    @Test func hundredsGoAtOnceTheOldOnesToo() throws {
+        let box = Box()
+        let store = try box.open()
+        let f = try box.fill(store)
+        let clew = box.clew(store)
+        var items: [UUID] = []
+        for n in 0..<600 { items.append(try clew.addItem(NewItem(title: "Zqxold \(n)", shape: .today)).id) }
+        for id in items { try clew.deleteItem(itemId: id) }
+        try store.writer.write { db in
+            try db.execute(sql: "UPDATE item SET deletedAt = ? WHERE title LIKE 'Zqxold%'", arguments: [now.addingTimeInterval(-400 * 86_400)])
+        }
+        try clew.deleteItem(itemId: f.task); try clew.deleteNote(id: f.note)
+        try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
+        let words = secrets + ["Zqxold"]
+        #expect(try box.filesHolding(words).count > 1)
+        let trash = try clew.wholeTrash()
+        #expect(trash.older.count == 600 && Set(trash.listed.map(\.id)) == [f.task, f.note])
+        let notes = trash.all.filter { $0.kind == .note }.map(\.id)
+        try box.backups.erase(items: trash.all.map(\.id).filter { !notes.contains($0) }, notes: notes) { try clew.deleteForGood(trash.all) }
+        #expect(try box.backups.finishErasing(store, at: now) == 0)
+        #expect(try box.filesHolding(words) == [] && !box.backups.owesErasing)
+        #expect(try clew.wholeTrash().all.isEmpty)
+        #expect(try clew.item(id: f.kept)?.title == "Water plants")
+        let copy = try #require(try box.backups.copies().first)
+        #expect(try box.look(copy) { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM item WHERE title = '' AND deletedAt IS NOT NULL") } == 601)
     }
 
     /// The note of what is owed holds ids, never words.

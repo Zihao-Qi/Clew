@@ -1242,7 +1242,7 @@ stopped daily use, not adding features.
     Trash. Try again.", or why Restore was refused), not in the menu. The row goes.
   - **Clew never erases by itself (*user*, 2026-12-26).** A delete only marks it deleted
     (ARCHITECTURE §4.2), so after 30 days it only stops being listed. Only Delete for
-    good erases. There is no Empty Trash yet.
+    good and Empty Trash erase.
   - **Delete for good (*user*, 2026-12-26; it replaces "no Delete Forever").** The trash
     button on a row always asks first: "Delete “Book flights” for good?", then what goes
     and what stays. Never done, or a note: "It's removed from Clew and its backups on this
@@ -1260,8 +1260,8 @@ stopped daily use, not adding features.
       Undo still on screen no longer bring it back, nor does restoring an old backup.
     - **Only what was asked about:** restored, or restored and deleted again, while the
       question was open, it stays, and Trash says it couldn't be done.
-    - **While the backups are being cleared** the footer says "Removing it from your
-      backups…". One that can't be cleared stays as it was, and the footer says so: "Some
+    - **While the backups are being cleared** the footer says "Removing deleted words
+      from your backups…". One that can't be cleared stays as it was, and the footer says so: "Some
       deleted words may still be in 2 of Clew's files. Clew will try again." It tries
       again at the next launch and once a day.
     - **What Clew can't reach:** files you exported, copies made by Time Machine or by
@@ -1269,6 +1269,19 @@ stopped daily use, not adding features.
       work (its notes are in Settings › AI, each with Delete). Data that once wouldn't open
       is kept as it was; when there is any, the footer says so, with **Show in Finder**.
     - A collection's videos, posts and articles aren't in Trash, so they have none.
+  - **Empty Trash (*user*, 2026-12-26).** Under the list, a box of its own while there is
+    anything to erase: "42 deleted in all", under it "4 listed above and 38 older ones"
+    ("Listed above", "Deleted more than 30 days ago" when they are all one or the other),
+    and **Empty Trash…**. Its footer: "Deletes them for good, from Clew and its backups on
+    this Mac." It is Delete for good for everything at once, what left the list after 30
+    days too: the same goes, stays, and can't be reached.
+    - **It asks first:** "Empty Trash?", then "42 things are removed from Clew and its backups
+      on this Mac, 38 of them deleted more than 30 days ago. What you did still counts in
+      your history, without the names. You can't undo this." (the second sentence only when
+      any was done). Buttons: **Empty Trash**, **Cancel**. With one thing in Trash it asks
+      about that one, by its name, as its trash button does: it may be one not listed.
+    - **Only what was asked about, all or nothing:** deleted while the question was open, it
+      stays in Trash. One restored meanwhile: none goes, and Trash says it couldn't be done.
   - **Read** when the pane opens and when Settings comes forward, like History.
   - **VoiceOver:** each row reads its title, kind and date; its buttons are "Restore Book
     flights" and "Delete Book flights for good".
