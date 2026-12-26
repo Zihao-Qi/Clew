@@ -189,39 +189,75 @@ extension Snapshot {
                 report("the question counts the days it was done",
                        !says(0).contains("history") && says(35).contains("The 35 days you did it still count in your history."))
 
-                // Empty Trash: "Old receipt" left the list long ago and is still there.
-                report("what left the list is still counted", frame("emptyTrash:1") != nil && frame("restore:\(old)") == nil)
+                // Empty Trash: "Old receipt" left the list long ago and is still there. Alone,
+                // it is asked about by name, as nothing else on screen says which one it is.
+                report("what left the list is still counted", frame("emptyTrash:1") != nil && frame("restore:\(old)") == nil
+                       && frame("trashWhich:Deleted more than 30 days ago") != nil)
+                try await press("emptyTrash:1")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                let alone = inSheet(NSTextField.self).map(\.stringValue)
+                try await answer("Cancel")
+                report("one alone is asked about by its name, listed or not (\(alone))",
+                       alone.contains("Delete “Old receipt” for good?") && model.wholeTrash()?.all.map(\.title) == ["Old receipt"])
+
                 ai.memory.record(.make(.taskTicked, at: Date(), calendar: .current, task: "Old receipt", typed: true, item: old))
-                try clew.deleteItem(itemId: flights)
+                let stamps = try clew.addItem(NewItem(title: "Buy stamps", shape: .today)).id
+                model.refresh()
+                model.boardDelete(flights)   // its Undo is on screen, and it isn't the newest
+                try await Task.sleep(for: .milliseconds(5))
+                try clew.deleteItem(itemId: stamps)
                 reads.count += 1
-                try await waitFor { frame("emptyTrash:2") != nil }
-                try await press("emptyTrash:2")
+                try await waitFor { frame("emptyTrash:3") != nil }
+                report("the row says which ones it is about", frame("trashWhich:2 listed above and 1 older one") != nil)
+                try await press("emptyTrash:3")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
                 let all = inSheet(NSTextField.self).map(\.stringValue), buttons = inSheet(NSButton.self)
                 report("Empty Trash asks first, and says the older one goes too (\(all))",
                        all.contains("Empty Trash?")
-                       && all.contains("2 things are removed from Clew and its backups on this Mac, 1 of them deleted more than 30 days ago. You can't undo this.")
+                       && all.contains("3 things are removed from Clew and its backups on this Mac, 1 of them deleted more than 30 days ago. You can't undo this.")
                        && Set(buttons.map(\.title)) == ["Empty Trash", "Cancel"]
                        && buttons.first { $0.title == "Empty Trash" }?.hasDestructiveAction == true)
                 try await answer("Cancel")
-                report("Cancel leaves all of it", model.wholeTrash()?.all.map(\.title) == ["Book flights", "Old receipt"])
-                try await press("emptyTrash:2")
+                let names = ["Buy stamps", "Book flights", "Old receipt"]
+                report("Cancel leaves all of it", model.wholeTrash()?.all.map(\.title) == names)
+
+                // One restored while the question is open: none goes, and it says so. Settings
+                // comes forward as the question closes: the reason must still be there.
+                try await press("emptyTrash:3")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
-                try clew.deleteNote(id: charger)   // since the question
+                try clew.undeleteItem(itemId: stamps)
+                try await answer("Empty Trash")
+                reads.count += 1
+                try await Task.sleep(for: .milliseconds(300))
+                let said = frame("trashFailure") != nil
+                reads.count += 1
+                try await waitFor { frame("trashFailure") == nil }
+                report("one restored meanwhile: none goes, the AI's record stays, and Trash says why until it is read again",
+                       said && frame("trashFailure") == nil && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
+                       && ai.memory.activity.events.count == 2 && model.lastDeleted?.id == flights)
+
+                // Deleted while the question is open, and the list behind it read again.
+                try clew.deleteItem(itemId: stamps)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:3") != nil }
+                try await press("emptyTrash:3")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                try clew.deleteNote(id: charger)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:4") != nil }
                 try await answer("Empty Trash")
                 report("Empty Trash clears what it asked about, and leaves what was deleted since",
                        model.wholeTrash()?.all.map(\.title) == ["Pack the charger"] && frame("restore:\(charger)") != nil
                        && frame("restore:\(flights)") == nil && ai.memory.activity.events.isEmpty)
+                report("the Undo of one of them goes", model.lastDeleted == nil)
                 model.lastDeletedNote = charger   // its Undo, still on screen
                 try await press("emptyTrash:1")
-                try await waitFor { !inSheet(NSButton.self).isEmpty }
-                let last = inSheet(NSTextField.self).map(\.stringValue)
                 try await answer("Delete for Good")
-                report("with one thing left it asks about that, by name; then there is nothing to empty",
-                       last.contains("Delete “Pack the charger” for good?") && model.wholeTrash()?.all.isEmpty == true && model.lastDeletedNote == nil
+                report("then there is nothing to empty, and no Undo for the note",
+                       model.wholeTrash()?.all.isEmpty == true && model.lastDeletedNote == nil
                        && !DebugFrames.frames.keys.contains { $0.hasPrefix("emptyTrash") } && frame("trashEmpty") != nil)
-                func trash(_ listed: Int, _ older: Int, days: Int = 0) -> TrashContents {
-                    TrashContents(listed: (0..<listed).map { _ in made(0) }, older: (0..<older).map { _ in made(days) })
+                func trash(_ listed: Int, _ older: Int, done: Int = 0, days: Int = 0) -> TrashContents {
+                    TrashContents(listed: (0..<listed).map { _ in made(done) }, older: (0..<older).map { _ in made(days) })
                 }
                 func row(_ listed: Int, _ older: Int) -> String { String(localized: TrashSection.summary(trash(listed, older))) }
                 report("the row says which ones",
@@ -230,6 +266,7 @@ extension Snapshot {
                 func asks(_ t: TrashContents) -> String { TrashQuestion.empty(t).warning }
                 report("the question says what stays when any was done",
                        asks(trash(4, 0)) == "4 things are removed from Clew and its backups on this Mac. You can't undo this."
+                       && asks(trash(4, 0, done: 1)) == "4 things are removed from Clew and its backups on this Mac. What you did still counts in your history, without the names. You can't undo this."
                        && asks(trash(0, 3, days: 2)) == "3 things are removed from Clew and its backups on this Mac, all deleted more than 30 days ago. What you did still counts in your history, without the names. You can't undo this.")
 
                 try await eraseOnDisk(report, waitFor)

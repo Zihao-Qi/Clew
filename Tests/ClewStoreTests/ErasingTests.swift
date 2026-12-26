@@ -762,23 +762,31 @@ private struct Box {
         var items: [UUID] = []
         for n in 0..<600 { items.append(try clew.addItem(NewItem(title: "Zqxold \(n)", shape: .today)).id) }
         for id in items { try clew.deleteItem(itemId: id) }
+        let oldNote = try clew.addNote("Zqxold thought").id
+        try clew.deleteNote(id: oldNote)
         try store.writer.write { db in
-            try db.execute(sql: "UPDATE item SET deletedAt = ? WHERE title LIKE 'Zqxold%'", arguments: [now.addingTimeInterval(-400 * 86_400)])
+            let then = now.addingTimeInterval(-400 * 86_400)
+            try db.execute(sql: "UPDATE item SET deletedAt = ? WHERE title LIKE 'Zqxold%'", arguments: [then])
+            try db.execute(sql: "UPDATE quickNote SET deletedAt = ? WHERE id = ?", arguments: [then, oldNote.uuidString])
         }
+        try box.backups.backUpIfNeeded(store, today: day("2026-11-07"))
         try clew.deleteItem(itemId: f.task); try clew.deleteNote(id: f.note)
         try box.backups.backUpIfNeeded(store, today: day("2026-11-08"))
         let words = secrets + ["Zqxold"]
         #expect(try box.filesHolding(words).count > 1)
         let trash = try clew.wholeTrash()
-        #expect(trash.older.count == 600 && Set(trash.listed.map(\.id)) == [f.task, f.note])
+        #expect(trash.older.count == 601 && trash.older.contains { $0.id == oldNote } && Set(trash.listed.map(\.id)) == [f.task, f.note])
         let notes = trash.all.filter { $0.kind == .note }.map(\.id)
         try box.backups.erase(items: trash.all.map(\.id).filter { !notes.contains($0) }, notes: notes) { try clew.deleteForGood(trash.all) }
         #expect(try box.backups.finishErasing(store, at: now) == 0)
         #expect(try box.filesHolding(words) == [] && !box.backups.owesErasing)
         #expect(try clew.wholeTrash().all.isEmpty)
         #expect(try clew.item(id: f.kept)?.title == "Water plants")
-        let copy = try #require(try box.backups.copies().first)
-        #expect(try box.look(copy) { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM item WHERE title = '' AND deletedAt IS NOT NULL") } == 601)
+        let copies = try box.backups.copies()
+        #expect(copies.count >= 2)
+        for copy in copies {
+            #expect(try box.look(copy) { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM item WHERE title = '' AND deletedAt IS NOT NULL") } == 601)
+        }
     }
 
     /// The note of what is owed holds ids, never words.

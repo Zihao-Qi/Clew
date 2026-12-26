@@ -108,6 +108,9 @@ struct TrashSection: View {
     @State private var trash = TrashContents(listed: [], older: [])
     @State private var failure: String?
     @State private var asking: TrashQuestion?
+    /// An answer just failed. As the question closes, Settings comes forward and reads
+    /// again: that reading keeps `failure`, the next one drops it (Gemini review).
+    @State private var justFailed = false
     /// Read with the pane, not at every redraw (it looks at the disk).
     @State private var unopened: URL?
 
@@ -145,7 +148,7 @@ struct TrashSection: View {
                 }
             }
             if let failure {
-                Text(verbatim: failure).font(.caption).foregroundStyle(.red)
+                Text(verbatim: failure).font(.caption).foregroundStyle(.red).debugFrame("trashFailure")
             }
         } header: {
             Text("Trash")
@@ -166,7 +169,12 @@ struct TrashSection: View {
             .foregroundStyle(.secondary)
         }
         .onAppear(perform: read)
-        .onChange(of: reads) { _, _ in read() }
+        .onChange(of: reads) { _, _ in
+            let kept = justFailed ? failure : nil
+            justFailed = false
+            read()
+            failure = failure ?? kept
+        }
         .alert(Text(asking?.title ?? ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                presenting: asking) { asked in
             Button(role: .destructive) { deleteForGood(asked.entries) } label: { Text(asked.button) }
@@ -181,6 +189,7 @@ struct TrashSection: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(trash.all.count) deleted in all")
                         Text(Self.summary(trash)).font(.caption).foregroundStyle(.secondary)
+                            .debugFrame("trashWhich:\(String(localized: Self.summary(trash)))")
                     }
                     .accessibilityElement(children: .combine)
                     Spacer()
@@ -217,6 +226,7 @@ struct TrashSection: View {
         let failed = model.deleteForGood(entries)
         read()
         failure = failed ?? failure
+        justFailed = failed != nil
     }
 
     /// Which ones Empty Trash is about: those listed, and those that left the list.
