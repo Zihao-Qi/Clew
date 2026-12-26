@@ -119,7 +119,7 @@ extension Snapshot {
                 // The same two on a Mac set to the Buddhist calendar, and on any other.
                 let reminder = try day.plannedNotifications().first { $0.id == ids[0] }
                 let later = PlannedNotification(id: "clew.x", fireAt: second, content: .breakEnded(title: "x"), timing: .moment)
-                func when(_ planned: PlannedNotification?, _ calendar: Calendar.Identifier) -> DateComponents? {
+                @MainActor func when(_ planned: PlannedNotification?, _ calendar: Calendar.Identifier) -> DateComponents? {
                     planned.flatMap { NotificationsAdapter.request(for: $0, macCalendar: calendar).trigger as? UNCalendarNotificationTrigger }?.dateComponents
                 }
                 report("with the Mac on another calendar, a moment says it is Gregorian",
