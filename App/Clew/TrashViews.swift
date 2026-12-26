@@ -108,9 +108,10 @@ struct TrashSection: View {
     @State private var trash = TrashContents(listed: [], older: [])
     /// Trash couldn't be read.
     @State private var failure: String?
-    /// Why the last button didn't work. Reading again keeps it: Settings reads as a question
-    /// closes, before or after its button acts. The next button drops it.
-    @State private var refused: String?
+    /// Why the last button didn't work, and when. The next button drops it, and so does a
+    /// later reading, but not one within 5 s: Settings reads as a question closes, before or
+    /// after its button acts.
+    @State private var refused: (why: String, at: Date)?
     @State private var asking: TrashQuestion?
     /// Read with the pane, not at every redraw (it looks at the disk).
     @State private var unopened: URL?
@@ -148,7 +149,7 @@ struct TrashSection: View {
                         .debugFrame("deleteForGood:\(entry.id)")
                 }
             }
-            if let message = failure ?? refused {
+            if let message = failure ?? refused?.why {
                 Text(verbatim: message).font(.caption).foregroundStyle(.red).debugFrame("trashFailure:\(message)")
             }
         } header: {
@@ -170,7 +171,10 @@ struct TrashSection: View {
             .foregroundStyle(.secondary)
         }
         .onAppear(perform: read)
-        .onChange(of: reads) { _, _ in read() }
+        .onChange(of: reads) { _, _ in
+            if let last = refused, Date().timeIntervalSince(last.at) > 5 { refused = nil }
+            read()
+        }
         .alert(asking.map { Text($0.title) } ?? Text(verbatim: ""), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                presenting: asking) { asked in
             Button(role: .destructive) { deleteForGood(asked.entries) } label: { Text(asked.button) }
@@ -218,12 +222,12 @@ struct TrashSection: View {
     }
 
     private func restore(_ entry: TrashEntry) {
-        refused = model.restore(entry)
+        refused = model.restore(entry).map { ($0, Date()) }
         read()
     }
 
     private func deleteForGood(_ entries: [TrashEntry]) {
-        refused = model.deleteForGood(entries)
+        refused = model.deleteForGood(entries).map { ($0, Date()) }
         read()
     }
 

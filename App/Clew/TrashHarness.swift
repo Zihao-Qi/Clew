@@ -227,39 +227,64 @@ extension Snapshot {
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
                 try clew.undeleteItem(itemId: stamps)
                 try await answer("Empty Trash")
-                reads.count += 1
-                try await Task.sleep(for: .milliseconds(300))
+                try await waitFor { frame(why) != nil }
+                var said = frame(why) != nil
+                for _ in 0..<2 {
+                    reads.count += 1
+                    try await Task.sleep(for: .milliseconds(300))
+                    said = said && frame(why) != nil
+                }
                 report("one restored meanwhile: none goes, the AI's record stays, and Trash says why",
-                       frame(why) != nil && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
+                       said && model.wholeTrash()?.all.map(\.title) == Array(names.dropFirst())
                        && ai.memory.activity.events.count == 2)
 
-                // Deleted while the question is open, and the list behind it read again. The
-                // Undo of the one that isn't the newest is on screen.
-                try clew.undeleteItem(itemId: flights)
-                model.refresh()
-                model.boardDelete(flights)
-                try await Task.sleep(for: .milliseconds(5))
+                // Deleted while the question is open, and the list behind it read again.
                 try clew.deleteItem(itemId: stamps)
                 reads.count += 1
                 try await waitFor { frame("emptyTrash:3") != nil }
                 try await press("emptyTrash:3")
                 try await waitFor { !inSheet(NSButton.self).isEmpty }
-                report("the next question drops the reason", !DebugFrames.frames.keys.contains { $0.hasPrefix("trashFailure") })
+                try await waitFor { frame(why) == nil }
+                report("the next question drops the reason", frame(why) == nil)
                 try clew.deleteNote(id: charger)
                 reads.count += 1
                 try await waitFor { frame("emptyTrash:4") != nil }
-                let readAgain = frame("emptyTrash:4") != nil, undo = model.lastDeleted?.id == flights
+                let readAgain = frame("emptyTrash:4") != nil
                 try await answer("Empty Trash")
                 report("Empty Trash clears what it asked about, and leaves what was deleted since",
                        readAgain && model.wholeTrash()?.all.map(\.title) == ["Pack the charger"] && frame("restore:\(charger)") != nil
                        && frame("restore:\(flights)") == nil && ai.memory.activity.events.isEmpty)
-                report("the Undo of one of them goes", undo && model.lastDeleted == nil)
+                // The only one left, restored while the question is open: no button is left to
+                // drop the reason, so the next reading does, once the question is long closed.
+                try await press("emptyTrash:1")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                try clew.undeleteNote(id: charger)
+                try await answer("Delete for Good")
+                try await waitFor { frame(why) != nil }
+                let left = frame(why) != nil && frame("emptyTrash:1") == nil
+                try await Task.sleep(for: .milliseconds(5_100))
+                reads.count += 1
+                try await waitFor { frame(why) == nil }
+                report("with no button left, the next reading drops the reason", left && frame(why) == nil)
+                try clew.deleteNote(id: charger)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:1") != nil }
                 model.lastDeletedNote = charger   // its Undo, still on screen
                 try await press("emptyTrash:1")
                 try await answer("Delete for Good")
                 report("then there is nothing to empty, and no Undo for the note",
                        model.wholeTrash()?.all.isEmpty == true && model.lastDeletedNote == nil
                        && !DebugFrames.frames.keys.contains { $0.hasPrefix("emptyTrash") } && frame("trashEmpty") != nil)
+                // The Undo on screen may be for any of them. No waiting in between: it goes by
+                // itself after 6 seconds.
+                let pair = try ["Sweep", "Mop"].map { try clew.addItem(NewItem(title: $0, shape: .today)).id }
+                model.refresh()
+                try clew.deleteItem(itemId: pair[0])
+                model.boardDelete(pair[1])
+                let both = pair.compactMap { id in model.trash()?.first { $0.id == id } }
+                let undo = both.count == 2 && model.lastDeleted?.id == pair[1]
+                report("the Undo of any of them goes", undo && model.deleteForGood(both) == nil && model.lastDeleted == nil)
+
                 func trash(_ listed: Int, _ older: Int, done: Int = 0, days: Int = 0) -> TrashContents {
                     TrashContents(listed: (0..<listed).map { _ in made(done) }, older: (0..<older).map { _ in made(days) })
                 }
