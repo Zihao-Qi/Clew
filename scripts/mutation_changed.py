@@ -2,10 +2,15 @@
 scripts). An entry is picked when the lines its pattern covers overlap a line changed
 since the branch left main (committed, staged, unstaged or untracked), when its pattern
 is not found exactly once, or when its file is gone: those are never skipped silently.
-A check you weakened or rewrote: name its entries with --only (AGENTS.md)."""
+A check you weakened or rewrote: name its entries with --only (AGENTS.md).
+
+Run by itself (.github/workflows/broken-copies.yml) it names this branch's entries and
+splits them into parts, one job each: `parts=[{"script": ..., "part": "1/2"}, ...]`."""
+import json
 import pathlib
 import re
 import subprocess
+import sys
 
 
 def _git(repo: pathlib.Path, *args: str) -> str:
@@ -58,3 +63,27 @@ def touches(repo: pathlib.Path, path: str, old: str, changed: dict[str, set[int]
     first = text.count("\n", 0, text.find(old)) + 1
     last = first + old.count("\n")
     return any(n in changed[path] for n in range(first, last + 1))
+
+
+def part(entries: list, which: str) -> list:
+    """`2/3`: the second of three parts. Every entry is in exactly one."""
+    m = re.fullmatch(r"(\d+)/(\d+)", which)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        raise SystemExit(f"FAIL: --part needs something like 1/3, not {which!r}")
+    return entries[int(m.group(1)) - 1::int(m.group(2))]
+
+
+if __name__ == "__main__":
+    here, parts = pathlib.Path(__file__).resolve().parent, []
+    # Entries a job: the app takes 11 minutes to build on GitHub, then about a minute or
+    # two an entry; the package much less.
+    for kind, script, size in (("package", "mutation-check.py", 20), ("app", "mutation-check-app.py", 10)):
+        listed = subprocess.run([sys.executable, "-I", str(here / script), ".", "--changed", "--list"],
+                                capture_output=True, text=True)
+        if listed.returncode != 0:
+            sys.exit(listed.stdout + listed.stderr)
+        names = [line.strip() for line in listed.stdout.splitlines() if line.startswith("  ")]
+        print(f"{kind}: {len(names)} entries", *names, sep="\n  ", file=sys.stderr)
+        count = -(-len(names) // size)
+        parts += [{"kind": kind, "script": script, "part": f"{i}/{count}"} for i in range(1, count + 1)]
+    print("parts=" + json.dumps(parts))
