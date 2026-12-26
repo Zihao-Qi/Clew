@@ -1099,6 +1099,12 @@ evidence-integrity rules.
   - **Empty Trash** is the same for many: one entry in the list, one transaction, and one
     rewrite of each copy. `Clew.wholeTrash` reads what the list shows and what left it at one
     moment, and that is what the question and the delete are about.
+  - **Steps** deleted from a task that is kept are erased by their own id (`Erasure.steps`):
+    the title goes, the row, its place and its ticks stay. In a copy where the step was still
+    there it becomes deleted. The steps of an erased item go with the item. A note written
+    during a step's block holds "task - step" and only the task's id, so each copy finds
+    those notes itself, before the step's title goes: by the name at the end, or, the step
+    renamed since, by being written within its block. They then hold the task's title.
   - The app runs it off the main thread, never beside a daily backup or a restore
     (`AppModel.finishErasing`), and again at launch and once a day while anything is owed.
 - **Export:** versioned JSON (`clewExportVersion: 1`) of definitions + facts,

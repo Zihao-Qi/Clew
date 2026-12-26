@@ -208,14 +208,27 @@ extension Snapshot {
                 alert("clew.break", .breakEnded(itemId: item, title: "Stretch"))
                 alert("clew.focus", .focusEnded(itemId: UUID(), title: "Another"))
                 alert(ids[2], .evening(done: 0, total: 1))
+                // Two blocks of steps, and their alerts.
+                let house = try day.addItem(NewItem(title: "Move house", shape: .today)).id
+                let steps = try ["Call the landlord", "Pack"].map { try day.addStep(taskId: house, title: $0).id }
+                let noon = try day.timeline().start.addingTimeInterval(8 * hour)
+                let blocks = try steps.map { "clew.block.\(try day.placeStepOnTimeline(stepId: $0, start: noon).id.uuidString)" }
+                for (block, step) in zip(blocks, ["Call the landlord", "Pack"]) {
+                    alert(block, .blockStarts(itemId: house, title: "Move house - \(step)", until: second))
+                }
                 let model = AppModel(clew: day, notify: false)
                 model.use(NotificationsAdapter(center: center) { _ in })
                 model.boardDelete(item)
                 guard let entry = model.trash()?.first(where: { $0.id == item }) else { return report("it is in Trash", false) }
                 let failed = model.deleteForGood([entry])
-                for _ in 0..<100 where center.listed.count > 2 { try await Task.sleep(for: .milliseconds(20)) }
+                for _ in 0..<100 where center.listed.count > 4 { try await Task.sleep(for: .milliseconds(20)) }
                 try await Task.sleep(for: .milliseconds(100))
-                report("Delete for good takes down the alerts that name the task", failed == nil && center.listed == ["clew.focus", ids[2]])
+                report("Delete for good takes down the alerts that name the task", failed == nil && center.listed == ["clew.focus", ids[2]] + blocks)
+                try day.deleteStep(id: steps[0])
+                let emptied = model.deleteForGood(model.wholeTrash()?.all ?? [])
+                for _ in 0..<100 where center.listed.count > 3 { try await Task.sleep(for: .milliseconds(20)) }
+                try await Task.sleep(for: .milliseconds(100))
+                report("and the alert that names a step, not another step's", emptied == nil && center.listed == ["clew.focus", ids[2], blocks[1]])
                 AppModel.foldDefaults.removePersistentDomain(forName: suite)
                 exit(failures == 0 ? 0 : 1)
             } catch {

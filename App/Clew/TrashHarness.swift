@@ -275,6 +275,28 @@ extension Snapshot {
                 report("then there is nothing to empty, and no Undo for the note",
                        model.wholeTrash()?.all.isEmpty == true && model.lastDeletedNote == nil
                        && !DebugFrames.frames.keys.contains { $0.hasPrefix("emptyTrash") } && frame("trashEmpty") != nil)
+                // A step deleted from a task that is kept: only Empty Trash knows it.
+                let house = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+                let call = try clew.addStep(taskId: house, title: "Call the landlord")
+                try clew.addStep(taskId: house, title: "Pack")
+                model.refresh()
+                for step in ["Call the landlord", nil] {
+                    ai.memory.record(.make(.stepTicked, at: Date(), calendar: .current, task: "Move house", typed: true, step: step, item: house))
+                }
+                try clew.deleteStep(id: call.id)
+                reads.count += 1
+                try await waitFor { frame("emptyTrash:1") != nil }
+                let counted = frame("trashWhich:A step deleted from a task you keep") != nil && frame("trashEmpty") != nil
+                try await press("emptyTrash:1")
+                try await waitFor { !inSheet(NSButton.self).isEmpty }
+                let step = inSheet(NSTextField.self).map(\.stringValue)
+                try await answer("Delete for Good")
+                try await waitFor { frame("emptyTrash:1") == nil }
+                report("Empty Trash clears a step deleted from a task that is kept",
+                       counted && step.contains("Delete “Call the landlord” for good?") && model.wholeTrash()?.all.isEmpty == true
+                       && frame("emptyTrash:1") == nil && model.row(house) != nil && model.allSteps(of: house).map(\.step.title) == ["Pack"])
+                report("the AI's record no longer names the step", ai.memory.activity.events.map(\.step) == [nil])
+
                 // The Undo on screen may be for any of them. No waiting in between: it goes by
                 // itself after 6 seconds.
                 let pair = try ["Sweep", "Mop"].map { try clew.addItem(NewItem(title: $0, shape: .today)).id }
@@ -284,19 +306,38 @@ extension Snapshot {
                 let both = pair.compactMap { id in model.trash()?.first { $0.id == id } }
                 let undo = both.count == 2 && model.lastDeleted?.id == pair[1]
                 report("the Undo of any of them goes", undo && model.deleteForGood(both) == nil && model.lastDeleted == nil)
-
-                func trash(_ listed: Int, _ older: Int, done: Int = 0, days: Int = 0) -> TrashContents {
-                    TrashContents(listed: (0..<listed).map { _ in made(done) }, older: (0..<older).map { _ in made(days) })
+                if let pack = model.allSteps(of: house).first?.step {
+                    model.deleteStep(pack)
+                    let undo = model.lastDeleted?.id == pack.id, entries = model.wholeTrash()?.steps ?? []
+                    report("and the Undo of a step", undo && entries.count == 1 && model.deleteForGood(entries) == nil && model.lastDeleted == nil)
+                } else {
+                    report("and the Undo of a step", false)
                 }
-                func row(_ listed: Int, _ older: Int) -> String { String(localized: TrashSection.summary(trash(listed, older))) }
-                report("the row says which ones",
-                       [row(4, 0), row(0, 3), row(4, 1), row(4, 38)]
-                       == ["Listed above", "Deleted more than 30 days ago", "4 listed above and 1 older one", "4 listed above and 38 older ones"])
-                func asks(_ t: TrashContents) -> String { TrashQuestion.empty(t).warning }
-                report("the question says what stays when any was done",
-                       asks(trash(4, 0)) == "4 things are removed from Clew and its backups on this Mac. You can't undo this."
-                       && asks(trash(4, 0, done: 1)) == "4 things are removed from Clew and its backups on this Mac. What you did still counts in your history, without the names. You can't undo this."
-                       && asks(trash(0, 3, days: 2)) == "3 things are removed from Clew and its backups on this Mac, all deleted more than 30 days ago. What you did still counts in your history, without the names. You can't undo this.")
+
+                func trash(_ listed: Int, _ older: Int, _ steps: Int = 0, done: Int = 0, days: Int = 0) -> TrashContents {
+                    TrashContents(listed: (0..<listed).map { _ in made(done) }, older: (0..<older).map { _ in made(days) },
+                                  steps: (0..<steps).map { _ in
+                                      TrashEntry(id: UUID(), kind: .step(of: UUID()), title: "s", deletedAt: Date(), daysDone: 0)
+                                  })
+                }
+                let rows = [trash(4, 0), trash(0, 3), trash(4, 1), trash(4, 38), trash(0, 0, 1), trash(0, 0, 5), trash(4, 0, 1), trash(0, 1, 5), trash(4, 38, 5)]
+                    .map(TrashSection.summary)
+                report("the row says which ones (\(rows))",
+                       rows == ["Listed above", "Deleted more than 30 days ago", "4 listed above and 1 older one", "4 listed above and 38 older ones",
+                                "A step deleted from a task you keep", "Steps deleted from tasks you keep", "4 listed above and 1 step",
+                                "1 older one and 5 steps", "4 listed above, 38 older ones and 5 steps"])
+                let from = "removed from Clew and its backups on this Mac", never = "You can't undo this."
+                let stays = "What you did still counts in your history, without the names."
+                let asks = [trash(4, 0), trash(4, 0, done: 1), trash(0, 3, days: 2), trash(4, 38, 5), trash(1, 0, 1, done: 1), trash(0, 1, 2), trash(0, 0, 5)]
+                    .map { TrashQuestion.empty($0).warning }
+                report("the question says how many of each, and what stays when any was done (\(asks))",
+                       asks == ["4 things are \(from). \(never)",
+                                "4 things are \(from). \(stays) \(never)",
+                                "3 things are \(from), all deleted more than 30 days ago. \(stays) \(never)",
+                                "42 things are \(from), 38 of them deleted more than 30 days ago. 5 steps you deleted from tasks go too. \(never)",
+                                "“x” is \(from). A step you deleted from a task goes too. \(stays) \(never)",
+                                "“x” is \(from). 2 steps you deleted from tasks go too. \(never)",
+                                "5 steps you deleted from tasks are \(from). \(never)"])
 
                 try await eraseOnDisk(report, waitFor)
                 if failures > 0 && lostFront {
@@ -330,6 +371,9 @@ extension Snapshot {
         for title in ["Zqxfirst", "Zqxsecond"] {
             try clew.deleteItem(itemId: try clew.addItem(NewItem(title: title, shape: .today)).id)
         }
+        // And a step deleted from a task that is kept.
+        let house = try clew.addItem(NewItem(title: "Move house", shape: .today)).id
+        try clew.deleteStep(id: try clew.addStep(taskId: house, title: "Zqxstep").id)
         guard let first = try backups.backUpIfNeeded(store, today: clew.currentDay().adding(days: -1))?.url else {
             return report("a backup from yesterday", false)
         }
@@ -343,7 +387,7 @@ extension Snapshot {
                   raw.starts(with: Data("SQLite format 3".utf8)) else { return nil }
             return raw.range(of: Data(word.utf8)) != nil
         }
-        let inBackup = backupHolds("Zqxfirst") == true && backupHolds("Zqxsecond") == true
+        let inBackup = backupHolds("Zqxfirst") == true && backupHolds("Zqxsecond") == true && backupHolds("Zqxstep") == true
 
         let model = AppModel(databaseAt: url, notify: false)
         await model.backupSettled()
@@ -369,7 +413,7 @@ extension Snapshot {
                && backupHolds("Zqxsecond") == true && model.erasing == .done && !backups.owesErasing)
 
         try Data("not a backup".utf8).write(to: first)
-        _ = model.deleteForGood([two])
+        _ = model.deleteForGood([two] + (model.wholeTrash()?.steps ?? []))
         await model.erasingSettled()
         let window = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 520, height: 400),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -384,7 +428,8 @@ extension Snapshot {
         let relaunched = AppModel(databaseAt: url, notify: false)
         await relaunched.erasingSettled()
         report("the next launch finishes it",
-               relaunched.erasing == .done && !backups.owesErasing && !holds("Zqxsecond") && backupHolds("Zqxsecond") == false)
+               relaunched.erasing == .done && !backups.owesErasing && !holds("Zqxsecond") && backupHolds("Zqxsecond") == false
+               && !holds("Zqxstep") && backupHolds("Zqxstep") == false)
         let line = NSWindow(contentRect: NSRect(x: -10_000, y: -4_000, width: 420, height: 60),
                             styleMask: [.titled], backing: .buffered, defer: false)
         line.isReleasedWhenClosed = false

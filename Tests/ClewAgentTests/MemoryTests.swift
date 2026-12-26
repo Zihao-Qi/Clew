@@ -93,6 +93,22 @@ import Testing
         #expect(!sent.contains(task.uuidString))
     }
 
+    /// A step deleted for good from a task that is kept: what names it goes, also under an
+    /// older name; the rest of what is known about the task stays.
+    @Test func deletingAStepForGoodDropsWhatNamesIt() {
+        let task = UUID(), other = UUID()
+        func event(_ kind: ActivityEvent.Kind, step: String?, _ item: UUID?) -> ActivityEvent {
+            ActivityEvent.make(kind, at: t0, calendar: utc, task: "Move house", typed: true, step: step, item: item)
+        }
+        var a = Activity()
+        let kept = [event(.taskTicked, step: nil, task), event(.stepTicked, step: "Call the landlord", other),
+                    event(.stepTicked, step: "Pack", nil)]
+        for e in [event(.stepTicked, step: "Ring the landlord", task), kept[0], event(.suggestedStepDeleted, step: "Call the landlord", task),
+                  kept[1], event(.stepTicked, step: "Call the landlord", nil), kept[2]] { a.record(e) }
+        a.forget(stepOf: task, title: "Call the landlord")
+        #expect(a.events == kept)
+    }
+
     @Test func everyRequestCarriesTheNotesAndActivityAndAsksForANote() async throws {
         let note = clew("Goes better before noon")
         let event = ActivityEvent.make(.taskTicked, at: t0, calendar: utc, task: "Write intro", typed: true)

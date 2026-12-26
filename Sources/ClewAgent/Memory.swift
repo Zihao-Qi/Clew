@@ -147,6 +147,13 @@ public struct Activity: Codable, Sendable, Equatable {
         events.removeAll { $0.item == item || ($0.item == nil && $0.task == title) }
     }
 
+    /// A step deleted for good from a task that is kept. An event has no step id and may
+    /// hold an older name, so every event of that task with a step's name goes; one kept
+    /// from before events said which task is matched by the name.
+    public mutating func forget(stepOf task: UUID, title: String) {
+        events.removeAll { $0.step != nil && ($0.item == task || ($0.item == nil && $0.step == title)) }
+    }
+
     public mutating func suggested(_ step: UUID) {
         suggestedSteps.append(step)
         if suggestedSteps.count > Memory.suggestedKept {

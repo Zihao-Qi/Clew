@@ -254,9 +254,12 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         if !stale.isEmpty { center.removeDelivered(stale) }
     }
 
-    /// The alerts still listed that name a task deleted for good (SPEC "Trash").
-    func withdraw(naming isErased: (UUID) -> Bool) async {
-        let ids = await center.deliveredItems().filter { UUID(uuidString: $0.value).map(isErased) == true }.map(\.key)
+    /// The alerts still listed that name a task, or a step, deleted for good (SPEC "Trash"):
+    /// asked with the task and, for a block's alert, the block.
+    func withdraw(naming isErased: (_ item: UUID, _ block: UUID?) -> Bool) async {
+        let ids = await center.deliveredItems().filter { id, item in
+            UUID(uuidString: item).map { isErased($0, NotificationPlanner.block(id)) } == true
+        }.map(\.key)
         if !ids.isEmpty { center.removeDelivered(ids) }
     }
 

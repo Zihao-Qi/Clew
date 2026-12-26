@@ -3,15 +3,34 @@ import Foundation
 import GRDB
 
 /// Delete for good (SPEC "Trash", 2026-12-26; ARCHITECTURE §7 "Erasing"): the words of
-/// some items and notes. The same clearing runs on the data and on every copy of it,
+/// some items, notes and steps. The same clearing runs on the data and on every copy of it,
 /// whichever version wrote the copy, so nothing here may need the newest schema.
 struct Erasure: Equatable {
     var items: [UUID]
     var notes: [UUID]
+    /// Steps deleted from tasks that are kept: an item's own go with it.
+    var steps: [UUID] = []
 
     /// A note is about these when it is one of them or was written during one of the items.
     private var ofNote: String { "(id IN (\(Self.marks(notes))) OR duringItemId IN (\(Self.marks(items))))" }
     private var noteArguments: StatementArguments { Self.ids(notes) + Self.ids(items) }
+
+    /// A note written during a step's block names it after the task ("Move house - Call the
+    /// landlord") but keeps only the task's id. It is about one of these steps when its title
+    /// ends with the step's name, or, the step renamed since, when it was written in that
+    /// step's block and isn't just the task's title. Notes came after step blocks, so where
+    /// there are notes the other tables are there too.
+    private var ofStep: String {
+        """
+        (duringTitle IS NOT NULL AND EXISTS (
+            SELECT 1 FROM step JOIN item ON item.id = step.taskId
+            WHERE step.id IN (\(Self.marks(steps))) AND step.taskId = quickNote.duringItemId
+              AND ((step.title <> '' AND substr(quickNote.duringTitle, -length(step.title) - 3) = ' - ' || step.title)
+                OR (quickNote.duringTitle <> item.title AND EXISTS (
+                    SELECT 1 FROM timeBlock WHERE timeBlock.stepId = step.id AND quickNote.createdAt >= timeBlock.start
+                      AND quickNote.createdAt < strftime('%Y-%m-%d %H:%M:%f', timeBlock.start, '+' || timeBlock.minutes || ' minutes'))))))
+        """
+    }
 
     private static func marks(_ ids: [UUID]) -> String { ids.map { _ in "?" }.joined(separator: ",") }
     private static func ids(_ ids: [UUID]) -> StatementArguments { StatementArguments(ids.map(\.uuidString)) }
@@ -21,6 +40,7 @@ struct Erasure: Equatable {
     /// reminder, so restoring that backup shows no nameless task (its blocks ahead go at
     /// the first settle, as any deleted task's).
     func clear(_ db: Database, at now: Date) throws {
+        try clearNotes(db, at: now)   // first: a step's name says which notes are about it
         if !items.isEmpty {
             let marks = Self.marks(items), ids = Self.ids(items)
             try db.execute(sql: """
@@ -35,6 +55,14 @@ struct Erasure: Equatable {
                 try db.execute(sql: "UPDATE step SET title = '', updatedAt = ? WHERE taskId IN (\(marks))", arguments: [now] + ids)
             }
         }
+        // As an item, a step still live in a backup becomes deleted there.
+        if !steps.isEmpty, try db.tableExists("step") {
+            try db.execute(sql: "UPDATE step SET title = '', deletedAt = COALESCE(deletedAt, ?), updatedAt = ? WHERE id IN (\(Self.marks(steps)))",
+                           arguments: [now, now] + Self.ids(steps))
+        }
+    }
+
+    private func clearNotes(_ db: Database, at now: Date) throws {
         guard try db.tableExists("quickNote") else { return }
         if !notes.isEmpty {
             try db.execute(sql: "UPDATE quickNote SET text = '', deletedAt = COALESCE(deletedAt, ?), updatedAt = ? WHERE id IN (\(Self.marks(notes)))",
@@ -43,10 +71,14 @@ struct Erasure: Equatable {
         // A task's title is copied into the notes written during it, and a trigger keeps
         // it as written. Only here it goes: the trigger is put back, word for word, in
         // the same transaction.
-        guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM quickNote WHERE duringTitle IS NOT NULL AND \(ofNote))",
-                                arguments: noteArguments) == true else { return }
+        guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM quickNote WHERE duringTitle IS NOT NULL AND (\(ofNote) OR \(ofStep)))",
+                                arguments: noteArguments + Self.ids(steps)) == true else { return }
         let trigger = try String.fetchOne(db, sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'quickNote_fixed'")
         if trigger != nil { try db.execute(sql: "DROP TRIGGER quickNote_fixed") }
+        // The task is kept, so the note still says it was written during it.
+        try db.execute(sql: """
+            UPDATE quickNote SET duringTitle = (SELECT NULLIF(title, '') FROM item WHERE item.id = duringItemId), updatedAt = ? WHERE \(ofStep)
+            """, arguments: [now] + Self.ids(steps))
         try db.execute(sql: "UPDATE quickNote SET duringTitle = NULL, updatedAt = ? WHERE duringTitle IS NOT NULL AND \(ofNote)",
                        arguments: [now] + noteArguments)
         if let trigger { try db.execute(sql: trigger) }
@@ -58,6 +90,7 @@ struct Erasure: Equatable {
             try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE \(condition))", arguments: arguments) ?? false
         }
         if try any("item", "id IN (\(Self.marks(items)))", Self.ids(items)) { return true }
+        if try db.tableExists("step"), try any("step", "id IN (\(Self.marks(steps)))", Self.ids(steps)) { return true }
         return try db.tableExists("quickNote") && any("quickNote", ofNote, noteArguments)
     }
 
@@ -74,23 +107,28 @@ struct Erasure: Equatable {
                 """, ids)
             && none("reminder", "itemId IN (\(marks)) AND deletedAt IS NULL", ids)
             && none("step", "taskId IN (\(marks)) AND title <> ''", ids)
+            && none("step", "id IN (\(Self.marks(steps))) AND (title <> '' OR deletedAt IS NULL)", Self.ids(steps))
             && none("quickNote", "id IN (\(Self.marks(notes))) AND (text <> '' OR deletedAt IS NULL)", Self.ids(notes))
             && none("quickNote", "duringTitle IS NOT NULL AND \(ofNote)", noteArguments)
+            && none("quickNote", ofStep, Self.ids(steps))
     }
 
     /// Everything in the database except what `clear` may change: compared before and
     /// after, so a copy that lost or changed anything else is never kept.
     func contents(_ db: Database) throws -> [String: [Int]] {
-        let items = Set(items.map(\.uuidString)), notes = Set(notes.map(\.uuidString))
+        let items = Set(items.map(\.uuidString)), notes = Set(notes.map(\.uuidString)), steps = Set(steps.map(\.uuidString))
+        let tasks = steps.isEmpty ? [] : try db.tableExists("step") ? String.fetchSet(
+            db, sql: "SELECT taskId FROM step WHERE id IN (\(Self.marks(self.steps)))", arguments: Self.ids(self.steps)) : []
         /// The columns that may change in a row that is about them.
         func cleared(_ table: String, _ row: Row) -> Set<String> {
             func has(_ column: String, _ ids: Set<String>) -> Bool { (row[column] as String?).map(ids.contains) ?? false }
             switch table {
             case "item" where has("id", items): return ["title", "url", "note", "externalRef", "deletedAt", "updatedAt"]
             case "reminder" where has("itemId", items): return ["deletedAt", "updatedAt"]
+            case "step" where has("id", steps): return ["title", "deletedAt", "updatedAt"]
             case "step" where has("taskId", items): return ["title", "updatedAt"]
             case "quickNote" where has("id", notes): return ["text", "duringTitle", "deletedAt", "updatedAt"]
-            case "quickNote" where has("duringItemId", items): return ["duringTitle", "updatedAt"]
+            case "quickNote" where has("duringItemId", items) || has("duringItemId", tasks): return ["duringTitle", "updatedAt"]
             default: return []
             }
         }
@@ -144,20 +182,24 @@ extension SQLiteStore {
         }
     }
 
-    /// Whether an item or a note still has its words here; nil when it isn't here at all.
+    /// Whether an item, a note or a step still has its words here; nil when it isn't here at all.
     func hasWords(item id: UUID) throws -> Bool? {
         try writer.read { try Bool.fetchOne($0, sql: "SELECT title <> '' FROM item WHERE id = ?", arguments: [id.uuidString]) }
     }
     func hasWords(note id: UUID) throws -> Bool? {
         try writer.read { try Bool.fetchOne($0, sql: "SELECT text <> '' FROM quickNote WHERE id = ?", arguments: [id.uuidString]) }
     }
+    func hasWords(step id: UUID) throws -> Bool? {
+        try writer.read { try Bool.fetchOne($0, sql: "SELECT title <> '' FROM step WHERE id = ?", arguments: [id.uuidString]) }
+    }
 
     /// Everything deleted for good, as the rows tell it: no name, and deleted.
-    func erased() throws -> (items: [UUID], notes: [UUID]) {
+    func erased() throws -> (items: [UUID], notes: [UUID], steps: [UUID]) {
         try writer.read { db in
             func ids(_ sql: String) throws -> [UUID] { try String.fetchAll(db, sql: sql).compactMap(UUID.init) }
             return (try ids("SELECT id FROM item WHERE title = '' AND deletedAt IS NOT NULL"),
-                    try ids("SELECT id FROM quickNote WHERE text = '' AND deletedAt IS NOT NULL"))
+                    try ids("SELECT id FROM quickNote WHERE text = '' AND deletedAt IS NOT NULL"),
+                    try ids("SELECT id FROM step WHERE title = '' AND deletedAt IS NOT NULL"))
         }
     }
 }
@@ -171,6 +213,7 @@ extension Backups {
         var id = UUID()
         var items: [UUID]
         var notes: [UUID]
+        var steps: [UUID] = []
         /// Its words are known to have gone from the data. Before that it is only meant:
         /// the write may have failed, so no backup is cleared on its word alone.
         var isSure = false
@@ -181,7 +224,6 @@ extension Backups {
         var done: [String] = []
         /// The list was damaged: this stands for everything the data says was deleted for good.
         var isAll = false
-        var erasure: Erasure { Erasure(items: items, notes: notes) }
     }
 
     var owedURL: URL { databaseURL.appendingPathExtension("erasing") }
@@ -221,10 +263,10 @@ extension Backups {
     /// copies too. If that can't be written down, nothing is deleted. One step for a
     /// clearing already running, which would else find the words still there and take
     /// this one off its list.
-    public func erase(items: [UUID], notes: [UUID], _ delete: () throws -> Void) throws {
+    public func erase(items: [UUID], notes: [UUID], steps: [UUID] = [], _ delete: () throws -> Void) throws {
         try Self.owing.withLock {
             let before = try owed()
-            var new = Owed(items: items, notes: notes)
+            var new = Owed(items: items, notes: notes, steps: steps)
             try save(before + [new])
             try delete()   // if it throws, `settle` sees in the data what was done
             new.isSure = true
@@ -243,7 +285,7 @@ extension Backups {
     func settle(with store: SQLiteStore) throws -> [Owed] {
         try change { owed in
             for i in owed.indices where owed[i].isAll {
-                (owed[i].items, owed[i].notes) = try store.erased()
+                (owed[i].items, owed[i].notes, owed[i].steps) = try store.erased()
                 owed[i].isAll = false
             }
             owed = try owed.compactMap { entry in
@@ -251,8 +293,9 @@ extension Backups {
                 var now = entry
                 now.items = try entry.items.filter { stays(try store.hasWords(item: $0)) }
                 now.notes = try entry.notes.filter { stays(try store.hasWords(note: $0)) }
+                now.steps = try entry.steps.filter { stays(try store.hasWords(step: $0)) }
                 now.isSure = true
-                return now.items.isEmpty && now.notes.isEmpty ? nil : now
+                return now.items.isEmpty && now.notes.isEmpty && now.steps.isEmpty ? nil : now
             }
             return owed
         }
@@ -289,7 +332,7 @@ extension Backups {
         var left = try removeWorkingFiles()
         // Looked at again after each one, so a copy added meanwhile is found too. One that
         // something else keeps changing is left for the next run.
-        let all = Erasure(items: mine.flatMap(\.items), notes: mine.flatMap(\.notes))
+        let all = Erasure(items: mine.flatMap(\.items), notes: mine.flatMap(\.notes), steps: mine.flatMap(\.steps))
         var failed: Set<String> = [], looks: [String: Int] = [:]
         while let name = try copies().first(where: { name in
             !failed.contains(name) && mine.contains { !$0.done.contains(state(name)) }
@@ -394,7 +437,7 @@ extension Backups {
     func clearOwed(in url: URL) throws {
         let owed = try owed().filter(\.isSure)
         guard !owed.isEmpty else { return }
-        _ = try Erasure(items: owed.flatMap(\.items), notes: owed.flatMap(\.notes)).rewrite(url, at: Date())
+        _ = try Erasure(items: owed.flatMap(\.items), notes: owed.flatMap(\.notes), steps: owed.flatMap(\.steps)).rewrite(url, at: Date())
     }
 
     static let sideFiles = ["", "-wal", "-shm", "-journal"]
