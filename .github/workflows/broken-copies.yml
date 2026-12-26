@@ -1,0 +1,57 @@
+# AGENTS.md rule 1: every test must fail against a deliberately broken copy. Breaks the
+# code on purpose, one entry of the two mutation lists at a time, and is red unless a test
+# notices each. Only the entries whose code line the pull request changes, so nobody's Mac
+# has to run them (user, 2026-12-26). Not required to merge: read it before merging.
+name: Broken copies
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: broken-copies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Cheap, on Linux: most pull requests touch no entry, and then no Mac starts.
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Which entries this pull request touches
+        id: parts
+        env:
+          BASE: ${{ github.base_ref }}
+        # The scripts compare with `main`, which a checkout here doesn't have.
+        run: |
+          git branch -f main "origin/$BASE"
+          python3 -I scripts/mutation_changed.py >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: list
+    if: ${{ needs.list.outputs.parts != '[]' }}
+    name: ${{ matrix.kind }} ${{ matrix.part }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4   # GitHub runs 5 Macs at a time: one is left for CI
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The branch to compare with
+        env:
+          BASE: ${{ github.base_ref }}
+        run: git branch -f main "origin/$BASE"
+      - name: The app's project
+        if: ${{ matrix.kind == 'app' }}
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Every broken copy is noticed
+        run: python3 -I "scripts/${{ matrix.script }}" . --changed --part "${{ matrix.part }}" ${{ matrix.kind == 'app' && '--throwaway' || '' }}
