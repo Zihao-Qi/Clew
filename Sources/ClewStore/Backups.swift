@@ -63,7 +63,7 @@ public final class Backups: Sendable {
     /// Several restores in a row, looking for the right day, must not prune the copy of
     /// the data from before the first of them (review 2026-12-07).
     public static let safetyCopyDays = 7
-    /// The most kept at all, however recent.
+    /// The most kept at all, however recent (and the one being restored).
     public static let safetyCopiesMax = 10
 
     public init(databaseURL: URL) {
@@ -169,12 +169,15 @@ public final class Backups: Sendable {
 
     /// A copy taken just before a restore. `chosen` is the backup being restored: if it is
     /// an old safety copy it isn't pruned now. The restore may still fail, and it may be the
-    /// only copy of that data (GPT review 2026-12-26). The next restore prunes it as any other.
+    /// only copy of that data (GPT review 2026-12-26). The next restore of another backup
+    /// prunes it as any other.
     @discardableResult
     func safetyCopy(_ store: SQLiteStore, today: LocalDay, restoring chosen: Entry? = nil) throws -> URL {
         // Numbered past the highest ever kept (not "how many today + 1": older copies
-        // are pruned, so a count could repeat a name and overwrite a copy).
-        let n = (list().filter(\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
+        // are pruned, so a count could repeat a name and overwrite a copy). A folder that
+        // can't be listed stops the restore: taken as empty, this would be number 1, over
+        // an older copy (reviews 2026-12-26).
+        let n = (try listing().filter(\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
         let url = try backUp(store.writer, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
         // The newest by number, not by date: with the clock set back, the copy just made
         // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
@@ -227,7 +230,7 @@ public final class Backups: Sendable {
     /// Step 1 of a restore: unpack the chosen backup next to the database and check it,
     /// then stop other writers (`quiet`) and take a safety copy of the current data, and
     /// only then stage it. Nothing is replaced yet.
-    /// The chosen backup is read and checked before anything else, and the safety copy's
+    /// The chosen backup is read and checked before the safety copy is made, and that one's
     /// pruning leaves it (GPT reviews 2026-12-02 and 2026-12-26: restoring the oldest of
     /// three safety copies deleted it). `quiet` runs before the copy, so a write it waits
     /// for is in the copy, and none comes after (an import accepted in between was in

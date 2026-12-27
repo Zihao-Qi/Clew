@@ -1015,9 +1015,12 @@ evidence-integrity rules.
   keeps the data from before the first. They are pruned only on a restore, after the
   chosen file is read: never by the daily pass, as one may be picked in Restore while it
   runs. The one being restored is not pruned by its own restore, which may still fail (so
-  there can be one more than that until the next restore; review 2026-12-26). A
-  future-dated safety copy is spared by the 7 days, not by the cap of 10. Each copy is
-  switched to a single-file journal and LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
+  there can be one more than that, until another backup is restored; review 2026-12-26).
+  Copies are numbered past the highest one there; if the folder can't be listed, the
+  restore stops, as a number used twice would overwrite a copy. A future-dated safety
+  copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a
+  single-file journal and LZFSE-compressed (about 4× smaller), in `Backups/` beside the
+  database.
   A failed daily backup throws `BackupFailure` (could not save, could not prune, folder
   unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
   shows it in Settings › Data until a backup succeeds, says so in the menu once a day,

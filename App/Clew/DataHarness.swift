@@ -451,6 +451,21 @@ extension Snapshot {
                     let again = await restoring.restore(chosen)
                     report("trying again restores it, and says so: \(again)",
                            titles(restoring) == ["Water plants"] && again.hasPrefix("Restored the backup from "))
+                    // Only a damaged backup is called damaged. Another failure says what it is.
+                    let folder = Backups(databaseURL: twice).directory
+                    let bad = folder.appendingPathComponent("clew-2026-11-30.backup")
+                    try junk.write(to: bad)
+                    _ = restoring.add(NewItem(title: "Read", shape: .habit(.daily)))
+                    let badEntry = try Backups(databaseURL: twice).listing().first { $0.day == LocalDay(string: "2026-11-30") }
+                    let damaged = badEntry == nil ? "not listed" : await restoring.restore(badEntry!)
+                    report("a damaged backup is called damaged: \(damaged)",
+                           damaged == String(localized: "That backup is damaged, so nothing was changed."))
+                    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+                    defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+                    let blocked = await restoring.restore(chosen)
+                    report("a folder that can't be written isn't called a damaged backup: \(blocked)",
+                           blocked.hasPrefix("Restore failed, so nothing was changed: "))
+                    report("and nothing was changed by either", titles(restoring) == ["Read", "Water plants"])
                 } else {
                     report("the backup to restore is listed", false)
                 }

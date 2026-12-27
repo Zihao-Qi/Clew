@@ -229,6 +229,26 @@ private struct Sandbox {
         #expect(!safetyNames().contains(name) && safetyNames().count == limit)
     }
 
+    /// A Backups folder that can be written but not listed looked empty, so the new safety
+    /// copy was number 1 again and was written over the first one, here the very copy being
+    /// restored (reviews 2026-12-26). The restore stops instead.
+    @Test func aFolderThatCantBeListedStopsTheRestore() throws {
+        let box = Sandbox(), fm = FileManager.default
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        try box.backups.safetyCopy(store, today: day("2026-11-09"))
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        let first = try #require(box.backups.list().first)
+        let content = try Data(contentsOf: first.url)
+        try fm.setAttributes([.posixPermissions: 0o333], ofItemAtPath: box.backups.directory.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path) }
+        #expect(throws: (any Error).self) { try box.backups.stageRestore(first, current: store, today: day("2026-11-09"), quiet: {}) }
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path)
+        #expect(try Data(contentsOf: first.url) == content)
+        #expect(box.backups.list().count == 1)
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+    }
+
     /// A write that `quiet` waits for (an import finishing) is in the safety copy, so
     /// undoing the restore brings it back (GPT review 2026-12-02).
     @Test func aWriteFinishingWhileQuietingIsInTheSafetyCopy() throws {

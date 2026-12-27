@@ -605,9 +605,12 @@ final class AppModel {
         } catch BackupError.newerVersion {
             browser?.use(clew)
             return String(localized: "That backup is from a newer Clew. Update Clew to restore it.")
-        } catch {
+        } catch BackupError.damaged {
             browser?.use(clew)
             return String(localized: "That backup is damaged, so nothing was changed.")
+        } catch {   // a full disk, or a folder that can't be read or written
+            browser?.use(clew)
+            return String(localized: "Restore failed, so nothing was changed: \(error.localizedDescription)")
         }
         observation?.cancel()
         observation = nil
