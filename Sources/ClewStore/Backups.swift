@@ -167,23 +167,26 @@ public final class Backups: Sendable {
         return url
     }
 
-    /// A copy taken just before a restore.
+    /// A copy taken just before a restore. `chosen` is the backup being restored: if it is
+    /// an old safety copy it isn't pruned now. The restore may still fail, and it may be the
+    /// only copy of that data (GPT review 2026-12-26). The next restore prunes it as any other.
     @discardableResult
-    func safetyCopy(_ store: SQLiteStore, today: LocalDay) throws -> URL {
+    func safetyCopy(_ store: SQLiteStore, today: LocalDay, restoring chosen: Entry? = nil) throws -> URL {
         // Numbered past the highest ever kept (not "how many today + 1": older copies
         // are pruned, so a count could repeat a name and overwrite a copy).
         let n = (list().filter(\.isSafetyCopy).map { Self.safetyNumber($0.url) }.max() ?? 0) + 1
         let url = try backUp(store.writer, name: String(format: "clew-%@-before-restore-%03d.backup", today.description, n))
         // The newest by number, not by date: with the clock set back, the copy just made
         // has an earlier date than the others and must still be kept (GPT review 2026-12-03).
-        pruneCopies(.beforeRestore, today: today)
+        pruneCopies(.beforeRestore, today: today, keeping: chosen?.url.lastPathComponent)
         return url
     }
 
     /// Copies of one kind (before a restore, or before an update) past the newest few
     /// and older than the last week, and any past the newest `safetyCopiesMax` (disk use
     /// stays bounded). Each kind has its own rotation: one never pushes out the other.
-    /// `keeping` names one copy never removed (the first copy for the update being made).
+    /// `keeping` names one copy never removed (the first copy for the update being made, or
+    /// the one being restored).
     func pruneCopies(_ kind: Kind, today: LocalDay, keeping protected: String? = nil) {
         let safety = list().filter { $0.kind == kind }.sorted { Self.safetyNumber($0.url) > Self.safetyNumber($1.url) }
         let recent = today.adding(days: -Self.safetyCopyDays)    // the last 7 days are after this
@@ -224,13 +227,13 @@ public final class Backups: Sendable {
     /// Step 1 of a restore: unpack the chosen backup next to the database and check it,
     /// then stop other writers (`quiet`) and take a safety copy of the current data, and
     /// only then stage it. Nothing is replaced yet.
-    /// The chosen backup is read before the safety copy prunes old ones (GPT review
-    /// 2026-12-02: restoring the oldest of three safety copies deleted it first). `quiet`
-    /// runs before the copy, so a write it waits for is in the copy, and none comes after
-    /// (an import accepted in between was in neither the restored data nor the copy). It
-    /// is checked under another name and staged last: the next launch applies a staged
-    /// restore, so one staged before its safety copy could not be undone after a crash
-    /// (Gemini review).
+    /// The chosen backup is read and checked before anything else, and the safety copy's
+    /// pruning leaves it (GPT reviews 2026-12-02 and 2026-12-26: restoring the oldest of
+    /// three safety copies deleted it). `quiet` runs before the copy, so a write it waits
+    /// for is in the copy, and none comes after (an import accepted in between was in
+    /// neither the restored data nor the copy). It is checked under another name and staged
+    /// last: the next launch applies a staged restore, so one staged before its safety copy
+    /// could not be undone after a crash (Gemini review).
     public func stageRestore(_ entry: Entry, current store: SQLiteStore, today: LocalDay,
                              quiet: () -> Void) throws {
         guard Self.parse(entry.url.lastPathComponent) != nil else { throw BackupError.notABackup }
@@ -250,9 +253,9 @@ public final class Backups: Sendable {
         // rewriting failed or hasn't come yet) must not come back with it.
         try settle(with: store)
         try clearOwed(in: checking)
-        try Self.flush(checking)   // before the copy, which may prune the chosen backup
+        try Self.flush(checking)
         quiet()
-        try safetyCopy(store, today: today)
+        try safetyCopy(store, today: today, restoring: entry)
         try fm.moveItem(at: checking, to: pendingRestoreURL)
     }
 

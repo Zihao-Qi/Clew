@@ -615,6 +615,10 @@ final class AppModel {
         self.store = nil
         do {
             try store.close()
+            // It is checked once more as it is swapped in. If it is damaged by now, it is
+            // dropped and the data is as it was: never "Restored" then.
+            var restored = false
+            do { restored = try Backups.applyPendingRestore(databaseURL: backups.databaseURL) } catch BackupError.damaged {}
             // The restored data is a backup already: no second copy before migrating it.
             let reopened = try SQLiteStore.open(at: backups.databaseURL, copyBeforeUpdate: nil)
             let fresh = Clew(store: reopened, clock: SystemClock(), zones: SystemTimeZone())
@@ -626,6 +630,7 @@ final class AppModel {
             try? fresh.settleWriteNoteShortcut()
             eraseTriedOn = nil
             refresh()
+            guard restored else { return String(localized: "Restore failed, so nothing was changed. Try again.") }
             let date = SettingsView.dayText(entry.day)
             return String(localized: "Restored the backup from \(date). Your data from before is saved as a backup too.")
         } catch {

@@ -429,6 +429,31 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 report("and one that works still shows the failure", owing.backupFailure != nil
                        && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: owed)) == nil)
+
+                // 11. A Restore whose backup passes the first check and not the second, as it
+                // is swapped in: Settings doesn't say "Restored". (An unfinished journal under
+                // the staged file's name does it: only the second check meets it.)
+                let twice = try make("twice", ["Water plants"], backup: true)
+                let restoring = AppModel(databaseAt: twice, notify: false)
+                await restoring.backupSettled()
+                _ = restoring.add(NewItem(title: "Call mum", shape: .habit(.daily)))
+                let chosen = try Backups(databaseURL: twice).listing().first { $0.day == LocalDay(string: "2026-12-01") }
+                let journal = URL(fileURLWithPath: twice.path + ".restore-journal")
+                try junk.write(to: journal)
+                if let chosen {
+                    let said = await restoring.restore(chosen)
+                    report("a backup damaged as it is swapped in: Restore says it failed: \(said)",
+                           said == String(localized: "Restore failed, so nothing was changed. Try again."))
+                    report("and the data is as it was, and takes a change",
+                           titles(restoring) == ["Call mum", "Water plants"] && restoring.dataTrouble == nil
+                           && restoring.add(NewItem(title: "Read", shape: .habit(.daily))) && titles(restoring).count == 3)
+                    try fm.removeItem(at: journal)
+                    let again = await restoring.restore(chosen)
+                    report("trying again restores it, and says so: \(again)",
+                           titles(restoring) == ["Water plants"] && again.hasPrefix("Restored the backup from "))
+                } else {
+                    report("the backup to restore is listed", false)
+                }
             } catch {
                 report("ran without error: \(error)", false)
             }

@@ -195,6 +195,40 @@ private struct Sandbox {
         #expect(try box.titles(store) == ["A"])
     }
 
+    /// The copy made before a restore prunes old ones, but not the one being restored: that
+    /// restore may fail (here its staged file is damaged by the next launch), and it may be
+    /// the only copy of that data (GPT review 2026-12-26). It can be restored again, and a
+    /// later restore of another backup prunes it as any other.
+    @Test(arguments: [("2026-10-01", Backups.safetyCopiesKept), ("2026-11-09", Backups.safetyCopiesMax)])
+    func aSafetyCopyBeingRestoredIsKept(made: String, limit: Int) throws {
+        let box = Sandbox()
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        func safety() -> [Backups.Entry] { box.backups.list().filter(\.isSafetyCopy) }          // newest first
+        func safetyNames() -> [String] { safety().map(\.url.lastPathComponent) }
+        func restore(_ entry: Backups.Entry, damaged: Bool = false) throws {
+            try box.backups.stageRestore(entry, current: store, today: day("2026-11-09"), quiet: {})
+            try store.close()
+            if damaged { try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL) }
+            store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        }
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        try box.backups.safetyCopy(store, today: day(made))
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        for _ in 1..<limit { try box.backups.safetyCopy(store, today: day(made)) }   // as many as are kept
+        let oldest = try #require(safety().last)
+        let name = oldest.url.lastPathComponent
+
+        try restore(oldest, damaged: true)
+        #expect(try box.titles(store) == ["A", "B"])
+        #expect(safetyNames().contains(name) && safetyNames().count == limit + 1)   // one more, for now
+        try restore(oldest)
+        #expect(try box.titles(store) == ["A"])
+        #expect(safetyNames().contains(name) && safetyNames().count == limit + 1)   // the others still go
+
+        try restore(try #require(safety().first))
+        #expect(!safetyNames().contains(name) && safetyNames().count == limit)
+    }
+
     /// A write that `quiet` waits for (an import finishing) is in the safety copy, so
     /// undoing the restore brings it back (GPT review 2026-12-02).
     @Test func aWriteFinishingWhileQuietingIsInTheSafetyCopy() throws {

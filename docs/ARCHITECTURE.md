@@ -1014,8 +1014,10 @@ evidence-integrity rules.
   one from the last 7 days (today included), at most 10, so restoring several in a row
   keeps the data from before the first. They are pruned only on a restore, after the
   chosen file is read: never by the daily pass, as one may be picked in Restore while it
-  runs. A future-dated safety copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a single-file journal and
-  LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
+  runs. The one being restored is not pruned by its own restore, which may still fail (so
+  there can be one more than that until the next restore; review 2026-12-26). A
+  future-dated safety copy is spared by the 7 days, not by the cap of 10. Each copy is
+  switched to a single-file journal and LZFSE-compressed (about 4× smaller), in `Backups/` beside the database.
   A failed daily backup throws `BackupFailure` (could not save, could not prune, folder
   unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
   shows it in Settings › Data until a backup succeeds, says so in the menu once a day,
@@ -1062,7 +1064,9 @@ evidence-integrity rules.
   pruning old safety copies must not delete the chosen one; paused first: an import after
   the copy would be in neither; staged last: a crash must not leave a restore without
   its copy; reviews 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
-  app (v1c: same guarantee as a relaunch, without one). `SQLiteStore.open` also
+  app (v1c: same guarantee as a relaunch, without one). There the app makes the swap
+  itself (`Backups.applyPendingRestore`), as it checks the staged file again and may drop
+  it: Settings then says that nothing was changed, not "Restored". `SQLiteStore.open` also
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
   current data opens. If that quit came after the data was set aside

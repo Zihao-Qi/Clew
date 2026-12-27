@@ -578,6 +578,7 @@
     "Restore" : {},
     "Restore %@" : {},
     "Restore a backup" : {},
+    "Restore failed, so nothing was changed. Try again." : {},
     "Restore failed, so nothing was changed: %@" : {},
     "Restore failed. The menu shows your backups." : {},
     "Restore isn't available." : {},
