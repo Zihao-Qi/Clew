@@ -429,6 +429,46 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 report("and one that works still shows the failure", owing.backupFailure != nil
                        && AppModel.foldDefaults.object(forKey: AppModel.backupKey("backupPrunePending", for: owed)) == nil)
+
+                // 11. A Restore whose backup passes the first check and not the second, as it
+                // is swapped in: Settings doesn't say "Restored". (An unfinished journal under
+                // the staged file's name does it: only the second check meets it.)
+                let twice = try make("twice", ["Water plants"], backup: true)
+                let restoring = AppModel(databaseAt: twice, notify: false)
+                await restoring.backupSettled()
+                _ = restoring.add(NewItem(title: "Call mum", shape: .habit(.daily)))
+                let chosen = try Backups(databaseURL: twice).listing().first { $0.day == LocalDay(string: "2026-12-01") }
+                let journal = URL(fileURLWithPath: twice.path + ".restore-journal")
+                try junk.write(to: journal)
+                if let chosen {
+                    let said = await restoring.restore(chosen)
+                    report("a backup damaged as it is swapped in: Restore says it failed: \(said)",
+                           said == String(localized: "Restore failed. Your data is as it was. Try again."))
+                    report("and the data is as it was, and takes a change",
+                           titles(restoring) == ["Call mum", "Water plants"] && restoring.dataTrouble == nil
+                           && restoring.add(NewItem(title: "Read", shape: .habit(.daily))) && titles(restoring).count == 3)
+                    try fm.removeItem(at: journal)
+                    let again = await restoring.restore(chosen)
+                    report("trying again restores it, and says so: \(again)",
+                           titles(restoring) == ["Water plants"] && again.hasPrefix("Restored the backup from "))
+                    // Only a damaged backup is called damaged. Another failure says what it is.
+                    let folder = Backups(databaseURL: twice).directory
+                    let bad = folder.appendingPathComponent("clew-2026-11-30.backup")
+                    try junk.write(to: bad)
+                    _ = restoring.add(NewItem(title: "Read", shape: .habit(.daily)))
+                    let badEntry = try Backups(databaseURL: twice).listing().first { $0.day == LocalDay(string: "2026-11-30") }
+                    let damaged = badEntry == nil ? "not listed" : await restoring.restore(badEntry!)
+                    report("a damaged backup is called damaged: \(damaged)",
+                           damaged == String(localized: "That backup is damaged, so nothing was changed."))
+                    try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+                    defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+                    let blocked = await restoring.restore(chosen)
+                    report("a folder that can't be written isn't called a damaged backup: \(blocked)",
+                           blocked.hasPrefix("Restore failed. Your data is as it was. ") && !blocked.hasSuffix("Try again."))
+                    report("and the data is as it was after either", titles(restoring) == ["Read", "Water plants"])
+                } else {
+                    report("the backup to restore is listed", false)
+                }
             } catch {
                 report("ran without error: \(error)", false)
             }

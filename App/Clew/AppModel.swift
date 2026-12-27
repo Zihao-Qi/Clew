@@ -605,9 +605,14 @@ final class AppModel {
         } catch BackupError.newerVersion {
             browser?.use(clew)
             return String(localized: "That backup is from a newer Clew. Update Clew to restore it.")
-        } catch {
+        } catch BackupError.damaged {
             browser?.use(clew)
             return String(localized: "That backup is damaged, so nothing was changed.")
+        } catch {   // a full disk, or a folder that can't be read or written
+            browser?.use(clew)
+            // Not "nothing was changed": the safety copy may be made by now, and old ones
+            // cleared for it (GPT review 2026-12-26).
+            return String(localized: "Restore failed. Your data is as it was. \(error.localizedDescription)")
         }
         observation?.cancel()
         observation = nil
@@ -615,6 +620,10 @@ final class AppModel {
         self.store = nil
         do {
             try store.close()
+            // It is checked once more as it is swapped in. If it is damaged by now, it is
+            // dropped and the data is as it was: never "Restored" then.
+            var restored = false
+            do { restored = try Backups.applyPendingRestore(databaseURL: backups.databaseURL) } catch BackupError.damaged {}
             // The restored data is a backup already: no second copy before migrating it.
             let reopened = try SQLiteStore.open(at: backups.databaseURL, copyBeforeUpdate: nil)
             let fresh = Clew(store: reopened, clock: SystemClock(), zones: SystemTimeZone())
@@ -626,6 +635,7 @@ final class AppModel {
             try? fresh.settleWriteNoteShortcut()
             eraseTriedOn = nil
             refresh()
+            guard restored else { return String(localized: "Restore failed. Your data is as it was. Try again.") }
             let date = SettingsView.dayText(entry.day)
             return String(localized: "Restored the backup from \(date). Your data from before is saved as a backup too.")
         } catch {

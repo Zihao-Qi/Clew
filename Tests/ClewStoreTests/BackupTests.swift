@@ -195,6 +195,60 @@ private struct Sandbox {
         #expect(try box.titles(store) == ["A"])
     }
 
+    /// The copy made before a restore prunes old ones, but not the one being restored: that
+    /// restore may fail (here its staged file is damaged by the next launch), and it may be
+    /// the only copy of that data (GPT review 2026-12-26). It can be restored again, and a
+    /// later restore of another backup prunes it as any other.
+    @Test(arguments: [("2026-10-01", Backups.safetyCopiesKept), ("2026-11-09", Backups.safetyCopiesMax)])
+    func aSafetyCopyBeingRestoredIsKept(made: String, limit: Int) throws {
+        let box = Sandbox()
+        var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        func safety() -> [Backups.Entry] { box.backups.list().filter(\.isSafetyCopy) }          // newest first
+        func safetyNames() -> [String] { safety().map(\.url.lastPathComponent) }
+        func restore(_ entry: Backups.Entry, damaged: Bool = false) throws {
+            try box.backups.stageRestore(entry, current: store, today: day("2026-11-09"), quiet: {})
+            try store.close()
+            if damaged { try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL) }
+            store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        }
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        try box.backups.safetyCopy(store, today: day(made))
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        for _ in 1..<limit { try box.backups.safetyCopy(store, today: day(made)) }   // as many as are kept
+        let oldest = try #require(safety().last)
+        let name = oldest.url.lastPathComponent
+
+        try restore(oldest, damaged: true)
+        #expect(try box.titles(store) == ["A", "B"])
+        #expect(safetyNames().contains(name) && safetyNames().count == limit + 1)   // one more, for now
+        try restore(oldest)
+        #expect(try box.titles(store) == ["A"])
+        #expect(safetyNames().contains(name) && safetyNames().count == limit + 1)   // the others still go
+
+        try restore(try #require(safety().first))
+        #expect(!safetyNames().contains(name) && safetyNames().count == limit)
+    }
+
+    /// A Backups folder that can be written but not listed looked empty, so the new safety
+    /// copy was number 1 again and was written over the first one, here the very copy being
+    /// restored (reviews 2026-12-26). The restore stops instead.
+    @Test func aFolderThatCantBeListedStopsTheRestore() throws {
+        let box = Sandbox(), fm = FileManager.default
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
+        try box.backups.safetyCopy(store, today: day("2026-11-09"))
+        _ = try box.clew(store).addItem(NewItem(title: "B", shape: .habit(.daily)))
+        let first = try #require(box.backups.list().first)
+        let content = try Data(contentsOf: first.url)
+        try fm.setAttributes([.posixPermissions: 0o333], ofItemAtPath: box.backups.directory.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path) }
+        #expect(throws: (any Error).self) { try box.backups.stageRestore(first, current: store, today: day("2026-11-09"), quiet: {}) }
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path)
+        #expect(try Data(contentsOf: first.url) == content)
+        #expect(box.backups.list().count == 1)
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+    }
+
     /// A write that `quiet` waits for (an import finishing) is in the safety copy, so
     /// undoing the restore brings it back (GPT review 2026-12-02).
     @Test func aWriteFinishingWhileQuietingIsInTheSafetyCopy() throws {
