@@ -10,6 +10,9 @@ public enum BackupError: Error, Equatable {
     case damaged
     /// Written by a newer Clew (an applied migration this build doesn't know).
     case newerVersion
+    /// The staged backup couldn't be swapped in, for this reason: it is dropped, and the
+    /// data is as it was.
+    case cannotSwap(String)
 }
 
 /// Why a daily backup didn't happen (SPEC 12: shown, never silent). Kept per Mac by the
@@ -266,7 +269,9 @@ public final class Backups: Sendable {
     /// checks the staged file again and swaps it in. The replaced files are kept as
     /// `*.replaced`. Returns false if nothing was staged. A staged file that is damaged is
     /// dropped (`BackupError.damaged`) and the data from before stays, or comes back if a
-    /// swap was stopped after setting it aside.
+    /// swap was stopped after setting it aside. So is one that can't be swapped in
+    /// (`BackupError.cannotSwap`): left staged, a later launch would swap it in after
+    /// Clew had said that it failed (GPT review 2026-12-26).
     @discardableResult
     public static func applyPendingRestore(databaseURL: URL) throws -> Bool {
         let fm = FileManager.default
@@ -274,9 +279,20 @@ public final class Backups: Sendable {
         guard fm.fileExists(atPath: pending.path) else { return false }
         guard isHealthyClewDatabase(pending) else {
             try putBackSetAside(databaseURL: databaseURL)
-            try? fm.removeItem(at: pending)
+            try fm.removeItem(at: pending)   // or the data stays closed: see `dropUnswapped`
             throw BackupError.damaged
         }
+        do {
+            try swapIn(pending, databaseURL: databaseURL)
+            return true
+        } catch {
+            try dropUnswapped(pending, databaseURL: databaseURL, after: error)
+            throw BackupError.cannotSwap(error.localizedDescription)
+        }
+    }
+
+    private static func swapIn(_ pending: URL, databaseURL: URL) throws {
+        let fm = FileManager.default
         // No main file: a swap a crash stopped after moving it. What it moved stays, and
         // only the rest is moved (GPT review 2026-12-26: the moved file was removed then).
         // An earlier restore's goes first, or nothing is moved: a log of it left there
@@ -291,7 +307,16 @@ public final class Backups: Sendable {
             try fm.moveItem(at: current, to: replaced)
         }
         try fm.moveItem(at: pending, to: databaseURL)
-        return true
+    }
+
+    /// Only once the data is in its place: without it Clew would start empty, so then the
+    /// restore stays staged and `error` is thrown. The same if the staged file can't be
+    /// removed: data opened beside it could be changed, and replaced at a later launch (by a
+    /// damaged one too, if it only failed to be read this time; reviews 2026-12-27).
+    private static func dropUnswapped(_ pending: URL, databaseURL: URL, after error: any Error) throws {
+        try putBackSetAside(databaseURL: databaseURL)
+        guard FileManager.default.fileExists(atPath: databaseURL.path) else { throw error }
+        try FileManager.default.removeItem(at: pending)
     }
 
     /// A swap stopped after setting the data aside, whose staged file won't be used: the

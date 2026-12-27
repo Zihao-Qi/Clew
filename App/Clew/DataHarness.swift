@@ -469,6 +469,30 @@ extension Snapshot {
                 } else {
                     report("the backup to restore is listed", false)
                 }
+
+                // 12. A Restore that can't begin (a file an earlier one set aside can't be
+                // removed): the data stays open, Settings says why, and no launch does it later.
+                let unmoved = try make("unmoved", ["Water plants"], backup: true)
+                let leftover = URL(fileURLWithPath: unmoved.path + ".replaced-wal")
+                try junk.write(to: leftover)
+                try fm.setAttributes([.immutable: true], ofItemAtPath: leftover.path)
+                defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: leftover.path) }
+                let staying = AppModel(databaseAt: unmoved, notify: false)
+                await staying.backupSettled()
+                _ = staying.add(NewItem(title: "Call mum", shape: .habit(.daily)))
+                if let entry = try Backups(databaseURL: unmoved).listing().first(where: { $0.day == LocalDay(string: "2026-12-01") }) {
+                    let said = await staying.restore(entry)
+                    report("a restore that can't begin says what failed: \(said)",
+                           said.hasPrefix("Restore failed. Your data is as it was. ") && said.contains(leftover.lastPathComponent))
+                    report("and the data stays open, and takes a change",
+                           staying.dataTrouble == nil && titles(staying) == ["Call mum", "Water plants"]
+                           && staying.add(NewItem(title: "Read", shape: .habit(.daily))))
+                    try fm.setAttributes([.immutable: false], ofItemAtPath: leftover.path)
+                    let relaunched = AppModel(databaseAt: unmoved, notify: false)
+                    report("and a later launch doesn't restore it", titles(relaunched) == ["Call mum", "Read", "Water plants"])
+                } else {
+                    report("the backup that can't be restored is listed", false)
+                }
             } catch {
                 report("ran without error: \(error)", false)
             }

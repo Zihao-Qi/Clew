@@ -38,9 +38,9 @@ public final class SQLiteStore: ClewStore {
         var restored = false
         do {
             restored = try Backups.applyPendingRestore(databaseURL: url)
-        } catch BackupError.damaged {
-            // The staged copy was bad and has been discarded; the current data stays, or is
-            // back in its place if a quit had stopped the swap.
+        } catch BackupError.damaged, BackupError.cannotSwap {
+            // The staged copy was bad, or couldn't be swapped in, and has been discarded; the
+            // current data stays, or is back in its place if a quit had stopped the swap.
         }
         // Checked on a read-only connection first: setting up a pool can write (WAL mode),
         // and data from a newer Clew must not be written at all (GPT review).
