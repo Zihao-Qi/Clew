@@ -505,9 +505,11 @@ replacing one is idempotent.
   out: Clew set it, didn't take it back, its time came (in the zone it was planned in or
   the current one) or Notification Center lists it, and it is no longer pending. It is
   not set again unless its time or its Today / Every day choice changed. One missing
-  before its time was lost: it is forgotten, and set again. So is one still waiting when
-  Clew finds notifications off: it may never show. Entries go after three days. The 64
-  below are counted after this, so one already shown never takes the place of one to come.
+  before its time was lost: it is forgotten, and set again. So is one not
+  known to be shown when Clew finds notifications off. Off and on again with no look in
+  between can't be told from a showing: one whose time passed then counts as shown.
+  Entries go after three days. The 64 below are counted after this, so one already shown
+  never takes the place of one to come.
 - **Summary text is fixed when a request is scheduled**, so future evening summaries
   are pre-scheduled with a **curated zero-tick line**. On a day's first tick, that
   day's request is replaced with "k/N done", and replaced again on each later

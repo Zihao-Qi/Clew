@@ -239,7 +239,8 @@ extension Snapshot {
                 await adapter.applyNow(block(until: morning + 2 * hour))
                 let short = center.waiting["clew.block.x"]?.content.body
                 await adapter.applyNow(block(until: morning + 3 * hour))
-                report("a block made longer says so", short != nil && center.waiting["clew.block.x"]?.content.body != short)
+                let long = center.waiting["clew.block.x"]?.content.body
+                report("a block made longer says so", short != nil && long != nil && long != short)
 
                 // 12. Room for 64: one already shown doesn't take the last one's place.
                 try startOver()
