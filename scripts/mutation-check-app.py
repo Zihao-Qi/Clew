@@ -53,7 +53,7 @@ M = [
     ("Data recovery doesn't reopen", A + "AppModel.swift", "        tryAgain()\n        return nil\n", "        return nil\n", DATA),
     ("Data Try again does nothing", A + "AppModel.swift", "        guard clew == nil else { return }\n        reopen?()\n", "        guard clew == nil else { return }\n", DATA),
     ("Data Restore without asking", A + "DataTroubleView.swift", "Button(\"Restore\") { confirming = entry }", "Button(\"Restore\") { message = model.recover(entry); reload() }", DATA),
-    ("Data a failed Restore says Restored", A + "AppModel.swift", "            guard restored else { return String(localized: \"Restore failed, so nothing was changed. Try again.\") }\n", "", DATA),
+    ("Data a failed Restore says Restored", A + "AppModel.swift", "            guard restored else { return String(localized: \"Restore failed. Your data is as it was. Try again.\") }\n", "", DATA),
     ("Data a Restore that worked says it failed", A + "AppModel.swift", "do { restored = try Backups.applyPendingRestore(", "do { _ = try Backups.applyPendingRestore(", DATA),
     ("Data a backup damaged at the swap closes the data", A + "AppModel.swift", "applyPendingRestore(databaseURL: backups.databaseURL) } catch BackupError.damaged {}", "applyPendingRestore(databaseURL: backups.databaseURL) }", DATA),
     ("Data every failed Restore blames the backup", A + "AppModel.swift", "        } catch {   // a full disk, or a folder that can't be read or written\n            browser?.use(clew)\n            return String(localized: \"Restore failed, so nothing was changed: \\(error.localizedDescription)\")\n", "        } catch {\n            browser?.use(clew)\n            return String(localized: \"That backup is damaged, so nothing was changed.\")\n", DATA),

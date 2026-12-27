@@ -633,7 +633,7 @@ final class AppModel {
             try? fresh.settleWriteNoteShortcut()
             eraseTriedOn = nil
             refresh()
-            guard restored else { return String(localized: "Restore failed, so nothing was changed. Try again.") }
+            guard restored else { return String(localized: "Restore failed. Your data is as it was. Try again.") }
             let date = SettingsView.dayText(entry.day)
             return String(localized: "Restored the backup from \(date). Your data from before is saved as a backup too.")
         } catch {

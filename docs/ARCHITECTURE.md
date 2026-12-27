@@ -1069,7 +1069,7 @@ evidence-integrity rules.
   its copy; reviews 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
   app (v1c: same guarantee as a relaunch, without one). There the app makes the swap
   itself (`Backups.applyPendingRestore`), as it checks the staged file again and may drop
-  it: Settings then says that nothing was changed, not "Restored". `SQLiteStore.open` also
+  it: Settings then says that the data is as it was, not "Restored". `SQLiteStore.open` also
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
   current data opens. If that quit came after the data was set aside

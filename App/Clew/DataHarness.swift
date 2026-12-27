@@ -443,7 +443,7 @@ extension Snapshot {
                 if let chosen {
                     let said = await restoring.restore(chosen)
                     report("a backup damaged as it is swapped in: Restore says it failed: \(said)",
-                           said == String(localized: "Restore failed, so nothing was changed. Try again."))
+                           said == String(localized: "Restore failed. Your data is as it was. Try again."))
                     report("and the data is as it was, and takes a change",
                            titles(restoring) == ["Call mum", "Water plants"] && restoring.dataTrouble == nil
                            && restoring.add(NewItem(title: "Read", shape: .habit(.daily))) && titles(restoring).count == 3)
