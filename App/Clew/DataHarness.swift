@@ -13,8 +13,9 @@ extension Snapshot {
     /// file that wouldn't open and leaves a working model. Data from a newer Clew is
     /// refused and left alone. A failed copy before an update leaves the data unmigrated
     /// until Try again succeeds. A failed daily backup is shown, told once a day in the
-    /// menu, and cleared by the next backup that works.
-    /// `CLEW_DATA_RENDER=1` also prints the error screen as PNG, for a visual review.
+    /// menu, and cleared by the next backup that works. A missing data file offers the
+    /// backups or a fresh start, and opens again once it is back.
+    /// `CLEW_DATA_RENDER=1` prints the error screens as PNG, for a visual review.
     static func startDataTest() {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
@@ -62,6 +63,16 @@ extension Snapshot {
                 return out
             }
             @MainActor func titles(_ model: AppModel) -> [String] { (model.today?.rows ?? []).map(\.item.title).sorted() }
+            /// The menu of a model, off the screen.
+            @MainActor func menu(_ model: AppModel) -> NSWindow {
+                let window = NSWindow(contentRect: NSRect(x: -10_000, y: -7_000, width: 340, height: 420),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+                window.contentView = NSHostingView(rootView: RootView(model: model)
+                    .frame(width: 340, height: 420, alignment: .top))
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                return window
+            }
             do {
                 // 1. Data that won't open, then a recovery from the menu.
                 let url = try make("damaged", ["Water plants"], backup: true)
@@ -74,12 +85,7 @@ extension Snapshot {
                 } else {
                     report("data that won't open says so instead of showing the list", false)
                 }
-                let window = NSWindow(contentRect: NSRect(x: -10_000, y: -7_000, width: 340, height: 420),
-                                      styleMask: [.titled], backing: .buffered, defer: false)
-                window.contentView = NSHostingView(rootView: RootView(model: model)
-                    .frame(width: 340, height: 420, alignment: .top))
-                window.makeKeyAndOrderFront(nil)
-                NSApp.activate(ignoringOtherApps: true)
+                let window = menu(model)
                 let backup = model.troubleBackups().first?.url.lastPathComponent ?? "none"
                 @MainActor func frame(_ key: String) -> CGRect? { DebugFrames.frames[key] }
                 /// Settings › Data for `model` shows `text` as the backup warning.
@@ -95,11 +101,8 @@ extension Snapshot {
                 try await waitFor { frame("troubleRestore:\(backup)") != nil }
                 report("the menu lists the backup with Restore", frame("troubleRestore:\(backup)") != nil
                        && frame("troubleExplanation") != nil)
-                if ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil {
-                    try await renderData(window)
-                    exit(0)
-                }
-                @MainActor func press(_ key: String) async throws {
+                @MainActor func press(_ key: String, in other: NSWindow? = nil) async throws {
+                    let window = other ?? window
                     guard let r = frame(key) else { report("found \(key)", false); return }
                     for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
                         lostFront = true
@@ -118,6 +121,105 @@ extension Snapshot {
                         if type == .leftMouseDown { try await Task.sleep(for: .milliseconds(120)) }
                     }
                     try await Task.sleep(for: .milliseconds(400))
+                }
+                // 13. The data file is missing, though there are backups (called at the end;
+                // here, as it uses `press`).
+                @MainActor func missingData() async throws {
+                    /// Data with an older and a newer backup, whose file is then moved away.
+                    // (In two different weeks: older weeks keep one backup each.)
+                    // Its log stays beside its place, unless `log` is false.
+                    func gone(_ name: String, log: Bool = true) throws -> URL {
+                        let url = try make(name, ["Water plants"], backup: true)
+                        let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+                        let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
+                        _ = try clew.addItem(NewItem(title: "Call mum", shape: .habit(.daily)))
+                        try Backups(databaseURL: url).backUpIfNeeded(store, today: LocalDay(string: "2026-12-09")!)
+                        _ = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily)))
+                        try store.close()
+                        try fm.moveItem(atPath: url.path, toPath: url.path + ".away")
+                        if !log { for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: url.path + suffix) } }
+                        return url
+                    }
+                    let url = try gone("missing")
+                    let model = AppModel(databaseAt: url, notify: false)
+                    report("a missing data file isn't started empty",
+                           model.dataTrouble?.reason == .missing && !fm.fileExists(atPath: url.path))
+                    func offers(_ day: String) -> Bool { frame("missingBackup:" + SettingsView.dayText(LocalDay(string: day)!)) != nil }
+                    /// Its places are forgotten before the next window is looked at.
+                    @MainActor func put(away window: NSWindow) async throws {
+                        try await waitFor { frame("missingFresh") == nil && frame("missingFreshStart") == nil }
+                        window.orderOut(nil)
+                    }
+                    var window = menu(model)
+                    try await waitFor { frame("missingRestore") != nil }
+                    report("the menu offers the newest backup, and Start fresh", offers("2026-12-09")
+                           && frame("missingRestore") != nil && frame("missingFresh") != nil && frame("missingMenu") != nil)
+                    let rendering = ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil
+                    if rendering { try await renderData(window, "data-missing") }
+                    try await press("missingFresh", in: window)
+                    report("Start fresh asks first", frame("missingFreshStart") != nil && frame("missingRestore") == nil
+                           && model.dataTrouble?.reason == .missing && !fm.fileExists(atPath: url.path))
+                    if rendering { try await renderData(window, "data-start-fresh"); return }
+                    try await press("missingFreshCancel", in: window)
+                    report("Cancel goes back to the backups", frame("missingRestore") != nil && model.dataTrouble?.reason == .missing)
+                    // Opening the menu looks for the file, and only for it: with the backups gone
+                    // too for a while, it isn't started empty.
+                    let backups = Backups(databaseURL: url).directory.path
+                    try fm.moveItem(atPath: backups, toPath: backups + ".away")
+                    model.menuClosed()
+                    model.menuOpened(onList: false)
+                    report("still missing, the menu still says so",
+                           model.dataTrouble?.reason == .missing && !fm.fileExists(atPath: url.path))
+                    try fm.moveItem(atPath: backups + ".away", toPath: backups)
+                    model.menuClosed()
+                    try fm.moveItem(atPath: url.path + ".away", toPath: url.path)
+                    model.menuOpened(onList: false)
+                    report("a file put back opens with the menu",
+                           model.dataTrouble == nil && titles(model) == ["Call mum", "Read", "Water plants"])
+                    try await put(away: window)
+
+                    // Restore: one press, the newest unless another is chosen.
+                    for older in [false, true] {
+                        let url = try gone(older ? "missing-older" : "missing-newest", log: older)
+                        let model = AppModel(databaseAt: url, notify: false)
+                        window = menu(model)
+                        try await waitFor { frame("missingRestore") != nil }
+                        if older {
+                            // The check can't open a menu: chosen as its item does.
+                            if let entry = model.troubleBackups().last { DebugFrames.chooseBackup?(entry.url) }
+                            try await waitFor { offers("2026-12-01") }
+                            report("the menu shows the backup chosen", offers("2026-12-01") && !offers("2026-12-09"))
+                        }
+                        try await press("missingRestore", in: window)
+                        try await waitFor { model.dataTrouble == nil }
+                        report("Restore brings back the \(older ? "chosen" : "newest") backup",
+                               model.dataTrouble == nil && titles(model) == (older ? ["Water plants"] : ["Call mum", "Water plants"])
+                               && model.add(NewItem(title: "Walk", shape: .habit(.daily))))
+                        // Trash says that Clew keeps data only if it does: macOS leaves the log
+                        // after a quit, with the last changes in it.
+                        report("and Trash \(older ? "says that the log is kept" : "says nothing of kept data")",
+                               (model.unopenedFiles != nil) == older)
+                        try await put(away: window)
+                    }
+
+                    let empty = try gone("missing-fresh")
+                    let fresh = AppModel(databaseAt: empty, notify: false)
+                    window = menu(fresh)
+                    try await waitFor { frame("missingFresh") != nil }
+                    try await press("missingFresh", in: window)
+                    try await press("missingFreshStart", in: window)
+                    try await waitFor { fresh.dataTrouble == nil }
+                    report("Start fresh opens an empty list that takes a task", fresh.dataTrouble == nil && titles(fresh).isEmpty
+                           && fresh.add(NewItem(title: "Walk", shape: .habit(.daily))) && titles(fresh) == ["Walk"])
+                    let left = Set(Backups(databaseURL: empty).list().map(\.day.description))
+                    report("and the backups are still there", left.isSuperset(of: ["2026-12-01", "2026-12-09"]))
+                    try await put(away: window)
+                }
+                if ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil {
+                    try await renderData(window, "data-trouble")
+                    window.orderOut(nil)
+                    try await missingData()
+                    exit(0)
                 }
                 try await press("troubleRestore:\(backup)")
                 report("Restore asks before replacing anything", frame("troubleReplace:\(backup)") != nil
@@ -493,6 +595,7 @@ extension Snapshot {
                 } else {
                     report("the backup that can't be restored is listed", false)
                 }
+                try await missingData()
             } catch {
                 report("ran without error: \(error)", false)
             }
@@ -501,8 +604,8 @@ extension Snapshot {
         }
     }
 
-    /// `CLEW_DATA_RENDER=1`: the menu's error screen, light then dark, as PNG.
-    @MainActor private static func renderData(_ w: NSWindow) async throws {
+    /// `CLEW_DATA_RENDER=1`: the menu's error screens, light then dark, as PNG.
+    @MainActor private static func renderData(_ w: NSWindow, _ name: String) async throws {
         guard let v = w.contentView else { return }
         for look in [NSAppearance.Name.aqua, .darkAqua] {
             w.appearance = NSAppearance(named: look)
@@ -514,7 +617,7 @@ extension Snapshot {
             guard let bitmap = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
             v.cacheDisplay(in: v.bounds, to: bitmap)
             if let png = bitmap.representation(using: .png, properties: [:]) {
-                print("PNG data-trouble-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
+                print("PNG \(name)-\(look == .aqua ? "light" : "dark").png \(png.base64EncodedString())")
                 fflush(stdout)
             }
         }
