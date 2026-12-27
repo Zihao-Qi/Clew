@@ -457,9 +457,11 @@ private struct Sandbox {
 
     /// A staged file that can be neither swapped in nor removed: the data goes back but
     /// doesn't open, as changes made now would be replaced once the file can be moved.
-    @Test func dataBesideARestoreThatCantBeDroppedDoesntOpen() throws {
+    /// A damaged one too: it may only have failed to be read this time.
+    @Test(arguments: [false, true])
+    func dataBesideARestoreThatCantBeDroppedDoesntOpen(damaged: Bool) throws {
         let box = Sandbox(), fm = FileManager.default, staged = box.backups.pendingRestoreURL.path
-        try stoppedSwap(box, moved: 0, staged: try healthyBackup())
+        try stoppedSwap(box, moved: 0, staged: damaged ? Data("garbage".utf8) : try healthyBackup())
         try fm.setAttributes([.immutable: true], ofItemAtPath: staged)
         defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: staged) }
         #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
@@ -467,7 +469,8 @@ private struct Sandbox {
         #expect(try setAside(box) == [])
         try fm.setAttributes([.immutable: false], ofItemAtPath: staged)
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
-        #expect(try box.titles(store) == ["In the backup"])
+        #expect(try box.titles(store) == (damaged ? ["A", "B"] : ["In the backup"]))
+        #expect(!fm.fileExists(atPath: staged))
     }
 
     private func healthyBackup() throws -> Data {
@@ -489,9 +492,13 @@ private struct Sandbox {
         try stoppedSwap(box, moved: 0, staged: try Backups.decompress(try Data(contentsOf: backup.url)))
         try fm.setAttributes([.immutable: true], ofItemAtPath: box.db.path)  // can't be moved
         defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path) }
-        #expect(throws: BackupError.self) { try Backups.applyPendingRestore(databaseURL: box.db) }
+        #expect { try Backups.applyPendingRestore(databaseURL: box.db) } throws: {
+            if case BackupError.cannotSwap = $0 { true } else { false }
+        }
         #expect(fm.fileExists(atPath: box.db.path + "-wal"))
         #expect(try setAside(box) == [])
+        try fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path)
+        #expect(try box.titles(try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)) == ["A", "B"])
     }
 
     /// The data is in its place: what an earlier restore set aside stays set aside.

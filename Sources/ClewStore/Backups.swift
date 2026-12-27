@@ -279,7 +279,7 @@ public final class Backups: Sendable {
         guard fm.fileExists(atPath: pending.path) else { return false }
         guard isHealthyClewDatabase(pending) else {
             try putBackSetAside(databaseURL: databaseURL)
-            try? fm.removeItem(at: pending)
+            try fm.removeItem(at: pending)   // or the data stays closed: see `dropUnswapped`
             throw BackupError.damaged
         }
         do {
@@ -311,7 +311,8 @@ public final class Backups: Sendable {
 
     /// Only once the data is in its place: without it Clew would start empty, so then the
     /// restore stays staged and `error` is thrown. The same if the staged file can't be
-    /// removed: data opened beside it could be changed, and replaced at a later launch.
+    /// removed: data opened beside it could be changed, and replaced at a later launch (by a
+    /// damaged one too, if it only failed to be read this time; reviews 2026-12-27).
     private static func dropUnswapped(_ pending: URL, databaseURL: URL, after error: any Error) throws {
         try putBackSetAside(databaseURL: databaseURL)
         guard FileManager.default.fileExists(atPath: databaseURL.path) else { throw error }

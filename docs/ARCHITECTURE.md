@@ -1070,9 +1070,9 @@ evidence-integrity rules.
   its copy; reviews 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
   app (v1c: same guarantee as a relaunch, without one). There the app makes the swap
   itself (`Backups.applyPendingRestore`), as it checks the staged file again and may drop
-  it: Settings then says that the data is as it was, and what failed, not "Restored". `SQLiteStore.open` also
-  applies a staged restore before any connection opens, so a restore interrupted by
-  a quit completes at the next launch; a damaged staged file is discarded and the
+  it: Settings then says that the data is as it was, not "Restored" (and what failed, if
+  the backup itself was fine). `SQLiteStore.open` also applies a staged restore
+  before any connection opens, so a restore interrupted by a quit completes at the next launch; a damaged staged file is discarded and the
   current data opens. If that quit came after the data was set aside
   (`clew.sqlite.replaced`), the data goes back to its place first, log before main file, and
   only then is the staged file dropped: a quit in between starts there again, and if it
@@ -1084,8 +1084,9 @@ evidence-integrity rules.
   file dropped (`BackupError.cannotSwap`), here and at launch: left staged, it would replace
   the data at a later launch, after Settings had said that it failed (GPT review
   2026-12-26). It stays staged, and the data closed, only while the data isn't back in its
-  place or the staged file can't be removed. A staged or recovered file is flushed to the disk
-  before it is moved in (after a power cut it could be empty, which SQLite opens as new).
+  place or the staged file (a damaged one too) can't be removed. A staged or recovered
+  file is flushed to the disk before it is moved in (after a power cut it could be empty,
+  which SQLite opens as new).
 - **Erasing (SPEC "Trash": Delete for good, 2026-12-26).** `StoreWriter.erase` empties the
   words of an item (title, note, url, externalRef, its steps' titles, `duringTitle` in
   notes written during it) or of a note (text), in one transaction. The row stays a
