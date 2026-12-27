@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 4   # GitHub runs 5 Macs at a time: one pull request leaves one for CI
+      max-parallel: 2   # GitHub runs 5 Macs at a time, and CI takes 3
       matrix:
         include: ${{ fromJSON(needs.list.outputs.parts) }}
     steps:
@@ -52,6 +52,7 @@ jobs:
       - name: The app's project
         if: ${{ matrix.kind == 'app' }}
         run: |
+          sudo mdutil -a -i off || true   # as in ci.yml: a busy Mac can fail a check by itself
           brew install xcodegen
           xcodegen generate
       - name: Every broken copy is noticed

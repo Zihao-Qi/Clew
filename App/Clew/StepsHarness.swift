@@ -216,6 +216,10 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(300))
                 report("Esc closes it and drops what was typed",
                        frame("newStep:\(talk)") == nil && !shown().contains("dropped"))
+                // The rest of the check is a function in here, and the rest of that one in it: the time
+                // GitHub's compiler needs for one async function grows much faster than its length (545 s
+                // for the Board's in one piece; 2026-12-27). Not indented, as the steps run straight down.
+                @MainActor func rest1() async throws {
                 // Suggestions shown with nothing typed: no empty line above them, ✨ beside
                 // Dismiss; Dismiss closes the line (user, 2026-12-08).
                 SuggestionAsk.preset = .shown(["Book a room", "Print handouts"])
@@ -291,6 +295,7 @@ extension Snapshot {
                        wasDone && model.row(talk)?.isDone == false && shown().last == "more")
                 try await key("\r", code: 36)
                 try await Task.sleep(for: .milliseconds(300))
+                @MainActor func rest2() async throws {
                 // On the timeline (SPEC 2026-11-21): a step dragged up onto the hours becomes
                 // a block "Task - Step" and leaves the list; dragged back down, it returns.
                 try clew.setTimelineShown(true)
@@ -486,6 +491,7 @@ extension Snapshot {
                     report("an unfolded task with steps above another row is shown", false)
                 }
 
+                @MainActor func rest3() async throws {
                 // Details: Esc closes the step line before it leaves the page (review).
                 var backs = 0
                 let detailHost = NSHostingView(rootView: DetailView(model: model, itemId: talk, onEdit: { _ in },
@@ -647,6 +653,12 @@ extension Snapshot {
                 }
                 rootWindow.orderOut(nil)
                 _ = steps
+                }
+                try await rest3()
+                }
+                try await rest2()
+                }
+                try await rest1()
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }
