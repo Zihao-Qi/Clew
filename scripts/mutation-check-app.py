@@ -59,7 +59,7 @@ M = [
     ("Data back by now replaced by the backup", A + "AppModel.swift", "        if lookForMissingData() { return nil }\n", "", DATA),
     ("Data missing: a failure stays under another backup", A + "DataTroubleView.swift", "        chosen = entry\n        message = nil\n", "        chosen = entry\n", DATA),
     ("Data Start fresh without asking", A + "DataTroubleView.swift", "Button { (asksFresh, message) = (true, nil) } label:", "Button { model.startFresh() } label:", DATA),
-    ("Data Start fresh only tries again", A + "AppModel.swift", "notify: notify, fresh: $0)", "notify: notify, fresh: false)", DATA),
+    ("Data Start fresh only tries again", A + "AppModel.swift", "notify: notify, fresh: $0)", "notify: notify, fresh: $0 && false)", DATA),
     ("Data missing offers the oldest backup", A + "DataTroubleView.swift", "{ chosen = backups.first }", "{ chosen = backups.last }", DATA),
     ("Data missing restores the newest whatever is chosen", A + "DataTroubleView.swift", "model.recover(chosen)", "model.recover(backups[0])", DATA),
     ("Data a failed Restore says Restored", A + "AppModel.swift", "            guard restored else { return String(localized: \"Restore failed. Your data is as it was. Try again.\") }\n", "", DATA),
