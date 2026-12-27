@@ -1211,7 +1211,7 @@ per table.
   the health report flags it.
 - **Every new test must fail against a deliberately broken implementation**
   (AGENTS.md rule); a test that passes either way is deleted.
-- CI: see §15 (Linux for Domain and Core, macOS for the rest).
+- CI: see §15 (Linux for Domain, Core and the extension; macOS for the app and every package).
 
 ## 11. Deliberately not doing
 
@@ -1306,10 +1306,11 @@ remains an option for an App Store build.
   String Catalog (English first); every control has a VoiceOver label; the menu bar
   list is fully keyboard-navigable.
 - **CI cost:** `ClewDomain` and `ClewCore` depend only on Foundation and are tested
-  on Linux runners. Each pull request takes three macOS machines at once: one for every
-  package test, two that each build the app and run a share of its debug checks
-  (`run-app-checks.sh --part`). They are free on a public repo, 5 at a time. The `macos`
-  check, which `main` requires, passes only if all of them did.
+  on Linux runners. A pull request that changes more than Markdown takes three macOS
+  machines, at once if they are free: one for every package test, two that each build the
+  app and run a share of its debug checks (`run-app-checks.sh --part`). They cost nothing
+  on a public repo, 5 at a time ("Broken copies" takes 2). The `macos` check, which `main`
+  requires, then passes only if all three did.
 - **Build time:** GitHub's compiler (Swift 6.3) needs far more time for a long `async`
   function than for the same code in several: 545 s of the app's build were one check's
   (2026-12-27). Such a check is cut into functions inside each other (`BoardHarness`).

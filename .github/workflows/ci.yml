@@ -1,5 +1,5 @@
-# ARCHITECTURE §15: Domain and Core on Linux; the rest on macOS (free on a public repo; 5
-# machines at a time, shared with "Broken copies").
+# ARCHITECTURE §15: what can be tested on Linux is; the app and its packages on macOS (free
+# on a public repo; 5 machines at a time, shared with "Broken copies").
 name: CI
 # A change to Markdown alone (SPEC, docs, READMEs) builds and tests nothing, so its jobs
 # are skipped. main requires these jobs: a job skipped by its `if` counts as passed, but a

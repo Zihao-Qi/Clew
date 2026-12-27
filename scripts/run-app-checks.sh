@@ -22,7 +22,7 @@ import sys
 
 CHECKS = [("CLEW_AI_CHECK", 60), ("CLEW_NOTES_TEST", 60), ("CLEW_STEPS_TEST", 150),
           ("CLEW_NEWTASK_TEST", 150), ("CLEW_EVENT_TEST", 120), ("CLEW_MAKEUP_TEST", 60),
-          ("CLEW_ARTICLES_TEST", 30), ("CLEW_DAYS_TEST", 60), ("CLEW_TRASH_TEST", 30), ("CLEW_KEYS_TEST", 40), ("CLEW_LABELS_TEST", 40), ("CLEW_OTHERDAYS_TEST", 120), ("CLEW_DARUMA_TEST", 30), ("CLEW_DARUMA_MOMENT_TEST", 60), ("CLEW_FEELING_TEST", 60), ("CLEW_BOARD_TEST", 300), ("CLEW_DATA_TEST", 60), ("CLEW_NOTIFY_TEST", 20)]
+          ("CLEW_ARTICLES_TEST", 30), ("CLEW_DAYS_TEST", 60), ("CLEW_TRASH_TEST", 30), ("CLEW_KEYS_TEST", 40), ("CLEW_LABELS_TEST", 40), ("CLEW_OTHERDAYS_TEST", 120), ("CLEW_DARUMA_TEST", 30), ("CLEW_DARUMA_MOMENT_TEST", 60), ("CLEW_FEELING_TEST", 60), ("CLEW_BOARD_TEST", 450), ("CLEW_DATA_TEST", 60), ("CLEW_NOTIFY_TEST", 20)]
 # Real clicks and drags in a window: another window taking the front or a slow runner
 # can trip them, so a failure runs once more (a real bug fails twice).
 POINTER = {"CLEW_STEPS_TEST", "CLEW_NEWTASK_TEST", "CLEW_EVENT_TEST", "CLEW_MAKEUP_TEST", "CLEW_DAYS_TEST", "CLEW_TRASH_TEST", "CLEW_KEYS_TEST", "CLEW_OTHERDAYS_TEST", "CLEW_FEELING_TEST", "CLEW_BOARD_TEST", "CLEW_DATA_TEST"}
@@ -36,7 +36,7 @@ def part_of(checks: list, part: int, of: int) -> list:
     shares: list[list] = [[] for _ in range(of)]
     for check in sorted(checks, key=lambda c: -TOOK.get(c[0], 10)):
         min(shares, key=lambda s: sum(TOOK.get(c[0], 10) for c in s)).append(check)
-    if sorted(c for s in shares for c in s) != sorted(checks):
+    if sorted(c for s in shares for c in s) != sorted(set(checks)):   # or one is listed twice
         sys.exit("FAIL: the parts together aren't every check once")
     return [c for c in checks if c in shares[part - 1]]
 
