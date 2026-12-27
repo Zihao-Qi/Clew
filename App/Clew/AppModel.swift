@@ -560,6 +560,8 @@ final class AppModel {
     /// opened again, with everything that goes with it. Returns a sentence if it failed.
     func recover(_ entry: Backups.Entry) -> String? {
         guard let url = dataTrouble?.databaseURL else { return String(localized: "Restore isn't available.") }
+        // Missing, and back while the menu was open: it opens, never replaced unasked (reviews).
+        if lookForMissingData() { return nil }
         do {
             try Backups(databaseURL: url).recover(entry, today: Self.calendarDay())
         } catch BackupError.newerVersion {
@@ -587,10 +589,12 @@ final class AppModel {
 
     /// The data file was missing. Put back by now, it is opened: looked for at each opening
     /// of the menu, so that screen needs no Try again (SPEC 12).
-    private func lookForMissingData() {
+    @discardableResult
+    private func lookForMissingData() -> Bool {
         guard let trouble = dataTrouble, trouble.reason == .missing, let url = trouble.databaseURL,
-              FileManager.default.fileExists(atPath: url.path) else { return }
+              FileManager.default.fileExists(atPath: url.path) else { return false }
         tryAgain()
+        return true
     }
 
     func backupList() -> [Backups.Entry] { backups?.list() ?? [] }

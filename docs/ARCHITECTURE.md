@@ -1069,7 +1069,8 @@ evidence-integrity rules.
   (Trash says that Clew keeps files while one is there). Start fresh is
   `SQLiteStore.openFresh`: a log left of the missing file is moved to `Unopened` first, as
   SQLite removes one beside a new file; if the file is back by then, it opens as it is.
-  `AppModel.menuOpened` looks for the file at every opening, so there is no Try again. An
+  `AppModel.menuOpened` looks for the file at every opening, so there is no Try again, and
+  so does Restore: a file that is back opens, and is never replaced unasked. An
   empty file (0 bytes) is still taken for a new one.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
   (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup

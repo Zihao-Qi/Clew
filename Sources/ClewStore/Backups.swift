@@ -405,8 +405,8 @@ public final class Backups: Sendable {
                 }
             }
             try fm.moveItem(at: recoveringURL, to: databaseURL)
-            try fm.removeItem(at: recoveryMarkerURL)
             Self.removeIfEmpty(folder)
+            try fm.removeItem(at: recoveryMarkerURL)
         } catch {
             try? Self.finishInterruptedRecovery(databaseURL: databaseURL)   // settle it now
             throw error
@@ -430,7 +430,6 @@ public final class Backups: Sendable {
             let folder = URL(fileURLWithPath: try String(contentsOf: marker, encoding: .utf8), isDirectory: true)
             if fm.fileExists(atPath: databaseURL.path) {
                 try fm.removeItem(at: recovering)
-                removeIfEmpty(folder)
             } else {
                 for suffix in sideFiles.dropFirst() {
                     let place = URL(fileURLWithPath: databaseURL.path + suffix)
@@ -439,9 +438,9 @@ public final class Backups: Sendable {
                     }
                 }
                 try fm.moveItem(at: recovering, to: databaseURL)
-                removeIfEmpty(folder)
             }
         }
+        if let kept = try? String(contentsOf: marker, encoding: .utf8) { removeIfEmpty(URL(fileURLWithPath: kept)) }
         try fm.removeItem(at: marker)
     }
 

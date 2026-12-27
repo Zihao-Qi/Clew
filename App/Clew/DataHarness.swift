@@ -150,6 +150,12 @@ extension Snapshot {
                         try await waitFor { frame("missingFresh") == nil && frame("missingFreshStart") == nil }
                         window.orderOut(nil)
                     }
+                    /// The menu closes and opens again, as its own window tells it.
+                    @MainActor func reopen(_ window: NSWindow) {
+                        for name in [NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification] {
+                            NotificationCenter.default.post(name: name, object: window)
+                        }
+                    }
                     var window = menu(model)
                     try await waitFor { frame("missingRestore") != nil }
                     report("the menu offers the newest backup, and Start fresh", offers("2026-12-09")
@@ -166,14 +172,12 @@ extension Snapshot {
                     // too for a while, it isn't started empty.
                     let backups = Backups(databaseURL: url).directory.path
                     try fm.moveItem(atPath: backups, toPath: backups + ".away")
-                    model.menuClosed()
-                    model.menuOpened(onList: false)
+                    reopen(window)
                     report("still missing, the menu still says so",
                            model.dataTrouble?.reason == .missing && !fm.fileExists(atPath: url.path))
                     try fm.moveItem(atPath: backups + ".away", toPath: backups)
-                    model.menuClosed()
                     try fm.moveItem(atPath: url.path + ".away", toPath: url.path)
-                    model.menuOpened(onList: false)
+                    reopen(window)
                     report("a file put back opens with the menu",
                            model.dataTrouble == nil && titles(model) == ["Call mum", "Read", "Water plants"])
                     try await put(away: window)
@@ -201,6 +205,25 @@ extension Snapshot {
                                (model.unopenedFiles != nil) == older)
                         try await put(away: window)
                     }
+
+                    // A damaged backup says so until another is chosen. The file back while the
+                    // menu is open: Restore opens it, and replaces nothing.
+                    let back = try gone("missing-back")
+                    try junk.write(to: Backups(databaseURL: back).directory.appendingPathComponent("clew-2026-12-10.backup"))
+                    let returning = AppModel(databaseAt: back, notify: false)
+                    window = menu(returning)
+                    try await waitFor { offers("2026-12-10") }
+                    try await press("missingRestore", in: window)
+                    report("a damaged backup says so", frame("missingFailure") != nil && returning.dataTrouble?.reason == .missing)
+                    if let entry = returning.troubleBackups().last { DebugFrames.chooseBackup?(entry.url) }
+                    try await waitFor { offers("2026-12-01") && frame("missingFailure") == nil }
+                    report("but not of the one chosen next", offers("2026-12-01") && frame("missingFailure") == nil)
+                    try fm.moveItem(atPath: back.path + ".away", toPath: back.path)
+                    try await press("missingRestore", in: window)
+                    try await waitFor { returning.dataTrouble == nil }
+                    report("a file that is back opens instead of the backup",
+                           titles(returning) == ["Call mum", "Read", "Water plants"] && returning.unopenedFiles == nil)
+                    try await put(away: window)
 
                     let empty = try gone("missing-fresh")
                     let fresh = AppModel(databaseAt: empty, notify: false)

@@ -664,6 +664,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL)
         #expect(throws: StoreOpenError.missing) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
         #expect(!fm.fileExists(atPath: box.db.path))
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))  // looked at first, and dropped
     }
 
     /// The backup comes back. Kept files are only there if there were some: a folder left
@@ -681,13 +682,15 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try store.close()
     }
 
-    /// The same when a quit stopped that recovery before the backup moved in.
-    @Test func aStoppedRecoveryOfMissingDataLeavesNoEmptyFolder() throws {
+    /// The same when a quit stopped that recovery, before the backup moved in or right after.
+    @Test(arguments: [false, true])
+    func aStoppedRecoveryOfMissingDataLeavesNoEmptyFolder(movedIn: Bool) throws {
         let box = Box(), fm = FileManager.default
         let folder = box.backups.unopenedDirectory.appendingPathComponent("2026-12-20-test", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         try candidate(box, titled: "Recovered")
         try folder.path.write(to: box.backups.recoveryMarkerURL, atomically: true, encoding: .utf8)
+        if movedIn { try fm.moveItem(at: box.backups.recoveringURL, to: box.db) }
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["Recovered"])
         #expect(!box.backups.hasUnopened)

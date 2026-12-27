@@ -61,7 +61,7 @@ struct DataTroubleView: View {
                 .padding(.top, 16)
         }
         HStack {
-            Button { asksFresh = true } label: {
+            Button { (asksFresh, message) = (true, nil) } label: {
                 Text("Start fresh instead").font(.callout).foregroundStyle(.secondary).contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -83,13 +83,19 @@ struct DataTroubleView: View {
 
     /// The width of the text above and the buttons below.
     @ViewBuilder private var backupPicker: some View {
-        let picker = Picker(selection: $chosen) {
+        let picker = Picker(selection: Binding(get: { chosen }, set: { choose($0) })) {
             ForEach(backups) { entry in Text(verbatim: Self.name(entry)).tag(Optional(entry)) }
         } label: { Text("Backup") }
         .labelsHidden()
         .pickerStyle(.menu)
         .accessibilityLabel(Text("Backup"))
         if #available(macOS 26, *) { picker.buttonSizing(.flexible) } else { picker.frame(maxWidth: .infinity) }
+    }
+
+    /// What failed was about the backup chosen before.
+    private func choose(_ entry: Backups.Entry?) {
+        chosen = entry
+        message = nil
     }
 
     private var missingMenu: some View {
@@ -130,7 +136,6 @@ struct DataTroubleView: View {
                 .debugFrame("missingFreshCancel")
             Button("Start fresh") {
                 asksFresh = false
-                message = nil
                 model.startFresh()
             }
             .buttonStyle(.borderedProminent)
@@ -211,7 +216,8 @@ struct DataTroubleView: View {
         case .cannotOpen(let detail):
             String(localized: "The data file couldn't be opened: \(detail)")
         case .missing:
-            backups.isEmpty ? String(localized: "The file is missing, and no backups were found.")
+            // None are listed only if the Backups folder can't be read: with none, Clew starts.
+            backups.isEmpty ? String(localized: "The file is missing, and Clew can't read its backups.")
                 : String(localized: "The file is missing. Choose a backup to restore.")
         }
     }
@@ -257,7 +263,7 @@ struct DataTroubleView: View {
         backups = model.troubleBackups()
         if !backups.contains(where: { $0 == chosen }) { chosen = backups.first }   // the newest
         #if DEBUG
-        DebugFrames.chooseBackup = { url in chosen = backups.first { $0.url == url } }
+        DebugFrames.chooseBackup = { url in choose(backups.first { $0.url == url }) }
         #endif
     }
 }

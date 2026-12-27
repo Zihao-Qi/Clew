@@ -676,7 +676,7 @@
     "The browser extension is on the same page (Clew-Extension zip); load the new one in your browser." : {},
     "The data file couldn't be opened: %@" : {},
     "The extension copies your YouTube Watch Later and X bookmarks into Clew, each as one list below your tasks. It talks only to Clew on this Mac." : {},
-    "The file is missing, and no backups were found." : {},
+    "The file is missing, and Clew can't read its backups." : {},
     "The file is missing. Choose a backup to restore." : {},
     "The last backup couldn't be saved." : {},
     "The note you ask about" : {},
