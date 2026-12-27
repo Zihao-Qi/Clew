@@ -610,7 +610,9 @@ final class AppModel {
             return String(localized: "That backup is damaged, so nothing was changed.")
         } catch {   // a full disk, or a folder that can't be read or written
             browser?.use(clew)
-            return String(localized: "Restore failed, so nothing was changed: \(error.localizedDescription)")
+            // Not "nothing was changed": the safety copy may be made by now, and old ones
+            // cleared for it (GPT review 2026-12-26).
+            return String(localized: "Restore failed. Your data is as it was. \(error.localizedDescription)")
         }
         observation?.cancel()
         observation = nil

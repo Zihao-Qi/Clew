@@ -464,8 +464,8 @@ extension Snapshot {
                     defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
                     let blocked = await restoring.restore(chosen)
                     report("a folder that can't be written isn't called a damaged backup: \(blocked)",
-                           blocked.hasPrefix("Restore failed, so nothing was changed: "))
-                    report("and nothing was changed by either", titles(restoring) == ["Read", "Water plants"])
+                           blocked.hasPrefix("Restore failed. Your data is as it was. ") && !blocked.hasSuffix("Try again."))
+                    report("and the data is as it was after either", titles(restoring) == ["Read", "Water plants"])
                 } else {
                     report("the backup to restore is listed", false)
                 }

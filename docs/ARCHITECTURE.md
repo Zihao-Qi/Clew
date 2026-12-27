@@ -1016,6 +1016,7 @@ evidence-integrity rules.
   chosen file is read: never by the daily pass, as one may be picked in Restore while it
   runs. The one being restored is not pruned by its own restore, which may still fail (so
   there can be one more than that, until another backup is restored; review 2026-12-26).
+  One that can't be deleted (locked in Finder, say) stays, past these limits.
   Copies are numbered past the highest one there; if the folder can't be listed, the
   restore stops, as a number used twice would overwrite a copy. A future-dated safety
   copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a
