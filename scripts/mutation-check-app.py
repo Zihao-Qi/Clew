@@ -513,6 +513,8 @@ M = [
      '            model.notice = model.showsLaterDay\n', '            _ = model.showsLaterDay\n', OTHERDAYS),
     ('Earlier day: a step there gets the planning notice', A + "TodayListView.swift",
      '            model.notice = model.showsLaterDay\n', '            model.notice = model.showsOtherDay\n', OTHERDAYS),
+    ('Other days: a double-click on a block opens nothing', A + "TodayListView.swift",
+     'onOpen: { screen = .detail($0) },', 'onOpen: { _ in },', OTHERDAYS),
     ('Plan ahead: its block is read only', A + "DayTimelineView.swift",
      'readOnly: fixed, planned: isOtherDay && !fixed,', 'readOnly: isOtherDay, planned: false,', OTHERDAYS),
     ("Earlier day: the day's own blocks can be changed", A + "DayTimelineView.swift",

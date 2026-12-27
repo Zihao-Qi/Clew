@@ -390,12 +390,27 @@ extension Snapshot {
 
                 // A double-click on its block opens the task's details; back on the list, the
                 // same day shows.
+                // The drags between the hours and the list pass the hours' bottom edge, where a drag
+                // scrolls them: on a slow Mac by a quarter hour, and this block's middle was just
+                // above the hours (about one GitHub run in five; 2026-12-27). So today shows now
+                // again, as when the menu opens, and going back keeps those hours; the click waits
+                // until the block stands still inside them.
+                try await press("dayNext")
+                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+                try await Task.sleep(for: .milliseconds(200))
+                try await press("dayPrevious")
+                var walkedAt: NSRect?
+                for _ in 0..<30 {
+                    let was = walkedAt
+                    walkedAt = frame("block:\(walked.id)")
+                    if let b = walkedAt, b == was, frame("timelineHours")?.contains(NSPoint(x: b.midX, y: b.midY)) == true { break }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                if let b = try await need("block:\(walked.id)") { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
                 // Waits up to 3 s for the details: a slow CI runner once missed them in the
                 // click's fixed pause, twice in one run (2026-12-12).
-                let walkedAt = try await need("block:\(walked.id)")
-                if let b = walkedAt { try await click(NSPoint(x: b.midX, y: b.midY), clicks: 2) }
                 for _ in 0..<30 where opened.ids.last != walk { try await Task.sleep(for: .milliseconds(100)) }
-                report("a double-click on another day's block opens its details, and back it shows that day (opened \(opened.ids.last == walk), day \(shown().map { "\($0)" } ?? "none"), block at \(walkedAt.map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), now \(frame("block:\(walked.id)").map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), key \(window.isKeyWindow))",
+                report("a double-click on another day's block opens its details, and back it shows that day (opened \(opened.ids.last == walk), day \(shown().map { "\($0)" } ?? "none"), block at \(walkedAt.map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), now \(frame("block:\(walked.id)").map { "\(Int($0.midX)),\(Int($0.midY))" } ?? "none"), hours \(frame("timelineHours").map { "\(Int($0.minY)) to \(Int($0.maxY))" } ?? "none"), key \(window.isKeyWindow))",
                        opened.ids.last == walk && shown() == yesterday.day)
                 // What next?'s reveal shows today.
                 model.requestReveal(write)

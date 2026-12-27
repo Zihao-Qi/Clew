@@ -634,6 +634,7 @@ struct DayTimelineView: View {
         // marker instead (user, 2026-12-06).
         .scrollIndicators(.never)
         .frame(height: TimelineMetrics.height)
+        .debugFrame("timelineHours")
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { geometry.viewport = $0 }
         .overlay(alignment: .topTrailing) {
             // Its own view: only it reads the scroll position, so scrolling redraws only

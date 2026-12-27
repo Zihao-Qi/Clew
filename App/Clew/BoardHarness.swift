@@ -578,7 +578,8 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(3_200))
                 try await drag("boardTask:\(past):Call the bank", to: "boardColumn:\(pastOther)") {
                     try clew.setLaterDay(itemId: bank, day: l2)
-                    try await Task.sleep(for: .milliseconds(500))
+                    // Still held: the store's refresh drops it (up to 5 s on a slow CI, as above).
+                    for _ in 0..<50 where has("boardLifted") { try await Task.sleep(for: .milliseconds(100)) }
                     mid.lifted = has("boardLifted")
                 }
                 report("a past card whose task moved elsewhere while held drops out, and shows its new day",
