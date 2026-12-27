@@ -389,7 +389,8 @@ private struct Sandbox {
 
     /// What an earlier restore set aside goes before this swap begins. If it can't, nothing
     /// is swapped, and its file isn't gone before its log, which Delete for good would miss.
-    @Test func aSwapWaitsUntilAnEarlierRestoresFilesAreGone() throws {
+    /// The restore is dropped: once the files can go, no launch does it unasked.
+    @Test func aRestoreThatCantBeginIsDroppedAndTheDataOpens() throws {
         let box = Sandbox(), fm = FileManager.default, aside = box.db.path + ".replaced"
         var store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
         _ = try box.clew(store).addItem(NewItem(title: "A", shape: .habit(.daily)))
@@ -400,10 +401,17 @@ private struct Sandbox {
         for suffix in ["", "-wal"] { try Data("an earlier restore's".utf8).write(to: URL(fileURLWithPath: aside + suffix)) }
         try fm.setAttributes([.immutable: true], ofItemAtPath: aside + "-wal")
         defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: aside + "-wal") }
-        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
-        #expect(fm.fileExists(atPath: box.db.path))
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
         #expect(try setAside(box) == ["clew.sqlite.replaced", "clew.sqlite.replaced-wal"])
+        try store.close()
         try fm.setAttributes([.immutable: false], ofItemAtPath: aside + "-wal")
+        store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+        // Asked for again, it works now.
+        try box.backups.stageRestore(backup, current: store, today: day("2026-11-09"), quiet: {})
+        try store.close()
         // An ended journal (zeros) goes aside with its file: it isn't the backup's.
         try Data(count: 512).write(to: URL(fileURLWithPath: box.db.path + "-journal"))
         store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
@@ -412,6 +420,63 @@ private struct Sandbox {
         let set = try DatabaseQueue(path: aside)                             // this restore's, its log too
         #expect(try set.read { try String.fetchAll($0, sql: "SELECT title FROM item ORDER BY title") } == ["A", "B"])
         try set.close()
+    }
+
+    /// A healthy backup, staged, whose swap can't go on: the log can't be moved. The data goes
+    /// back whole, also if a quit had stopped the swap before (`moved` 1), and the restore is dropped.
+    @Test(arguments: [0, 1])
+    func aSwapThatCantBeFinishedPutsTheDataBack(moved: Int) throws {
+        let box = Sandbox(), fm = FileManager.default, log = box.db.path + "-wal"
+        try stoppedSwap(box, moved: moved, staged: try healthyBackup())
+        try fm.setAttributes([.immutable: true], ofItemAtPath: log)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: log) }
+        #expect { try Backups.applyPendingRestore(databaseURL: box.db) } throws: {
+            if case BackupError.cannotSwap(let why) = $0 { why.contains("clew.sqlite-wal") } else { false }
+        }
+        #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))
+        #expect(try setAside(box) == [])
+        try fm.setAttributes([.immutable: false], ofItemAtPath: log)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["A", "B"])
+    }
+
+    /// With no data to put back, the staged backup is all there is: it stays, and Clew
+    /// doesn't start empty.
+    @Test func aRestoreWithNoDataBesideItIsNotDropped() throws {
+        let box = Sandbox(), fm = FileManager.default, log = box.db.path + "-wal"
+        try stoppedSwap(box, moved: 0, staged: try healthyBackup())
+        try fm.removeItem(at: box.db)
+        try fm.setAttributes([.immutable: true], ofItemAtPath: log)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: log) }
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(!fm.fileExists(atPath: box.db.path))
+        try fm.setAttributes([.immutable: false], ofItemAtPath: log)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["In the backup"])
+    }
+
+    /// A staged file that can be neither swapped in nor removed: the data goes back but
+    /// doesn't open, as changes made now would be replaced once the file can be moved.
+    @Test func dataBesideARestoreThatCantBeDroppedDoesntOpen() throws {
+        let box = Sandbox(), fm = FileManager.default, staged = box.backups.pendingRestoreURL.path
+        try stoppedSwap(box, moved: 0, staged: try healthyBackup())
+        try fm.setAttributes([.immutable: true], ofItemAtPath: staged)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: staged) }
+        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(fm.fileExists(atPath: box.db.path) && fm.fileExists(atPath: box.db.path + "-wal"))
+        #expect(try setAside(box) == [])
+        try fm.setAttributes([.immutable: false], ofItemAtPath: staged)
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
+        #expect(try box.titles(store) == ["In the backup"])
+    }
+
+    private func healthyBackup() throws -> Data {
+        let other = Sandbox()
+        let store = try SQLiteStore.open(at: other.db, copyBeforeUpdate: nil)
+        _ = try other.clew(store).addItem(NewItem(title: "In the backup", shape: .habit(.daily)))
+        let backup = try #require(try other.backups.backUpIfNeeded(store, today: day("2026-11-08")))
+        try store.close()
+        return try Backups.decompress(try Data(contentsOf: backup.url))
     }
 
     /// The main file is moved first: whether it is in its place says how far a swap got,
@@ -424,7 +489,7 @@ private struct Sandbox {
         try stoppedSwap(box, moved: 0, staged: try Backups.decompress(try Data(contentsOf: backup.url)))
         try fm.setAttributes([.immutable: true], ofItemAtPath: box.db.path)  // can't be moved
         defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: box.db.path) }
-        #expect(throws: (any Error).self) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
+        #expect(throws: BackupError.self) { try Backups.applyPendingRestore(databaseURL: box.db) }
         #expect(fm.fileExists(atPath: box.db.path + "-wal"))
         #expect(try setAside(box) == [])
     }

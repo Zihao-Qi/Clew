@@ -1070,7 +1070,7 @@ evidence-integrity rules.
   its copy; reviews 2026-12-02), then **closes the pool**, swaps the file and reopens, inside the running
   app (v1c: same guarantee as a relaunch, without one). There the app makes the swap
   itself (`Backups.applyPendingRestore`), as it checks the staged file again and may drop
-  it: Settings then says that the data is as it was, not "Restored". `SQLiteStore.open` also
+  it: Settings then says that the data is as it was, and what failed, not "Restored". `SQLiteStore.open` also
   applies a staged restore before any connection opens, so a restore interrupted by
   a quit completes at the next launch; a damaged staged file is discarded and the
   current data opens. If that quit came after the data was set aside
@@ -1080,7 +1080,11 @@ evidence-integrity rules.
   staged restore does the same. With nothing staged, `clew.sqlite.replaced` is a finished
   restore's and may be old: it is never brought back by itself. A swap begins by removing
   it, and doesn't begin if it can't; the main file moves first, as its place says how far
-  a swap got. A staged or recovered file is flushed to the disk
+  a swap got. A swap that can't begin or be finished is undone the same way and its staged
+  file dropped (`BackupError.cannotSwap`), here and at launch: left staged, it would replace
+  the data at a later launch, after Settings had said that it failed (GPT review
+  2026-12-26). It stays staged, and the data closed, only while the data isn't back in its
+  place or the staged file can't be removed. A staged or recovered file is flushed to the disk
   before it is moved in (after a power cut it could be empty, which SQLite opens as new).
 - **Erasing (SPEC "Trash": Delete for good, 2026-12-26).** `StoreWriter.erase` empties the
   words of an item (title, note, url, externalRef, its steps' titles, `duringTitle` in
