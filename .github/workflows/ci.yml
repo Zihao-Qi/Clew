@@ -1,5 +1,5 @@
-# ARCHITECTURE §15: Domain and Core on Linux; one macOS job builds the app per pull
-# request (macOS minutes cost 10x on private repos).
+# ARCHITECTURE §15: Domain and Core on Linux; the rest on macOS (free on a public repo; 5
+# machines at a time, shared with "Broken copies").
 name: CI
 # A change to Markdown alone (SPEC, docs, READMEs) builds and tests nothing, so its jobs
 # are skipped. main requires these jobs: a job skipped by its `if` counts as passed, but a
@@ -75,7 +75,10 @@ jobs:
       - name: Build the unpacked extension
         run: bun run build
 
-  macos:
+  # The Mac's part, on three machines at once (2026-12-27: one after another took half an
+  # hour). The app is built on both of its machines: that is quicker than handing it over.
+  package-tests:
+    name: package tests
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: macos-latest
@@ -87,6 +90,18 @@ jobs:
         run: python3 -I scripts/mutation-check.py . --patterns
       - name: Shortcut registration failure checks
         run: bash scripts/check-open-shortcut.sh
+
+  app-checks:
+    name: app checks ${{ matrix.part }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false   # one part's failure doesn't hide the other's
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
       - name: Build the app
         run: |
           brew install xcodegen
@@ -95,8 +110,28 @@ jobs:
             -destination 'platform=macOS' -derivedDataPath DerivedData \
             CODE_SIGN_IDENTITY=- build
       - name: Isolated shortcut UI smoke check
+        if: ${{ strategy.job-index == 0 }}
         run: bash scripts/check-open-shortcut-ui.sh
-      - name: The app's debug checks (AI, Notes, Steps, new task, events)
-        run: bash scripts/run-app-checks.sh
+      - name: This machine's share of the app's debug checks
+        env:
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: bash scripts/run-app-checks.sh --part "$PART"
       - name: Every UI string is in the String Catalog
+        if: ${{ strategy.job-index == 0 }}
         run: python3 -I scripts/sync-strings.py DerivedData --check
+
+  # What main requires. A skipped job counts as passed there, so this one is skipped only
+  # when just Markdown changed; otherwise it always runs, also after a failure or a cancel,
+  # and passes only if every part did.
+  macos:
+    needs: [changes, package-tests, app-checks]
+    if: ${{ always() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          PACKAGE: ${{ needs.package-tests.result }}
+          APP: ${{ needs.app-checks.result }}
+        run: |
+          echo "package tests: $PACKAGE; app checks: $APP"
+          [[ "$PACKAGE" == success && "$APP" == success ]]

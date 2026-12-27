@@ -247,6 +247,10 @@ extension Snapshot {
                     report("found empty hours", false)
                     return nil
                 }
+                // The rest of the check is a function in here, and the rest of that one in it: the time
+                // GitHub's compiler needs for one async function grows much faster than its length (545 s
+                // for the Board's in one piece; 2026-12-27). Not indented, as the steps run straight down.
+                @MainActor func rest1() async throws {
                 // Step 3: what was done is recorded there (SPEC "Other days", step 3).
                 let away = ["block:\(walked.id)"]
                 let record = String(localized: "Only a task, link, habit or goal with a total can be recorded on an earlier day.")
@@ -342,6 +346,7 @@ extension Snapshot {
                 let swept = frame("newTaskBox") != nil
                 try await key("\u{1b}", 53)
                 report("a drag on an earlier day's empty hours opens the name box", swept)
+                @MainActor func rest2() async throws {
                 // Today's focus timer never shows on that day's recorded block of the same habit.
                 if let row = model.row(reading) {
                     model.startFocus(row, minutes: 25)
@@ -446,6 +451,7 @@ extension Snapshot {
                        stopped && (try clew.timeline(on: tomorrow).blocks.isEmpty)
                        && model.notice == String(localized: "Only a task or link can be planned on a later day."))
                 model.notice = nil
+                @MainActor func rest3() async throws {
                 // A step too: its card shows (review: it vanished), stopped at the bottom
                 // line, and the notice says why when let go.
                 var carded = false
@@ -534,6 +540,7 @@ extension Snapshot {
                 try report("a row with an hour planned shows an hour on another later day, and keeps it (\(Int(tall)) pt)",
                        abs(tall - 60 * TimelineMetrics.pointsPerMinute) < 3 && moved?.minutes == 60
                        && (try clew.timeline(on: tomorrow).blocks.isEmpty))
+                @MainActor func rest4() async throws {
                 // Dragged back onto Today's list: on Today now, its day dropped.
                 if let m = moved, let b = try await need("block:\(m.id)"), let row = try await need("circle:\(first)") {
                     try await drag(from: NSPoint(x: b.midX, y: b.midY), to: NSPoint(x: row.maxX + 80, y: row.minY + 2))
@@ -651,6 +658,14 @@ extension Snapshot {
                 for _ in 0..<30 where state() == .pending { try await Task.sleep(for: .milliseconds(100)) }
                 report("a block whose end passes while the list refreshes ticks its task a moment later",
                        passedInside && state() == .ticked && model.row(plants)?.isDone == true)
+                }
+                try await rest4()
+                }
+                try await rest3()
+                }
+                try await rest2()
+                }
+                try await rest1()
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("other days test failed:", error)

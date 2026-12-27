@@ -216,6 +216,10 @@ extension Snapshot {
                 try await press("boardCircle:\(today):Pages")
                 report("a goal's circle adds one", model.row(pages)?.progressAmount == 2)
 
+                // The rest of the check is a function in here, and the rest of that one in it: the time
+                // GitHub's compiler needs for one async function grows much faster than its length (545 s
+                // for the Board's in one piece; 2026-12-27). Not indented, as the steps run straight down.
+                @MainActor func rest1() async throws {
                 // Today's face: picked, then cleared by a second click.
                 try await press("boardPick:3")
                 let picked = model.feeling?.level == 3 && has("boardPick:3:on")
@@ -320,6 +324,7 @@ extension Snapshot {
                 try await show(.all)
                 try await Task.sleep(for: .milliseconds(600))
 
+                @MainActor func rest2() async throws {
                 // + Add task, typed: Return adds and keeps the box, Escape closes it.
                 @MainActor func titled(_ title: String) -> Bool { model.today?.rows.contains { $0.item.title == title } == true }
                 try await press("boardAdd:\(today)")
@@ -400,6 +405,7 @@ extension Snapshot {
                 report("a note's Add to Later makes a task in Later",
                        model.board(from: today, through: today)?.first?.notes.first { $0.text == "Pack the bag" }?.madeTo == .later
                            && model.today?.rows.contains { $0.item.title == "Pack the bag" } == false)
+                @MainActor func rest3() async throws {
                 // A note made a task: only Delete; deleted, "Deleted note · Undo", and Undo brings it back.
                 try await pick("\(today):\(train?.uuidString ?? "")", "Delete")
                 let trainGone = model.boardMenuOffered == ["Delete !"] && !has("boardNote:\(today):Check train times") && has("boardUndoNote")
@@ -540,6 +546,7 @@ extension Snapshot {
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
                 report("a drop after the rollover is refused", rolled && titled("Book flights"))
+                @MainActor func rest4() async throws {
                 // The menu's items: never where it is now (SPEC "Board": Right-click).
                 let tomorrowPlace = TaskPlace.day(l1)
                 // On the card: the moves, then Delete below a line.
@@ -660,6 +667,7 @@ extension Snapshot {
                        marked && still && closed && keptDay == l1)
                 try await press("boardToday")
 
+                @MainActor func rest5() async throws {
                 // Month's lines have the same right-click: a later day's task line deletes,
                 // and Undo brings it back; a note line offers the note's items.
                 // Read again after each change: the Board reads on its own controls and on
@@ -783,6 +791,7 @@ extension Snapshot {
                            && (bar.last?.maxX ?? 999) <= 340 - 12 + 0.5
                            && zip(bar, bar.dropFirst()).allSatisfy { $0.maxX + 11.5 <= $1.minX })
 
+                @MainActor func rest6() async throws {
                 // Month (SPEC "Board": Month, step 3).
                 @MainActor func scope(_ to: BoardScope) async throws {
                     guard let r = DebugFrames.frames["boardScope"],
@@ -878,6 +887,7 @@ extension Snapshot {
                        more > 0 && lines(today).count + more == total && lines(today).count >= 2 && inside)
                 try await capture(window, "board-month-tasks")
 
+                @MainActor func rest7() async throws {
                 // A day's cell shows its week.
                 let last = thisMonth.adding(days: daysInMonth - 1)
                 let other = thisMonth.weekStart != today.weekStart ? thisMonth : last
@@ -1006,6 +1016,7 @@ extension Snapshot {
                     report("three quick › end on the third week, in one slide",
                            model.boardWeek == w0.adding(days: 28) && BoardView.motionLog.filter { $0 == "in" }.count == 1
                                && BoardView.motionLog.filter { $0 == "out +" }.count == 3)
+                    @MainActor func rest8() async throws {
                     // Week → Month zooms: the week's days shrink into their row. Month → Week
                     // grows them back.
                     let monday = w0.adding(days: 28)
@@ -1068,6 +1079,7 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(3500))
                     report("a swipe past 90 pt turns one week", model.boardWeek == w1.adding(days: 7)
                            && BoardView.motionLog.filter { $0 == "in" }.count == 1 && near(colX(w1.adding(days: 7)), x1))
+                    @MainActor func rest9() async throws {
                     // Where ‹ stops: toward earlier days it gives at most 44 pt, and springs back.
                     let first = (model.boardFirstMonth() ?? today).weekStart
                     model.boardWeek = first
@@ -1123,8 +1135,26 @@ extension Snapshot {
                     report("a swipe begun during a slide does nothing, even after it", model.boardWeek == w3.adding(days: 7))
                     BoardView.motionScale = 0.25
                     try await press("boardToday")
+                    }
+                    try await rest9()
+                    }
+                    try await rest8()
                 }
 
+                }
+                try await rest7()
+                }
+                try await rest6()
+                }
+                try await rest5()
+                }
+                try await rest4()
+                }
+                try await rest3()
+                }
+                try await rest2()
+                }
+                try await rest1()
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }
