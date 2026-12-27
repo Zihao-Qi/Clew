@@ -390,11 +390,15 @@ extension Snapshot {
 
                 // A double-click on its block opens the task's details; back on the list, the
                 // same day shows.
-                // The drags onto the list pass the hours' bottom edge, where a drag scrolls them:
-                // on a slow Mac by a quarter hour, and this block's middle was just above the hours
-                // (about one GitHub run in five; 2026-12-27). So now shows again, as when the menu
-                // opens, and the click waits until the block stands still inside the hours.
+                // The drags between the hours and the list pass the hours' bottom edge, where a drag
+                // scrolls them: on a slow Mac by a quarter hour, and this block's middle was just
+                // above the hours (about one GitHub run in five; 2026-12-27). So today shows now
+                // again, as when the menu opens, and going back keeps those hours; the click waits
+                // until the block stands still inside them.
+                try await press("dayNext")
                 NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+                try await Task.sleep(for: .milliseconds(200))
+                try await press("dayPrevious")
                 var walkedAt: NSRect?
                 for _ in 0..<30 {
                     let was = walkedAt
