@@ -36,7 +36,8 @@ extension Clew {
         return s.morningEnabled || s.eveningEnabled || anyReminder || anyBlock
     }
 
-    /// The notifications that should be pending now (ARCHITECTURE §6).
+    /// The notifications that should be pending now, the soonest first (ARCHITECTURE §6);
+    /// `NotificationPlanner.capped` keeps those the system has room for.
     public func plannedNotifications() throws -> [PlannedNotification] {
         let now = clockForQueries.now()
         let zone = zonesForQueries.current()
@@ -58,10 +59,9 @@ extension Clew {
                 ahead: try r.plans(from: today)
             ) + (try blockNotifications(r, now: now, today: today)))
                 .sorted { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) }
-                .prefix(NotificationPlanner.maxPending)
             // The running timer's end comes first: it is minutes away and asked for.
-            guard let focus = try focusNotification(r, now: now) else { return Array(planned) }
-            return [focus] + planned.prefix(NotificationPlanner.maxPending - 1)
+            guard let focus = try focusNotification(r, now: now) else { return planned }
+            return [focus] + planned
         }
     }
 

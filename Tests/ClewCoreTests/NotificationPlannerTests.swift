@@ -152,11 +152,14 @@ private func plan(now: Date = at(2026, 11, 11, 8), items: [Item], ticks: [CheckI
 
     @Test func atMost64_earliestFirst() {
         let items = (0..<20).map { item(.habit, .daily, sortKey: Double($0)) }
-        let p = plan(items: items, reminders: items.map { reminder($0, t(18)) }, summaries: on)
+        let p = NotificationPlanner.capped(plan(items: items, reminders: items.map { reminder($0, t(18)) }, summaries: on))
         #expect(p.count == 64)
         #expect(p.map(\.fireAt) == p.map(\.fireAt).sorted())
         #expect(Set(p.map(\.id)).count == 64)
         #expect(p.first?.id == "clew.morning.2026-11-11")
+        // All twenty at 18:00: by id, so each look keeps the same ones.
+        let six = p.filter { $0.fireAt == p[1].fireAt }.map(\.id)
+        #expect(six.count == 20 && six == six.sorted())
     }
 }
 

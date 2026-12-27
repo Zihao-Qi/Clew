@@ -5,10 +5,10 @@ import Testing
 
 private let ny = TimeZone(identifier: "America/New_York")!
 private let chicago = TimeZone(identifier: "America/Chicago")!
-private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) -> Date {
+private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11, month: Int = 11, year: Int = 2026) -> Date {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = zone
-    return cal.date(from: DateComponents(year: 2026, month: 11, day: day, hour: h, minute: min))!
+    return cal.date(from: DateComponents(year: year, month: month, day: day, hour: h, minute: min))!
 }
 
 /// A moment stays that moment; a wall-clock time stays that time (ARCHITECTURE §6).
@@ -18,7 +18,7 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
 
     /// Today's reminder and summaries as planned at `now` in `zone`.
     private func plan(_ now: Date, _ zone: TimeZone, reminder hour: Int? = 9, todayOnly: Bool = false,
-                      morning: Int? = nil, minute: Int = 0, title: String = "Stretch") -> [PlannedNotification] {
+                      morning: Int? = nil, minute: Int = 0, title: String = "Stretch", others: Int = 0) -> [PlannedNotification] {
         var item = habit
         item.title = title
         let reminders = hour.map {
@@ -27,7 +27,11 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
         } ?? []
         var summaries = SummarySettings.defaults
         if let morning { summaries.morningEnabled = true; summaries.morningTime = TimeOfDay(hour: morning, minute: minute)! }
-        return NotificationPlanner.plan(now: now, zone: zone, rolloverHour: 4, items: [item], facts: [:],
+        let more = (0..<others).map { _ in
+            Item(id: UUID(), kind: .habit, title: "other", url: nil, schedule: .daily, progress: .none, state: .active,
+                 plannedDay: nil, sortKey: 2, source: .user, createdAt: habit.createdAt, updatedAt: habit.createdAt)
+        }
+        return NotificationPlanner.plan(now: now, zone: zone, rolloverHour: 4, items: [item] + more, facts: [:],
                                         reminders: reminders, summaries: summaries)
             .filter { $0.id.hasSuffix("2026-11-11") }
     }
@@ -62,12 +66,29 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
         let a = try #require(plan(at(8), ny).first)
         #expect(print(a) == print(try #require(plan(at(8, 0, chicago), chicago).first)))   // travelled: the same request
         #expect(print(a) != print(try #require(plan(at(8), ny, reminder: 10).first)))
+        #expect(print(a) != print(try #require(plan(at(8), ny, minute: 30).first)))
         #expect(print(a) != print(a, "T") && print(a) != print(a, "t", "B") && print(a) != print(a, "t", "b", "C"))
         // One second apart, and the same numbers under the other policy.
         #expect(print(moment(at(9))) != print(moment(at(9).addingTimeInterval(1))))
         let utcNine = plan(at(8, 0, TimeZone(secondsFromGMT: 0)!), TimeZone(secondsFromGMT: 0)!).first
         let nine = try #require(utcNine)
         #expect(print(nine) != print(moment(nine.fireAt)))
+    }
+
+    /// 2:30 doesn't exist in Denver on Mar 14, 2027; it does in Phoenix. The request
+    /// keeps the time as chosen, so travel changes nothing in it.
+    @Test func aTimeTheClockChangeSkipsIsKeptAsChosen() throws {
+        func night(_ zone: TimeZone) throws -> PlannedNotification {
+            let now = at(20, 0, zone, day: 13, month: 3, year: 2027)
+            let reminder = Reminder(id: UUID(), itemId: habit.id, time: TimeOfDay(hour: 2, minute: 30)!, updatedAt: now)
+            return try #require(NotificationPlanner.plan(now: now, zone: zone, rolloverHour: 4, items: [habit], facts: [:],
+                                                         reminders: [reminder], summaries: .defaults).first)
+        }
+        let denver = TimeZone(identifier: "America/Denver")!, phoenix = TimeZone(identifier: "America/Phoenix")!
+        let gap = try night(denver)
+        #expect(gap.fireAt == at(3, 30, denver, day: 14, month: 3, year: 2027))
+        #expect((gap.triggerComponents.day, gap.triggerComponents.hour, gap.triggerComponents.minute) == (14, 2, 30))
+        #expect(gap.triggerComponents == (try night(phoenix)).triggerComponents)
     }
 
     // MARK: Shown once a day
@@ -88,12 +109,15 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
         memory.markShown(pending: [], inCenter: [], now: now, zone: chicago)
         #expect(!again.contains(where: memory.allows))
         // Its title or the day's count changed: still shown.
-        #expect(!plan(now, chicago, title: "Stretch more").contains(where: memory.allows))
+        let reworded = plan(now, chicago, morning: 9, title: "Stretch more", others: 2)
+        #expect(reworded.contains { $0.content == .morning(total: 3) } && !reworded.contains(where: memory.allows))
         // Its time or choice changed: set again (SPEC).
         #expect(plan(now, chicago, reminder: 10, morning: 11).filter(memory.allows).count == 2)
         #expect(plan(now, chicago, todayOnly: true).allSatisfy(memory.allows))
         // Kept through a relaunch.
-        let kept = try JSONDecoder().decode(WallClockMemory.self, from: JSONEncoder().encode(memory))
+        let stored = try JSONEncoder().encode(memory)
+        let kept = try JSONDecoder().decode(WallClockMemory.self, from: stored)
+        #expect(!String(decoding: stored, as: UTF8.self).contains("Stretch"))   // no text of the user's
         #expect(kept == memory && !again.contains(where: kept.allows))
     }
 
@@ -114,6 +138,19 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11) 
         var listed = set(nine)
         listed.markShown(pending: [], inCenter: [id], now: at(8, 30), zone: ny)
         #expect(!nine.contains(where: listed.allows))
+    }
+
+    /// Off while 9:00 passed in New York: never shown. One shown before stays shown.
+    @Test func whatPassedWhileNotificationsWereOffWasNotShown() {
+        let nine = plan(at(8), ny), now = at(8, 45, chicago)
+        var memory = set(nine)
+        memory.notificationsAreOff()
+        memory.markShown(pending: [], inCenter: [], now: now, zone: chicago)
+        #expect(nine.allSatisfy(memory.allows))
+        var shown = set(nine)
+        shown.markShown(pending: [], inCenter: [], now: at(9, 1), zone: ny)
+        shown.notificationsAreOff()
+        #expect(!nine.contains(where: shown.allows))
     }
 
     /// Set in Chicago, shown at 9:00 in New York (8:00 in Chicago), then back west.
