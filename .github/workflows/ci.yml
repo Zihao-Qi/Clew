@@ -102,6 +102,10 @@ jobs:
         part: [1, 2]
     steps:
       - uses: actions/checkout@v4
+      # Or it indexes the whole build while the first checks click: a load of 40 on 3 cores,
+      # for two minutes (2026-12-27).
+      - name: Spotlight off
+        run: sudo mdutil -a -i off || true
       - name: Build the app
         run: |
           brew install xcodegen

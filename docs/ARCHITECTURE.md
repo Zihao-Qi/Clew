@@ -1211,7 +1211,7 @@ per table.
   the health report flags it.
 - **Every new test must fail against a deliberately broken implementation**
   (AGENTS.md rule); a test that passes either way is deleted.
-- CI: see §15 (Linux for Domain, Core and the extension; macOS for the app and every package).
+- CI: see §15.
 
 ## 11. Deliberately not doing
 
