@@ -675,10 +675,13 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         let box = Box(), fm = FileManager.default, logLeft = left == "all of the log"
         try dataWithABackup(box)
         try leave(left, of: box)
+        let log = logLeft ? try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")) : nil
         try box.backups.recover(try #require(box.backups.list().first), today: day("2026-12-20"))
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title) == ["A"])
         #expect(box.backups.hasUnopened == logLeft)
+        let kept = try? fm.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil).first
+        #expect(kept.flatMap { try? Data(contentsOf: $0.appendingPathComponent("clew.sqlite-wal")) } == log)
         try store.close()
     }
 
