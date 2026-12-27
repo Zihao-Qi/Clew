@@ -140,8 +140,13 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     the data, Clew saves a separate backup; if it can't, the data is not changed. Data
     saved by a newer Clew is not opened or changed: Clew says to update. If the data can't be
     opened, Clew says what failed and offers the backups; recovery keeps the original
-    files. Settings shows a failed backup until one succeeds, and the menu says so
-    once a day. (Restore, never downgrade.)
+    files. If the data file is gone but backups are there, Clew doesn't start empty
+    (*added* 2026-12-27, *user*): "Clew can't find your data" offers the newest backup or
+    another, with one Restore button that doesn't ask (there is nothing to replace), or
+    "Start fresh instead", which asks once; the backups stay, for as long as always. A file put back by hand
+    opens the next time the menu does. With no backups it is a first launch. Settings
+    shows a failed backup until one succeeds, and the menu says so once a day. (Restore,
+    never downgrade.)
 
 ## Design rules (from ADHD/CBT practice)
 

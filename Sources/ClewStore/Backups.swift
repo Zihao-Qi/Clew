@@ -390,7 +390,8 @@ public final class Backups: Sendable {
             try Self.putBackSetAside(databaseURL: databaseURL)
             try fm.removeItem(at: pendingRestoreURL)
         }
-        let folder = unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        dropEmptySideFiles()
+        let folder = unopenedFolder(today)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try Self.flush(recoveringURL)
@@ -404,6 +405,7 @@ public final class Backups: Sendable {
                 }
             }
             try fm.moveItem(at: recoveringURL, to: databaseURL)
+            Self.removeIfEmpty(folder)
             try fm.removeItem(at: recoveryMarkerURL)
         } catch {
             try? Self.finishInterruptedRecovery(databaseURL: databaseURL)   // settle it now
@@ -428,7 +430,6 @@ public final class Backups: Sendable {
             let folder = URL(fileURLWithPath: try String(contentsOf: marker, encoding: .utf8), isDirectory: true)
             if fm.fileExists(atPath: databaseURL.path) {
                 try fm.removeItem(at: recovering)
-                if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
             } else {
                 for suffix in sideFiles.dropFirst() {
                     let place = URL(fileURLWithPath: databaseURL.path + suffix)
@@ -439,7 +440,46 @@ public final class Backups: Sendable {
                 try fm.moveItem(at: recovering, to: databaseURL)
             }
         }
+        if let kept = try? String(contentsOf: marker, encoding: .utf8) { removeIfEmpty(URL(fileURLWithPath: kept)) }
         try fm.removeItem(at: marker)
+    }
+
+    /// A folder made for a recovery with nothing to keep (the data was missing): left there,
+    /// Trash would say that Clew kept files (`hasUnopened`).
+    private static func removeIfEmpty(_ folder: URL) {
+        let fm = FileManager.default
+        if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
+    }
+
+    /// Start fresh: the log of the missing file may be all that is left of the last changes,
+    /// and SQLite removes one beside a new file. It is kept, as a recovery would.
+    func keepWhatIsLeft(today: LocalDay) throws {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: databaseURL.path) else { return }
+        dropEmptySideFiles()
+        let left = Self.sideFiles.dropFirst().filter { fm.fileExists(atPath: databaseURL.path + $0) }
+        guard !left.isEmpty else { return }
+        let folder = unopenedFolder(today)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        for suffix in left {
+            try fm.moveItem(at: URL(fileURLWithPath: databaseURL.path + suffix),
+                            to: folder.appendingPathComponent(databaseURL.lastPathComponent + suffix))
+        }
+    }
+
+    /// With the data file gone, an empty log beside its place holds nothing, nor does the
+    /// log's index alone. A clean quit leaves them; kept, they would count as kept data.
+    private func dropEmptySideFiles() {
+        let fm = FileManager.default, path = databaseURL.path
+        guard !fm.fileExists(atPath: path) else { return }
+        for log in ["-wal", "-journal"] where (try? fm.attributesOfItem(atPath: path + log)[.size] as? Int) == 0 {
+            try? fm.removeItem(atPath: path + log)
+        }
+        if !fm.fileExists(atPath: path + "-wal") { try? fm.removeItem(atPath: path + "-shm") }
+    }
+
+    private func unopenedFolder(_ today: LocalDay) -> URL {
+        unopenedDirectory.appendingPathComponent("\(today)-\(UUID().uuidString.prefix(8))", isDirectory: true)
     }
 
     /// The file has a migration applied that this Clew doesn't know.

@@ -15,6 +15,9 @@ public enum StoreOpenError: Error, Equatable {
     case newerVersion
     /// The copy before an update couldn't be made, so the data wasn't changed.
     case updateCopyFailed(String)
+    /// There is no data file, but Clew has been used here: its backups are there. Nothing
+    /// was made in its place (SPEC 12).
+    case missing
 }
 
 public final class SQLiteStore: ClewStore {
@@ -28,11 +31,20 @@ public final class SQLiteStore: ClewStore {
     /// A database written by a newer Clew is refused before anything touches it
     /// (`StoreOpenError.newerVersion`). Pass nil only where the data is known to be a
     /// copy already (just restored from a backup).
+    /// With no file but backups beside its place, nothing is made (`StoreOpenError.missing`).
     public static func open(at url: URL, copyBeforeUpdate day: LocalDay?) throws -> SQLiteStore {
         try open(at: url, copyBeforeUpdate: day, migrator: Schema.migrator)
     }
 
-    static func open(at url: URL, copyBeforeUpdate day: LocalDay?, migrator: DatabaseMigrator) throws -> SQLiteStore {
+    /// Start fresh, when `open` found the data missing: makes an empty database there. If
+    /// the file is back by now, it is opened as it is.
+    public static func openFresh(at url: URL, today: LocalDay) throws -> SQLiteStore {
+        try Backups(databaseURL: url).keepWhatIsLeft(today: today)
+        return try open(at: url, copyBeforeUpdate: today, migrator: Schema.migrator, fresh: true)
+    }
+
+    static func open(at url: URL, copyBeforeUpdate day: LocalDay?, migrator: DatabaseMigrator,
+                     fresh: Bool = false) throws -> SQLiteStore {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Backups.finishInterruptedRecovery(databaseURL: url)
         var restored = false
@@ -41,6 +53,11 @@ public final class SQLiteStore: ClewStore {
         } catch BackupError.damaged, BackupError.cannotSwap {
             // The staged copy was bad, or couldn't be swapped in, and has been discarded; the
             // current data stays, or is back in its place if a quit had stopped the swap.
+        }
+        // A Backups folder that can't be read isn't taken for none.
+        if !fresh, !FileManager.default.fileExists(atPath: url.path),
+           (try? Backups(databaseURL: url).listing().isEmpty) != true {
+            throw StoreOpenError.missing
         }
         // Checked on a read-only connection first: setting up a pool can write (WAL mode),
         // and data from a newer Clew must not be written at all (GPT review).

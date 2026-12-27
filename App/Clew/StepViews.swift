@@ -448,6 +448,8 @@ private struct DebugFrameProbe: View {
     static var owners: [String: UUID] = [:]
     /// Add Step… on a task, as its menu item does (the harness cannot open a menu).
     static var addStep: ((UUID) -> Void)?
+    /// A backup in the missing-data screen's menu, as choosing it does.
+    static var chooseBackup: ((URL) -> Void)?
     /// The pointer over a step, as hovering does (posted events do not move it).
     static var hoverStep: ((UUID?) -> Void)?
     /// The pointer over an open note on the Notes page, as hovering does.

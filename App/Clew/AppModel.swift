@@ -88,8 +88,8 @@ final class AppModel {
     @ObservationIgnored private var backupFailedAt: Date?
     /// The data file whose backup record is read and kept.
     @ObservationIgnored private var backupRecordURL: URL?
-    /// How the data is opened again: Try again, and after a recovery.
-    @ObservationIgnored private var reopen: (() -> Void)?
+    /// How the data is opened again: Try again, after a recovery, and (true) Start fresh.
+    @ObservationIgnored private var reopen: ((Bool) -> Void)?
     /// The browser, AI, shortcuts and update check started (once: a reopen after a failed
     /// Restore only attaches the data again).
     @ObservationIgnored private var liveStarted = false
@@ -237,20 +237,20 @@ final class AppModel {
     /// The live app: the database in the sandbox container.
     convenience init() {
         self.init(clew: nil)
-        reopen = { [weak self] in self?.startLive() }
+        reopen = { [weak self] in self?.startLive(fresh: $0) }
         startLive()
     }
 
     /// Opens the data and starts what goes with it. Again after Try again or a recovery:
     /// nothing was started while the data couldn't be opened.
-    private func startLive() {
+    private func startLive(fresh: Bool = false) {
         guard clew == nil else { return }
         let url: URL
         do { url = try Self.databaseURL() } catch {
             dataTrouble = DataTrouble(reason: .cannotOpen(error.localizedDescription), databaseURL: nil)
             return
         }
-        guard openData(at: url, notify: true), let clew else { return }
+        guard openData(at: url, notify: true, fresh: fresh), let clew else { return }
         if liveStarted {
             browser?.use(clew)
             try? clew.settleWriteNoteShortcut()
@@ -275,19 +275,20 @@ final class AppModel {
     /// pass a temporary one).
     convenience init(databaseAt url: URL, notify: Bool = true) {
         self.init(clew: nil, notify: notify)
-        reopen = { [weak self] in _ = self?.openData(at: url, notify: notify) }
+        reopen = { [weak self] in _ = self?.openData(at: url, notify: notify, fresh: $0) }
         openData(at: url, notify: notify)
     }
 
     /// Opens the database (copying it first if an update will change it) and attaches
     /// it; on failure says why and offers the backups instead (SPEC 12).
     @discardableResult
-    private func openData(at url: URL, notify: Bool) -> Bool {
+    private func openData(at url: URL, notify: Bool, fresh: Bool = false) -> Bool {
         backupRecordURL = url
         backupFailure = loadBackupFailure()
         backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date
         do {
-            let store = try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
+            let store = fresh ? try SQLiteStore.openFresh(at: url, today: Self.calendarDay())
+                : try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
             let clew = Clew(store: store, clock: SystemClock(), zones: SystemTimeZone())
             self.clew = clew
             self.store = store
@@ -559,6 +560,8 @@ final class AppModel {
     /// opened again, with everything that goes with it. Returns a sentence if it failed.
     func recover(_ entry: Backups.Entry) -> String? {
         guard let url = dataTrouble?.databaseURL else { return String(localized: "Restore isn't available.") }
+        // Missing, and back while the menu was open: it opens, never replaced unasked (reviews).
+        if lookForMissingData() { return nil }
         do {
             try Backups(databaseURL: url).recover(entry, today: Self.calendarDay())
         } catch BackupError.newerVersion {
@@ -575,7 +578,23 @@ final class AppModel {
     /// Opens the data again (the error screen's Try again).
     func tryAgain() {
         guard clew == nil else { return }
-        reopen?()
+        reopen?(false)
+    }
+
+    /// The missing-data screen's Start fresh: an empty list; the backups stay.
+    func startFresh() {
+        guard clew == nil, dataTrouble?.reason == .missing else { return }
+        reopen?(true)
+    }
+
+    /// The data file was missing. Put back by now, it is opened: looked for at each opening
+    /// of the menu, so that screen needs no Try again (SPEC 12).
+    @discardableResult
+    private func lookForMissingData() -> Bool {
+        guard let trouble = dataTrouble, trouble.reason == .missing, let url = trouble.databaseURL,
+              FileManager.default.fileExists(atPath: url.path) else { return false }
+        tryAgain()
+        return true
     }
 
     func backupList() -> [Backups.Entry] { backups?.list() ?? [] }
@@ -765,6 +784,7 @@ final class AppModel {
     func menuOpened(onList: Bool) {
         guard !menuSessionOpen else { return }
         menuSessionOpen = true
+        lookForMissingData()
         closeWeekCard()
         // The one refresh of an opening, on any screen: the menu shows today as it is
         // now (SPEC 2026-11-19). Blocks settle first, so a Sunday block that ended counts.
@@ -2468,6 +2488,8 @@ struct DataTrouble: Equatable {
         case updateCopyFailed(String)
         /// The file couldn't be opened or read.
         case cannotOpen(String)
+        /// The file is gone, though Clew has been used here (its backups are there).
+        case missing
     }
     let reason: Reason
     /// The data file, if its place is known: its backups and Show in Finder.
@@ -2482,6 +2504,7 @@ struct DataTrouble: Equatable {
         switch error {
         case StoreOpenError.newerVersion: reason = .newerVersion
         case StoreOpenError.updateCopyFailed(let detail): reason = .updateCopyFailed(detail)
+        case StoreOpenError.missing: reason = .missing
         default: reason = .cannotOpen(error.localizedDescription)
         }
         self.databaseURL = databaseURL
