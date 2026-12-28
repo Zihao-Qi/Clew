@@ -551,7 +551,7 @@ def check_folders(files: dict[str, str]) -> list[str]:
     for path, text in files.items():
         if path.startswith("Tests/") and path.endswith(".swift") and path != "Tests/ClewStoreTests/OwnFolder.swift":
             code_ = swift_code(text)
-            found += [f"{path}:{line_of(code_, m.start())}: writes in the shared temporary folder, where it stays; "
+            found += [f"{path}:{line_of(code_, m.start())}: uses the shared temporary folder, where what it writes stays; "
                       "use `.ownFolder` and `OwnFolder.place()`"
                       for m in re.finditer(r"\.temporaryDirectory\b|\bNSTemporaryDirectory\b", code_)]
     return found

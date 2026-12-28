@@ -1,8 +1,8 @@
 import Foundation
 import Testing
 
-/// A folder for each test, removed when the test ends, also when it fails (only a crash
-/// leaves it): the tests had left 11 GB in a Mac's temporary folder in a day (2026-12-26).
+/// A folder for each test, removed when the test ends, also when it fails (a crash
+/// leaves it, or a file still locked): the tests had left 11 GB in a day (2026-12-26).
 /// `@Suite(.ownFolder)`, then `OwnFolder.place()` in the test. Not a box that removes
 /// itself: Swift may let go of that before the test is done with its files.
 struct OwnFolder: SuiteTrait, TestTrait, TestScoping {
