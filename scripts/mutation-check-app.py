@@ -50,6 +50,7 @@ M = [
     ("Notify calendar not named", A + "NotificationsAdapter.swift", "        if macCalendar != .gregorian {\n", "        if macCalendar != .gregorian, false {\n", NOTIFY),
     ("Notify clock time pinned with its calendar", A + "NotificationsAdapter.swift", "when.timeZone ?? .autoupdatingCurrent\n", "when.timeZone ?? .current\n", NOTIFY),
     ("Notify off not noticed", A + "NotificationsAdapter.swift", "            memory.notificationsAreOff()\n", "", NOTIFY),
+    ("Notify off forgets what was due", A + "NotificationsAdapter.swift", "        memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone())\n", "        if status == .authorized || status == .provisional { memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone()) }\n", NOTIFY),
     ("Notify off not kept", A + "NotificationsAdapter.swift", "            if memory != remembered { Self.save(memory) }\n            return\n", "            return\n", NOTIFY),
     ("Notify waiting one's instant not updated", A + "NotificationsAdapter.swift", "        for (id, planned) in wanted where !add.contains(id) { memory.set(planned) }\n", "", NOTIFY),
     ("Notify listed ignored", A + "NotificationsAdapter.swift", "let inCenter = Set(await center.deliveredIds())", "let inCenter = Set<String>()", NOTIFY),

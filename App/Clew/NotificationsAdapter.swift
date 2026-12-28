@@ -127,17 +127,18 @@ final class NotificationsAdapter: NSObject, UNUserNotificationCenterDelegate {
         let status = await center.status()
         let remembered = Self.loadMemory()
         var memory = remembered
+        let pending = await center.pending()
+        let inCenter = Set(await center.deliveredIds())
+        // A reminder or summary shown today is not set again when its time comes round
+        // once more after a flight west (SPEC "Gentle reminders"). Also when notifications
+        // are off by now: what was due counts as shown before the rest is forgotten.
+        memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone())
         guard status == .authorized || status == .provisional else {
             memory.notificationsAreOff()
             if memory != remembered { Self.save(memory) }
             return
         }
 
-        let pending = await center.pending()
-        let inCenter = Set(await center.deliveredIds())
-        // A reminder or summary shown today is not set again when its time comes round
-        // once more after a flight west (SPEC "Gentle reminders").
-        memory.markShown(pending: Set(pending.keys), inCenter: inCenter, now: now(), zone: zone())
         let wanted = Dictionary(NotificationPlanner.capped(plan.filter(memory.allows)).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let desired = wanted.mapValues(Self.request(for:))
         let desiredPrints = desired.mapValues { $0.content.userInfo["fp"] as? String ?? "" }

@@ -140,7 +140,8 @@ private func at(_ h: Int, _ min: Int = 0, _ zone: TimeZone = ny, day: Int = 11, 
         #expect(!nine.contains(where: listed.allows))
     }
 
-    /// Off while 9:00 passed in New York: never shown. One shown before stays shown.
+    /// Found off before 9:00, which then passed in New York: never shown. One marked shown
+    /// before that stays shown.
     @Test func whatPassedWhileNotificationsWereOffWasNotShown() {
         let nine = plan(at(8), ny), now = at(8, 45, chicago)
         var memory = set(nine)
