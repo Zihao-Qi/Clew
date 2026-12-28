@@ -86,7 +86,7 @@ extension Snapshot {
                 }
                 @MainActor func listsOutOfView() -> Bool {
                     guard let shown = shown() else { return false }
-                    return lists.allSatisfy { frame($0).map { $0.minY >= shown.maxY - 1 } ?? true }
+                    return lists.allSatisfy { frame($0).map { $0.minY >= shown.maxY - 1 } ?? false }
                 }
 
                 // A long list.
@@ -132,8 +132,28 @@ extension Snapshot {
                 scroller.offset -= 20
                 try await Task.sleep(for: .milliseconds(200))
                 report("scrolling closes an open peek", opened && PeekController.shared.openForCheck == nil)
-                scroller.offset = 0
-                try await Task.sleep(for: .milliseconds(400))
+                PeekController.shared.restForCheck(on: .notes)
+                model.notice = "A line that makes the list shorter"
+                try await waitFor { (shown()?.maxY ?? .infinity) < (frame("bottomBar")?.minY ?? 0) - 10 }
+                report("a list that only got shorter leaves it open", PeekController.shared.openForCheck == .notes)
+                PeekController.shared.listScrolled()
+                model.notice = nil
+                try await settle()
+                // The Notes row half behind the bar: only its upper half is under the pointer.
+                @MainActor func peek(atY y: CGFloat) -> PeekKey? {
+                    guard let f = frame("listRow:notes") else { return nil }
+                    return PeekController.shared.row(at: window.convertPoint(toScreen: NSPoint(x: f.midX, y: flipped(y))))
+                }
+                scroller.offset = scroller.maxOffset
+                try await Task.sleep(for: .milliseconds(300))
+                if let f = frame("listRow:notes"), let list = shown() {
+                    scroller.offset -= list.maxY - f.midY
+                    try await Task.sleep(for: .milliseconds(300))
+                }
+                if let f = frame("listRow:notes") {
+                    report("a row half out of sight: only the half that shows opens its peek",
+                           peek(atY: f.minY + 4) == .notes && peek(atY: f.maxY - 4) == nil)
+                }
 
                 // A task held at the list's bottom edge: it scrolls to the last task, no further.
                 var number = 0
@@ -150,13 +170,32 @@ extension Snapshot {
                     window.makeKeyAndOrderFront(nil)
                     try await Task.sleep(for: .milliseconds(200))
                 }
-                if let start = frame("circle:\(tasks[2])")?.midY, let list = shown() {
+                /// Presses at `start` and moves to `end`, still held.
+                @MainActor func hold(from start: CGFloat, to end: CGFloat) async throws {
                     post(.leftMouseDown, start)
                     try await Task.sleep(for: .milliseconds(60))
                     for i in 1...10 {
-                        post(.leftMouseDragged, start + (list.maxY - 6 - start) * CGFloat(i) / 10)
+                        post(.leftMouseDragged, start + (end - start) * CGFloat(i) / 10)
                         try await Task.sleep(for: .milliseconds(40))
                     }
+                }
+                // From the list's very end, where YouTube, X and Notes show: it stays there.
+                scroller.offset = scroller.maxOffset
+                try await Task.sleep(for: .milliseconds(400))
+                if let start = frame("circle:\(goal)")?.midY, let list = shown() {
+                    let atEnd = scroller.offset
+                    try await hold(from: start, to: list.maxY - 6)
+                    try await Task.sleep(for: .milliseconds(500))
+                    report("a drag begun at the list's end doesn't jump back up", atEnd > 0 && scroller.offset == atEnd)
+                    post(.leftMouseUp, list.maxY - 6)
+                    try await Task.sleep(for: .milliseconds(500))
+                } else {
+                    report("the goal's row is found at the list's end", false)
+                }
+                scroller.offset = 0
+                try await Task.sleep(for: .milliseconds(400))
+                if let start = frame("circle:\(tasks[2])")?.midY, let list = shown() {
+                    try await hold(from: start, to: list.maxY - 6)
                     for _ in 0..<20 where scroller.offset == 0 { try await Task.sleep(for: .milliseconds(100)) }
                     var last: CGFloat = -1
                     for _ in 0..<30 where scroller.offset != last {
@@ -168,7 +207,7 @@ extension Snapshot {
                            scroller.offset > 0 && end <= list.maxY && first >= list.maxY - 1)
                     model.notice = "A line while a task is held"
                     try await Task.sleep(for: .milliseconds(700))
-                    report("a line coming then leaves the list as it is", shown()?.height == list.height)
+                    try await barFits("with a line while a task is held")
                     post(.leftMouseUp, list.maxY - 6)
                     try await Task.sleep(for: .milliseconds(500))
                     try await barFits("again after the drop")
@@ -178,17 +217,40 @@ extension Snapshot {
                 }
 
                 // A short list: nothing scrolls, and the three rows sit right above the bar.
+                scroller.offset = 0
                 for id in tasks.dropFirst(4) { try clew.deleteItem(itemId: id) }
                 try await settle()
                 let bar = frame("bottomBar")?.minY ?? 0, notes = frame("listRow:notes")?.maxY ?? 0
-                report("a short list doesn't scroll, with the three rows right above the bar", scroll() == nil && abs(bar - notes - 6) < 1.5)
+                report("a short list doesn't scroll, with the three rows right above the bar", scroller.maxOffset < 1 && abs(bar - notes - 6) < 1.5)
                 // The tasks alone would fit; with the three rows they don't.
                 height = (frame("bottomBar")?.maxY ?? 0) - 20
                 TodayListView.screenHeightForChecks = height
                 _ = try clew.addNote("Call the bank")
                 try await settle()
-                report("the three rows count toward the height: it scrolls", scroll() != nil)
+                report("the three rows count toward the height: it scrolls", scroller.maxOffset > 10)
                 try await barFits("on that screen")
+                // Just enough room, then a line: the list starts to scroll, and is still the
+                // same views (a step being typed was lost, a dragged one let go; review).
+                height = 1000
+                TodayListView.screenHeightForChecks = height
+                try await settle()
+                height = (frame("bottomBar")?.maxY ?? 0) + 14
+                TodayListView.screenHeightForChecks = height
+                try await settle()
+                let finder = window.contentView.map(finders)?.first
+                let fitted = scroller.maxOffset < 1
+                model.notice = "A line that takes the room"
+                try await waitFor { scroller.maxOffset > 5 }
+                report("a list that starts to scroll keeps its views",
+                       fitted && scroller.maxOffset > 5 && finder != nil && window.contentView.map(finders)?.first === finder)
+                try await barFits("then too")
+                model.notice = nil
+                // Every task gone at once: no room is kept for them.
+                for id in Array(tasks.prefix(4)) + [goal] { try clew.deleteItem(itemId: id) }
+                try await settle()
+                try await waitFor { abs((frame("bottomBar")?.minY ?? 0) - (frame("listRow:notes")?.maxY ?? 0) - 6) < 1.5 }
+                report("with no tasks the three rows sit right above the bar",
+                       abs((frame("bottomBar")?.minY ?? 0) - (frame("listRow:notes")?.maxY ?? 0) - 6) < 1.5)
 
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)

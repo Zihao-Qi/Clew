@@ -329,8 +329,8 @@ accept a goal with `.unscheduled`. **Migration** (one GRDB step, runs once; plai
 every goal's `schedule` becomes `.unscheduled` and its `slot` nil (definition fields,
 mutable per §4.2); for every goal with a live, undecided block, a plan is inserted for
 that block's own `localDay` (`at` = the block's `placedAt`, source `user`, no Today key),
-so `settleBlocks` keeps the block. Other facts are not touched. **App:** one `ScrollView` holds both lists, and the imported lists' and Notes rows under them (2026-12-28), when they pass
-`rowsLimit` (opens at the top; new: the list scrolls while a drag nears its edge); the drag that reorders
+so `settleBlocks` keeps the block. Other facts are not touched. **App:** one `ScrollView` holds both lists, and the imported lists' and Notes rows under them (2026-12-28), always, as tall as its rows up to `rowsLimit`
+(`CappedHeight`; swapping it in only for long lists rebuilt the rows, losing a step being typed) (opens at the top; new: the list scrolls while a drag nears its edge); the drag that reorders
 rows crosses the label (drop above it: Today, below: Goals & Later; into the gap) and
 reaches the timeline, as Today rows already do. **Reminders:** the notification planner
 reads both lists for each day (Today's due items and Goals & Later's items, not done
@@ -445,10 +445,11 @@ so it re-renders on changes). **Core** holds the pure parts, tested with injecte
 (`onContinuousHover(coordinateSpace: .global)`, so a row sliding under a still pointer
 is not movement: "moved" needs two different positions), entered/left the panel, tick,
 row clicked, drag began, list left (the list view's `onDisappear`: ⌘N, ⌘L, details;
-it also clears the click block), menu closed, list emptied → open/closed for which
+it also clears the click block), list scrolled (2026-12-28: closes it, and nothing opens
+until the pointer moves), menu closed, list emptied → open/closed for which
 source; open after 0.1 s of rest that began with movement (arriving on a row at a new
 position is movement; the row under the pointer is found by the controller from the
-rows' screen frames (their bounds: SwiftUI does not clip hosted views, so `visibleRect` is the whole window) on each hover event, since SwiftUI's `onHover` for a row can come
+rows' screen frames (their bounds: SwiftUI does not clip hosted views, so `visibleRect` is the whole window; cut to the list's scroll view, 2026-12-28) on each hover event, since SwiftUI's `onHover` for a row can come
 after the list's hover event); while closing, the 0.2 s
 restarts as long as the pointer moves toward the panel's side; another row takes over
 only after its own rest, and time heading for the open panel is not rest; no reopen

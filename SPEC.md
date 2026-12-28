@@ -867,7 +867,8 @@ stopped daily use, not adding features.
     not on the button. Hover: "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
     it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
-    the list, on the same faint card (the menu grows to fit it; no row moves). One panel
+    the list, on the same faint card (the menu grows to fit it and no row moves; in a menu as tall as the screen the list
+    gives way instead, 2026-12-28). One panel
     at a time: opening it closes What next?'s (a closing the person did not choose there:
     nothing recorded) and pressing Next closes it. Esc, the Reflect button, the menu closing,
     leaving the list (Add, details, Settings) and the rollover close it. While it shows,
@@ -2403,7 +2404,8 @@ stopped daily use, not adding features.
     (Reflect, right after it, moves with it: "How did today feel?"). Pressing it while its
     panel shows closes the panel.
   - **The panel** sits just above the bottom bar, as wide as the list, on a faint
-    card: the menu grows to fit it, so it covers nothing and no row moves (a panel
+    card: the menu grows to fit it, so it covers nothing and no row moves (in a menu as
+    tall as the screen the list gives way instead, 2026-12-28) (a panel
     over the list let the rows show through its text). Clicks elsewhere in the menu
     work as usual and leave it open (a row may be ticked meanwhile, see "While it
     shows").

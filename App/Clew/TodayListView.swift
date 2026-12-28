@@ -24,7 +24,7 @@ struct TodayListView: View {
     @State private var topQuarter: Int?
     @State private var edgeScroll: Timer?
     /// The rows' full height, so a long list scrolls instead of passing the screen.
-    @State private var rowsHeight: CGFloat = 0
+    @State private var listHeight: CGFloat = 0
     /// A long list scrolls by itself while a row is dragged near its edge (user,
     /// 2026-11-18): its scroll view, where it shows, the scroll when the drag began, the
     /// pointer's last place and the timer that scrolls.
@@ -33,7 +33,7 @@ struct TodayListView: View {
     @State private var dragScrollStart: CGFloat = 0
     @State private var lastPointerY: CGFloat = 0
     @State private var listScroll: Timer?
-    private var listScrolls: Bool { (rowsHeightAtDrag ?? rowsHeight) + (showsLists ? listsHeight : 0) > rowsLimit }
+    private var listScrolls: Bool { scrolledAtDrag || listHeight > rowsLimit }
     /// The imported lists and the Notes row, under the tasks: they scroll with them (user,
     /// 2026-12-28; they stayed above the bottom bar, and pushed it off the screen).
     private var showsLists: Bool { !model.collections.isEmpty || !model.openNotes.isEmpty }
@@ -44,7 +44,7 @@ struct TodayListView: View {
     }
     /// How far the list has scrolled since the drag began: the frozen row frames are
     /// measured against the pointer moved by this much.
-    private var scrolledSinceDrag: CGFloat { listScrolls ? scroller.offset - dragScrollStart : 0 }
+    private var scrolledSinceDrag: CGFloat { scroller.offset - dragScrollStart }
     /// What is being dragged, drawn as one lifted card above the list and the timeline:
     /// a row over the list, a block over the hours (user, 2026-11-10: the same thing,
     /// moving smoothly between the two).
@@ -75,11 +75,9 @@ struct TodayListView: View {
     /// Each task's own row height, its steps left out: a dragged task is this tall while
     /// its steps fold (user, 2026-11-22).
     @State private var ownHeights: [UUID: CGFloat] = [:]
-    /// The rows' height when a drag began: folding the dragged task's steps never switches
-    /// the list between scrolling and not mid-drag, which would cancel the drag (review).
-    @State private var rowsHeightAtDrag: CGFloat?
-    /// Nor does a line coming or going around the list while a row or a block is dragged.
-    @State private var limitAtDrag: CGFloat?
+    /// A long list keeps its height while a row is dragged: folding the dragged task's steps
+    /// doesn't make the menu shorter under the pointer.
+    @State private var scrolledAtDrag = false
     /// The timeline's name box (SPEC 2026-11-13). It lives with the list: leaving the list
     /// (Add, Later, Settings, details) drops it.
     @State private var newTask: NewTaskDraft?
@@ -100,7 +98,6 @@ struct TodayListView: View {
     #endif
 
     private var rowsLimit: CGFloat {
-        if let limitAtDrag { return limitAtDrag }
         var screen = NSScreen.main?.visibleFrame.height ?? 800
         #if DEBUG
         if let fixed = Self.screenHeightForChecks { screen = fixed }
@@ -244,21 +241,13 @@ struct TodayListView: View {
     }
 
     private func endDrag() {
-        let draggedId = dragging
         listEdgeScroll(nil)
         scrollAtEdge(nil)
         lifted = nil
         dragging = nil
         dragTranslation = 0
         dragSlot = nil
-        // The folded steps come back: the rows are as tall as before the drag, so the list
-        // never flips out of scrolling for a frame (review). An Add Step line that closed
-        // stays closed, and the next measure corrects the height.
-        if let id = draggedId, let saved = rowsHeightAtDrag, sequence.contains(id), model.steps(of: id) != nil, model.isUnfolded(id) {
-            rowsHeight = saved
-        }
-        rowsHeightAtDrag = nil
-        limitAtDrag = nil
+        scrolledAtDrag = false
     }
 
     // MARK: Dragging a row
@@ -281,8 +270,7 @@ struct TodayListView: View {
                         for k in frames.indices where k > from { frames[k].origin.y -= cut }
                     }
                     if addingStep == row.id { addingStep = nil; suggestingStep = nil }
-                    rowsHeightAtDrag = rowsHeight
-                    limitAtDrag = rowsLimit
+                    scrolledAtDrag = listScrolls
                     dragFrames = frames
                     dragScrollStart = scroller.offset
                     dragging = row.id
@@ -373,7 +361,6 @@ struct TodayListView: View {
         if lifted == nil {
             dragFrames = sequence.map { rowFrames[$0] ?? .zero }
             dragScrollStart = scroller.offset
-            limitAtDrag = rowsLimit
             blockGrab = value.startLocation.y - blockFrame(start: b.start, minutes: b.minutes).minY
         }
         if isOverTimeline(value.location.y), let day = model.shownTimeline {
@@ -841,7 +828,6 @@ struct TodayListView: View {
             }
         }
         .padding(.vertical, 6)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
         // A block coming down from the timeline: the list grows by one row, so the rows
         // sliding down to open its gap push what is below (the YouTube row, the footer)
         // instead of covering it (user, 2026-11-10).
@@ -872,6 +858,7 @@ struct TodayListView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listsHeight = $0 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
     }
 
     /// The extra room a block held over the list takes: one row while it is there.
@@ -1088,27 +1075,21 @@ struct TodayListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             topPart
-            if !sequence.isEmpty || showsLists {
-                Group {
-                    if listScrolls {
-                        // Long lists scroll together rather than pushing the menu past the
-                        // screen (SPEC 2026-11-15: Today and Goals & Later; the rows under
-                        // them too, *user* 2026-12-28).
-                        ScrollView(.vertical) {
-                            scrollingPart().background(ScrollViewFinder(scroller: scroller))
-                        }
-                        .frame(height: rowsLimit)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: {
-                            rowsViewport = $0
-                        }
-                    } else {
-                        scrollingPart()
-                    }
+            // Long lists scroll together rather than pushing the menu past the screen (SPEC
+            // 2026-11-15: Today and Goals & Later; the rows under them too, *user* 2026-12-28).
+            // Always the one scroll view, as tall as its rows up to the limit: a list that
+            // starts or stops scrolling is never rebuilt, which lost a step being typed and
+            // ended a drag (review).
+            CappedHeight(limit: rowsLimit, fills: scrolledAtDrag) {
+                ScrollView(.vertical) {
+                    scrollingPart().background(ScrollViewFinder(scroller: scroller))
                 }
-                .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
-                .onChange(of: rowsViewport) { reportRowsInView() }
-                .onChange(of: listScrolls) { reportRowsInView() }
+                .scrollBounceBehavior(.basedOnSize)
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: { rowsViewport = $0 }
+            .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
+            .onChange(of: rowsViewport) { reportRowsInView() }
+            .onChange(of: listScrolls) { reportRowsInView() }
 
             linesPart
 

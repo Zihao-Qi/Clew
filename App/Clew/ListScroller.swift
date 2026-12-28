@@ -50,18 +50,45 @@ struct ScrollViewFinder: NSViewRepresentable {
         }
 
         func find() {
-            guard let found = enclosingScrollView else { return }
-            scroller.scrollView = found
-            guard watched !== found.contentView else { return }
-            // The imported lists' rows scroll too: the peek beside one closes.
+            // Out of the window (the list was left): it watches nothing, and never hands over a
+            // scroll view that is going away.
+            let found = window == nil ? nil : enclosingScrollView
+            if let found { scroller.scrollView = found }
+            guard watched !== found?.contentView else { return }
             if let watched { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: watched) }
-            watched = found.contentView
+            watched = found?.contentView
+            // The imported lists' rows scroll too: the peek beside one closes.
+            guard let found else { return }
+            lastOffset = scroller.offset
             found.contentView.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                    object: found.contentView)
         }
         private weak var watched: NSClipView?
-        @objc private func scrolled() { PeekController.shared.listScrolled() }
+        private var lastOffset: CGFloat = 0
+        /// Also told when only the list's size changed: that is no scrolling.
+        @objc private func scrolled() {
+            guard scroller.offset != lastOffset else { return }
+            lastOffset = scroller.offset
+            PeekController.shared.listScrolled()
+        }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// A list as tall as its rows, up to `limit`; exactly `limit` when it `fills`. Holds one
+/// ScrollView, whose own height without a limit is its content's.
+struct CappedHeight: Layout {
+    var limit: CGFloat
+    var fills = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let list = subviews.first else { return .zero }
+        let rows = list.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? rows.width, height: fills ? limit : min(rows.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
