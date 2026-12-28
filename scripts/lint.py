@@ -42,6 +42,8 @@ Checks:
            interpolations are code. These catch slips, not code written to dodge them;
            left to review: typealiases, `.init()` without a written Date type, and bare
            /regex/ literals (none in Domain or Core), which can confuse the lexer.
+  actions  every action a workflow uses is pinned to a commit (`uses: a/b@<40 hex>`): a
+           tag can be moved to other code, a commit can't (2026-12-27).
 """
 import pathlib
 import re
@@ -273,7 +275,7 @@ def check_a11y(files: dict[str, str]) -> list[str]:
 def repo_files(root: pathlib.Path) -> dict[str, str]:
     files = {}
     for pattern in ["Sources/**/*.swift", "App/**/*.swift", "Tests/**/*.swift", "docs/*.md", "SPEC.md", "AGENTS.md", "Package.swift",
-                    "scripts/*.py", "scripts/*.sh", ".github/workflows/*.yml"]:
+                    "scripts/*.py", "scripts/*.sh", ".github/workflows/*.yml", ".github/workflows/*.yaml"]:
         for p in root.glob(pattern):
             if p.name == "lint.py":
                 continue   # its own samples are meant to fail
@@ -522,6 +524,19 @@ def wiring_sample() -> list[str]:
         return [f for f in lint(root) if "Sources/ClewDomain/" in f]
 
 
+# --- actions ----------------------------------------------------------------------
+
+USES = re.compile(r"""^\s*(?:-\s*)?["']?uses["']?\s*:\s*["']?([^\s"'#]+)""")
+PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./.+|docker://.+@sha256:[0-9a-f]{64}")
+
+
+def check_actions(files: dict[str, str]) -> list[str]:
+    return [f"{path}:{n}: {used[1]} is not pinned to a commit"
+            for path, text in files.items() if path.startswith(".github/workflows/")
+            for n, line in enumerate(text.splitlines(), 1)
+            if (used := USES.match(line)) and not PINNED.fullmatch(used[1])]
+
+
 def lint(root: pathlib.Path) -> list[str]:
     files = repo_files(root)
     docs = {name: (root / path).read_text(encoding="utf-8") for name, path in DOCS.items()}
@@ -529,7 +544,7 @@ def lint(root: pathlib.Path) -> list[str]:
     from app_checks_map import covering
     return (check_docrefs(files, docs) + check_harness(files) + check_a11y(files) + check_switches(files)
             + check_waits(files) + check_appmap(app_paths(root), covering) + check_diary(files)
-            + check_layers(files) + check_clock(files))
+            + check_layers(files) + check_clock(files) + check_actions(files))
 
 
 def self_test() -> int:
@@ -792,6 +807,12 @@ def self_test() -> int:
         ("clock in a string", check_clock({"Sources/ClewDomain/A.swift": 'let s = "Date() and TimeZone.current"'}), 0),
         ("clock after an escaped quote", check_clock({"Sources/ClewDomain/A.swift": 'let s = "say \\"Date()\\" now"'}), 0),
         ("clock in a multiline string", check_clock({"Sources/ClewDomain/A.swift": 'let s = """\nDate()\n"""'}), 0),
+        ("actions tag", check_actions({".github/workflows/a.yml": "    steps:\n      - uses: actions/checkout@v4\n"}), ["a.yml:2:"]),
+        ("actions tag after a name", check_actions({".github/workflows/a.yml": "      - name: x\n        uses: 'a/b@main'"}), ["a.yml:2:"]),
+        ("actions short commit", check_actions({".github/workflows/a.yml": "- uses: a/b@11d5960"}), 1),
+        ("actions no version", check_actions({".github/workflows/a.yml": "- uses: a/b"}), 1),
+        ("actions pinned", check_actions({".github/workflows/a.yml": "- uses: a/b/c@" + "0a" * 20 + " # v4\n- uses: ./.github/x"}), 0),
+        ("actions elsewhere", check_actions({"docs/A.md": "- uses: a/b@v4"}), 0),
         ("clock elsewhere", check_clock({"Sources/ClewStore/A.swift": "let t = Date()", "App/Clew/V.swift": "Date.now"}), 0),
     ]
     failed = 0

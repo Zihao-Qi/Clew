@@ -23,7 +23,7 @@ jobs:
       # The pull request merged into its base, and the two commits it joins. The scripts
       # compare with `main`: here the base side of that merge, not wherever main is by now,
       # so every job picks the same entries.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
       - name: Which entries this pull request touches
@@ -44,7 +44,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.list.outputs.parts) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
       - name: The commit to compare with

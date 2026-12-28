@@ -1327,6 +1327,17 @@ remains an option for an App Store build.
   app and run a share of its debug checks (`run-app-checks.sh --part`). They cost nothing
   on a public repo, 5 at a time ("Broken copies" takes 2). The `macos` check, which `main`
   requires, then passes only if all three did.
+- **Releases (2026-12-27).** The signing key decides which app macOS lets open Clew's data,
+  so what builds the app never meets it. `release.yml` builds without a key in one job; a
+  second one signs, verifies and publishes, and runs only GitHub's and macOS's own tools.
+  The key is a secret of the `release` environment: only a `v*` tag can use it, only after
+  the owner approves the run, and only the owner can push such a tag. Pull requests
+  rehearse the same script with a throwaway key.
+  `release-verify.sh` refuses to publish anything but Clew's certificate and requirement,
+  exactly `Clew.entitlements` (Xcode adds `get-task-allow`, which lets other programs read
+  the app's memory: in the releases up to 1.19.0), the hardened runtime, both
+  architectures and the right version. The cask names the published zip's SHA-256.
+  Workflows pin every action to a commit (lint checks it).
 - **Build time:** GitHub's compiler (Swift 6.3) needs far more time for a long `async`
   function than for the same code in several: 545 s of the app's build were one check's
   (2026-12-27). Such a check is cut into functions inside each other (`BoardHarness`).

@@ -2,12 +2,11 @@
 #   brew tap zihao-qi/clew https://github.com/Zihao-Qi/Clew
 #   brew trust zihao-qi/clew        (once)
 #   brew install --cask clew        (later: brew upgrade --cask clew)
-# Bump `version` together with MARKETING_VERSION in project.yml, then push the tag
-# v<version>; .github/workflows/release.yml builds and publishes the zip.
+# After a release is published, `scripts/release-cask.sh <version>` writes its version and
+# SHA-256 here, for a pull request of its own (README "Release").
 cask "clew" do
   version "1.19.0"
-  # Releases are built by CI from the tag; the download is checked by HTTPS from GitHub.
-  sha256 :no_check
+  sha256 "9751cff3f7d4584a7604d783417bb92becc9394d5d5a78d7da2b9372af725f62"
 
   url "https://github.com/Zihao-Qi/Clew/releases/download/v#{version}/Clew-#{version}.zip"
   name "Clew"
