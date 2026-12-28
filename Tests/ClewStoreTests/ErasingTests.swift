@@ -12,7 +12,7 @@ private let now = Date(timeIntervalSince1970: 1_800_000_000)
 private let secrets = ["Zqxtitle", "Zqxoldname", "Zqxnote", "zqxlink", "zqxref", "Zqxstep", "Zqxgone", "Zqxthought"]
 
 private struct Box {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-erase-\(UUID().uuidString)")
+    let dir = OwnFolder.place()
     var db: URL { dir.appendingPathComponent("clew.sqlite") }
     var backups: Backups { Backups(databaseURL: db) }
     func backup(_ name: String) -> URL { backups.directory.appendingPathComponent(name) }
@@ -80,8 +80,7 @@ private struct Box {
 
     /// Reads an unpacked copy of a backup.
     func look<T>(_ name: String, _ body: (Database) throws -> T) throws -> T {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("look-\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = OwnFolder.place()
         try Backups.decompress(try Data(contentsOf: backup(name))).write(to: url)
         let q = try DatabaseQueue(path: url.path)
         defer { try? q.close() }
@@ -114,7 +113,7 @@ private struct Box {
 }
 
 /// Delete for good (SPEC "Trash", ARCHITECTURE §7 "Erasing").
-@Suite struct ErasingTests {
+@Suite(.ownFolder) struct ErasingTests {
     @Test func theWordsAreInNoFileAndEverythingElseStays() throws {
         let box = Box()
         let store = try box.open()
@@ -124,9 +123,12 @@ private struct Box {
         try box.backups.safetyCopy(store, today: day("2026-11-08"))
         try box.backups.updateCopy(from: store.writer, today: day("2026-11-08"), applied: 18, target: 19)
         try FileManager.default.copyItem(at: box.backup("clew-2026-11-08.backup"), to: box.backup("clew-2026-11-08 copy.backup"))
-        // What a restore set aside, its log not folded in, and a copy a crash left half made.
+        // What a restore set aside, its log not folded in, and a copy a crash left half made,
+        // with every file SQLite keeps beside it. And a -shm alone, as each backup left until 2026-12-27.
         for suffix in ["", "-wal"] { try FileManager.default.copyItem(atPath: box.db.path + suffix, toPath: box.db.path + ".replaced" + suffix) }
-        try FileManager.default.copyItem(atPath: box.db.path + "-wal", toPath: box.backup(".\(UUID().uuidString).sqlite").path)
+        let crashed = ".\(UUID().uuidString).sqlite"
+        let working = ["", "-wal", "-shm", "-journal"].map { crashed + $0 } + [".\(UUID().uuidString).sqlite-shm"]
+        for name in working { try FileManager.default.copyItem(atPath: box.db.path + "-wal", toPath: box.backup(name).path) }
         // And files it left half written, under macOS's name for the meantime.
         for path in ["Backups/clew-2026-11-07.backup.sb-1a2b3c4d-AbCdE9", "clew.sqlite.replaced.sb-1a2b3c4d-AbCdE9",
                      "clew.sqlite.restore-checking.sb-1a2b3c4d-AbCdE9", "clew.sqlite.recovering-wal"] {
@@ -137,14 +139,15 @@ private struct Box {
         let copies = [".old.sqlite.backup", "clew-2026-11-08 copy.backup", "clew-2026-11-08-before-restore-001.backup",
                       "clew-2026-11-08-before-update-001-from-18-to-19.backup", "clew-2026-11-08.backup"]
         let before = try box.filesHolding()
-        #expect(Set(before.filter { !$0.hasSuffix(".sqlite") && !$0.contains(".sb-") && !$0.contains("recovering") })
+        #expect(Set(before.filter { !working.map { "Backups/" + $0 }.contains($0) && !$0.contains(".sb-") && !$0.contains("recovering") })
                 == Set(copies.map { "Backups/" + $0 } + ["clew.sqlite-wal", "clew.sqlite.replaced-wal"]))
-        #expect(before.count == 12)   // and the five a crash left
+        #expect(before.count == 16)   // and the nine left behind
 
         try box.deleteForGood(f, store)
         #expect(try box.backups.finishErasing(store, at: now) == 0)
 
         #expect(try box.filesHolding() == [])
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: box.backups.directory.path)) == Set(copies))   // gone, not emptied
         #expect(!box.backups.owesErasing)
         #expect(box.backups.list().count == 3)
         for name in copies {

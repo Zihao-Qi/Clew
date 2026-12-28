@@ -9,7 +9,7 @@ private func day(_ s: String) -> LocalDay { LocalDay(string: s)! }
 
 /// Each test gets its own folder with a real file database.
 private struct Sandbox {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-backup-\(UUID().uuidString)")
+    let dir = OwnFolder.place()
     var db: URL { dir.appendingPathComponent("clew.sqlite") }
     var backups: Backups { Backups(databaseURL: db) }
 
@@ -24,7 +24,7 @@ private struct Sandbox {
     }
 }
 
-@Suite struct BackupTests {
+@Suite(.ownFolder) struct BackupTests {
     @Test func oneCompressedBackupPerDay() throws {
         let box = Sandbox()
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil)
@@ -35,6 +35,8 @@ private struct Sandbox {
         let raw = try Backups.decompress(try Data(contentsOf: entry.url))
         #expect(entry.bytes < raw.count)                                               // really compressed
         #expect(box.backups.list().count == 1)
+        // Nothing else stays there: SQLite left a hidden -shm of 32 KB beside each (seen 2026-12-26).
+        #expect(try FileManager.default.contentsOfDirectory(atPath: box.backups.directory.path) == ["clew-2026-11-09.backup"])
     }
 
     @Test func pruningFollowsTheRetentionRule() throws {

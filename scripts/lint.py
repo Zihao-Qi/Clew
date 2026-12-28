@@ -27,6 +27,9 @@ Checks:
            app file that imports ClewAI or ClewAgent (they build jobs' input), except
            AppModel.swift, which holds the diary for the panel.
            (`DayDiary` lives in ClewCore, which those two targets cannot import.)
+  folders  a test doesn't ask for the shared temporary folder, by either of its names: what
+           it wrote there stayed, 11 GB in a day (2026-12-26). It gets its own folder
+           (Tests/ClewStoreTests/OwnFolder.swift), which goes when the test ends.
   layers   ClewDomain depends on nothing and imports only Foundation; ClewCore depends
            on and imports only ClewDomain (and Foundation), in Package.swift and in every
            source file, any import form (AGENTS.md rule 4). Package.swift is read only
@@ -511,17 +514,18 @@ def appmap_sample() -> list[str]:
 
 
 def wiring_sample() -> list[str]:
-    """lint() over a made-up repo whose Domain imports AppKit and reads Date(): both
-    checks are wired in (the samples above only call them directly)."""
+    """lint() over a made-up repo whose Domain imports AppKit and reads Date(), with a test
+    that writes in the shared folder: the checks are wired in (the samples only call them)."""
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         for path, text in {"docs/AGENT.md": "", "docs/ARCHITECTURE.md": "", "App/Clew/.keep": "",
                            "Package.swift": '.target(name: "ClewDomain"),\n.target(name: "ClewCore", dependencies: ["ClewDomain"]),\n',
-                           "Sources/ClewDomain/A.swift": "import AppKit\nlet t = Date()\n"}.items():
+                           "Sources/ClewDomain/A.swift": "import AppKit\nlet t = Date()\n",
+                           "Tests/T/A.swift": "let d = FileManager.default.temporaryDirectory\n"}.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text)
-        return [f for f in lint(root) if "Sources/ClewDomain/" in f]
+        return [f for f in lint(root) if f.startswith(("Sources/ClewDomain/", "Tests/T/"))]
 
 
 # --- actions ----------------------------------------------------------------------
@@ -540,6 +544,19 @@ def check_actions(files: dict[str, str]) -> list[str]:
     return found
 
 
+# --- folders ----------------------------------------------------------------------
+
+def check_folders(files: dict[str, str]) -> list[str]:
+    found = []
+    for path, text in files.items():
+        if path.startswith("Tests/") and path.endswith(".swift") and path != "Tests/ClewStoreTests/OwnFolder.swift":
+            code_ = swift_code(text)
+            found += [f"{path}:{line_of(code_, m.start())}: uses the shared temporary folder, where what it writes stays; "
+                      "use `.ownFolder` and `OwnFolder.place()`"
+                      for m in re.finditer(r"\.temporaryDirectory\b|\bNSTemporaryDirectory\b", code_)]
+    return found
+
+
 def lint(root: pathlib.Path) -> list[str]:
     files = repo_files(root)
     docs = {name: (root / path).read_text(encoding="utf-8") for name, path in DOCS.items()}
@@ -547,7 +564,7 @@ def lint(root: pathlib.Path) -> list[str]:
     from app_checks_map import covering
     return (check_docrefs(files, docs) + check_harness(files) + check_a11y(files) + check_switches(files)
             + check_waits(files) + check_appmap(app_paths(root), covering) + check_diary(files)
-            + check_layers(files) + check_clock(files) + check_actions(files))
+            + check_layers(files) + check_clock(files) + check_actions(files) + check_folders(files))
 
 
 def self_test() -> int:
@@ -638,7 +655,7 @@ def self_test() -> int:
         ("appmap missing", check_appmap(["App/Clew/A.swift", "App/Clew/B.swift"], lambda p: {"x"} if p.endswith("A.swift") else None), 1),
         ("appmap none is fine", check_appmap(["App/Clew/A.swift"], lambda p: set()), 0),
         ("appmap real map", appmap_sample(), 2),
-        ("layers and clock run in lint()", wiring_sample(), ["imports AppKit", "reads the clock"]),
+        ("layers, clock and folders run in lint()", wiring_sample(), ["imports AppKit", "reads the clock", "shared temporary folder"]),
         ("switches commented out", check_switches({SWITCHES_FILE: '"CLEW_A"\n// "CLEW_B"', "App/Clew/X.swift": 'env["CLEW_B"]'}), 1),
         ("waits frame after sleep", check_waits({"App/Clew/XHarness.swift":
             "try await Task.sleep(for: .milliseconds(120))\nlet f = DebugFrames.frames[\"a\"]\n"}), 1),
@@ -810,6 +827,12 @@ def self_test() -> int:
         ("clock in a string", check_clock({"Sources/ClewDomain/A.swift": 'let s = "Date() and TimeZone.current"'}), 0),
         ("clock after an escaped quote", check_clock({"Sources/ClewDomain/A.swift": 'let s = "say \\"Date()\\" now"'}), 0),
         ("clock in a multiline string", check_clock({"Sources/ClewDomain/A.swift": 'let s = """\nDate()\n"""'}), 0),
+        ("folders shared", check_folders({"Tests/T/A.swift": "let a = 1\nlet d = FileManager.default.temporaryDirectory"}), ["Tests/T/A.swift:2:"]),
+        ("folders by its old name", check_folders({"Tests/T/A.swift": "let d = NSTemporaryDirectory()"}), 1),
+        ("folders another file of that name", check_folders({"Tests/T/OwnFolder.swift": "let d = URL.temporaryDirectory"}), 1),
+        ("folders own", check_folders({"Tests/T/A.swift": "let d = OwnFolder.place()  // not fm.temporaryDirectory",
+                                       "Tests/ClewStoreTests/OwnFolder.swift": "FileManager.default.temporaryDirectory",
+                                       "App/Clew/XHarness.swift": "fm.temporaryDirectory"}), 0),
         ("actions tag", check_actions({".github/workflows/a.yml": "    steps:\n      - uses: actions/checkout@v4\n"}), ["a.yml:2:"]),
         ("actions tag after a name", check_actions({".github/workflows/a.yml": "      - name: x\n        uses: 'a/b@main'"}), ["a.yml:2:"]),
         ("actions short commit", check_actions({".github/workflows/a.yml": "- uses: a/b@11d5960"}), 1),

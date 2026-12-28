@@ -205,7 +205,7 @@ public final class Backups: Sendable {
     private func backUp(_ reader: any DatabaseReader, name: String) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let raw = directory.appendingPathComponent(".\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: raw) }
+        defer { try? Self.removeWhole(raw) }   // SQLite leaves a -shm beside it
         let copy = try DatabaseQueue(path: raw.path)
         try reader.backup(to: copy)   // SQLite online backup: consistent while in use
         // The copy inherits WAL mode from the live database; make it one self-contained

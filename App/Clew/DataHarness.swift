@@ -33,7 +33,11 @@ extension Snapshot {
             }
             let fm = FileManager.default
             let root = fm.temporaryDirectory.appendingPathComponent("clew-data-test-\(UUID().uuidString)")
-            defer { try? fm.removeItem(at: root) }
+            /// (`exit` runs no `defer`: the folder stayed.)
+            func end(_ code: Int32) -> Never {
+                try? fm.removeItem(at: root)
+                exit(code)
+            }
             /// A database at today's schema with these tasks, closed; with a daily backup
             /// if asked.
             func make(_ name: String, _ titles: [String], backup: Bool = false) throws -> URL {
@@ -242,7 +246,7 @@ extension Snapshot {
                     try await renderData(window, "data-trouble")
                     window.orderOut(nil)
                     try await missingData()
-                    exit(0)
+                    end(0)
                 }
                 try await press("troubleRestore:\(backup)")
                 report("Restore asks before replacing anything", frame("troubleReplace:\(backup)") != nil
@@ -623,7 +627,7 @@ extension Snapshot {
                 report("ran without error: \(error)", false)
             }
             print(failures == 0 ? "data check passed" : "data check: \(failures) failed")
-            exit(failures == 0 ? 0 : 1)
+            end(failures == 0 ? 0 : 1)
         }
     }
 
