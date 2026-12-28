@@ -476,13 +476,12 @@ public final class Backups: Sendable {
 
     /// With the data file gone or empty, that empty file holds nothing, nor does an empty log
     /// beside its place, nor the log's index alone. A clean quit leaves the last two; kept,
-    /// they would count as kept data.
+    /// they would count as kept data. Each goes only if its own size is known to be 0.
     private func dropEmptyFiles() {
         let fm = FileManager.default, path = databaseURL.path
         guard Self.isMissingOrEmpty(databaseURL) else { return }
-        try? fm.removeItem(atPath: path)
-        for log in ["-wal", "-journal"] where (try? fm.attributesOfItem(atPath: path + log)[.size] as? Int) == 0 {
-            try? fm.removeItem(atPath: path + log)
+        for suffix in ["", "-wal", "-journal"] where (try? fm.attributesOfItem(atPath: path + suffix)[.size] as? Int) == 0 {
+            try? fm.removeItem(atPath: path + suffix)
         }
         if !fm.fileExists(atPath: path + "-wal") { try? fm.removeItem(atPath: path + "-shm") }
     }
