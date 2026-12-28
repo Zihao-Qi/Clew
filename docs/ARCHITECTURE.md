@@ -1045,7 +1045,8 @@ evidence-integrity rules.
   goes only when the folder reads and nothing is owed, so a later failure of
   another kind can't hide one. Damage found is kept as well, until a sound copy is saved or a
   backup is brought back in the running app (one finished at the next launch waits for the
-  sound copy): the Restore window doesn't promise an undo meanwhile.
+  sound copy): the Restore window doesn't promise an undo meanwhile. With
+  a backup brought back and no new copy yet, Settings says only that a save failed.
 - **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
   without migrating. A database with a migration this build doesn't know
   (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a

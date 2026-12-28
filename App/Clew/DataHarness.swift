@@ -722,6 +722,25 @@ extension Snapshot {
                 try await waitFor { recovering.backupFailure == nil }
                 report("recovered data is backed up at once too", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil
                        && Backups(databaseURL: worse).list().filter { $0.kind == .daily }.count == 2)
+                // And when today has a copy already (after travelling west): a save is still owed,
+                // but the data brought back isn't called damaged.
+                let west = try make("west", ["Water plants"], backup: true), westBackups = Backups(databaseURL: west)
+                if let old = westBackups.list().first, let day = damagedModel.today?.day {
+                    try fm.copyItem(at: old.url, to: westBackups.directory.appendingPathComponent("clew-\(day.description).backup"))
+                }
+                for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: west.path + suffix) }
+                try junk.write(to: west)
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.damaged, Why())), forKey: AppModel.backupKey("backupFailure", for: west))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: west))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupFoundDamage", for: west))
+                let travelled = AppModel(databaseAt: west, notify: false)
+                _ = travelled.troubleBackups().first.map { travelled.recover($0) }
+                await travelled.backupSettled()
+                report("today's copy is there already, and a save is still owed", titles(travelled) == ["Water plants"]
+                       && travelled.backupFailure?.kind == .damaged && westBackups.list().filter { $0.kind == .daily }.count == 2)
+                let owedText = String(localized: "The last backup couldn't be saved.")
+                DebugFrames.frames["backupFailureText:" + owedText] = nil   // an earlier step's
+                try await settingsSays(travelled, owedText)
                 AppModel.backupRetryDelay = 0
                 // Damage in the tasks: Today can't be read, and the menu says why when it opens.
                 let unread = try make("unread", ["Water plants"])

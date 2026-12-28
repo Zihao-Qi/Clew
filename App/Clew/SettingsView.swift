@@ -393,13 +393,15 @@ struct SettingsView: View {
                     // Until a backup succeeds (SPEC 12), here and not only in Restore,
                     // which is disabled while there are no backups.
                     if let failure = model.backupFailure {
+                        // Damage in data that a backup has replaced since: only a save is owed.
+                        let replaced = failure.kind == .damaged && !model.dataDamaged
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                let text = Self.backupFailureText(failure.kind)
+                                let text = Self.backupFailureText(replaced ? .couldNotSave : failure.kind)
                                 Text(text).debugFrame("backupFailureText:\(text)")
                                 if failure.kind != .damaged {
                                     Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
-                                } else if !backupList.isEmpty {
+                                } else if !replaced, !backupList.isEmpty {
                                     Text("Older backups are kept. Restore… can bring one back.")
                                         .font(.caption).foregroundStyle(.secondary)
                                         .debugFrame("backupFailureRestore")
