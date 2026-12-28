@@ -674,7 +674,6 @@ extension Snapshot {
                     report("the Restore window says: \(text)", frame("restoreUndo:" + text) != nil)
                     window.orderOut(nil)
                 }
-                try await restoreSays(damagedModel, String(localized: "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back."))
                 let oddNoticed = AppModel.backupKey("backupFailureNoticedOn", for: odd)
                 AppModel.foldDefaults.set("2000-01-01", forKey: oddNoticed)
                 damagedModel.menuOpened(onList: false)
@@ -695,6 +694,7 @@ extension Snapshot {
                     report("damage is remembered after another failure, and kept for a relaunch",
                            damagedModel.backupFailure?.kind == .couldNotSave && damagedModel.dataDamaged
                            && AppModel.foldDefaults.bool(forKey: AppModel.backupKey("backupFoundDamage", for: odd)))
+                    try await restoreSays(damagedModel, String(localized: "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back."))
                     damagedModel.notice = AppModel.damageNotice
                     let said = await damagedModel.restore(entry)
                     report("Restore works on damaged data: \(said)", said.hasPrefix("Restored the backup from "))
@@ -716,8 +716,9 @@ extension Snapshot {
                 AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupFoundDamage", for: worse))
                 let recovering = AppModel(databaseAt: worse, notify: false)
                 let knewDamage = recovering.dataDamaged
+                recovering.notice = AppModel.damageNotice
                 let failed = recovering.troubleBackups().first.map { recovering.recover($0) }
-                report("damage is known after a relaunch, and not said of recovered data", knewDamage && !recovering.dataDamaged)
+                report("damage is known after a relaunch, and not said of recovered data", knewDamage && !recovering.dataDamaged && recovering.notice == nil)
                 try await waitFor { recovering.backupFailure == nil }
                 report("recovered data is backed up at once too", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil
                        && Backups(databaseURL: worse).list().filter { $0.kind == .daily }.count == 2)

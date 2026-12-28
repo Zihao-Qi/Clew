@@ -86,8 +86,9 @@ final class AppModel {
     private(set) var erasing = ErasingState.done
     /// A failed backup is tried again after a while, not at every refresh.
     @ObservationIgnored private var backupFailedAt: Date?
-    /// A backup found the data damaged, and no sound copy was saved since: another failure
-    /// after it doesn't make the data sound (GPT review). Kept per Mac, as the failure is.
+    /// A backup found the data damaged, and since then no sound copy was saved and no backup
+    /// brought back: another failure after it doesn't make the data sound (GPT review). Kept
+    /// per Mac, as the failure is.
     private(set) var dataDamaged = false
     /// The data file whose backup record is read and kept.
     @ObservationIgnored private var backupRecordURL: URL?
@@ -504,7 +505,8 @@ final class AppModel {
     }
 
     /// Other data now, from a backup: the wait after a failure isn't for it. Settings said
-    /// for ten more minutes that the data is damaged, beside "Restored" (reviews).
+    /// for ten more minutes that the data is damaged, beside "Restored" (reviews). Nor is
+    /// the damage found in the data from before.
     private func backUpWithoutWaiting() {
         backupFailedAt = nil
         Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
@@ -514,6 +516,7 @@ final class AppModel {
     private func setDamaged(_ damaged: Bool) {
         dataDamaged = damaged
         Self.foldDefaults.set(damaged, forKey: key(Self.foundDamageKey))
+        if !damaged, notice == Self.damageNotice { notice = nil }
     }
 
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
@@ -529,7 +532,6 @@ final class AppModel {
         let d = Self.foldDefaults
         if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
         // Sound now, also when old copies then couldn't be removed (GPT review).
-        if saved, notice == Self.damageNotice { notice = nil }
         if saved { setDamaged(false) }
         if failure?.kind == .damaged { setDamaged(true) }
         if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
