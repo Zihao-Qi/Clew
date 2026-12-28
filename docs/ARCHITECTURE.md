@@ -1069,9 +1069,9 @@ evidence-integrity rules.
   (notifications, observation, browser, AI, shortcuts), starting those only once: after
   a failed Restore it attaches the data to the ones running. A Restore whose reopen fails
   shows the same screen.
-- **A missing data file** (2026-12-27). Once a stopped recovery and a staged restore are
-  settled, `SQLiteStore.open` finds no file but backups beside its place (or a Backups
-  folder it can't read): it makes nothing and throws `StoreOpenError.missing`. No backups:
+- **A missing or empty data file** (2026-12-27). Once a stopped recovery and a staged restore
+  are settled, `SQLiteStore.open` finds no file, or one of 0 bytes, but backups beside its place
+  (or a Backups folder it can't read): it makes nothing and throws `StoreOpenError.missing`. No backups:
   a first launch. The menu shows the other face of `DataTroubleView`: Restore is
   `Backups.recover`, whose folder under `Unopened` goes again if there was nothing to keep
   (Trash says that Clew keeps files while one is there). Start fresh is
@@ -1079,7 +1079,8 @@ evidence-integrity rules.
   SQLite removes one beside a new file; if the file is back by then, it opens as it is.
   `AppModel.menuOpened` looks for the file at every opening, so there is no Try again, and
   so does Restore: a file that is back opens, and is never replaced unasked. An
-  empty file (0 bytes) is still taken for a new one.
+  empty file is removed by Restore and Start fresh, never kept. Clew has to find it before
+  SQLite does, which would take it for a new database and remove the log beside it.
 - **Restore is staged, never live.** Swapping the file under an open `DatabasePool`
   (with its `-wal`/`-shm` files) risks corruption. So Restore unpacks the chosen backup
   and verifies it (`PRAGMA integrity_check` and Clew's tables), pauses imports (waiting

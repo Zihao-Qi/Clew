@@ -126,7 +126,7 @@ extension Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(400))
                 }
-                // 13. The data file is missing, though there are backups (called at the end;
+                // 13. The data file is missing or empty, though there are backups (called at the end;
                 // here, as it uses `press`).
                 @MainActor func missingData() async throws {
                     /// Data with an older and a newer backup, whose file is then moved away.
@@ -163,7 +163,8 @@ extension Snapshot {
                     var window = menu(model)
                     try await waitFor { frame("missingRestore") != nil }
                     report("the menu offers the newest backup, and Start fresh", offers("2026-12-09")
-                           && frame("missingRestore") != nil && frame("missingFresh") != nil && frame("missingMenu") != nil)
+                           && frame("missingRestore") != nil && frame("missingFresh") != nil && frame("missingMenu") != nil
+                           && frame("missingExplanation:The file is missing. Choose a backup to restore.") != nil)
                     let rendering = ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil
                     if rendering { try await renderData(window, "data-missing") }
                     try await press("missingFresh", in: window)
@@ -227,6 +228,28 @@ extension Snapshot {
                     try await waitFor { returning.dataTrouble == nil }
                     report("a file that is back opens instead of the backup",
                            titles(returning) == ["Call mum", "Read", "Water plants"] && returning.unopenedFiles == nil)
+                    try await put(away: window)
+
+                    // The file is there with nothing in it: the same screen, which says so. It isn't
+                    // taken for one put back, by an opening of the menu or by Restore.
+                    let hollow = try gone("empty")
+                    try Data().write(to: hollow)
+                    func isHollow() -> Bool { (try? Data(contentsOf: hollow))?.isEmpty == true }
+                    let emptied = AppModel(databaseAt: hollow, notify: false)
+                    window = menu(emptied)
+                    try await waitFor { frame("missingRestore") != nil }
+                    report("an empty data file says so and offers the backups", emptied.dataTrouble?.reason == .missing
+                           && offers("2026-12-09") && isHollow()
+                           && frame("missingExplanation:The file is empty. Choose a backup to restore.") != nil)
+                    let kept = Backups(databaseURL: hollow).directory.path
+                    try fm.moveItem(atPath: kept, toPath: kept + ".away")
+                    reopen(window)
+                    report("still empty, the menu still says so", emptied.dataTrouble?.reason == .missing && isHollow())
+                    try fm.moveItem(atPath: kept + ".away", toPath: kept)
+                    try await press("missingRestore", in: window)
+                    try await waitFor { emptied.dataTrouble == nil }
+                    report("Restore brings back the backup for an empty file",
+                           emptied.dataTrouble == nil && titles(emptied) == ["Call mum", "Water plants"])
                     try await put(away: window)
 
                     let empty = try gone("missing-fresh")

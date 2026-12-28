@@ -587,12 +587,12 @@ final class AppModel {
         reopen?(true)
     }
 
-    /// The data file was missing. Put back by now, it is opened: looked for at each opening
+    /// The data file was missing or empty. Put back by now, it is opened: looked for at each opening
     /// of the menu, so that screen needs no Try again (SPEC 12).
     @discardableResult
     private func lookForMissingData() -> Bool {
         guard let trouble = dataTrouble, trouble.reason == .missing, let url = trouble.databaseURL,
-              FileManager.default.fileExists(atPath: url.path) else { return false }
+              !Backups.isMissingOrEmpty(url) else { return false }
         tryAgain()
         return true
     }
@@ -2488,7 +2488,7 @@ struct DataTrouble: Equatable {
         case updateCopyFailed(String)
         /// The file couldn't be opened or read.
         case cannotOpen(String)
-        /// The file is gone, though Clew has been used here (its backups are there).
+        /// The file is gone or empty, though Clew has been used here (its backups are there).
         case missing
     }
     let reason: Reason

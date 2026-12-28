@@ -15,8 +15,8 @@ public enum StoreOpenError: Error, Equatable {
     case newerVersion
     /// The copy before an update couldn't be made, so the data wasn't changed.
     case updateCopyFailed(String)
-    /// There is no data file, but Clew has been used here: its backups are there. Nothing
-    /// was made in its place (SPEC 12).
+    /// There is no data file, or an empty one, but Clew has been used here: its backups
+    /// are there. Nothing was made in its place (SPEC 12).
     case missing
 }
 
@@ -31,7 +31,8 @@ public final class SQLiteStore: ClewStore {
     /// A database written by a newer Clew is refused before anything touches it
     /// (`StoreOpenError.newerVersion`). Pass nil only where the data is known to be a
     /// copy already (just restored from a backup).
-    /// With no file but backups beside its place, nothing is made (`StoreOpenError.missing`).
+    /// With no file, or an empty one, but backups beside its place, nothing is made
+    /// (`StoreOpenError.missing`).
     public static func open(at url: URL, copyBeforeUpdate day: LocalDay?) throws -> SQLiteStore {
         try open(at: url, copyBeforeUpdate: day, migrator: Schema.migrator)
     }
@@ -55,7 +56,7 @@ public final class SQLiteStore: ClewStore {
             // current data stays, or is back in its place if a quit had stopped the swap.
         }
         // A Backups folder that can't be read isn't taken for none.
-        if !fresh, !FileManager.default.fileExists(atPath: url.path),
+        if !fresh, Backups.isMissingOrEmpty(url),
            (try? Backups(databaseURL: url).listing().isEmpty) != true {
             throw StoreOpenError.missing
         }

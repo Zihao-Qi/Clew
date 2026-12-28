@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The menu when the data can't be opened (SPEC 12): what failed, in plain words, and
 /// the backups to bring one back. A recovery keeps the files that wouldn't open.
-/// A missing data file has a screen of its own: one choice and one main button.
+/// A missing or empty data file has a screen of its own: one choice and one main button.
 struct DataTroubleView: View {
     @Bindable var model: AppModel
     let trouble: DataTrouble
@@ -23,7 +23,7 @@ struct DataTroubleView: View {
         .onChange(of: trouble) { _, _ in reload() }
     }
 
-    // MARK: The file is missing
+    // MARK: The file is missing or empty
 
     /// Restore doesn't ask first: there is no data to replace.
     private var missing: some View {
@@ -53,7 +53,7 @@ struct DataTroubleView: View {
         Text(explanation)
             .font(.callout).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            .debugFrame("troubleExplanation")
+            .debugFrame("missingExplanation:" + explanation)
             .padding(.top, 5)
         if !backups.isEmpty {
             backupPicker
@@ -100,7 +100,7 @@ struct DataTroubleView: View {
 
     private var missingMenu: some View {
         Menu {
-            // The file isn't there: its folder, with the backups marked.
+            // No file worth showing: its folder, with the backups marked.
             Button("Show in Finder") {
                 if let url = trouble.databaseURL {
                     NSWorkspace.shared.activateFileViewerSelecting([Backups(databaseURL: url).directory])
@@ -217,8 +217,13 @@ struct DataTroubleView: View {
             String(localized: "The data file couldn't be opened: \(detail)")
         case .missing:
             // None are listed only if the Backups folder can't be read: with none, Clew starts.
-            backups.isEmpty ? String(localized: "The file is missing, and Clew can't read its backups.")
-                : String(localized: "The file is missing. Choose a backup to restore.")
+            if trouble.databaseURL.map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
+                backups.isEmpty ? String(localized: "The file is empty, and Clew can't read its backups.")
+                    : String(localized: "The file is empty. Choose a backup to restore.")
+            } else {
+                backups.isEmpty ? String(localized: "The file is missing, and Clew can't read its backups.")
+                    : String(localized: "The file is missing. Choose a backup to restore.")
+            }
         }
     }
 

@@ -390,7 +390,7 @@ public final class Backups: Sendable {
             try Self.putBackSetAside(databaseURL: databaseURL)
             try fm.removeItem(at: pendingRestoreURL)
         }
-        dropEmptySideFiles()
+        dropEmptyFiles()
         let folder = unopenedFolder(today)
         do {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -451,12 +451,19 @@ public final class Backups: Sendable {
         if (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? fm.removeItem(at: folder) }
     }
 
+    /// No data file, or one of 0 bytes, as a disk that filled up or a power cut can leave.
+    /// SQLite takes an empty file for a new database, and removes the log beside it.
+    public static func isMissingOrEmpty(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        return !fm.fileExists(atPath: url.path) || (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) == 0
+    }
+
     /// Start fresh: the log of the missing file may be all that is left of the last changes,
     /// and SQLite removes one beside a new file. It is kept, as a recovery would.
     func keepWhatIsLeft(today: LocalDay) throws {
         let fm = FileManager.default
-        guard !fm.fileExists(atPath: databaseURL.path) else { return }
-        dropEmptySideFiles()
+        guard Self.isMissingOrEmpty(databaseURL) else { return }
+        dropEmptyFiles()
         let left = Self.sideFiles.dropFirst().filter { fm.fileExists(atPath: databaseURL.path + $0) }
         guard !left.isEmpty else { return }
         let folder = unopenedFolder(today)
@@ -467,13 +474,14 @@ public final class Backups: Sendable {
         }
     }
 
-    /// With the data file gone, an empty log beside its place holds nothing, nor does the
-    /// log's index alone. A clean quit leaves them; kept, they would count as kept data.
-    private func dropEmptySideFiles() {
+    /// With the data file gone or empty, that empty file holds nothing, nor does an empty log
+    /// beside its place, nor the log's index alone. A clean quit leaves the last two; kept,
+    /// they would count as kept data. Each goes only if its own size is known to be 0.
+    private func dropEmptyFiles() {
         let fm = FileManager.default, path = databaseURL.path
-        guard !fm.fileExists(atPath: path) else { return }
-        for log in ["-wal", "-journal"] where (try? fm.attributesOfItem(atPath: path + log)[.size] as? Int) == 0 {
-            try? fm.removeItem(atPath: path + log)
+        guard Self.isMissingOrEmpty(databaseURL) else { return }
+        for suffix in ["", "-wal", "-journal"] where (try? fm.attributesOfItem(atPath: path + suffix)[.size] as? Int) == 0 {
+            try? fm.removeItem(atPath: path + suffix)
         }
         if !fm.fileExists(atPath: path + "-wal") { try? fm.removeItem(atPath: path + "-shm") }
     }
