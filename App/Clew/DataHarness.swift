@@ -664,6 +664,17 @@ extension Snapshot {
                        && oddBackups.list().map(\.day) == [LocalDay(string: "2026-12-01")])
                 report("the menu says the data is damaged", damagedModel.notice == String(localized: "Clew's data is damaged. Settings › Data says more."))
                 try await settingsSays(damagedModel, String(localized: "Clew's data is damaged, so it wasn't backed up."), offersRestore: true)
+                /// What the Restore window says about undoing.
+                @MainActor func restoreSays(_ model: AppModel, _ text: String) async throws {
+                    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 380, height: 420),
+                                          styleMask: [.titled], backing: .buffered, defer: false)
+                    window.contentView = NSHostingView(rootView: RestoreSheet(model: model, entries: model.backupList(), restore: { _ in }, cancel: {}))
+                    window.orderFront(nil)
+                    try await waitFor { frame("restoreUndo:" + text) != nil }
+                    report("the Restore window says: \(text)", frame("restoreUndo:" + text) != nil)
+                    window.orderOut(nil)
+                }
+                try await restoreSays(damagedModel, String(localized: "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back."))
                 let oddNoticed = AppModel.backupKey("backupFailureNoticedOn", for: odd)
                 AppModel.foldDefaults.set("2000-01-01", forKey: oddNoticed)
                 damagedModel.menuOpened(onList: false)
@@ -685,6 +696,7 @@ extension Snapshot {
                     report("and the next backup clears the warning, in the menu too",
                            damagedModel.backupFailure == nil && damagedModel.notice == nil && titles(damagedModel) == ["Water plants"]
                            && oddBackups.list().filter { $0.kind == .daily }.count == 2)
+                    try await restoreSays(damagedModel, String(localized: "Your current data is saved as a backup first, so a restore can be undone."))
                 } else {
                     report("the backup from before the damage is listed", false)
                 }

@@ -110,6 +110,8 @@ M = [
     ("Data damage notice kept after a sound copy", A + "AppModel.swift", "        if saved, notice == Self.damageNotice { notice = nil }\n", "", DATA),
     ("Data restored data waits for its backup", A + "AppModel.swift", "            if restored { backUpWithoutWaiting() }\n", "", DATA),
     ("Data recovered data waits for its backup", A + "AppModel.swift", "        backUpWithoutWaiting()\n        tryAgain()\n", "        tryAgain()\n", DATA),
+    ("Data damage: Restore still promises an undo", A + "SettingsView.swift", "        model.backupFailure?.kind == .damaged\n            ?", "        false\n            ?", DATA),
+    ("Data restore never promises an undo", A + "SettingsView.swift", "        model.backupFailure?.kind == .damaged\n            ?", "        true\n            ?", DATA),
     ("Data damage doesn't offer Restore", A + "SettingsView.swift", "} else if !backupList.isEmpty {", "} else if false {", DATA),
     ("Data retry wait not started over", A + "AppModel.swift", "            backupFailedAt = Date()\n", "            backupFailedAt = backupFailedAt ?? Date()\n", DATA),
     ("Data warning shown counts for the day told", A + "AppModel.swift", "        if tellsOfABackup, let clew {", "        if false, tellsOfABackup, let clew {", DATA),

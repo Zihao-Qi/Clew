@@ -131,7 +131,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     manual order isn't enough.
 12. **Backups.** A compressed copy every day on this Mac (the last 14 days, plus 8
     weeks before that). Settings › Restore… brings one back; the current data is
-    saved first, so a restore can be undone. That clears old saved copies, never the one
+    saved first, so a restore can be undone, unless that data is damaged: Restore refuses
+    a damaged copy, and says so before (*added* 2026-12-28). That clears old saved copies, never the one
     being restored (*added* 2026-12-26). If it can't be done, Settings says so, the
     data stays as it was, and it isn't done later by itself (*changed* 2026-12-27),
     unless the data couldn't be opened meanwhile. One that a quit stops halfway is

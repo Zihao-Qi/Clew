@@ -773,6 +773,7 @@
     "YouTube import needs an update" : {},
     "YouTube import needs an update. Nothing was removed." : {},
     "Your current data is saved as a backup first, so a restore can be undone." : {},
+    "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back." : {},
     "Your data was saved by a newer version of Clew, so this one can't read it. Update Clew to open it. Nothing was changed." : {},
     "Your first tick starts the line." : {},
     "all %lld done" : {},

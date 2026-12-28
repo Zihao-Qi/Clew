@@ -58,7 +58,8 @@ public final class Backups: Sendable {
         public let kind: Kind
         public let bytes: Int
         public var id: URL { url }
-        /// Made automatically just before a restore, so the restore can be undone.
+        /// Made automatically just before a restore, so the restore can be undone (a copy of
+        /// damaged data is refused, as any damaged backup).
         public var isSafetyCopy: Bool { kind == .beforeRestore }
     }
 
