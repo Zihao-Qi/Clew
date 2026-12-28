@@ -1030,14 +1030,23 @@ evidence-integrity rules.
   copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a
   single-file journal and LZFSE-compressed (about 4× smaller), in `Backups/` beside the
   database.
-  A failed daily backup throws `BackupFailure` (could not save, could not prune, folder
-  unreadable); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data),
-  shows it in Settings › Data until a backup succeeds, says so in the menu once a day,
-  and tries again after 10 minutes (the time is kept, so a relaunch waits too), not at
-  every refresh. What is still owed is kept per Mac too: a save (until a new copy is
-  made) and a prune (until pruning works; retried once today's copy exists). The
-  warning goes only when the folder reads and nothing is owed, so a later failure of
-  another kind can't hide one.
+  Only the daily copy must pass Restore's check (`integrity_check` and Clew's tables)
+  before it is compressed and saved (2026-12-28): damaged data often still opens, and its
+  backups would push the sound ones out. If it fails nothing is saved, so nothing is pruned.
+  Safety and update copies aren't checked, or Restore would stop just when it is needed.
+  A failed daily backup throws `BackupFailure` (could not save, damaged, could not prune,
+  folder unreadable; damaged is that check's answer or SQLite's CORRUPT or NOTADB, never a
+  full disk); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data), shows it
+  in Settings › Data until a backup succeeds, says so in the menu once a day, and tries again
+  at the first refresh after 10 minutes (the time is kept, so a relaunch waits too), not at
+  every one. After a restore or a recovery in the running app it tries at once: that is other
+  data. What is still owed is kept per Mac too: a save (until a new copy is made; also after
+  damage) and a prune (until pruning works; retried once today's copy exists). The warning
+  goes only when the folder reads and nothing is owed, so a later failure of
+  another kind can't hide one. Damage found is kept as well, until a sound copy is saved or a
+  backup is brought back in the running app (one finished at the next launch waits for the
+  sound copy): the Restore window doesn't promise an undo meanwhile. With
+  a backup brought back and no new copy yet, Settings says only that a save failed.
 - **Update copies (SPEC 12).** `SQLiteStore.open(at:copyBeforeUpdate:)` opens the pool
   without migrating. A database with a migration this build doesn't know
   (`hasBeenSuperseded`) is refused (`StoreOpenError.newerVersion`), checked on a

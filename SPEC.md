@@ -131,7 +131,8 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     manual order isn't enough.
 12. **Backups.** A compressed copy every day on this Mac (the last 14 days, plus 8
     weeks before that). Settings › Restore… brings one back; the current data is
-    saved first, so a restore can be undone. That clears old saved copies, never the one
+    saved first, so a restore can be undone, unless that data is damaged: Restore refuses
+    a damaged copy, and says so before (*added* 2026-12-28). A restore clears old saved copies, never the one
     being restored (*added* 2026-12-26). If it can't be done, Settings says so, the
     data stays as it was, and it isn't done later by itself (*changed* 2026-12-27),
     unless the data couldn't be opened meanwhile. One that a quit stops halfway is
@@ -145,8 +146,10 @@ done means a good day. Visible progress ("10 of 30") makes finishing satisfying.
     another, with one Restore button that doesn't ask (there is nothing to replace), or
     "Start fresh instead", which asks once; the backups stay, for as long as always. A file put back by hand
     opens the next time the menu does. With no backups it is a first launch. Settings
-    shows a failed backup until one succeeds, and the menu says so once a day. (Restore,
-    never downgrade.)
+    shows a failed backup until one succeeds, and the menu says so once a day. The daily
+    copy is checked as Restore checks a backup (*added* 2026-12-28): if the data is damaged,
+    that copy isn't saved, no older backup is removed, and both say that the data is
+    damaged. Restore still works then. (Restore, never downgrade.)
 
 ## Design rules (from ADHD/CBT practice)
 

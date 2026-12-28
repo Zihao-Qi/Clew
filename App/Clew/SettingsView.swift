@@ -393,11 +393,19 @@ struct SettingsView: View {
                     // Until a backup succeeds (SPEC 12), here and not only in Restore,
                     // which is disabled while there are no backups.
                     if let failure = model.backupFailure {
+                        // Damage in data that a backup has replaced since: only a save is owed.
+                        let replaced = failure.kind == .damaged && !model.dataDamaged
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
-                                let text = Self.backupFailureText(failure.kind)
+                                let text = Self.backupFailureText(replaced ? .couldNotSave : failure.kind)
                                 Text(text).debugFrame("backupFailureText:\(text)")
-                                Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
+                                if failure.kind != .damaged {
+                                    Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
+                                } else if !replaced, !backupList.isEmpty {
+                                    Text("Older backups are kept. Restore… can bring one back.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                        .debugFrame("backupFailureRestore")
+                                }
                             }
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -450,7 +458,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $showingRestore) {
-            RestoreSheet(entries: backupList) { entry in
+            RestoreSheet(model: model, entries: backupList) { entry in
                 showingRestore = false
                 Task {
                     restoreMessage = await model.restore(entry)
@@ -580,6 +588,7 @@ extension SettingsView {
     static func backupFailureText(_ kind: BackupFailure.Kind) -> String {
         switch kind {
         case .couldNotSave: String(localized: "The last backup couldn't be saved.")
+        case .damaged: String(localized: "Clew's data is damaged, so it wasn't backed up.")
         case .couldNotPrune: String(localized: "Today's backup was saved, but old backups couldn't be removed.")
         case .folderUnreadable: String(localized: "The Backups folder couldn't be read.")
         }
@@ -587,17 +596,24 @@ extension SettingsView {
 }
 
 /// Pick a backup to restore; each asks once before replacing today's data.
-private struct RestoreSheet: View {
+struct RestoreSheet: View {
+    let model: AppModel
     let entries: [Backups.Entry]
     let restore: (Backups.Entry) -> Void
     let cancel: () -> Void
     @State private var confirming: Backups.Entry?
 
+    /// The copy made first of damaged data is refused as a backup later (SPEC 12).
+    private var undoText: String {
+        model.dataDamaged
+            ? String(localized: "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back.")
+            : String(localized: "Your current data is saved as a backup first, so a restore can be undone.")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Restore a backup").font(.headline).accessibilityAddTraits(.isHeader)
-            Text("Your current data is saved as a backup first, so a restore can be undone.")
-                .font(.callout).foregroundStyle(.secondary)
+            Text(undoText).font(.callout).foregroundStyle(.secondary).debugFrame("restoreUndo:\(undoText)")
             List(entries) { entry in
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {

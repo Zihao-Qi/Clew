@@ -86,6 +86,10 @@ final class AppModel {
     private(set) var erasing = ErasingState.done
     /// A failed backup is tried again after a while, not at every refresh.
     @ObservationIgnored private var backupFailedAt: Date?
+    /// A backup found the data damaged, and since then no sound copy was saved and no backup
+    /// brought back: another failure after it doesn't make the data sound (GPT review). Kept
+    /// per Mac, as the failure is.
+    private(set) var dataDamaged = false
     /// The data file whose backup record is read and kept.
     @ObservationIgnored private var backupRecordURL: URL?
     /// How the data is opened again: Try again, after a recovery, and (true) Start fresh.
@@ -286,6 +290,7 @@ final class AppModel {
         backupRecordURL = url
         backupFailure = loadBackupFailure()
         backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date
+        dataDamaged = Self.foldDefaults.bool(forKey: key(Self.foundDamageKey))
         do {
             let store = fresh ? try SQLiteStore.openFresh(at: url, today: Self.calendarDay())
                 : try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
@@ -450,7 +455,8 @@ final class AppModel {
             readFeeling(clew, list: list)
             timings.mark("feeling")
         } catch {
-            notice = String(localized: "Couldn't load today's list.")
+            // Damaged data often can't be read either; that line then says more (reviews).
+            if notice != Self.damageNotice { notice = String(localized: "Couldn't load today's list.") }
             timings.mark("failed")   // the step that threw, not the next one (review)
         }
         scheduleRollover()
@@ -498,6 +504,21 @@ final class AppModel {
         }
     }
 
+    /// Other data now, from a backup: the wait after a failure isn't for it. Settings said
+    /// for ten more minutes that the data is damaged, beside "Restored" (reviews). Nor is
+    /// the damage found in the data from before.
+    private func backUpWithoutWaiting() {
+        backupFailedAt = nil
+        Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
+        setDamaged(false)
+    }
+
+    private func setDamaged(_ damaged: Bool) {
+        dataDamaged = damaged
+        Self.foldDefaults.set(damaged, forKey: key(Self.foundDamageKey))
+        if !damaged, notice == Self.damageNotice { notice = nil }
+    }
+
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
     /// says so once a day (SPEC 12). Kept on this Mac, outside the data.
     /// What is still owed is kept per Mac: a save (a copy failed to save) until a new
@@ -510,8 +531,11 @@ final class AppModel {
         guard failure != nil || backupFailure != nil else { return }
         let d = Self.foldDefaults
         if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
+        // Sound now, also when old copies then couldn't be removed (GPT review).
+        if saved { setDamaged(false) }
+        if failure?.kind == .damaged { setDamaged(true) }
         if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
-        if failure?.kind == .couldNotSave { d.set(true, forKey: key(Self.savePendingKey)) }
+        if failure?.kind == .couldNotSave || failure?.kind == .damaged { d.set(true, forKey: key(Self.savePendingKey)) }
         if failure?.kind == .couldNotPrune { d.set(true, forKey: key(Self.prunePendingKey)) }
         let fixed = failure == nil && !d.bool(forKey: key(Self.savePendingKey)) && !d.bool(forKey: key(Self.prunePendingKey))
         if let failure {
@@ -524,7 +548,7 @@ final class AppModel {
             let toldOn = clew?.currentDay() ?? today
             if Self.foldDefaults.string(forKey: key(Self.backupNoticeKey)).flatMap(LocalDay.init(string:)).map({ toldOn > $0 }) ?? true {
                 Self.foldDefaults.set(toldOn.description, forKey: key(Self.backupNoticeKey))
-                notice = Self.backupNotice
+                notice = failure.kind == .damaged ? Self.damageNotice : Self.backupNotice
             }
         } else if fixed {
             backupFailedAt = nil
@@ -541,7 +565,10 @@ final class AppModel {
     private static let backupFailedAtKey = "backupFailedAt"
     private static let prunePendingKey = "backupPrunePending"
     private static let savePendingKey = "backupSavePending"
+    private static let foundDamageKey = "backupFoundDamage"
     static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
+    static var damageNotice: String { String(localized: "Clew's data is damaged. Settings › Data says more.") }
+    private var tellsOfABackup: Bool { notice == Self.backupNotice || notice == Self.damageNotice }
     /// Backup records are kept per data file (the app has one; the data check opens
     /// several at once, and their records must not mix).
     static func backupKey(_ name: String, for url: URL) -> String { "\(name):\(url.path)" }
@@ -571,6 +598,7 @@ final class AppModel {
         } catch {
             return String(localized: "Restore failed, so nothing was changed: \(error.localizedDescription)")
         }
+        backUpWithoutWaiting()
         tryAgain()
         return nil
     }
@@ -655,6 +683,7 @@ final class AppModel {
             // A backup from before Notes: the note shortcut's first choice, saved (SPEC "Notes").
             try? fresh.settleWriteNoteShortcut()
             eraseTriedOn = nil
+            if restored { backUpWithoutWaiting() }
             refresh()
             if let reason { return String(localized: "Restore failed. Your data is as it was. \(reason)") }
             guard restored else { return String(localized: "Restore failed. Your data is as it was. Try again.") }
@@ -792,7 +821,7 @@ final class AppModel {
         // A backup warning shown counts for the day it is shown (it may have been told
         // before a rollover), so it isn't told again that day (GPT review). One told while
         // the menu is open is stored for that day when told.
-        if notice == Self.backupNotice, let clew {
+        if tellsOfABackup, let clew {
             Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
         }
         guard onList, let clew else { return }
