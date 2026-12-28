@@ -17,9 +17,10 @@ public struct WallClock: Hashable, Sendable, Codable {
     /// a day per choice; its text (a title, a count) is not part of it.
     public let choice: String
 
-    init(_ instant: Date, in zone: TimeZone, choice: String) {
-        let c = Self.calendar(zone).dateComponents([.year, .month, .day, .hour, .minute], from: instant)
-        year = c.year!; month = c.month!; day = c.day!; hour = c.hour!; minute = c.minute!
+    /// The time as chosen, even where a clock change skips it: 2:30 fires at 3:30 there,
+    /// and at 2:30 after travel to a zone that has one.
+    init(_ time: TimeOfDay, on date: LocalDay, choice: String) {
+        year = date.year; month = date.month; day = date.day; hour = time.hour; minute = time.minute
         self.choice = choice
     }
 
@@ -80,6 +81,10 @@ public struct WallClockMemory: Hashable, Sendable, Codable {
     private(set) var entries: [String: Entry] = [:]
 
     public init() {}
+
+    /// Notifications are off: what is waiting may never show, so its time passing says
+    /// nothing. Better told twice than never.
+    public mutating func notificationsAreOff() { entries = entries.filter(\.value.shown) }
 
     /// Marks what was shown since last time. `pending` and `inCenter` are the ids still
     /// waiting and those still listed in Notification Center. One missing before its

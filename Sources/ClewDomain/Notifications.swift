@@ -68,12 +68,17 @@ public struct SummarySettings: Hashable, Sendable, Codable {
 }
 
 extension LocalDay {
-    /// The instant `time` happens during this day, in `zone`. A time earlier than the
+    /// The calendar date `time` falls on during this day. A time earlier than the
     /// rollover hour belongs to the end of the day, so it falls on the next calendar
     /// date: a 01:00 reminder on Monday's item fires at Tuesday 01:00 (ARCHITECTURE
     /// §4.3).
+    public func calendarDate(at time: TimeOfDay, rolloverHour: Int) -> LocalDay {
+        time.hour < rolloverHour ? adding(days: 1) : self
+    }
+
+    /// The instant `time` happens during this day, in `zone`.
     public func instant(at time: TimeOfDay, in zone: TimeZone, rolloverHour: Int) -> Date {
-        let date = time.hour < rolloverHour ? adding(days: 1) : self
+        let date = calendarDate(at: time, rolloverHour: rolloverHour)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let components = DateComponents(year: date.year, month: date.month, day: date.day,

@@ -497,20 +497,25 @@ replacing one is idempotent.
   (Buddhist, Japanese) both name the Gregorian one: the system would read the year in the
   Mac's own and never fire. The fingerprint is the timing, its components, the text and the
   buttons, so travel alone replaces no reminder or summary (a block's text has its end's
-  local time).
+  local time). A time a clock change skips (2:30) is kept as chosen; the system fires it
+  an hour later there.
 - **Shown once a day** (`WallClockMemory`, per device in the preferences, not in the
   data). After a flight west a wall-clock time is ahead again, so Clew remembers what it
   set. The system reports no delivery to an app that isn't running, so one is worked
   out: Clew set it, didn't take it back, its time came (in the zone it was planned in or
   the current one) or Notification Center lists it, and it is no longer pending. It is
   not set again unless its time or its Today / Every day choice changed. One missing
-  before its time was lost: it is forgotten, and set again. Entries go after three days.
+  before its time was lost: it is forgotten, and set again. So is one not
+  known to be shown when Clew finds notifications off. Off and on again with no look in
+  between can't be told from a showing: one whose time passed then counts as shown.
+  Entries go after three days. The 64 below are counted after this, so one already shown
+  never takes the place of one to come.
 - **Summary text is fixed when a request is scheduled**, so future evening summaries
   are pre-scheduled with a **curated zero-tick line**. On a day's first tick, that
   day's request is replaced with "k/N done", and replaced again on each later
   change. A static "0/6 done" can therefore never fire. The morning "N today" is
   replaced whenever that day's list changes.
-- Notification actions (Open / Done / Later) dispatch the same commands as the UI,
+- Notification actions (Open / Done) dispatch the same commands as the UI,
   with `source = notification`.
 - **Split (v1b):** `NotificationPlanner` (Core, pure, Linux-tested) plans the window
   and diffs id → fingerprint maps; the app adapter only renders localized text,

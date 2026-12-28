@@ -275,8 +275,8 @@ stopped daily use, not adding features.
       Clew day is still yesterday, so "Today 9:00" set then is refused as passed (the
       rollover rule; not a bug). Changing the time or the choice later the same day
       sets it again for today.
-    - Either way it fires at most once a day (unless its time or choice is changed
-      that day; also when a flight west brings its time round again, 2026-12-21), and never for an item done today, a reached goal, or a habit not due
+    - Either way it fires at most once a day, even when a flight west brings its time
+      round again (2026-12-21), unless its time or choice is changed that day; and never for an item done today, a reached goal, or a habit not due
       that day. Details show "Reminder 18:00" or "Reminder 18:00 today"; a spent
       one-day reminder shows nothing.
   - **Existing data just moves**, nothing is asked: on the first launch of this

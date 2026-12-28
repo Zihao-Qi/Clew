@@ -13,9 +13,10 @@ private final class FakeCenter: NotificationCenterPort {
     /// What the listed ones were made of, for those that need it.
     var shown: [String: UNNotificationRequest] = [:]
     var refuses = false
+    var allowed = true
 
     func start(delegate: any UNUserNotificationCenterDelegate, categories: Set<UNNotificationCategory>) {}
-    func status() async -> UNAuthorizationStatus { .authorized }
+    func status() async -> UNAuthorizationStatus { allowed ? .authorized : .denied }
     func requestAuthorization() async -> Bool { true }
     func pending() async -> [String: String] { waiting.mapValues { $0.content.userInfo["fp"] as? String ?? "" } }
     func deliveredIds() async -> [String] { listed }
@@ -166,13 +167,19 @@ extension Snapshot {
                 try await look()
                 report("a changed time sets it again", center.waiting[ids[0]] != nil && center.waiting[ids[1]] == nil)
 
+                /// 8:00 at home with nothing set and nothing remembered, 9:00 chosen.
+                @MainActor func startOver() throws {
+                    center.waiting = [:]
+                    center.listed = []
+                    AppModel.foldDefaults.removePersistentDomain(forName: suite)
+                    mac.zone = ny
+                    mac.date = morning
+                    try day.setReminder(itemId: item, time: nine)
+                }
+
                 // 6. One the system refused was never set, so its time passing is not a showing.
-                center.waiting = [:]
-                AppModel.foldDefaults.removePersistentDomain(forName: suite)
+                try startOver()
                 center.refuses = true
-                mac.zone = ny
-                mac.date = morning
-                try day.setReminder(itemId: item, time: nine)
                 try await look()
                 center.refuses = false
                 mac.date = morning + hour + 60
@@ -182,10 +189,7 @@ extension Snapshot {
 
                 // 7. Taken back before its time (ticked), then wanted again after it passed
                 // at home: not shown yet, so it is set.
-                center.waiting = [:]
-                AppModel.foldDefaults.removePersistentDomain(forName: suite)
-                mac.zone = ny
-                mac.date = morning
+                try startOver()
                 try await look()
                 try day.checkIn(itemId: item)
                 try await look()
@@ -196,7 +200,71 @@ extension Snapshot {
                 try await look()
                 report("one taken back by a tick is set again after Undo", gone && center.waiting[ids[0]] != nil)
 
-                // 8. Delete for good: alerts on screen that name the task go, others stay.
+                // 8. Notifications off while 9:00 passes at home, on again an hour west.
+                try startOver()
+                try await look()
+                center.allowed = false
+                center.waiting = [:]
+                mac.date = morning + hour + 60
+                try await look()
+                center.allowed = true
+                mac.zone = chicago
+                try await look()
+                report("one that passed while notifications were off is set", center.waiting[ids[0]] != nil)
+
+                // 9. Set at home, waiting in Chicago, then lost there before its 9:00.
+                try startOver()
+                try await look()
+                mac.date = morning + hour / 2
+                mac.zone = chicago
+                try await look()
+                mac.date = morning + hour + 60
+                center.waiting = [:]
+                try await look()
+                report("one lost before its time where the Mac is now is set again", center.waiting[ids[0]] != nil)
+
+                // 10. Listed in Notification Center: shown, though by the clock not due yet.
+                center.waiting = [:]
+                center.listed = [ids[0]]
+                try await look()
+                report("one Notification Center lists was shown", center.waiting[ids[0]] == nil && center.waiting[ids[1]] != nil)
+
+                // 11. A block made longer: its text says until when.
+                try startOver()
+                func block(until: Date) -> [PlannedNotification] {
+                    [PlannedNotification(id: "clew.block.x", fireAt: morning + hour,
+                                         content: .blockStarts(itemId: item, title: "x", until: until), timing: .moment)]
+                }
+                let adapter = NotificationsAdapter(center: center, now: { mac.date }, zone: { mac.zone }) { _ in }
+                await adapter.applyNow(block(until: morning + 2 * hour))
+                let short = center.waiting["clew.block.x"]?.content.body
+                await adapter.applyNow(block(until: morning + 3 * hour))
+                let long = center.waiting["clew.block.x"]?.content.body
+                report("a block made longer says so", short != nil && long != nil && long != short)
+
+                // 12. Room for 64: one already shown doesn't take the last one's place.
+                try startOver()
+                let many = Clew(store: try SQLiteStore.inMemory(), clock: mac, zones: mac)
+                try many.closeCalendarPrompt()
+                for i in 0..<12 {
+                    let habit = try many.addItem(NewItem(title: "Habit \(i)", shape: .habit(.daily))).id
+                    try many.setReminder(itemId: habit, time: TimeOfDay(hour: i < 2 ? 9 : 10, minute: i)!)
+                }
+                await adapter.applyNow(try many.plannedNotifications())
+                let all = center.waiting.count
+                mac.date = morning + hour + 120
+                for (id, request) in center.waiting where fires(request).map({ $0 <= mac.date }) == true { center.waiting[id] = nil }
+                let shownAtHome = all - center.waiting.count
+                await adapter.applyNow(try many.plannedNotifications())
+                let atHome = Set(center.waiting.keys)
+                mac.zone = chicago
+                await adapter.applyNow(try many.plannedNotifications())
+                report("64 at most, and those shown take no place",
+                       all == 64 && shownAtHome == 2 && atHome.count == 64 && Set(center.waiting.keys) == atHome)
+                try startOver()
+                mac.date = morning + hour + 60
+
+                // 13. Delete for good: alerts on screen that name the task go, others stay.
                 // The focus one is another task's (GPT review: it went too).
                 mac.zone = ny
                 @MainActor func alert(_ id: String, _ content: PlannedContent) {

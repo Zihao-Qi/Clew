@@ -205,7 +205,7 @@ private func local(_ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
             try clew.setReminder(itemId: h, time: TimeOfDay(hour: 20, minute: i))
         }
         try clew.startFocus(itemId: try task(), minutes: 25)
-        let plan = try clew.plannedNotifications()
+        let plan = NotificationPlanner.capped(try clew.plannedNotifications())
         #expect(plan.count == NotificationPlanner.maxPending && plan.first?.id == "clew.focus")
     }
 }

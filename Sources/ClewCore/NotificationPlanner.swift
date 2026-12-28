@@ -52,6 +52,8 @@ public enum NotificationPlanner {
     public static let windowDays = 7
     /// macOS keeps at most 64 pending notifications per app; the earliest win.
     public static let maxPending = 64
+    /// Applied last, by the app: one already shown must not take the place of one to come.
+    public static func capped(_ plan: [PlannedNotification]) -> [PlannedNotification] { Array(plan.prefix(maxPending)) }
     public static let kindLineCount = 6
 
     public static func plan(
@@ -74,7 +76,7 @@ public enum NotificationPlanner {
             func add(_ id: String, _ time: TimeOfDay, _ content: PlannedContent, choice: String = "") {
                 let fireAt = day.instant(at: time, in: zone, rolloverHour: rolloverHour)
                 guard fireAt > now else { return }
-                let clock = WallClock(fireAt, in: zone, choice: "\(time.hour):\(time.minute)\(choice)")
+                let clock = WallClock(time, on: day.calendarDate(at: time, rolloverHour: rolloverHour), choice: "\(time.hour):\(time.minute)\(choice)")
                 planned.append(PlannedNotification(id: "\(idPrefix)\(id).\(day)", fireAt: fireAt, content: content,
                                                    timing: .wallClock(clock)))
             }
@@ -104,7 +106,7 @@ public enum NotificationPlanner {
                 ), choice: reminder.day == nil ? " every day" : " today")
             }
         }
-        return Array(planned.sorted { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) }.prefix(maxPending))
+        return planned.sorted { ($0.fireAt, $0.id) < ($1.fireAt, $1.id) }
     }
 
     /// Items moved to Today for `day` among `plans` (live, oldest first): the earliest
