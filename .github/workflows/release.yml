@@ -69,7 +69,8 @@ jobs:
           name: Clew-unsigned
           path: dist/*.zip
           if-no-files-found: error
-          retention-days: 30   # as long as a release can wait for approval
+          retention-days: 45   # a release can wait 30 days for approval
+          overwrite: true      # when all jobs are run again
 
   rehearse:
     if: github.event_name == 'pull_request'

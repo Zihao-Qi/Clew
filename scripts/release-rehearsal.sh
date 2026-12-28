@@ -58,7 +58,12 @@ signed_with() {
   bash "${WORK}/sign.sh" "${UNSIGNED}" "$1" >/dev/null
 }
 
-rejects "another certificate of the same name" signature "${VERIFY}" "${GOOD}" "${VERSION}"
+# Another certificate of the same name; then one that says it is Clew's own, which only the
+# signature itself gives away.
+if "${VERIFY}" "${GOOD}" "${VERSION}" >/dev/null 2>&1; then report "rejected: another certificate" no; else report "rejected: another certificate" ok; fi
+OURS="$(sed -n 's/^LEAF="${3:-\([0-9a-f]\{40\}\)}"$/\1/p' "${VERIFY}")"
+signed_with "${WORK}/forged.zip" "s|^sign --options runtime |sign --requirements '=designated => identifier \"io.github.zihao-qi.clew\" and certificate leaf = H\"${OURS}\"' --options runtime |"
+rejects "another certificate that claims to be Clew's" signature "${VERIFY}" "${WORK}/forged.zip" "${VERSION}"
 
 ditto -x -k "${GOOD}" "${WORK}/altered"
 printf 'x' >> "${WORK}/altered/Clew.app/Contents/Resources/Assets.car"
@@ -83,6 +88,17 @@ rejects "open to debuggers" entitlements "${VERIFY}" "${WORK}/debug.zip" "${VERS
 signed_with "${WORK}/no-runtime.zip" 's/ --options runtime / /'
 rejects "no hardened runtime" runtime "${VERIFY}" "${WORK}/no-runtime.zip" "${VERSION}" "${LEAF}"
 
+# Only the Intel part without it: a look at this machine's own part misses that.
+ditto -x -k "${GOOD}" "${WORK}/mixed"
+ditto -x -k "${WORK}/no-runtime.zip" "${WORK}/no-runtime"
+MAIN=Clew.app/Contents/MacOS/Clew
+lipo "${WORK}/mixed/${MAIN}" -thin arm64 -output "${WORK}/good-arm64"
+lipo "${WORK}/no-runtime/${MAIN}" -thin x86_64 -output "${WORK}/bad-x86_64"
+lipo -create "${WORK}/bad-x86_64" "${WORK}/good-arm64" -output "${WORK}/mixed-main"
+cat "${WORK}/mixed-main" > "${WORK}/mixed/${MAIN}"
+ditto -c -k --keepParent "${WORK}/mixed/Clew.app" "${WORK}/mixed.zip"
+rejects "no hardened runtime on Intel" runtime "${VERIFY}" "${WORK}/mixed.zip" "${VERSION}" "${LEAF}"
+
 signed_with "${WORK}/any.zip" "s|^sign --options runtime |sign --requirements '=designated => identifier \"io.github.zihao-qi.clew\"' --options runtime |"
 rejects "anyone's app could pass for the next version" requirement "${VERIFY}" "${WORK}/any.zip" "${VERSION}" "${LEAF}"
 
@@ -100,5 +116,6 @@ if scripts/release-tag.sh "v${VERSION}" origin/main; then report "a tag on main 
 rejects "a tag on a commit that isn't on main" main scripts/release-tag.sh "v${VERSION}" HEAD
 rejects "a tag that names no version" name scripts/release-tag.sh "v${VERSION}-test" origin/main
 
-security list-keychains -d user | grep -q signing.keychain-db && report "the key's keychain is gone" no || report "the key's keychain is gone" ok
+KEYCHAINS="$(security list-keychains -d user)"
+if [[ "${KEYCHAINS}" == *signing.keychain-db* ]]; then report "the key's keychain is gone" no; else report "the key's keychain is gone" ok; fi
 exit "${FAILED}"

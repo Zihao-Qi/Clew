@@ -526,15 +526,18 @@ def wiring_sample() -> list[str]:
 
 # --- actions ----------------------------------------------------------------------
 
-USES = re.compile(r"""^\s*(?:-\s*)?["']?uses["']?\s*:\s*["']?([^\s"'#]+)""")
+USES = re.compile(r"""(?<![\w-])["']?uses["']?\s*:\s*["']?([^\s"',}]+)""")   # its value may be on the next line
 PINNED = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}|\./.+|docker://.+@sha256:[0-9a-f]{64}")
 
 
 def check_actions(files: dict[str, str]) -> list[str]:
-    return [f"{path}:{n}: {used[1]} is not pinned to a commit"
-            for path, text in files.items() if path.startswith(".github/workflows/")
-            for n, line in enumerate(text.splitlines(), 1)
-            if (used := USES.match(line)) and not PINNED.fullmatch(used[1])]
+    found = []
+    for path, text in files.items():
+        if path.startswith(".github/workflows/"):
+            text = re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", text)
+            found += [f"{path}:{line_of(text, used.start(1))}: {used[1]} is not pinned to a commit"
+                      for used in USES.finditer(text) if not PINNED.fullmatch(used[1])]
+    return found
 
 
 def lint(root: pathlib.Path) -> list[str]:
@@ -810,6 +813,9 @@ def self_test() -> int:
         ("actions tag", check_actions({".github/workflows/a.yml": "    steps:\n      - uses: actions/checkout@v4\n"}), ["a.yml:2:"]),
         ("actions tag after a name", check_actions({".github/workflows/a.yml": "      - name: x\n        uses: 'a/b@main'"}), ["a.yml:2:"]),
         ("actions short commit", check_actions({".github/workflows/a.yml": "- uses: a/b@11d5960"}), 1),
+        ("actions tag in one line", check_actions({".github/workflows/a.yml": "steps:\n  - { uses: a/b@v4, with: {x: 1} }"}), ["a.yml:2: a/b@v4 "]),
+        ("actions tag on the next line", check_actions({".github/workflows/a.yml": "- uses:\n    a/b@v4\n"}), ["a.yml:2:"]),
+        ("actions in a comment", check_actions({".github/workflows/a.yml": "# uses: a/b@v4\nx: 1  # uses: a/b@v4"}), 0),
         ("actions no version", check_actions({".github/workflows/a.yml": "- uses: a/b"}), 1),
         ("actions pinned", check_actions({".github/workflows/a.yml": "- uses: a/b/c@" + "0a" * 20 + " # v4\n- uses: ./.github/x"}), 0),
         ("actions elsewhere", check_actions({"docs/A.md": "- uses: a/b@v4"}), 0),
