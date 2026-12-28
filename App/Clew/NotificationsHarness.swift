@@ -200,19 +200,53 @@ extension Snapshot {
                 try await look()
                 report("one taken back by a tick is set again after Undo", gone && center.waiting[ids[0]] != nil)
 
-                // 8. Notifications off while 9:00 passes at home, on again an hour west.
+                // 8. Found off at 8:30, still listed as waiting; 9:00 passes at home unseen; on
+                // again an hour west.
                 try startOver()
                 try await look()
                 center.allowed = false
-                center.waiting = [:]
-                mac.date = morning + hour + 60
+                mac.date = morning + hour / 2
                 try await look()
+                mac.date = morning + hour + 60
+                center.waiting = [:]
                 center.allowed = true
                 mac.zone = chicago
                 try await look()
                 report("one that passed while notifications were off is set", center.waiting[ids[0]] != nil)
 
-                // 9. Set at home, waiting in Chicago, then lost there before its 9:00.
+                // 9. 9:00 shown at home and swiped away, then notifications off (nothing waits
+                // any more) before Clew's next look; on again an hour west.
+                try startOver()
+                try await look()
+                mac.date = morning + hour + 60
+                center.allowed = false
+                center.waiting = [:]
+                try await look()
+                center.allowed = true
+                mac.zone = chicago
+                try await look()
+                report("9:00 shown before notifications went off isn't set again", ids.prefix(2).allSatisfy { center.waiting[$0] == nil })
+                report("the evening one, still ahead then, is", center.waiting[ids[2]] != nil)
+
+                // 10. 9:00 shown and left in Notification Center, then its time changed to
+                // 15:00; notifications off (nothing waits any more) and on again, all at home.
+                try startOver()
+                try await look()
+                mac.date = morning + hour + 600
+                ids.prefix(2).forEach { center.waiting[$0] = nil }
+                center.listed = Array(ids.prefix(2))
+                try day.setReminder(itemId: item, time: TimeOfDay(hour: 15, minute: 0)!)
+                try await look()
+                let moved = center.waiting[ids[0]] != nil
+                center.allowed = false
+                center.waiting = [:]
+                try await look()
+                center.allowed = true
+                try await look()
+                report("a changed time is set again after off and on, though the old alert is still listed",
+                       moved && center.waiting[ids[0]] != nil && center.waiting[ids[1]] == nil)
+
+                // 11. Set at home, waiting in Chicago, then lost there before its 9:00.
                 try startOver()
                 try await look()
                 mac.date = morning + hour / 2
@@ -223,13 +257,13 @@ extension Snapshot {
                 try await look()
                 report("one lost before its time where the Mac is now is set again", center.waiting[ids[0]] != nil)
 
-                // 10. Listed in Notification Center: shown, though by the clock not due yet.
+                // 12. Listed in Notification Center: shown, though by the clock not due yet.
                 center.waiting = [:]
                 center.listed = [ids[0]]
                 try await look()
                 report("one Notification Center lists was shown", center.waiting[ids[0]] == nil && center.waiting[ids[1]] != nil)
 
-                // 11. A block made longer: its text says until when.
+                // 13. A block made longer: its text says until when.
                 try startOver()
                 func block(until: Date) -> [PlannedNotification] {
                     [PlannedNotification(id: "clew.block.x", fireAt: morning + hour,
@@ -242,7 +276,7 @@ extension Snapshot {
                 let long = center.waiting["clew.block.x"]?.content.body
                 report("a block made longer says so", short != nil && long != nil && long != short)
 
-                // 12. Room for 64: one already shown doesn't take the last one's place.
+                // 14. Room for 64: one already shown doesn't take the last one's place.
                 try startOver()
                 let many = Clew(store: try SQLiteStore.inMemory(), clock: mac, zones: mac)
                 try many.closeCalendarPrompt()
@@ -264,7 +298,7 @@ extension Snapshot {
                 try startOver()
                 mac.date = morning + hour + 60
 
-                // 13. Delete for good: alerts on screen that name the task go, others stay.
+                // 15. Delete for good: alerts on screen that name the task go, others stay.
                 // The focus one is another task's (GPT review: it went too).
                 mac.zone = ny
                 @MainActor func alert(_ id: String, _ content: PlannedContent) {

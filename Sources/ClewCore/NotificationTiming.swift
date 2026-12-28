@@ -82,8 +82,9 @@ public struct WallClockMemory: Hashable, Sendable, Codable {
 
     public init() {}
 
-    /// Notifications are off: what is waiting may never show, so its time passing says
-    /// nothing. Better told twice than never.
+    /// Notifications are off: what is still ahead may never show, so its time passing
+    /// will say nothing: it is forgotten. Call `markShown` first, or one shown since the
+    /// last look is forgotten too and told twice.
     public mutating func notificationsAreOff() { entries = entries.filter(\.value.shown) }
 
     /// Marks what was shown since last time. `pending` and `inCenter` are the ids still
