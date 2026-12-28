@@ -329,7 +329,7 @@ accept a goal with `.unscheduled`. **Migration** (one GRDB step, runs once; plai
 every goal's `schedule` becomes `.unscheduled` and its `slot` nil (definition fields,
 mutable per §4.2); for every goal with a live, undecided block, a plan is inserted for
 that block's own `localDay` (`at` = the block's `placedAt`, source `user`, no Today key),
-so `settleBlocks` keeps the block. Other facts are not touched. **App:** one `ScrollView` holds both lists when they pass
+so `settleBlocks` keeps the block. Other facts are not touched. **App:** one `ScrollView` holds both lists, and the imported lists' and Notes rows under them (2026-12-28), when they pass
 `rowsLimit` (opens at the top; new: the list scrolls while a drag nears its edge); the drag that reorders
 rows crosses the label (drop above it: Today, below: Goals & Later; into the gap) and
 reaches the timeline, as Today rows already do. **Reminders:** the notification planner
@@ -374,7 +374,8 @@ ends when the menu window resigns key or closes, when the list is left, or on ×
 Whether the first opening after launch reaches the key notification, or needs the
 list's first appearance in a session too, is measured with a probe of the real menu
 before building. The debug snapshot sets the card directly. `rowsLimit` subtracts its
-height like the timeline's.
+height like the timeline's: what stays put above the list and below it is measured (a fixed
+allowance for it let the bottom bar leave the screen, 2026-12-28).
 
 **Days: a month of rings (SPEC 2026-12-07; Gemini Neon review).** **Store:** table
 `dayRecord` (migration v17), one row per Clew day: `itemIds` are the items `done/total`

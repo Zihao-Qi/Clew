@@ -123,6 +123,14 @@ public struct PeekState: Equatable, Sendable {
         if active { close() }
     }
 
+    /// The rows moved under the pointer (the list was scrolled): the panel closes, and
+    /// nothing opens until the pointer moves again.
+    public mutating func listScrolled() {
+        moved = false
+        restSince = nil
+        close()
+    }
+
     /// The list screen went away (⌘N, ⌘L, details, a page): everything starts again.
     public mutating func listLeft() {
         self = PeekState()

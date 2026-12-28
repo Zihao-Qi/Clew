@@ -98,13 +98,15 @@ final class PeekController {
 
     /// The row's own bounds, not `visibleRect`: SwiftUI does not clip its hosted views,
     /// so `visibleRect` is the whole window for every row (then the first row in the
-    /// dictionary won everywhere). The collection rows are outside the list's scroll
-    /// view, so nothing hides part of them.
+    /// dictionary won everywhere). In a long list the rows scroll (user, 2026-12-28): only
+    /// the part inside the scroll view counts, not what is behind the panel or the bar.
     func row(at point: NSPoint) -> PeekKey? {
         for (source, anchor) in rowViews {
             guard let view = anchor.view, let window = view.window, window === menuWindow,
                   !view.isHiddenOrHasHiddenAncestor else { continue }
-            if window.convertToScreen(view.convert(view.bounds, to: nil)).contains(point) { return source }
+            var shown = view.convert(view.bounds, to: nil)
+            if let list = view.enclosingScrollView { shown = shown.intersection(list.convert(list.bounds, to: nil)) }
+            if !shown.isEmpty, window.convertToScreen(shown).contains(point) { return source }
         }
         return nil
     }
@@ -113,6 +115,18 @@ final class PeekController {
 
     func rowClicked() { apply { $0.rowClicked() } }
     func dragChanged(_ active: Bool) { apply { $0.dragChanged(active) } }
+    func listScrolled() { apply { $0.listScrolled() } }
+
+    #if DEBUG
+    /// The menu height check: a rest on this row, as the pointer would, and what is open.
+    func restForCheck(on key: PeekKey) {
+        let then = Date().addingTimeInterval(-1)
+        for x in [0.0, 1] { change { $0.pointer(on: key, at: PeekPoint(x: x, y: 0), now: then) } }
+        apply { $0.tick(now: Date()) }
+    }
+    private func change(_ by: (inout PeekState) -> Void) { by(&state) }
+    var openForCheck: PeekKey? { state.open }
+    #endif
 
     func listLeft() {
         currentRow = nil

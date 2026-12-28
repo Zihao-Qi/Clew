@@ -33,7 +33,15 @@ struct TodayListView: View {
     @State private var dragScrollStart: CGFloat = 0
     @State private var lastPointerY: CGFloat = 0
     @State private var listScroll: Timer?
-    private var listScrolls: Bool { (rowsHeightAtDrag ?? rowsHeight) > rowsLimit }
+    private var listScrolls: Bool { (rowsHeightAtDrag ?? rowsHeight) + (showsLists ? listsHeight : 0) > rowsLimit }
+    /// The imported lists and the Notes row, under the tasks: they scroll with them (user,
+    /// 2026-12-28; they stayed above the bottom bar, and pushed it off the screen).
+    private var showsLists: Bool { !model.collections.isEmpty || !model.openNotes.isEmpty }
+    @State private var listsHeight: CGFloat = 0
+    /// How far a drag scrolls the list: to the last task, as nothing lands on the rows under it.
+    private var dragMaxOffset: CGFloat {
+        max(scroller.maxOffset - (showsLists ? listsHeight : 0), scroller.offset)
+    }
     /// How far the list has scrolled since the drag began: the frozen row frames are
     /// measured against the pointer moved by this much.
     private var scrolledSinceDrag: CGFloat { listScrolls ? scroller.offset - dragScrollStart : 0 }
@@ -70,6 +78,8 @@ struct TodayListView: View {
     /// The rows' height when a drag began: folding the dragged task's steps never switches
     /// the list between scrolling and not mid-drag, which would cancel the drag (review).
     @State private var rowsHeightAtDrag: CGFloat?
+    /// Nor does a line coming or going around the list while a row or a block is dragged.
+    @State private var limitAtDrag: CGFloat?
     /// The timeline's name box (SPEC 2026-11-13). It lives with the list: leaving the list
     /// (Add, Later, Settings, details) drops it.
     @State private var newTask: NewTaskDraft?
@@ -80,8 +90,9 @@ struct TodayListView: View {
 
     private var showsTimeline: Bool { model.timelineShown && model.timeline != nil }
 
-    /// The rows may take what the screen has left after last week's card, the timeline
-    /// and the footer.
+    /// The rows may take what the screen has left after what stays put: last week's card, the
+    /// timeline and the lines above them; the lines, the panel and the bottom bar below. All
+    /// measured, so the bar is always wholly on the screen (user, 2026-12-28).
     #if DEBUG
     /// The debug checks fix the screen's height, so a small CI display never makes the
     /// list scroll rows out of view (2026-11-23).
@@ -89,18 +100,28 @@ struct TodayListView: View {
     #endif
 
     private var rowsLimit: CGFloat {
+        if let limitAtDrag { return limitAtDrag }
         var screen = NSScreen.main?.visibleFrame.height ?? 800
         #if DEBUG
         if let fixed = Self.screenHeightForChecks { screen = fixed }
         #endif
-        let card = model.showsWeekCard ? weekCardHeight : 0
         // What next?'s panel takes room above the bar while it shows (review).
         let panel = whatNext.shown(model).isEmpty ? (model.feelingOpen ? feelingPanelHeight : 0) : nextPanelHeight
-        return max(160, screen - card - panel - (showsTimeline ? TimelineMetrics.height : 0) - 170)
+        return max(Self.leastRows, screen - topHeight - linesHeight - panel - (showsPanel ? Self.panelGap : 0)
+                   - barHeight - Self.screenMargin)
     }
 
-    /// Last week's card's height, for `rowsLimit`.
-    @State private var weekCardHeight: CGFloat = 0
+    private var showsPanel: Bool { !whatNext.shown(model).isEmpty || model.feelingOpen }
+    /// What stays put above the rows, and below them the lines and the bottom bar.
+    @State private var topHeight: CGFloat = 0
+    @State private var linesHeight: CGFloat = 0
+    @State private var barHeight: CGFloat = 36
+    /// About two rows, on a screen with no room left.
+    private static let leastRows: CGFloat = 100
+    /// The line and the space between a scrolling list and the panel under it.
+    private static let panelGap: CGFloat = 7
+    /// Between the menu's bottom and the screen's (or the Dock's).
+    private static let screenMargin: CGFloat = 12
     /// What next? (SPEC "What next?"): its panel above the bottom bar.
     private var whatNext: WhatNextPanelState { model.whatNext }
     @State private var nextPanelHeight: CGFloat = 0
@@ -206,7 +227,7 @@ struct TodayListView: View {
         let draggingRow = dragging != nil && overList
         let draggingBlock = lifted?.blockId != nil && overList
         guard listScroll != nil, listScrolls, step != 0, draggingRow || draggingBlock else { return listEdgeScroll(nil) }
-        let next = CGFloat(ListAutoScroll.clamp(Double(scroller.offset) + step, maxOffset: Double(scroller.maxOffset)))
+        let next = CGFloat(ListAutoScroll.clamp(Double(scroller.offset) + step, maxOffset: Double(dragMaxOffset)))
         // At the list's end it stops (review: it kept ticking); moving the pointer starts it again.
         guard next != scroller.offset else { return listEdgeScroll(nil) }
         scroller.offset = next
@@ -237,6 +258,7 @@ struct TodayListView: View {
             rowsHeight = saved
         }
         rowsHeightAtDrag = nil
+        limitAtDrag = nil
     }
 
     // MARK: Dragging a row
@@ -260,6 +282,7 @@ struct TodayListView: View {
                     }
                     if addingStep == row.id { addingStep = nil; suggestingStep = nil }
                     rowsHeightAtDrag = rowsHeight
+                    limitAtDrag = rowsLimit
                     dragFrames = frames
                     dragScrollStart = scroller.offset
                     dragging = row.id
@@ -350,6 +373,7 @@ struct TodayListView: View {
         if lifted == nil {
             dragFrames = sequence.map { rowFrames[$0] ?? .zero }
             dragScrollStart = scroller.offset
+            limitAtDrag = rowsLimit
             blockGrab = value.startLocation.y - blockFrame(start: b.start, minutes: b.minutes).minY
         }
         if isOverTimeline(value.location.y), let day = model.shownTimeline {
@@ -824,19 +848,45 @@ struct TodayListView: View {
         .padding(.bottom, incomingGap)
     }
 
+    /// What scrolls when the menu is as tall as the screen: the tasks, then the imported
+    /// lists with no heading (SPEC 2026-11-09), then the Notes row in their style (SPEC
+    /// "Notes", 2026-11-23).
+    private func scrollingPart() -> some View {
+        VStack(spacing: 0) {
+            if !sequence.isEmpty { rowsStack() }
+            if showsLists {
+                VStack(spacing: 0) {
+                    Divider().padding(.horizontal, 12)
+                    VStack(spacing: 0) {
+                        ForEach(model.collections) { summary in
+                            CollectionRowView(summary: summary) { screen = .collection(summary.source) }
+                                .debugFrame("listRow:\(summary.source.rawValue)")
+                        }
+                        if !model.openNotes.isEmpty {
+                            NotesRowView(count: model.openNotes.count) { screen = .notes }
+                                .debugFrame("listRow:notes")
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listsHeight = $0 }
+            }
+        }
+    }
+
     /// The extra room a block held over the list takes: one row while it is there.
     private var incomingGap: CGFloat {
         guard let lifted, lifted.blockId != nil, !lifted.overTimeline, lifted.slot != nil else { return 0 }
         return rowHeight
     }
 
-    var body: some View {
+    /// What stays put above the list.
+    private var topPart: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Last week's card (SPEC 2026-11-15): the very top, above the timeline.
             if model.showsWeekCard {
                 WeekCardView(recap: model.weekCard, noticed: model.noticedShown,
                              answer: { model.answerNoticed($0, true: $1) }) { model.dropWeekCard() }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { weekCardHeight = $0 }
             }
             if showsTimeline, let day = model.shownTimeline {
                 DayTimelineView(model: model, day: day, space: Self.listSpace,
@@ -880,42 +930,13 @@ struct TodayListView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, model.goalsAndLater.isEmpty ? 20 : 10)
             }
-            if !sequence.isEmpty {
-                Group {
-                    if listScrolls {
-                        // Long lists scroll together rather than pushing the menu past the
-                        // screen (SPEC 2026-11-15: Today and Goals & Later).
-                        ScrollView(.vertical) {
-                            rowsStack().background(ScrollViewFinder(scroller: scroller))
-                        }
-                        .frame(height: rowsLimit)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: {
-                            rowsViewport = $0
-                        }
-                    } else {
-                        rowsStack()
-                    }
-                }
-                .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
-                .onChange(of: rowsViewport) { reportRowsInView() }
-                .onChange(of: listScrolls) { reportRowsInView() }
-            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
+    }
 
-            // Imported lists, below the tasks with no heading (SPEC 2026-11-09), then the
-            // Notes row in their style (SPEC "Notes", 2026-11-23).
-            if !model.collections.isEmpty || !model.openNotes.isEmpty {
-                Divider().padding(.horizontal, 12)
-                VStack(spacing: 0) {
-                    ForEach(model.collections) { summary in
-                        CollectionRowView(summary: summary) { screen = .collection(summary.source) }
-                    }
-                    if !model.openNotes.isEmpty {
-                        NotesRowView(count: model.openNotes.count) { screen = .notes }
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-
+    /// The lines just under the list: a refusal, an Undo for a few seconds, an import's health.
+    private var linesPart: some View {
+        VStack(alignment: .leading, spacing: 0) {
             NoticeView(text: model.notice)
                 .animation(.easeOut(duration: 0.4), value: model.notice)
             if let deleted = model.lastDeleted {
@@ -979,20 +1000,13 @@ struct TodayListView: View {
                     .accessibilityLabel(Text("YouTube import needs an update. Nothing was removed."))
             }
 
-            // What next?'s panel, just above the bottom bar: the menu grows to fit it, so it
-            // covers nothing and no row moves (SPEC "What next?").
-            if !whatNext.shown(model).isEmpty {
-                WhatNextPanel(ask: whatNext, model: model)
-                    .padding(.bottom, 6)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextPanelHeight = $0 }
-            }
-            // How did today feel?'s panel (SPEC 2026-12-13), in the same place.
-            if model.feelingOpen {
-                FeelingPanel(model: model)
-                    .padding(.bottom, 6)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { feelingPanelHeight = $0 }
-            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { linesHeight = $0 }
+    }
 
+    /// Add, Note, Next, Reflect; the Board and Settings.
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
             Divider()
 
             // Each icon close to its word, the buttons further apart (user, 2026-11-23); 16 pt
@@ -1066,6 +1080,55 @@ struct TodayListView: View {
             .buttonStyle(.borderless)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+        }
+        .debugFrame("bottomBar")
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            topPart
+            if !sequence.isEmpty || showsLists {
+                Group {
+                    if listScrolls {
+                        // Long lists scroll together rather than pushing the menu past the
+                        // screen (SPEC 2026-11-15: Today and Goals & Later; the rows under
+                        // them too, *user* 2026-12-28).
+                        ScrollView(.vertical) {
+                            scrollingPart().background(ScrollViewFinder(scroller: scroller))
+                        }
+                        .frame(height: rowsLimit)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: {
+                            rowsViewport = $0
+                        }
+                    } else {
+                        scrollingPart()
+                    }
+                }
+                .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
+                .onChange(of: rowsViewport) { reportRowsInView() }
+                .onChange(of: listScrolls) { reportRowsInView() }
+            }
+
+            linesPart
+
+            // A list cut off by scrolling ends at a line, not at the panel's edge.
+            if listScrolls, showsPanel { Divider().padding(.bottom, Self.panelGap - 1) }
+            // What next?'s panel, just above the bottom bar: the menu grows to fit it, so it
+            // covers nothing and no row moves (SPEC "What next?").
+            if !whatNext.shown(model).isEmpty {
+                WhatNextPanel(ask: whatNext, model: model)
+                    .padding(.bottom, 6)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { nextPanelHeight = $0 }
+            }
+            // How did today feel?'s panel (SPEC 2026-12-13), in the same place.
+            if model.feelingOpen {
+                FeelingPanel(model: model)
+                    .padding(.bottom, 6)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { feelingPanelHeight = $0 }
+            }
+
+            bottomBar
         }
         .background { WhatNextHooks(ask: whatNext, model: model, screen: screen, reveal: reveal) }
         // Above both the list and the timeline, so nothing clips it.

@@ -36,8 +36,20 @@ FEELING = "CLEW_FEELING_TEST"
 BOARD = "CLEW_BOARD_TEST"
 DATA = "CLEW_DATA_TEST"
 NOTIFY = "CLEW_NOTIFY_TEST"
+HEIGHT = "CLEW_HEIGHT_TEST"
 
 M = [
+    # The menu as tall as the screen (user, 2026-12-28).
+    ("Height: the bar isn't counted", A + "TodayListView.swift", "                   - barHeight - Self.screenMargin)", "                   - Self.screenMargin)", HEIGHT),
+    ("Height: what is above the list isn't measured", A + "TodayListView.swift", "action: { topHeight = $0 }", "action: { _ in }", HEIGHT),
+    ("Height: a line under the list isn't measured", A + "TodayListView.swift", "action: { linesHeight = $0 }", "action: { _ in }", HEIGHT),
+    ("Height: the panel's own line isn't counted", A + "TodayListView.swift", " - (showsPanel ? Self.panelGap : 0)\n", "\n", HEIGHT),
+    ("Height: the lists' rows aren't counted", A + "TodayListView.swift", " + (showsLists ? listsHeight : 0) > rowsLimit", " > rowsLimit", HEIGHT),
+    ("Height: a drag scrolls on to the lists", A + "TodayListView.swift", "max(scroller.maxOffset - (showsLists ? listsHeight : 0), scroller.offset)", "scroller.maxOffset", HEIGHT),
+    ("Height: a line moves the list under a held task", A + "TodayListView.swift", "                    limitAtDrag = rowsLimit\n", "", HEIGHT),
+    ("Height: the list keeps a drag's height", A + "TodayListView.swift", "        limitAtDrag = nil\n", "", HEIGHT),
+    ("Height: a row out of sight opens its peek", A + "CollectionPeek.swift", "            if let list = view.enclosingScrollView { shown", "            if false, let list = view.enclosingScrollView { shown", HEIGHT),
+    ("Height: scrolling leaves the peek open", A + "ListScroller.swift", "{ PeekController.shared.listScrolled() }", "{ }", HEIGHT),
     # Data safety (SPEC 12)
     ("Notify trigger in local time", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),
     ("Notify trigger pinned to the zone", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),

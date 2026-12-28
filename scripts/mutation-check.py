@@ -1196,6 +1196,8 @@ M = [
  ("PK10 not moved up", C+"Peek.swift", "    if y < visible.minY { y = visible.minY }\n", "", "PeekTests"),
  ("PK11 panel does not hold it", C+"Peek.swift", "if row == open || inPanel {", "if row == open {", "PeekTests"),
  ("PK12 list left keeps the block", C+"Peek.swift", "    public mutating func listLeft() {\n        self = PeekState()", "    public mutating func listLeft() {\n        close()", "PeekTests"),
+ ("PK17 scrolling leaves it open", C+"Peek.swift", "        moved = false\n        restSince = nil\n        close()\n", "        moved = false\n        restSince = nil\n", "PeekTests"),
+ ("PK18 a rest goes on while scrolling", C+"Peek.swift", "        moved = false\n        restSince = nil\n        close()\n", "        close()\n", "PeekTests"),
  ("PK13 closes at once", C+"Peek.swift", "public static let closeDelay: TimeInterval = 0.2", "public static let closeDelay: TimeInterval = 0", "PeekTests"),
  ("DC9 task dated by clock again", C+"Timeline.swift", "                                         source: .user, now: now, day: today, w)", "                                         source: .user, now: now, day: currentDay().adding(days: 1), w)", "TimelineTests"),
  ("MB1 count by default", C+"MenuBarStyle.swift", "public static let defaultMenuBarStyle = MenuBarStyle.ring", "public static let defaultMenuBarStyle = MenuBarStyle.count", "MenuBarStyleTests"),

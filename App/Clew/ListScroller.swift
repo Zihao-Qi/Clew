@@ -31,8 +31,9 @@ struct ScrollViewFinder: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView { FinderView(scroller: scroller) }
     func updateNSView(_ view: NSView, context: Context) {
-        (view as? FinderView)?.scroller = scroller
-        if let found = view.enclosingScrollView { scroller.scrollView = found }
+        guard let view = view as? FinderView else { return }
+        view.scroller = scroller
+        view.find()
     }
 
     final class FinderView: NSView {
@@ -45,8 +46,22 @@ struct ScrollViewFinder: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let found = enclosingScrollView { scroller.scrollView = found }
+            find()
         }
+
+        func find() {
+            guard let found = enclosingScrollView else { return }
+            scroller.scrollView = found
+            guard watched !== found.contentView else { return }
+            // The imported lists' rows scroll too: the peek beside one closes.
+            if let watched { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: watched) }
+            watched = found.contentView
+            found.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                                                   object: found.contentView)
+        }
+        private weak var watched: NSClipView?
+        @objc private func scrolled() { PeekController.shared.listScrolled() }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
