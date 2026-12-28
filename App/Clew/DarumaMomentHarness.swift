@@ -186,16 +186,18 @@ extension Snapshot {
                 }
                 let scroller = ListScroller()
                 scroller.scrollView = scroll
-                /// The goal's Daruma wholly inside the list's visible part.
+                /// The goal's row, from its circle to its Daruma, inside the list's visible part.
                 @MainActor func goalInView() -> Bool {
-                    guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both") else { return false }
+                    guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both"), let circle = frame("circle:\(read)") else { return false }
                     let r = scroll.convert(scroll.bounds, to: nil)
                     let list = CGRect(x: r.minX, y: host.bounds.height - r.maxY, width: r.width, height: r.height)
-                    return list.contains(d)
+                    return list.contains(d) && list.contains(circle)
                 }
-                /// Scrolls to the top or the end, whichever puts the goal's row out of (or in) view.
+                /// Scrolls to the top, else up from the end, until the goal's row is out of (or in)
+                /// view: on a list this short, Run's row under it can take the end.
                 @MainActor func scrollGoal(inView: Bool) async throws {
-                    for offset in [0, scroller.maxOffset] {
+                    let end = scroller.maxOffset
+                    for offset in [0] + stride(from: end, to: 0, by: -15) {
                         scroller.offset = offset
                         try await Task.sleep(for: .milliseconds(300))
                         if goalInView() == inView { return }

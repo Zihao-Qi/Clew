@@ -104,7 +104,9 @@ struct TodayListView: View {
         #endif
         // What next?'s panel takes room above the bar while it shows (review).
         let panel = whatNext.shown(model).isEmpty ? (model.feelingOpen ? feelingPanelHeight : 0) : nextPanelHeight
-        return max(Self.leastRows, screen - topHeight - linesHeight - panel - (showsPanel ? Self.panelGap : 0)
+        // Not measured yet the first time: the timeline's own height is known.
+        let top = max(topHeight, showsTimeline ? TimelineMetrics.height : 0)
+        return max(Self.leastRows, screen - top - linesHeight - panel - (showsPanel ? Self.panelGap : 0)
                    - barHeight - Self.screenMargin)
     }
 
@@ -229,13 +231,20 @@ struct TodayListView: View {
         // At the list's end it stops (review: it kept ticking); moving the pointer starts it again.
         guard next != scroller.offset else { return listEdgeScroll(nil) }
         scroller.offset = next
-        // The rows moved under a pointer that did not: the gap follows.
+        gapFollowsRows()
+    }
+
+    /// The rows moved under a pointer that did not (the list scrolled by itself, or a line
+    /// around it came or went): the gap follows.
+    private func gapFollowsRows() {
+        guard lifted?.overTimeline != true, lifted?.stepId == nil else { return }
         let spans = dragFrames.map { (minY: Double($0.minY), maxY: Double($0.maxY)) }
         let y = Double(lastPointerY + scrolledSinceDrag)
-        if draggingRow {
+        if dragging != nil {
+            guard dragSlot != nil else { return }
             let slot = Clew.dragSlot(pointerY: y, spans: spans)
             if slot != dragSlot { withAnimation(.easeOut(duration: 0.15)) { dragSlot = slot } }
-        } else if let lifted {
+        } else if let lifted, lifted.blockId != nil {
             let slot = Clew.insertSlot(pointerY: y, spans: spans)
             if lifted.slot != slot { withAnimation(.easeOut(duration: 0.15)) { self.lifted?.slot = slot } }
         }
@@ -1089,7 +1098,7 @@ struct TodayListView: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: { rowsViewport = $0 }
             .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
-            .onChange(of: rowsViewport) { reportRowsInView() }
+            .onChange(of: rowsViewport) { reportRowsInView(); gapFollowsRows() }
             .onChange(of: listScrolls) { reportRowsInView() }
 
             linesPart
@@ -1152,6 +1161,8 @@ struct TodayListView: View {
         }
         .background { keyButtons }
         .onChange(of: model.menuCloses) { keyRow = nil }
+        // Each opening starts at the list's top (SPEC 2026-11-15).
+        .onChange(of: model.menuCloses) { scroller.offset = 0 }
         // The Daruma moment plays only while the list shows (SPEC "Daruma").
         .onAppear { model.listShown = true }
         .onDisappear { model.listShown = false }

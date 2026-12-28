@@ -117,6 +117,11 @@ extension Snapshot {
                 try clew.setTimelineShown(true)
                 try await settle()
                 try await barFits("with the timeline and Reflect")
+                // The size asked for before anything is measured, which the menu's window may take.
+                model.toggleFeeling()
+                let first = NSHostingView(rootView: HeightListHarness(model: model).frame(width: 340)).fittingSize.height
+                report("the first layout already leaves room for the timeline (\(Int(first)) of \(Int(height)))", first > 400 && first < height + 150)
+                model.toggleFeeling()
                 try clew.setTimelineShown(false)
                 model.toggleFeeling()
                 try await setHeight(640)
@@ -140,9 +145,12 @@ extension Snapshot {
                 try await Task.sleep(for: .milliseconds(200))
                 report("scrolling closes an open peek", opened && PeekController.shared.openForCheck == nil)
                 PeekController.shared.restForCheck(on: .notes)
+                let tall = shown()?.height ?? 0, offset = scroller.offset
                 model.notice = "A line that makes the list shorter"
-                try await waitFor { (shown()?.maxY ?? .infinity) < (frame("bottomBar")?.minY ?? 0) - 10 }
-                report("a list that only got shorter leaves it open", PeekController.shared.openForCheck == .notes)
+                try await waitFor { (shown()?.height ?? .infinity) < tall - 10 }
+                try await Task.sleep(for: .milliseconds(200))
+                report("a list that only got shorter leaves it open",
+                       (shown()?.height ?? .infinity) < tall - 10 && scroller.offset == offset && PeekController.shared.openForCheck == .notes)
                 PeekController.shared.listScrolled()
                 model.notice = nil
                 try await settle()
@@ -202,7 +210,38 @@ extension Snapshot {
                 } else {
                     report("the goal's row is found at the list's end", false)
                 }
-                scroller.offset = 0
+                // Held still while a line goes: the rows slide down under the pointer, and the task
+                // lands where the pointer then is.
+                model.notice = "A line that goes while a task is held"
+                try await Task.sleep(for: .milliseconds(700))
+                scroller.offset = scroller.maxOffset
+                try await Task.sleep(for: .milliseconds(400))
+                if let start = frame("circle:\(tasks[15])")?.midY, let over = frame("circle:\(tasks[10])")?.midY,
+                   let above = frame("circle:\(tasks[9])")?.midY {
+                    let before = model.listRows.map(\.id), from = scroller.offset
+                    let pointer = (over + above) / 2 + 4                     // just inside Task 11
+                    try await hold(from: start, to: pointer)
+                    try await Task.sleep(for: .milliseconds(200))
+                    model.notice = nil
+                    try await waitFor { scroller.offset < from - 10 }
+                    try await Task.sleep(for: .milliseconds(400))
+                    let slid = from - scroller.offset
+                    post(.leftMouseUp, pointer)
+                    try await Task.sleep(for: .milliseconds(500))
+                    let at = model.listRows.firstIndex { $0.id == tasks[15] }
+                    report("a line going while a task is held still: it lands under the pointer (slid \(Int(slid)), at \(at ?? -1))",
+                           slid > 10 && at != nil && at == before.firstIndex(of: tasks[9]))
+                } else {
+                    report("the rows at the list's end are found", false)
+                }
+                model.notice = nil
+                // Closed while scrolled down: the next opening starts at the top (SPEC).
+                scroller.offset = scroller.maxOffset
+                try await Task.sleep(for: .milliseconds(200))
+                let down = scroller.offset
+                model.menuClosed()
+                try await waitFor { scroller.offset == 0 }
+                report("closing the menu takes the list back to its top", down > 10 && scroller.offset == 0)
                 try await Task.sleep(for: .milliseconds(400))
                 if let start = frame("circle:\(tasks[2])")?.midY, let list = shown() {
                     try await hold(from: start, to: list.maxY - 6)

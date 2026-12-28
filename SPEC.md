@@ -403,7 +403,7 @@ stopped daily use, not adding features.
   - **Where:** a small card at the **very top of the menu**, above the day timeline
     (and above the calendar prompt and every timeline line), on the list screen only.
     The menu grows by the card's height, never past the screen (the rows give way, as
-    for the timeline).
+    for the timeline, down to about three rows).
   - **When:** last week is the Monday-to-Sunday just before the week that holds
     today (Clew days: a week starts on Monday at Clew's rollover hour, 4 a.m.), even
     when Clew was not opened for weeks. The card shows **once**: the first time the
@@ -1611,7 +1611,7 @@ stopped daily use, not adding features.
   shadow stays below a dragged row's in both, so a drag still rises highest. Briefly engraved
   the same day; the user preferred floating for focus and dark mode); the block running now stands out a little
   (a stronger tint and an accent edge); the menu grows taller
-  by that much, but never past the screen (the list scrolls when it must). It
+  by that much, but never past the screen (the list scrolls when it must, down to about three rows). It
   opens on today; other days are a step away (*changed* 2026-12-09, *user*: it was
   today only; see "Other days" below). Nothing of Clew's own on it is red or says "missed".
   - **Text** (*user*, 2026-11-13): titles the size of the list's tasks (13 points),
