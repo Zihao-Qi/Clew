@@ -86,6 +86,9 @@ final class AppModel {
     private(set) var erasing = ErasingState.done
     /// A failed backup is tried again after a while, not at every refresh.
     @ObservationIgnored private var backupFailedAt: Date?
+    /// A backup found the data damaged, and no sound copy was saved since: another failure
+    /// after it doesn't make the data sound (GPT review). Kept per Mac, as the failure is.
+    private(set) var dataDamaged = false
     /// The data file whose backup record is read and kept.
     @ObservationIgnored private var backupRecordURL: URL?
     /// How the data is opened again: Try again, after a recovery, and (true) Start fresh.
@@ -286,6 +289,7 @@ final class AppModel {
         backupRecordURL = url
         backupFailure = loadBackupFailure()
         backupFailedAt = Self.foldDefaults.object(forKey: key(Self.backupFailedAtKey)) as? Date
+        dataDamaged = Self.foldDefaults.bool(forKey: key(Self.foundDamageKey))
         do {
             let store = fresh ? try SQLiteStore.openFresh(at: url, today: Self.calendarDay())
                 : try SQLiteStore.open(at: url, copyBeforeUpdate: Self.calendarDay())
@@ -504,6 +508,12 @@ final class AppModel {
     private func backUpWithoutWaiting() {
         backupFailedAt = nil
         Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
+        setDamaged(false)
+    }
+
+    private func setDamaged(_ damaged: Bool) {
+        dataDamaged = damaged
+        Self.foldDefaults.set(damaged, forKey: key(Self.foundDamageKey))
     }
 
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
@@ -520,6 +530,8 @@ final class AppModel {
         if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
         // Sound now, also when old copies then couldn't be removed (GPT review).
         if saved, notice == Self.damageNotice { notice = nil }
+        if saved { setDamaged(false) }
+        if failure?.kind == .damaged { setDamaged(true) }
         if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
         if failure?.kind == .couldNotSave || failure?.kind == .damaged { d.set(true, forKey: key(Self.savePendingKey)) }
         if failure?.kind == .couldNotPrune { d.set(true, forKey: key(Self.prunePendingKey)) }
@@ -551,6 +563,7 @@ final class AppModel {
     private static let backupFailedAtKey = "backupFailedAt"
     private static let prunePendingKey = "backupPrunePending"
     private static let savePendingKey = "backupSavePending"
+    private static let foundDamageKey = "backupFoundDamage"
     static var backupNotice: String { String(localized: "Today's backup failed. Settings › Data says why.") }
     static var damageNotice: String { String(localized: "Clew's data is damaged. Settings › Data says more.") }
     private var tellsOfABackup: Bool { notice == Self.backupNotice || notice == Self.damageNotice }

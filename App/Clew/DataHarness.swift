@@ -689,6 +689,12 @@ extension Snapshot {
                 if let entry = oddBackups.list().first(where: { $0.day == LocalDay(string: "2026-12-01") }) {
                     // With the wait as shipped: the restored data doesn't wait for it.
                     AppModel.backupRetryDelay = 600
+                    // Another failure since: the data is no less damaged.
+                    damagedModel.recordBackup(failure: BackupFailure(.couldNotSave, Why()), made: false, saved: false, prunedAgain: false,
+                                              today: LocalDay(string: "2026-12-20")!)
+                    report("damage is remembered after another failure, and kept for a relaunch",
+                           damagedModel.backupFailure?.kind == .couldNotSave && damagedModel.dataDamaged
+                           && AppModel.foldDefaults.bool(forKey: AppModel.backupKey("backupFoundDamage", for: odd)))
                     damagedModel.notice = AppModel.damageNotice
                     let said = await damagedModel.restore(entry)
                     report("Restore works on damaged data: \(said)", said.hasPrefix("Restored the backup from "))
@@ -707,8 +713,11 @@ extension Snapshot {
                 AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.damaged, Why())), forKey: AppModel.backupKey("backupFailure", for: worse))
                 AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: worse))
                 AppModel.foldDefaults.set(Date(), forKey: AppModel.backupKey("backupFailedAt", for: worse))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupFoundDamage", for: worse))
                 let recovering = AppModel(databaseAt: worse, notify: false)
+                let knewDamage = recovering.dataDamaged
                 let failed = recovering.troubleBackups().first.map { recovering.recover($0) }
+                report("damage is known after a relaunch, and not said of recovered data", knewDamage && !recovering.dataDamaged)
                 try await waitFor { recovering.backupFailure == nil }
                 report("recovered data is backed up at once too", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil
                        && Backups(databaseURL: worse).list().filter { $0.kind == .daily }.count == 2)
@@ -733,7 +742,7 @@ extension Snapshot {
                 unreadable.notice = AppModel.damageNotice
                 unreadable.recordBackup(failure: BackupFailure(.couldNotPrune, Why()), made: false, saved: true, prunedAgain: false,
                                         today: LocalDay(string: "2026-12-20")!)
-                report("a sound copy saved ends the menu's word about damage, whatever else failed", unreadable.notice == nil)
+                report("a sound copy saved ends the menu's word about damage, whatever else failed", unreadable.notice == nil && !unreadable.dataDamaged)
 
                 // 13. A Restore that can't begin (a file an earlier one set aside can't be
                 // removed): the data stays open, Settings says why, and no launch does it later.

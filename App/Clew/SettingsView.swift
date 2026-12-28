@@ -603,7 +603,7 @@ struct RestoreSheet: View {
 
     /// The copy made first of damaged data is refused as a backup later (SPEC 12).
     private var undoText: String {
-        model.backupFailure?.kind == .damaged
+        model.dataDamaged
             ? String(localized: "Your current data is saved first, but it's damaged, so Clew may not be able to bring it back.")
             : String(localized: "Your current data is saved as a backup first, so a restore can be undone.")
     }
