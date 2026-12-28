@@ -21,6 +21,9 @@ public struct BackupFailure: Error, Equatable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// The copy couldn't be made or written.
         case couldNotSave
+        /// The copy didn't pass the check that Restore makes: the data is damaged, and no
+        /// backup of it is saved.
+        case damaged
         /// The copy was made, but old ones couldn't be removed.
         case couldNotPrune
         /// The Backups folder couldn't be read.
@@ -133,14 +136,18 @@ public final class Backups: Sendable {
     // MARK: Making backups
 
     /// Makes today's backup if there is none yet, then prunes. Returns the new entry.
-    /// Throws a `BackupFailure` that says which step failed (SPEC 12: never silent).
+    /// Throws a `BackupFailure` that says which step failed (SPEC 12: never silent). A copy
+    /// that Restore would refuse isn't saved, and then nothing old is removed: damaged data
+    /// that still opens would push the sound backups out, one a day.
     @discardableResult
     public func backUpIfNeeded(_ store: SQLiteStore, today: LocalDay) throws -> Entry? {
         let existing: [Entry]
         do { existing = try listing() } catch { throw BackupFailure(.folderUnreadable, error) }
         guard !existing.contains(where: { $0.day == today && $0.kind == .daily }) else { return nil }
         let url: URL
-        do { url = try backUp(store.writer, name: "clew-\(today).backup") } catch { throw BackupFailure(.couldNotSave, error) }
+        do { url = try backUp(store.writer, name: "clew-\(today).backup", checked: true) } catch {
+            throw BackupFailure(Self.saysDamaged(error) ? .damaged : .couldNotSave, error)
+        }
         do { try prune(today: today) } catch { throw BackupFailure(.couldNotPrune, error) }
         // By name: listed URLs may differ in form (/var vs /private/var). The copy is saved
         // even if the folder can't be listed again now (GPT review).
@@ -202,7 +209,9 @@ public final class Backups: Sendable {
         }
     }
 
-    private func backUp(_ reader: any DatabaseReader, name: String) throws -> URL {
+    /// `checked`: only for the daily copy. The copies before a restore and an update are made
+    /// of damaged data too, or it couldn't be restored just when that is needed.
+    private func backUp(_ reader: any DatabaseReader, name: String, checked: Bool = false) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let raw = directory.appendingPathComponent(".\(UUID().uuidString).sqlite")
         defer { try? Self.removeWhole(raw) }   // SQLite leaves a -shm beside it
@@ -212,6 +221,7 @@ public final class Backups: Sendable {
         // file (a WAL-mode file cannot be opened read-only without its side files).
         try copy.writeWithoutTransaction { try $0.execute(sql: "PRAGMA journal_mode = DELETE") }
         try copy.close()
+        if checked, try !Self.passesCheck(raw) { throw BackupError.damaged }
         let target = directory.appendingPathComponent(name)
         try Self.compress(try Data(contentsOf: raw)).write(to: target, options: .atomic)
         return target
@@ -523,15 +533,24 @@ public final class Backups: Sendable {
         try file.synchronize()
     }
 
-    static func isHealthyClewDatabase(_ url: URL) -> Bool {
+    static func isHealthyClewDatabase(_ url: URL) -> Bool { (try? passesCheck(url)) ?? false }
+
+    /// Throws if the check couldn't be made: for damage (`saysDamaged`) or another reason.
+    private static func passesCheck(_ url: URL) throws -> Bool {
         var config = Configuration()
         config.readonly = true
-        guard let queue = try? DatabaseQueue(path: url.path, configuration: config) else { return false }
+        let queue = try DatabaseQueue(path: url.path, configuration: config)
         defer { try? queue.close() }
-        return (try? queue.read { db in
+        return try queue.read { db in
             try String.fetchOne(db, sql: "PRAGMA integrity_check") == "ok"
                 && (try db.tableExists("grdb_migrations")) && (try db.tableExists("item"))
-        }) ?? false
+        }
+    }
+
+    /// The data itself, not a full disk or a file that can't be read.
+    private static func saysDamaged(_ error: any Error) -> Bool {
+        if let error = error as? DatabaseError { return [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode) }
+        return error as? BackupError == .damaged
     }
 
     // MARK: Compression (LZFSE: about 4x smaller for Clew's data)

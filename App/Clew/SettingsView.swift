@@ -397,7 +397,13 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 let text = Self.backupFailureText(failure.kind)
                                 Text(text).debugFrame("backupFailureText:\(text)")
-                                Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
+                                if failure.kind != .damaged {
+                                    Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
+                                } else if !backupList.isEmpty {
+                                    Text("Older backups are kept. Restore… brings one back.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                        .debugFrame("backupFailureRestore")
+                                }
                             }
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -580,6 +586,7 @@ extension SettingsView {
     static func backupFailureText(_ kind: BackupFailure.Kind) -> String {
         switch kind {
         case .couldNotSave: String(localized: "The last backup couldn't be saved.")
+        case .damaged: String(localized: "Clew's data is damaged, so it wasn't backed up.")
         case .couldNotPrune: String(localized: "Today's backup was saved, but old backups couldn't be removed.")
         case .folderUnreadable: String(localized: "The Backups folder couldn't be read.")
         }

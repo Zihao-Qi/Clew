@@ -13,7 +13,8 @@ extension Snapshot {
     /// file that wouldn't open and leaves a working model. Data from a newer Clew is
     /// refused and left alone. A failed copy before an update leaves the data unmigrated
     /// until Try again succeeds. A failed daily backup is shown, told once a day in the
-    /// menu, and cleared by the next backup that works. A missing data file offers the
+    /// menu, and cleared by the next backup that works. Damaged data that still opens isn't
+    /// backed up, and says so. A missing data file offers the
     /// backups or a fresh start, and opens again once it is back.
     /// `CLEW_DATA_RENDER=1` prints the error screens as PNG, for a visual review.
     static func startDataTest() {
@@ -55,6 +56,24 @@ extension Snapshot {
                 sqlite3_exec(db, text, nil, nil, nil)
                 sqlite3_close(db)
             }
+            /// One diary day, and its index says another. Every row still reads; the check
+            /// that Restore makes fails.
+            func disagree(_ url: URL) throws {
+                sql(url, "INSERT INTO dayDiary VALUES ('2026-11-01', 'x', '2026-11-01 10:00:00.000'); PRAGMA wal_checkpoint(TRUNCATE)")
+                var db: OpaquePointer?, st: OpaquePointer?
+                sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil)
+                sqlite3_prepare_v2(db, "SELECT rootpage FROM sqlite_master WHERE name = 'sqlite_autoindex_dayDiary_1'", -1, &st, nil)
+                let page = sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int(st, 0)) : 0
+                sqlite3_finalize(st)
+                sqlite3_close(db)
+                for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: url.path + suffix) }
+                var data = try Data(contentsOf: url)
+                let size = Int(data[16]) << 8 | Int(data[17])
+                guard page > 0, let key = data.range(of: Data("2026-11-01".utf8), in: (page - 1) * size..<page * size)
+                else { throw CocoaError(.fileReadCorruptFile) }
+                data.replaceSubrange(key, with: Data("2026-11-02".utf8))
+                try data.write(to: url)
+            }
             func applied(_ url: URL) -> [String] {
                 var db: OpaquePointer?
                 var out: [String] = []
@@ -93,13 +112,17 @@ extension Snapshot {
                 let backup = model.troubleBackups().first?.url.lastPathComponent ?? "none"
                 @MainActor func frame(_ key: String) -> CGRect? { DebugFrames.frames[key] }
                 /// Settings › Data for `model` shows `text` as the backup warning.
-                @MainActor func settingsSays(_ model: AppModel, _ text: String) async throws {
+                @MainActor func settingsSays(_ model: AppModel, _ text: String, offersRestore: Bool = false) async throws {
                     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 720, height: 520),
                                           styleMask: [.titled], backing: .buffered, defer: false)
                     window.contentView = NSHostingView(rootView: SettingsView(model: model, pane: .data))
                     window.orderFront(nil)
                     try await waitFor { frame("backupFailureText:" + text) != nil }
                     report("Settings says: \(text)", frame("backupFailureText:" + text) != nil)
+                    if offersRestore {
+                        try await waitFor { frame("backupFailureRestore") != nil }
+                        report("and points to Restore…", frame("backupFailureRestore") != nil)
+                    }
                     window.orderOut(nil)
                 }
                 try await waitFor { frame("troubleRestore:\(backup)") != nil }
@@ -126,7 +149,7 @@ extension Snapshot {
                     }
                     try await Task.sleep(for: .milliseconds(400))
                 }
-                // 13. The data file is missing or empty, though there are backups (called at the end;
+                // 14. The data file is missing or empty, though there are backups (called at the end;
                 // here, as it uses `press`).
                 @MainActor func missingData() async throws {
                     /// Data with an older and a newer backup, whose file is then moved away.
@@ -622,7 +645,42 @@ extension Snapshot {
                     report("the backup to restore is listed", false)
                 }
 
-                // 12. A Restore that can't begin (a file an earlier one set aside can't be
+                // 12. Data that is damaged and still opens (an index that disagrees with its
+                // table): today's backup isn't saved, and the warning says why. It stays when
+                // today's copy is there another way, until Restore… brings a sound backup back.
+                let odd = try make("odd", ["Water plants"], backup: true)
+                try disagree(odd)
+                let oddBackups = Backups(databaseURL: odd)
+                let damagedModel = AppModel(databaseAt: odd, notify: false)
+                try await waitFor { damagedModel.backupFailure != nil }
+                report("damaged data that still opens isn't backed up",
+                       titles(damagedModel) == ["Water plants"] && damagedModel.backupFailure?.kind == .damaged
+                       && oddBackups.list().map(\.day) == [LocalDay(string: "2026-12-01")])
+                report("the menu says the data is damaged", damagedModel.notice == String(localized: "Clew's data is damaged. Settings › Data says more."))
+                try await settingsSays(damagedModel, String(localized: "Clew's data is damaged, so it wasn't backed up."), offersRestore: true)
+                let oddNoticed = AppModel.backupKey("backupFailureNoticedOn", for: odd)
+                AppModel.foldDefaults.set("2000-01-01", forKey: oddNoticed)
+                damagedModel.menuOpened(onList: false)
+                damagedModel.menuClosed()
+                report("shown in the menu, it counts for the day", AppModel.foldDefaults.string(forKey: oddNoticed) != "2000-01-01")
+                let another = oddBackups.directory.appendingPathComponent("clew-\(damagedModel.today?.day.description ?? "none").backup")
+                try junk.write(to: another)
+                await damagedModel.backupSettled(); damagedModel.refresh()
+                try await Task.sleep(for: .milliseconds(800))
+                report("the warning stays while no sound backup was saved", damagedModel.backupFailure?.kind == .damaged)
+                try fm.removeItem(at: another)
+                if let entry = oddBackups.list().first(where: { $0.day == LocalDay(string: "2026-12-01") }) {
+                    let said = await damagedModel.restore(entry)
+                    report("Restore works on damaged data: \(said)", said.hasPrefix("Restored the backup from "))
+                    try await waitFor { damagedModel.backupFailure == nil }
+                    report("and the next backup clears the warning, in the menu too",
+                           damagedModel.backupFailure == nil && damagedModel.notice == nil && titles(damagedModel) == ["Water plants"]
+                           && oddBackups.list().filter { $0.kind == .daily }.count == 2)
+                } else {
+                    report("the backup from before the damage is listed", false)
+                }
+
+                // 13. A Restore that can't begin (a file an earlier one set aside can't be
                 // removed): the data stays open, Settings says why, and no launch does it later.
                 let unmoved = try make("unmoved", ["Water plants"], backup: true)
                 let leftover = URL(fileURLWithPath: unmoved.path + ".replaced-wal")
