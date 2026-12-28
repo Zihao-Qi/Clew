@@ -997,6 +997,7 @@ M = [
  ("ER53 only meant, but cleared in a recovery", S+"Erasing.swift", "let owed = try owed().filter(\\.isSure)", "let owed = try owed()", "ErasingTests"),
  ("ER54 a delete done not known as done", S+"Erasing.swift", "            new.isSure = true\n", "", "ErasingTests"),
  ("ER55 a restore doesn't look what was done", S+"Backups.swift", "        try settle(with: store)\n", "", "ErasingTests"),
+ ("ER115 a half-made copy's side files left", S+"Erasing.swift", "return Self.sideFiles.contains { name.dropFirst(37) == \".sqlite\" + $0 }", "return name.dropFirst(37) == \".sqlite\"", "ErasingTests"),
  ("ER56 a half-written backup left", S+"Erasing.swift", "if let whole = Self.halfWritten(name) { return whole.hasSuffix(\".backup\") }", "if Self.halfWritten(name) != nil { return false }", "ErasingTests"),
  ("ER57 a backup hidden by hand removed", S+"Erasing.swift", "guard name.hasPrefix(\".\"), UUID(uuidString: String(name.dropFirst().prefix(36))) != nil else { return false }\n", "if name.hasPrefix(\".\"), name.contains(\".sqlite\") { return true }\n", "ErasingTests"),
  ("ER58 a copy half recovered left", S+"Erasing.swift", "            return staged.contains { base in", "            return false && staged.contains { base in", "ErasingTests"),

@@ -27,9 +27,9 @@ Checks:
            app file that imports ClewAI or ClewAgent (they build jobs' input), except
            AppModel.swift, which holds the diary for the panel.
            (`DayDiary` lives in ClewCore, which those two targets cannot import.)
-  folders  a test writes only in its own folder (Tests/ClewStoreTests/OwnFolder.swift),
-           which goes when the test ends: the shared temporary folder kept everything,
-           11 GB in a day (2026-12-26).
+  folders  a test doesn't ask for the shared temporary folder, by either of its names: what
+           it wrote there stayed, 11 GB in a day (2026-12-26). It gets its own folder
+           (Tests/ClewStoreTests/OwnFolder.swift), which goes when the test ends.
   layers   ClewDomain depends on nothing and imports only Foundation; ClewCore depends
            on and imports only ClewDomain (and Foundation), in Package.swift and in every
            source file, any import form (AGENTS.md rule 4). Package.swift is read only
@@ -549,11 +549,11 @@ def check_actions(files: dict[str, str]) -> list[str]:
 def check_folders(files: dict[str, str]) -> list[str]:
     found = []
     for path, text in files.items():
-        if path.startswith("Tests/") and path.endswith(".swift") and not path.endswith("/OwnFolder.swift"):
+        if path.startswith("Tests/") and path.endswith(".swift") and path != "Tests/ClewStoreTests/OwnFolder.swift":
             code_ = swift_code(text)
             found += [f"{path}:{line_of(code_, m.start())}: writes in the shared temporary folder, where it stays; "
                       "use `.ownFolder` and `OwnFolder.place()`"
-                      for m in re.finditer(r"\b(?:temporaryDirectory|NSTemporaryDirectory)\b", code_)]
+                      for m in re.finditer(r"\.temporaryDirectory\b|\bNSTemporaryDirectory\b", code_)]
     return found
 
 
@@ -829,7 +829,8 @@ def self_test() -> int:
         ("clock in a multiline string", check_clock({"Sources/ClewDomain/A.swift": 'let s = """\nDate()\n"""'}), 0),
         ("folders shared", check_folders({"Tests/T/A.swift": "let a = 1\nlet d = FileManager.default.temporaryDirectory"}), ["Tests/T/A.swift:2:"]),
         ("folders by its old name", check_folders({"Tests/T/A.swift": "let d = NSTemporaryDirectory()"}), 1),
-        ("folders own", check_folders({"Tests/T/A.swift": "let d = OwnFolder.place()  // not temporaryDirectory",
+        ("folders another file of that name", check_folders({"Tests/T/OwnFolder.swift": "let d = URL.temporaryDirectory"}), 1),
+        ("folders own", check_folders({"Tests/T/A.swift": "let d = OwnFolder.place()  // not fm.temporaryDirectory",
                                        "Tests/ClewStoreTests/OwnFolder.swift": "FileManager.default.temporaryDirectory",
                                        "App/Clew/XHarness.swift": "fm.temporaryDirectory"}), 0),
         ("actions tag", check_actions({".github/workflows/a.yml": "    steps:\n      - uses: actions/checkout@v4\n"}), ["a.yml:2:"]),
