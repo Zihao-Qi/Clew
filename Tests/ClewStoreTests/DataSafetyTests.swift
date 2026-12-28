@@ -595,7 +595,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try store.close()
     }
 
-    // MARK: The data file is missing
+    // MARK: The data file is missing or empty
 
     /// Data with "A" in a backup and in the file, and "B" only in the file's log, closed as a
     /// quit leaves it (the log is still there).
@@ -611,10 +611,11 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try #require(try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")).count > 0)
     }
 
-    /// Removes the data file, and the log or what is in it.
-    private func leave(_ left: String, of box: Box) throws {
+    /// Removes the data file (or, `file: "empty"`, all that is in it), and the log or what is in it.
+    private func leave(_ left: String, of box: Box, file: String = "missing") throws {
         let fm = FileManager.default
         try fm.removeItem(at: box.db)
+        if file == "empty" { try Data().write(to: box.db) }
         switch left {
         case "all of the log": break
         case "an empty log": try Data().write(to: URL(fileURLWithPath: box.db.path + "-wal"))
@@ -637,10 +638,30 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try store.close()
     }
 
-    /// Nobody has used Clew here: an empty Backups folder says no more than none.
-    @Test func aFirstLaunchStartsEmpty() throws {
+    /// SQLite would take the empty file for a new database, and remove the log.
+    @Test func emptyDataWithBackupsNeverStartsEmpty() throws {
+        let box = Box(), wal = URL(fileURLWithPath: box.db.path + "-wal")
+        try dataWithABackup(box)
+        let file = try Data(contentsOf: box.db), log = try Data(contentsOf: wal)
+        try Data().write(to: box.db)
+        for _ in 1...2 {                                                     // a second launch too
+            #expect(throws: StoreOpenError.missing) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20")) }
+            #expect(try Data(contentsOf: box.db).isEmpty)
+            #expect(try Data(contentsOf: wal) == log)
+        }
+        try file.write(to: box.db)                                           // put back: all of it, the log's too
+        let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
+        #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.map(\.title).sorted() == ["A", "B"])
+        try store.close()
+    }
+
+    /// Nobody has used Clew here: an empty Backups folder says no more than none, nor does an
+    /// empty file, which a first launch that was cut short leaves.
+    @Test(arguments: ["missing", "empty"])
+    func aFirstLaunchStartsEmpty(file: String) throws {
         let box = Box()
         try FileManager.default.createDirectory(at: box.backups.directory, withIntermediateDirectories: true)
+        if file == "empty" { try Data().write(to: box.db) }
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.isEmpty)
         try store.close()
@@ -669,12 +690,12 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
 
     /// The backup comes back. Kept files are only there if there were some: a folder left
     /// empty would have Trash say that Clew keeps data it couldn't open. So would an empty
-    /// log and its index, which a quit leaves.
-    @Test(arguments: ["all of the log", "an empty log", "nothing"])
-    func aBackupComesBackForMissingData(left: String) throws {
+    /// log and its index, which a quit leaves, or the empty file itself.
+    @Test(arguments: ["all of the log", "an empty log", "nothing"], ["missing", "empty"])
+    func aBackupComesBackForMissingData(left: String, file: String) throws {
         let box = Box(), fm = FileManager.default, logLeft = left == "all of the log"
         try dataWithABackup(box)
-        try leave(left, of: box)
+        try leave(left, of: box, file: file)
         let log = logLeft ? try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal")) : nil
         try box.backups.recover(try #require(box.backups.list().first), today: day("2026-12-20"))
         let store = try SQLiteStore.open(at: box.db, copyBeforeUpdate: day("2026-12-20"))
@@ -682,6 +703,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         #expect(box.backups.hasUnopened == logLeft)
         let kept = try? fm.contentsOfDirectory(at: box.backups.unopenedDirectory, includingPropertiesForKeys: nil).first
         #expect(kept.flatMap { try? Data(contentsOf: $0.appendingPathComponent("clew.sqlite-wal")) } == log)
+        #expect(kept.map { fm.fileExists(atPath: $0.appendingPathComponent("clew.sqlite").path) } != true)
         try store.close()
     }
 
@@ -701,10 +723,11 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
     }
 
     /// Start fresh: nothing of the missing data, its log kept, the backup still there.
-    @Test func startingFreshIsEmptyAndKeepsTheLogAndTheBackups() throws {
+    @Test(arguments: ["missing", "empty"])
+    func startingFreshIsEmptyAndKeepsTheLogAndTheBackups(file: String) throws {
         let box = Box(), fm = FileManager.default
         try dataWithABackup(box)
-        try fm.removeItem(at: box.db)
+        try leave("all of the log", of: box, file: file)
         let log = try Data(contentsOf: URL(fileURLWithPath: box.db.path + "-wal"))
         let store = try SQLiteStore.openFresh(at: box.db, today: day("2026-12-20"))
         #expect(try store.read { try $0.items(inStates: Set(ItemState.allCases)) }.isEmpty)
@@ -716,11 +739,11 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try again.close()
     }
 
-    @Test(arguments: ["an empty log", "nothing"])
-    func startingFreshKeepsNoEmptyFiles(left: String) throws {
+    @Test(arguments: ["an empty log", "nothing"], ["missing", "empty"])
+    func startingFreshKeepsNoEmptyFiles(left: String, file: String) throws {
         let box = Box()
         try dataWithABackup(box)
-        try leave(left, of: box)
+        try leave(left, of: box, file: file)
         let store = try SQLiteStore.openFresh(at: box.db, today: day("2026-12-20"))
         #expect(!box.backups.hasUnopened)
         try store.close()
