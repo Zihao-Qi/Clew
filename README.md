@@ -246,12 +246,15 @@ Before you change code, read:
 
 For the maintainer:
 
-1. In one pull request, set the new version, such as `1.19.0`, in both `project.yml`
-   (`MARKETING_VERSION`) and `Casks/clew.rb` (`version`). Also raise
-   `CURRENT_PROJECT_VERSION` in `project.yml` by one.
-2. After it's merged, push the tag `v<version>`.
+1. In a pull request, set the new version, such as `1.20.0`, in `project.yml`
+   (`MARKETING_VERSION`), and raise `CURRENT_PROJECT_VERSION` by one.
+2. After it's merged, push the tag `v<version>`. GitHub Actions builds the app and the
+   extension.
+3. Approve the run on GitHub (**Actions › Release › Review deployments**). Only then is the
+   app signed, checked and published.
+4. Run `scripts/release-cask.sh <version>` and open a pull request with the change to
+   `Casks/clew.rb`. Homebrew offers the update once it's merged.
 
-GitHub Actions then builds, signs and publishes the app and the extension. To try the app
-build locally without publishing, run `scripts/release-build.sh <version>`. It needs the same
-version in both files and the trusted certificate from
+To try the app build locally, run `scripts/release-build.sh <version>`. The result isn't
+signed with Clew's certificate; to use a build, see
 [Build and install the app](#build-and-install-the-app).
