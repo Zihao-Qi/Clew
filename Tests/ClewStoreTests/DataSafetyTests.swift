@@ -690,7 +690,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: box.backups.directory.path)
         defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: box.backups.directory.path) }
         #expect(throws: StoreOpenError.missing) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
-        #expect(Backups.isMissingOrEmpty(box.db))
+        #expect(Backups.isMissingOrEmpty(box.db) && fm.fileExists(atPath: box.db.path) == (file == "empty"))   // as it was
     }
 
     /// A staged restore that turns out damaged, with no data beside it.
@@ -701,7 +701,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
         try leave("all of the log", of: box, file: file)
         try Data("garbage".utf8).write(to: box.backups.pendingRestoreURL)
         #expect(throws: StoreOpenError.missing) { try SQLiteStore.open(at: box.db, copyBeforeUpdate: nil) }
-        #expect(Backups.isMissingOrEmpty(box.db))
+        #expect(Backups.isMissingOrEmpty(box.db) && fm.fileExists(atPath: box.db.path) == (file == "empty"))   // as it was
         #expect(!fm.fileExists(atPath: box.backups.pendingRestoreURL.path))  // looked at first, and dropped
     }
 
