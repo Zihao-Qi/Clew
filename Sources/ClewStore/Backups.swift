@@ -6,7 +6,8 @@ import GRDB
 public enum BackupError: Error, Equatable {
     case compressionUnavailable
     case notABackup
-    /// The staged file failed `PRAGMA integrity_check` or is not a Clew database.
+    /// A backup to restore, or the copy for today's, failed `PRAGMA integrity_check` or is
+    /// not a Clew database.
     case damaged
     /// Written by a newer Clew (an applied migration this build doesn't know).
     case newerVersion

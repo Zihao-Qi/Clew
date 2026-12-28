@@ -1030,7 +1030,7 @@ evidence-integrity rules.
   copy is spared by the 7 days, not by the cap of 10. Each copy is switched to a
   single-file journal and LZFSE-compressed (about 4× smaller), in `Backups/` beside the
   database.
-  Only the daily copy must pass Restore's check (`isHealthyClewDatabase`: `integrity_check`)
+  Only the daily copy must pass Restore's check (`integrity_check` and Clew's tables)
   before it is compressed and saved (2026-12-28): damaged data often still opens, and its
   backups would push the sound ones out. If it fails nothing is saved, so nothing is pruned.
   Safety and update copies aren't checked, or Restore would stop just when it is needed.
@@ -1038,8 +1038,8 @@ evidence-integrity rules.
   folder unreadable; damaged is that check's answer or SQLite's CORRUPT or NOTADB, never a
   full disk); the app keeps it per Mac (`AppModel.foldDefaults`, outside the data), shows it
   in Settings › Data until a backup succeeds, says so in the menu once a day, and tries again
-  after 10 minutes (the time is kept, so a relaunch waits too), not at every refresh. What is
-  still owed is kept per Mac too: a save (until a new copy is made; also after damage) and a
+  after 10 minutes (the time is kept, so a relaunch waits too), not at every refresh, but at
+  once after a restore or a recovery: that is other data. What is still owed is kept per Mac too: a save (until a new copy is made; also after damage) and a
   prune (until pruning works; retried once today's copy exists). The warning goes only when
   the folder reads and nothing is owed, so a later failure of
   another kind can't hide one.

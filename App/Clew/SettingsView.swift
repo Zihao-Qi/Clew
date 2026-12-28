@@ -400,7 +400,7 @@ struct SettingsView: View {
                                 if failure.kind != .damaged {
                                     Text(verbatim: failure.detail).font(.caption).foregroundStyle(.secondary)
                                 } else if !backupList.isEmpty {
-                                    Text("Older backups are kept. Restore… brings one back.")
+                                    Text("Older backups are kept. Restore… can bring one back.")
                                         .font(.caption).foregroundStyle(.secondary)
                                         .debugFrame("backupFailureRestore")
                                 }

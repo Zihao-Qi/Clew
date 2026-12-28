@@ -56,21 +56,27 @@ extension Snapshot {
                 sqlite3_exec(db, text, nil, nil, nil)
                 sqlite3_close(db)
             }
-            /// One diary day, and its index says another. Every row still reads; the check
-            /// that Restore makes fails.
-            func disagree(_ url: URL) throws {
-                sql(url, "INSERT INTO dayDiary VALUES ('2026-11-01', 'x', '2026-11-01 10:00:00.000'); PRAGMA wal_checkpoint(TRUNCATE)")
+            /// Where the first page of a table or an index is in the closed file, all of it there.
+            func firstPage(_ name: String, in url: URL) throws -> (Data, Range<Int>) {
+                sql(url, "PRAGMA wal_checkpoint(TRUNCATE)")
                 var db: OpaquePointer?, st: OpaquePointer?
                 sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil)
-                sqlite3_prepare_v2(db, "SELECT rootpage FROM sqlite_master WHERE name = 'sqlite_autoindex_dayDiary_1'", -1, &st, nil)
+                sqlite3_prepare_v2(db, "SELECT rootpage FROM sqlite_master WHERE name = '\(name)'", -1, &st, nil)
                 let page = sqlite3_step(st) == SQLITE_ROW ? Int(sqlite3_column_int(st, 0)) : 0
                 sqlite3_finalize(st)
                 sqlite3_close(db)
                 for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: url.path + suffix) }
-                var data = try Data(contentsOf: url)
-                let size = Int(data[16]) << 8 | Int(data[17])
-                guard page > 0, let key = data.range(of: Data("2026-11-01".utf8), in: (page - 1) * size..<page * size)
-                else { throw CocoaError(.fileReadCorruptFile) }
+                guard page > 0 else { throw CocoaError(.fileReadCorruptFile) }
+                let data = try Data(contentsOf: url), size = Int(data[16]) << 8 | Int(data[17])
+                return (data, (page - 1) * size..<page * size)
+            }
+            /// One diary day, and its index says another. Every row still reads; the check
+            /// that Restore makes fails.
+            func disagree(_ url: URL) throws {
+                sql(url, "INSERT INTO dayDiary VALUES ('2026-11-01', 'x', '2026-11-01 10:00:00.000')")
+                let (sound, page) = try firstPage("sqlite_autoindex_dayDiary_1", in: url)
+                var data = sound
+                guard let key = data.range(of: Data("2026-11-01".utf8), in: page) else { throw CocoaError(.fileReadCorruptFile) }
                 data.replaceSubrange(key, with: Data("2026-11-02".utf8))
                 try data.write(to: url)
             }
@@ -670,6 +676,9 @@ extension Snapshot {
                 report("the warning stays while no sound backup was saved", damagedModel.backupFailure?.kind == .damaged)
                 try fm.removeItem(at: another)
                 if let entry = oddBackups.list().first(where: { $0.day == LocalDay(string: "2026-12-01") }) {
+                    // With the wait as shipped: the restored data doesn't wait for it.
+                    AppModel.backupRetryDelay = 600
+                    damagedModel.notice = AppModel.damageNotice
                     let said = await damagedModel.restore(entry)
                     report("Restore works on damaged data: \(said)", said.hasPrefix("Restored the backup from "))
                     try await waitFor { damagedModel.backupFailure == nil }
@@ -679,6 +688,34 @@ extension Snapshot {
                 } else {
                     report("the backup from before the damage is listed", false)
                 }
+                // The same after a recovery, when the damage got worse and the data won't open.
+                let worse = try make("worse", ["Water plants"], backup: true)
+                for suffix in ["-wal", "-shm"] { try? fm.removeItem(atPath: worse.path + suffix) }
+                try junk.write(to: worse)
+                AppModel.foldDefaults.set(try JSONEncoder().encode(BackupFailure(.damaged, Why())), forKey: AppModel.backupKey("backupFailure", for: worse))
+                AppModel.foldDefaults.set(true, forKey: AppModel.backupKey("backupSavePending", for: worse))
+                AppModel.foldDefaults.set(Date(), forKey: AppModel.backupKey("backupFailedAt", for: worse))
+                let recovering = AppModel(databaseAt: worse, notify: false)
+                let failed = recovering.troubleBackups().first.map { recovering.recover($0) }
+                try await waitFor { recovering.backupFailure == nil }
+                report("nor does recovered data", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil)
+                AppModel.backupRetryDelay = 0
+                // Damage in the tasks: Today can't be read, and the menu says why when it opens.
+                let unread = try make("unread", ["Water plants"])
+                let (whole, tasks) = try firstPage("item", in: unread)
+                var bytes = whole
+                bytes.replaceSubrange(tasks, with: Data(repeating: 0x41, count: tasks.count))
+                try bytes.write(to: unread)
+                let unreadable = AppModel(databaseAt: unread, notify: false)
+                report("damaged tasks: the list can't be read", unreadable.today == nil && unreadable.dataTrouble == nil
+                       && unreadable.notice == String(localized: "Couldn't load today's list."))
+                try await waitFor { unreadable.backupFailure != nil }
+                await unreadable.backupSettled()
+                unreadable.menuOpened(onList: false)
+                report("and the menu still says that the data is damaged when it opens",
+                       unreadable.backupFailure?.kind == .damaged && unreadable.notice == AppModel.damageNotice)
+                await unreadable.backupSettled()
+                unreadable.menuClosed()
 
                 // 13. A Restore that can't begin (a file an earlier one set aside can't be
                 // removed): the data stays open, Settings says why, and no launch does it later.

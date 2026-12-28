@@ -450,7 +450,8 @@ final class AppModel {
             readFeeling(clew, list: list)
             timings.mark("feeling")
         } catch {
-            notice = String(localized: "Couldn't load today's list.")
+            // Damaged data often can't be read either; that line then says more (reviews).
+            if notice != Self.damageNotice { notice = String(localized: "Couldn't load today's list.") }
             timings.mark("failed")   // the step that threw, not the next one (review)
         }
         scheduleRollover()
@@ -496,6 +497,13 @@ final class AppModel {
                 self?.recordBackup(failure: failure, made: made, saved: saved, prunedAgain: prunedAgain, today: today)
             }
         }
+    }
+
+    /// Other data now, from a backup: the wait after a failure isn't for it. Settings said
+    /// for ten more minutes that the data is damaged, beside "Restored" (reviews).
+    private func backUpWithoutWaiting() {
+        backupFailedAt = nil
+        Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
     }
 
     /// A failure stays shown in Settings › Data until a backup succeeds, and the menu
@@ -573,6 +581,7 @@ final class AppModel {
         } catch {
             return String(localized: "Restore failed, so nothing was changed: \(error.localizedDescription)")
         }
+        backUpWithoutWaiting()
         tryAgain()
         return nil
     }
@@ -657,6 +666,7 @@ final class AppModel {
             // A backup from before Notes: the note shortcut's first choice, saved (SPEC "Notes").
             try? fresh.settleWriteNoteShortcut()
             eraseTriedOn = nil
+            if restored { backUpWithoutWaiting() }
             refresh()
             if let reason { return String(localized: "Restore failed. Your data is as it was. \(reason)") }
             guard restored else { return String(localized: "Restore failed. Your data is as it was. Try again.") }

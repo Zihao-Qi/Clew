@@ -11,7 +11,7 @@ private func day(_ s: String) -> LocalDay { LocalDay(string: s)! }
 /// so it can't push the sound ones out; and Restore works on it.
 @Suite(.ownFolder) struct DailyBackupCheckTests {
     enum Damage: String, CaseIterable {
-        /// A page of garbage in a table that the list never reads.
+        /// A page of garbage in a table that the list can do without.
         case unreadTable
         /// The same in the tasks: Today can't be read.
         case tasks
