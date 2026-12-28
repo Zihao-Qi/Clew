@@ -698,7 +698,8 @@ extension Snapshot {
                 let recovering = AppModel(databaseAt: worse, notify: false)
                 let failed = recovering.troubleBackups().first.map { recovering.recover($0) }
                 try await waitFor { recovering.backupFailure == nil }
-                report("nor does recovered data", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil)
+                report("recovered data is backed up at once too", failed == .some(nil) && titles(recovering) == ["Water plants"] && recovering.backupFailure == nil
+                       && Backups(databaseURL: worse).list().filter { $0.kind == .daily }.count == 2)
                 AppModel.backupRetryDelay = 0
                 // Damage in the tasks: Today can't be read, and the menu says why when it opens.
                 let unread = try make("unread", ["Water plants"])
@@ -716,6 +717,11 @@ extension Snapshot {
                        unreadable.backupFailure?.kind == .damaged && unreadable.notice == AppModel.damageNotice)
                 await unreadable.backupSettled()
                 unreadable.menuClosed()
+                // A sound copy saved, and old ones that couldn't be removed: not damaged now.
+                unreadable.notice = AppModel.damageNotice
+                unreadable.recordBackup(failure: BackupFailure(.couldNotPrune, Why()), made: false, saved: true, prunedAgain: false,
+                                        today: LocalDay(string: "2026-12-20")!)
+                report("a sound copy saved ends the menu's word about damage, whatever else failed", unreadable.notice == nil)
 
                 // 13. A Restore that can't begin (a file an earlier one set aside can't be
                 // removed): the data stays open, Settings says why, and no launch does it later.

@@ -518,6 +518,8 @@ final class AppModel {
         guard failure != nil || backupFailure != nil else { return }
         let d = Self.foldDefaults
         if saved { d.removeObject(forKey: key(Self.savePendingKey)) }
+        // Sound now, also when old copies then couldn't be removed (GPT review).
+        if saved, notice == Self.damageNotice { notice = nil }
         if made || prunedAgain { d.removeObject(forKey: key(Self.prunePendingKey)) }
         if failure?.kind == .couldNotSave || failure?.kind == .damaged { d.set(true, forKey: key(Self.savePendingKey)) }
         if failure?.kind == .couldNotPrune { d.set(true, forKey: key(Self.prunePendingKey)) }
@@ -539,7 +541,7 @@ final class AppModel {
             backupFailure = nil
             Self.foldDefaults.removeObject(forKey: key(Self.backupFailureKey))
             Self.foldDefaults.removeObject(forKey: key(Self.backupFailedAtKey))
-            if tellsOfABackup { notice = nil }   // not told after it works (GPT review)
+            if notice == Self.backupNotice { notice = nil }   // not told after it works (GPT review)
         }
     }
     /// Seconds before a failed backup is tried again (the data check sets 0).
