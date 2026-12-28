@@ -207,8 +207,8 @@ stopped daily use, not adding features.
     *user*: those rows used to stay above the bottom bar, also with Reflect open). The
     timeline above stays put, and so do the bottom bar and what shows just above it
     (Reflect, What next?, a line with Undo). The bottom bar is always wholly on the screen
-    (*user*, the same day), unless what stays put leaves the list less than about two
-    rows. While a row or a block is dragged near the list's top or
+    (*user*, the same day), unless what stays put leaves the list less than about
+    three rows. While a row or a block is dragged near the list's top or
     bottom edge, the list scrolls by itself, faster nearer the edge (*user*, 2026-11-18),
     as far as the last task. It opens scrolled to the top. With nothing in it, its label is hidden too.
   - **Empty Today:** "Nothing for today." (or "Everything is on the timeline.") stays

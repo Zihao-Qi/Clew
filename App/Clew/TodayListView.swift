@@ -113,8 +113,9 @@ struct TodayListView: View {
     @State private var topHeight: CGFloat = 0
     @State private var linesHeight: CGFloat = 0
     @State private var barHeight: CGFloat = 36
-    /// About two rows, on a screen with no room left.
-    private static let leastRows: CGFloat = 100
+    /// About three rows, on a screen with no room left: a reached goal's row (its Daruma and
+    /// buttons, about 95) still shows whole at the list's end.
+    private static let leastRows: CGFloat = 120
     /// The line and the space between a scrolling list and the panel under it.
     private static let panelGap: CGFloat = 7
     /// Between the menu's bottom and the screen's (or the Dock's).

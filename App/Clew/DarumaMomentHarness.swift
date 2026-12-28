@@ -211,7 +211,7 @@ extension Snapshot {
                 let waitedOutOfView = outOfView && model.darumaRoundWaits(read) && model.darumaEyePainting.isEmpty
                 try await scrollGoal(inView: true)
                 try await waitFor { frame("goalDaruma:both") != nil }
-                report("a round reached with its row out of view waits, and is painted when scrolled into view",
+                report("a round reached with its row out of view waits, and is painted when scrolled into view (waited \(waitedOutOfView), in view \(goalInView()), list \(Int(scroll.bounds.height)) of \(Int(scroll.documentView?.frame.height ?? -1)))",
                        waitedOutOfView && goalInView() && frame("goalDaruma:both") != nil
                        && GoalDaruma.appeared.first == "left")
 

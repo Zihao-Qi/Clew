@@ -74,6 +74,15 @@ extension Snapshot {
                     model.refresh()
                     try await Task.sleep(for: .milliseconds(500))
                 }
+                /// Another screen height. The list doesn't watch it, so a line comes and goes to draw it again.
+                @MainActor func setHeight(_ new: CGFloat) async throws {
+                    height = new
+                    TodayListView.screenHeightForChecks = new
+                    model.notice = "Another screen"
+                    try await Task.sleep(for: .milliseconds(100))
+                    model.notice = nil
+                    try await Task.sleep(for: .milliseconds(600))
+                }
                 /// The bar ends 12 points above the screen's bottom: all of it shows, and no room is lost.
                 @MainActor func barFits(_ what: String) async throws {
                     try await waitFor { abs((frame("bottomBar")?.maxY ?? -1) - (height - 12)) < 1.5 }
@@ -104,15 +113,13 @@ extension Snapshot {
                 try await barFits("with Reflect open")
                 report("Reflect opens without YouTube, X and Notes above it", listsOutOfView()
                        && (frame("feelingPanel").flatMap { p in shown().map { p.minY >= $0.maxY } } ?? false))
-                height = 860
-                TodayListView.screenHeightForChecks = height
+                try await setHeight(860)
                 try clew.setTimelineShown(true)
                 try await settle()
                 try await barFits("with the timeline and Reflect")
                 try clew.setTimelineShown(false)
                 model.toggleFeeling()
-                height = 640
-                TodayListView.screenHeightForChecks = height
+                try await setHeight(640)
                 try await settle()
 
                 // The peek: a row out of sight isn't under the pointer; scrolled into view it is.
@@ -153,6 +160,8 @@ extension Snapshot {
                 if let f = frame("listRow:notes") {
                     report("a row half out of sight: only the half that shows opens its peek",
                            peek(atY: f.minY + 4) == .notes && peek(atY: f.maxY - 4) == nil)
+                } else {
+                    report("the Notes row is found half out of sight", false)
                 }
 
                 // A task held at the list's bottom edge: it scrolls to the last task, no further.
@@ -186,7 +195,8 @@ extension Snapshot {
                     let atEnd = scroller.offset
                     try await hold(from: start, to: list.maxY - 6)
                     try await Task.sleep(for: .milliseconds(500))
-                    report("a drag begun at the list's end doesn't jump back up", atEnd > 0 && scroller.offset == atEnd)
+                    report("a drag begun at the list's end doesn't jump back up",
+                           frame("liftedCard") != nil && atEnd > 0 && scroller.offset == atEnd)
                     post(.leftMouseUp, list.maxY - 6)
                     try await Task.sleep(for: .milliseconds(500))
                 } else {
@@ -223,28 +233,49 @@ extension Snapshot {
                 let bar = frame("bottomBar")?.minY ?? 0, notes = frame("listRow:notes")?.maxY ?? 0
                 report("a short list doesn't scroll, with the three rows right above the bar", scroller.maxOffset < 1 && abs(bar - notes - 6) < 1.5)
                 // The tasks alone would fit; with the three rows they don't.
-                height = (frame("bottomBar")?.maxY ?? 0) - 20
-                TodayListView.screenHeightForChecks = height
+                try await setHeight((frame("bottomBar")?.maxY ?? 0) - 20)
                 _ = try clew.addNote("Call the bank")
                 try await settle()
                 report("the three rows count toward the height: it scrolls", scroller.maxOffset > 10)
                 try await barFits("on that screen")
                 // Just enough room, then a line: the list starts to scroll, and is still the
                 // same views (a step being typed was lost, a dragged one let go; review).
-                height = 1000
-                TodayListView.screenHeightForChecks = height
+                try await setHeight(1000)
                 try await settle()
-                height = (frame("bottomBar")?.maxY ?? 0) + 14
-                TodayListView.screenHeightForChecks = height
+                try await setHeight((frame("bottomBar")?.maxY ?? 0) + 14)
                 try await settle()
                 let finder = window.contentView.map(finders)?.first
                 let fitted = scroller.maxOffset < 1
                 model.notice = "A line that takes the room"
                 try await waitFor { scroller.maxOffset > 5 }
-                report("a list that starts to scroll keeps its views",
+                report("a list that starts to scroll keeps its views (fitted \(fitted), then \(Int(scroller.maxOffset)) over)",
                        fitted && scroller.maxOffset > 5 && finder != nil && window.contentView.map(finders)?.first === finder)
                 try await barFits("then too")
                 model.notice = nil
+                // A list that only just scrolls: dragging its unfolded task folds the steps, and the
+                // menu keeps its height under the pointer; once dropped and folded it is shorter.
+                for n in 1...4 { _ = try clew.addStep(taskId: tasks[0], title: "Step \(n)") }
+                model.refresh()
+                model.setUnfolded(tasks[0], true)
+                try await setHeight(1000)
+                try await setHeight((frame("bottomBar")?.maxY ?? 0) - 10)
+                scroller.offset = 0
+                try await Task.sleep(for: .milliseconds(300))
+                if let start = frame("circle:\(tasks[0])")?.midY, let before = frame("bottomBar")?.maxY {
+                    let scrolled = scroller.maxOffset
+                    try await hold(from: start, to: start + 8)
+                    try await Task.sleep(for: .milliseconds(500))
+                    let during = frame("bottomBar")?.maxY ?? 0
+                    report("the menu keeps its height while a task with steps is dragged (\(Int(before)), then \(Int(during)))",
+                           scrolled > 5 && scroller.maxOffset < 0 && frame("liftedCard") != nil && abs(during - before) < 1.5)
+                    post(.leftMouseUp, start + 8)
+                    try await Task.sleep(for: .milliseconds(300))
+                    model.setUnfolded(tasks[0], false)
+                    try await waitFor { (frame("bottomBar")?.maxY ?? before) < before - 20 }
+                    report("dropped and folded, it is shorter again", (frame("bottomBar")?.maxY ?? before) < before - 20)
+                } else {
+                    report("the task with steps is found", false)
+                }
                 // Every task gone at once: no room is kept for them.
                 for id in Array(tasks.prefix(4)) + [goal] { try clew.deleteItem(itemId: id) }
                 try await settle()

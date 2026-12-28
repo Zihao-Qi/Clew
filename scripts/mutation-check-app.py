@@ -48,6 +48,8 @@ M = [
     ("Height: a drag begun at the end jumps back up", A + "TodayListView.swift", "max(scroller.maxOffset - (showsLists ? listsHeight : 0), scroller.offset)", "scroller.maxOffset - (showsLists ? listsHeight : 0)", HEIGHT),
     ("Height: the list grows past its limit", A + "ListScroller.swift", "min(rows.height, limit)", "rows.height", HEIGHT),
     ("Height: a short list takes all the room", A + "ListScroller.swift", "fills ? limit : min(rows.height, limit)", "limit", HEIGHT),
+    ("Height: the menu shrinks under a dragged task", A + "TodayListView.swift", "fills: scrolledAtDrag)", "fills: false)", HEIGHT),
+    ("Height: the menu stays tall after a drop", A + "TodayListView.swift", "        scrolledAtDrag = false\n", "", HEIGHT),
     ("Height: a list that starts to scroll is rebuilt", A + "TodayListView.swift", "                .scrollBounceBehavior(.basedOnSize)\n            }\n", "                .scrollBounceBehavior(.basedOnSize)\n            }\n            .id(listScrolls)\n", HEIGHT),
     ("Height: a row out of sight opens its peek", A + "CollectionPeek.swift", "            if let list = view.enclosingScrollView { shown", "            if false, let list = view.enclosingScrollView { shown", HEIGHT),
     ("Height: a row half out of sight counts whole", A + "CollectionPeek.swift", "{ shown = shown.intersection(list.convert(list.bounds, to: nil)) }", "{ if !shown.intersects(list.convert(list.bounds, to: nil)) { shown = .null } }", HEIGHT),
