@@ -10,7 +10,7 @@ import Testing
 private func day(_ s: String) -> LocalDay { LocalDay(string: s)! }
 
 private struct Box {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-safety-\(UUID().uuidString)")
+    let dir = OwnFolder.place()
     var db: URL { dir.appendingPathComponent("clew.sqlite") }
     var backups: Backups { Backups(databaseURL: db) }
 
@@ -75,7 +75,7 @@ private func migrator(adding extra: [(String, Bool)]) -> DatabaseMigrator {
     return m
 }
 
-@Suite struct DataSafetyTests {
+@Suite(.ownFolder) struct DataSafetyTests {
     // MARK: The copy before an update
 
     @Test func anUpdateCopyHoldsTheDataAsItWasBeforeMigrating() throws {

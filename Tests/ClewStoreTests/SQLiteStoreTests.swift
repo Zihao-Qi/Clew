@@ -180,10 +180,8 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         #expect(counter.value == 5)
     }
 
-    @Test func fileDatabaseSurvivesReopening() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let url = dir.appendingPathComponent("clew.sqlite")
+    @Test(.ownFolder) func fileDatabaseSurvivesReopening() throws {
+        let url = OwnFolder.place().appendingPathComponent("clew.sqlite")
         let item = sampleItem()
         do {
             let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)

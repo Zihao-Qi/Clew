@@ -12,7 +12,7 @@ private let now = Date(timeIntervalSince1970: 1_800_000_000)
 private let secrets = ["Zqxtitle", "Zqxoldname", "Zqxnote", "zqxlink", "zqxref", "Zqxstep", "Zqxgone", "Zqxthought"]
 
 private struct Box {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clew-erase-\(UUID().uuidString)")
+    let dir = OwnFolder.place()
     var db: URL { dir.appendingPathComponent("clew.sqlite") }
     var backups: Backups { Backups(databaseURL: db) }
     func backup(_ name: String) -> URL { backups.directory.appendingPathComponent(name) }
@@ -80,8 +80,7 @@ private struct Box {
 
     /// Reads an unpacked copy of a backup.
     func look<T>(_ name: String, _ body: (Database) throws -> T) throws -> T {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("look-\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = OwnFolder.place()
         try Backups.decompress(try Data(contentsOf: backup(name))).write(to: url)
         let q = try DatabaseQueue(path: url.path)
         defer { try? q.close() }
@@ -114,7 +113,7 @@ private struct Box {
 }
 
 /// Delete for good (SPEC "Trash", ARCHITECTURE §7 "Erasing").
-@Suite struct ErasingTests {
+@Suite(.ownFolder) struct ErasingTests {
     @Test func theWordsAreInNoFileAndEverythingElseStays() throws {
         let box = Box()
         let store = try box.open()

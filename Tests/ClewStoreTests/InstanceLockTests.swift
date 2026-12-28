@@ -3,18 +3,14 @@ import Foundation
 import Testing
 
 /// SPEC 2026-12-08: one Clew per data folder.
-@Suite struct InstanceLockTests {
-    private func folder() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("clew-lock-\(UUID().uuidString)")
-    }
-
+@Suite(.ownFolder) struct InstanceLockTests {
     private func acquired(_ outcome: InstanceLock.Outcome) -> InstanceLock? {
         if case .acquired(let lock) = outcome { return lock }
         return nil
     }
 
     @Test func aSecondClewIsRefusedUntilTheFirstEnds() {
-        let dir = folder()
+        let dir = OwnFolder.place()
         var first = acquired(InstanceLock.acquire(in: dir))
         #expect(first != nil)
         guard case .heldElsewhere = InstanceLock.acquire(in: dir) else {
@@ -26,13 +22,13 @@ import Testing
     }
 
     @Test func anotherDataFolderIsAnotherClew() {
-        let a = acquired(InstanceLock.acquire(in: folder()))
-        let b = acquired(InstanceLock.acquire(in: folder()))
+        let a = acquired(InstanceLock.acquire(in: OwnFolder.place()))
+        let b = acquired(InstanceLock.acquire(in: OwnFolder.place()))
         #expect(a != nil && b != nil)
     }
 
     @Test func aLockFileThatCannotBeOpenedStillLetsClewStart() throws {
-        let dir = folder()
+        let dir = OwnFolder.place()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         // A folder where the lock file should be: it cannot be opened as a file.
         try FileManager.default.createDirectory(at: dir.appendingPathComponent(InstanceLock.fileName),
