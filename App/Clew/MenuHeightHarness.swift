@@ -311,6 +311,20 @@ extension Snapshot {
                 try await key("\u{1b}", 53)
                 model.notice = nil
                 try await Task.sleep(for: .milliseconds(700))
+                // Scrolled away from it, the list stays where it was scrolled to.
+                scroller.offset = 0
+                try await key(String(UnicodeScalar(0xF701)!), 125)
+                let marked = highlighted() != nil
+                scroller.offset = scroller.maxOffset - 5
+                try await Task.sleep(for: .milliseconds(300))
+                let away = scroller.offset
+                model.notice = "A line while the highlighted row is out of sight"
+                try await Task.sleep(for: .milliseconds(800))
+                report("a line coming doesn't take the list back to a row scrolled away from (\(Int(away)), then \(Int(scroller.offset)))",
+                       marked && away > 50 && abs(scroller.offset - away) < 1 && listBefore - (shown()?.height ?? 0) > 12)
+                try await key("\u{1b}", 53)
+                model.notice = nil
+                try await Task.sleep(for: .milliseconds(700))
                 // Closed while scrolled down: the next opening starts at the top (SPEC).
                 scroller.offset = scroller.maxOffset
                 try await Task.sleep(for: .milliseconds(200))

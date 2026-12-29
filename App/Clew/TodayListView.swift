@@ -800,10 +800,23 @@ struct TodayListView: View {
         if let next = keyRow { DispatchQueue.main.async { scrollIntoView(next) } }
     }
 
-    private func scrollIntoView(_ id: UUID) {
-        // The row itself, not its unfolded steps under it (Gemini review).
-        guard listScrolls, var frame = rowFrames[id] else { return }
+    /// A row's frame: the row itself, not its unfolded steps under it (Gemini review).
+    private func ownFrame(_ id: UUID) -> CGRect? {
+        guard var frame = rowFrames[id] else { return nil }
         if let own = ownHeights[id] { frame.size.height = min(frame.height, own) }
+        return frame
+    }
+
+    /// The list lost this much height at its end: a row that this hid comes back into view; one
+    /// already scrolled away from stays where it is (review).
+    private func uncover(_ id: UUID, lost: CGFloat) {
+        guard let frame = ownFrame(id), frame.minY >= rowsViewport.minY - 1,
+              frame.maxY <= rowsViewport.maxY + lost + 1 else { return }
+        scrollIntoView(id)
+    }
+
+    private func scrollIntoView(_ id: UUID) {
+        guard listScrolls, let frame = ownFrame(id) else { return }
         if frame.minY < rowsViewport.minY {
             scroller.offset = max(scroller.offset + frame.minY - rowsViewport.minY - 4, 0)
         } else if frame.maxY > rowsViewport.maxY {
@@ -1108,7 +1121,9 @@ struct TodayListView: View {
                 // The whole list moved; when only its rows did, `onScroll` tells.
                 if new.minY != old.minY { gapFollowsRows() }
                 // A line came (the Undo after Delete): the arrow keys' row isn't left behind it.
-                if new.height < old.height, let id = keyRow { DispatchQueue.main.async { scrollIntoView(id) } }
+                if new.height < old.height, let id = keyRow {
+                    DispatchQueue.main.async { uncover(id, lost: old.height - new.height) }
+                }
             }
             .onChange(of: listScrolls) { reportRowsInView() }
 

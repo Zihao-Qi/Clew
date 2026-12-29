@@ -54,6 +54,7 @@ M = [
     ("Height: a closed menu keeps a task held", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ scroller.offset = 0 }", HEIGHT),
     ("Height: the list moves away from a held task's gap", A + "TodayListView.swift", "if new.minY != old.minY { gapFollowsRows() }", "", HEIGHT),
     ("Height: a line hides the arrow keys' row", A + "TodayListView.swift", "if new.height < old.height, let id = keyRow {", "if false, let id = keyRow {", HEIGHT),
+    ("Height: a line takes the list back to the arrow keys' row", A + "TodayListView.swift", "guard let frame = ownFrame(id), frame.minY >= rowsViewport.minY - 1,\n", "guard let frame = ownFrame(id),\n", HEIGHT),
     ("Height: a line above the list moves the gap", A + "TodayListView.swift", " - (rowsViewport.minY - dragListTop) }", " }", HEIGHT),
     ("Height: the list reopens scrolled down", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ endDrag() }", HEIGHT),
     ("Height: the first layout forgets the timeline", A + "TodayListView.swift", "max(topHeight, showsTimeline ? TimelineMetrics.height : 0)", "topHeight", HEIGHT),
