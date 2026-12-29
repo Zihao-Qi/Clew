@@ -191,13 +191,14 @@ extension Snapshot {
                     guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both"), let circle = frame("circle:\(read)") else { return false }
                     let r = scroll.convert(scroll.bounds, to: nil)
                     let list = CGRect(x: r.minX, y: host.bounds.height - r.maxY, width: r.width, height: r.height)
-                    return list.contains(d) && list.contains(circle)
+                    // The row begins about 7 points above its circle.
+                    return list.contains(d) && list.contains(circle.offsetBy(dx: 0, dy: -8))
                 }
                 /// Scrolls to the top, else up from the end, until the goal's row is out of (or in)
                 /// view: on a list this short, Run's row under it can take the end.
                 @MainActor func scrollGoal(inView: Bool) async throws {
                     let end = scroller.maxOffset
-                    for offset in [0] + stride(from: end, to: 0, by: -15) {
+                    for offset in [0] + stride(from: end, to: 0, by: -8) {
                         scroller.offset = offset
                         try await Task.sleep(for: .milliseconds(300))
                         if goalInView() == inView { return }

@@ -234,8 +234,8 @@ struct TodayListView: View {
         gapFollowsRows()
     }
 
-    /// The rows moved under a pointer that did not (the list scrolled by itself, or a line
-    /// around it came or went): the gap follows.
+    /// The rows moved under a pointer that did not (the list scrolled by itself, a line
+    /// under it went, or the dragged task's steps folded): the gap follows.
     private func gapFollowsRows() {
         guard lifted?.overTimeline != true, lifted?.stepId == nil else { return }
         let spans = dragFrames.map { (minY: Double($0.minY), maxY: Double($0.maxY)) }
@@ -1098,7 +1098,7 @@ struct TodayListView: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: { rowsViewport = $0 }
             .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
-            .onChange(of: rowsViewport) { reportRowsInView(); gapFollowsRows() }
+            .onChange(of: rowsViewport) { reportRowsInView() }
             .onChange(of: listScrolls) { reportRowsInView() }
 
             linesPart
@@ -1165,6 +1165,8 @@ struct TodayListView: View {
         .onChange(of: model.menuCloses) { scroller.offset = 0 }
         // The Daruma moment plays only while the list shows (SPEC "Daruma").
         .onAppear { model.listShown = true }
+        .onAppear { scroller.onScroll = { gapFollowsRows() } }
+        .onDisappear { scroller.onScroll = nil }                // it holds this view
         .onDisappear { model.listShown = false }
         .animation(.easeInOut(duration: 0.3), value: model.darumaShowing)
         .onChange(of: keyRows) { _, rows in if let id = keyRow, !rows.contains(id) { keyRow = nil } }

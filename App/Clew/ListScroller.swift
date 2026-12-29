@@ -6,6 +6,8 @@ import SwiftUI
 /// inside its content, hands it over.
 @MainActor final class ListScroller {
     weak var scrollView: NSScrollView?
+    /// The rows moved, by the user or by themselves (the list got taller or its rows fewer).
+    var onScroll: (() -> Void)?
 
     /// How far the list is scrolled down, in points (0 at the top).
     var offset: CGFloat {
@@ -71,6 +73,8 @@ struct ScrollViewFinder: NSViewRepresentable {
             guard scroller.offset != lastOffset else { return }
             lastOffset = scroller.offset
             PeekController.shared.listScrolled()
+            // Not inside the layout that may have moved them.
+            Task { @MainActor [scroller] in scroller.onScroll?() }
         }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }

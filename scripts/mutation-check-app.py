@@ -50,7 +50,7 @@ M = [
     ("Height: a short list takes all the room", A + "ListScroller.swift", "fills ? limit : min(rows.height, limit)", "limit", HEIGHT),
     ("Height: the menu shrinks under a dragged task", A + "TodayListView.swift", "fills: scrolledAtDrag)", "fills: false)", HEIGHT),
     ("Height: the menu stays tall after a drop", A + "TodayListView.swift", "        scrolledAtDrag = false\n", "", HEIGHT),
-    ("Height: a still drag lands where the rows were", A + "TodayListView.swift", "{ reportRowsInView(); gapFollowsRows() }", "{ reportRowsInView() }", HEIGHT),
+    ("Height: a still drag lands where the rows were", A + "TodayListView.swift", "scroller.onScroll = { gapFollowsRows() }", "scroller.onScroll = { }", HEIGHT),
     ("Height: the list reopens scrolled down", A + "TodayListView.swift", "{ scroller.offset = 0 }", "{ }", HEIGHT),
     ("Height: the first layout forgets the timeline", A + "TodayListView.swift", "max(topHeight, showsTimeline ? TimelineMetrics.height : 0)", "topHeight", HEIGHT),
     ("Height: a list that starts to scroll is rebuilt", A + "TodayListView.swift", "                .scrollBounceBehavior(.basedOnSize)\n            }\n", "                .scrollBounceBehavior(.basedOnSize)\n            }\n            .id(listScrolls)\n", HEIGHT),

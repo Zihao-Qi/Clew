@@ -330,7 +330,8 @@ every goal's `schedule` becomes `.unscheduled` and its `slot` nil (definition fi
 mutable per §4.2); for every goal with a live, undecided block, a plan is inserted for
 that block's own `localDay` (`at` = the block's `placedAt`, source `user`, no Today key),
 so `settleBlocks` keeps the block. Other facts are not touched. **App:** one `ScrollView` holds both lists, and the imported lists' and Notes rows under them (2026-12-28), always, as tall as its rows up to `rowsLimit`
-(`CappedHeight`; swapping it in only for long lists rebuilt the rows, losing a step being typed) (opens at the top; new: the list scrolls while a drag nears its edge); the drag that reorders
+(`CappedHeight`; a list that scrolls keeps that height while a row is dragged, though the
+dragged task's steps fold; swapping it in only for long lists rebuilt the rows, losing a step being typed) (opens at the top; new: the list scrolls while a drag nears its edge); the drag that reorders
 rows crosses the label (drop above it: Today, below: Goals & Later; into the gap) and
 reaches the timeline, as Today rows already do. **Reminders:** the notification planner
 reads both lists for each day (Today's due items and Goals & Later's items, not done
