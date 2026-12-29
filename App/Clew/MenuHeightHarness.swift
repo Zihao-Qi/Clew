@@ -259,6 +259,34 @@ extension Snapshot {
                 let rose = top - (shown()?.minY ?? 0)
                 report("a line above the list going while a task is held still: the task keeps its place (rose \(Int(rose)), slid \(Int(over.slid)), at \(over.at ?? -1))",
                        showed && rose > 10 && abs(over.slid) < 2 && over.at == 10)
+                // The same at the list's top, where nothing scrolls back: what is above goes (here the
+                // timeline), and the task lands on the row that comes under the pointer.
+                try clew.setTimelineShown(true)
+                try await setHeight(1000)
+                scroller.offset = 0
+                try await Task.sleep(for: .milliseconds(400))
+                let order = model.listRows.map(\.id)
+                if let from = frame("circle:\(order[2])")?.midY, let to = frame("circle:\(order[1])")?.midY, let at0 = shown()?.minY {
+                    let mids = order.map { frame("circle:\($0)")?.midY ?? .infinity }
+                    let step = from - to
+                    try await hold(from: from, to: to - 4)
+                    let held = frame("liftedCard") != nil
+                    try clew.setTimelineShown(false)
+                    model.refresh()
+                    try await waitFor { (shown()?.minY ?? at0) < at0 - 100 }
+                    try await Task.sleep(for: .milliseconds(500))
+                    let rose = at0 - (shown()?.minY ?? at0)
+                    let under = mids.firstIndex { abs($0 - (to - 4 + rose)) <= step / 2 }
+                    post(.leftMouseUp, to - 4)
+                    try await Task.sleep(for: .milliseconds(500))
+                    let at = model.listRows.firstIndex { $0.id == order[2] }
+                    report("the list moving up while a task is held still: it lands under the pointer (rose \(Int(rose)), at \(at ?? -1), \(under ?? -1) under it)",
+                           held && rose > 100 && under != nil && under != 1 && at == under)
+                } else {
+                    report("the first rows are found under the timeline", false)
+                }
+                try clew.setTimelineShown(false)
+                try await setHeight(640)
                 // The arrow keys' row at the list's bottom stays in view when a line comes under it.
                 @MainActor func key(_ chars: String, _ code: UInt16) async throws {
                     for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -277,7 +305,7 @@ extension Snapshot {
                 let room = (shown()?.maxY ?? 0) - (highlighted()?.maxY ?? 0), listBefore = shown()?.height ?? 0
                 model.notice = "A line under the highlighted row"
                 try await Task.sleep(for: .milliseconds(800))
-                let left = (shown()?.maxY ?? 0) - (highlighted()?.maxY ?? .infinity)
+                let left = (shown()?.maxY ?? 0) - (highlighted()?.maxY ?? 10_000)
                 report("a line coming leaves the arrow keys' row in view (\(Int(room)), then \(Int(left)) above the end)",
                        scroller.offset > 0 && (0..<12).contains(room) && listBefore - (shown()?.height ?? 0) > 12 && left >= 0)
                 try await key("\u{1b}", 53)

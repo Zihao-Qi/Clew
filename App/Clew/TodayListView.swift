@@ -1105,6 +1105,8 @@ struct TodayListView: View {
             .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
             .onChange(of: rowsViewport) { old, new in
                 reportRowsInView()
+                // The whole list moved; when only its rows did, `onScroll` tells.
+                if new.minY != old.minY { gapFollowsRows() }
                 // A line came (the Undo after Delete): the arrow keys' row isn't left behind it.
                 if new.height < old.height, let id = keyRow { DispatchQueue.main.async { scrollIntoView(id) } }
             }

@@ -52,6 +52,7 @@ M = [
     ("Height: the menu stays tall after a drop", A + "TodayListView.swift", "        scrolledAtDrag = false\n", "", HEIGHT),
     ("Height: a still drag lands where the rows were", A + "TodayListView.swift", "scroller.onScroll = { gapFollowsRows() }", "scroller.onScroll = { }", HEIGHT),
     ("Height: a closed menu keeps a task held", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ scroller.offset = 0 }", HEIGHT),
+    ("Height: the list moves away from a held task's gap", A + "TodayListView.swift", "if new.minY != old.minY { gapFollowsRows() }", "", HEIGHT),
     ("Height: a line hides the arrow keys' row", A + "TodayListView.swift", "if new.height < old.height, let id = keyRow {", "if false, let id = keyRow {", HEIGHT),
     ("Height: a line above the list moves the gap", A + "TodayListView.swift", " - (rowsViewport.minY - dragListTop) }", " }", HEIGHT),
     ("Height: the list reopens scrolled down", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ endDrag() }", HEIGHT),
