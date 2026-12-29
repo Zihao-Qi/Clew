@@ -176,7 +176,7 @@ extension Snapshot {
                 TodayListView.screenHeightForChecks = 420
                 try clew.startNextRound(itemId: read)
                 model.refresh()
-                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                try await waitFor { frame("goalDaruma:both") == nil && frame("row:\(read)") != nil }
                 @MainActor func finders(_ v: NSView) -> [NSView] {
                     (v is ScrollViewFinder.FinderView ? [v] : []) + v.subviews.flatMap(finders)
                 }
@@ -208,7 +208,7 @@ extension Snapshot {
                     }
                 }
                 try await scrollGoal(inView: false)
-                let outOfView = !goalInView() && scroller.maxOffset > 0
+                let outOfView = frame("row:\(read)") != nil && !goalInView() && scroller.maxOffset > 0
                 GoalDaruma.appeared = []
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()
@@ -226,7 +226,7 @@ extension Snapshot {
                 // list, so the list's report is given to the model directly.
                 try clew.startNextRound(itemId: read)
                 model.refresh()
-                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                try await waitFor { frame("goalDaruma:both") == nil && frame("row:\(read)") != nil }
                 try await scrollGoal(inView: false)
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()

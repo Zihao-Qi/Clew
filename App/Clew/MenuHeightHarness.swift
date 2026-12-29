@@ -238,29 +238,62 @@ extension Snapshot {
                 }
                 report("a line under the list going while a task is held still: it lands under the pointer (slid \(Int(under.slid)), at \(under.at ?? -1))",
                        under.slid > 10 && under.at == 9)
+                // The rows scroll under it and nothing else changes: the same.
+                let wheel = try await holdStill { scroller.offset -= 21 }
+                report("the list scrolled while a task is held still: it lands under the pointer (slid \(Int(wheel.slid)), at \(wheel.at ?? -1))",
+                       wheel.slid > 10 && wheel.at == 9)
                 // A line above it goes (the first tick's Daruma): the list moves up and scrolls back
                 // as far, so the rows stay, and so does the task's place.
                 model.menuOpened(onList: true)
-                model.darumaSeconds = 3
+                model.darumaSeconds = 5
                 _ = try clew.checkIn(itemId: tasks[17])
                 model.refresh()
                 @MainActor func moment() -> Bool { DebugFrames.frames.keys.contains { $0.hasPrefix("darumaMoment:") } }
                 try await waitFor { moment() }
                 try await Task.sleep(for: .milliseconds(400))
-                let top = shown()?.minY ?? 0, showed = moment()
+                var top: CGFloat = 0, showed = false
                 let over = try await holdStill {
-                    for _ in 0..<2 { try await waitFor { !moment() } }
+                    (top, showed) = (shown()?.minY ?? 0, moment())            // still there, the task held
+                    for _ in 0..<3 { try await waitFor { !moment() } }
                 }
                 let rose = top - (shown()?.minY ?? 0)
                 report("a line above the list going while a task is held still: the task keeps its place (rose \(Int(rose)), slid \(Int(over.slid)), at \(over.at ?? -1))",
                        showed && rose > 10 && abs(over.slid) < 2 && over.at == 10)
+                // The arrow keys' row at the list's bottom stays in view when a line comes under it.
+                @MainActor func key(_ chars: String, _ code: UInt16) async throws {
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                                         windowNumber: window.windowNumber, context: nil, characters: chars,
+                                                         charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!, atStart: false)
+                    }
+                    try await Task.sleep(for: .milliseconds(150))
+                }
+                @MainActor func highlighted() -> CGRect? {
+                    DebugFrames.frames.keys.first { $0.hasPrefix("keyRow:") }.flatMap(frame)
+                }
+                scroller.offset = 0
+                for _ in 0..<20 where scroller.offset == 0 { try await key(String(UnicodeScalar(0xF701)!), 125) }
+                let room = (shown()?.maxY ?? 0) - (highlighted()?.maxY ?? 0), listBefore = shown()?.height ?? 0
+                model.notice = "A line under the highlighted row"
+                try await Task.sleep(for: .milliseconds(800))
+                let left = (shown()?.maxY ?? 0) - (highlighted()?.maxY ?? .infinity)
+                report("a line coming leaves the arrow keys' row in view (\(Int(room)), then \(Int(left)) above the end)",
+                       scroller.offset > 0 && (0..<12).contains(room) && listBefore - (shown()?.height ?? 0) > 12 && left >= 0)
+                try await key("\u{1b}", 53)
+                model.notice = nil
+                try await Task.sleep(for: .milliseconds(700))
                 // Closed while scrolled down: the next opening starts at the top (SPEC).
                 scroller.offset = scroller.maxOffset
                 try await Task.sleep(for: .milliseconds(200))
                 let down = scroller.offset
+                if let y = frame("circle:\(tasks[14])")?.midY { try await hold(from: y, to: y - 10) }
+                let held = frame("liftedCard") != nil
                 model.menuClosed()
-                try await waitFor { scroller.offset == 0 }
+                try await waitFor { scroller.offset == 0 && frame("liftedCard") == nil }
                 report("closing the menu takes the list back to its top", down > 10 && scroller.offset == 0)
+                report("… and lets go of a held task", held && frame("liftedCard") == nil)
+                post(.leftMouseUp, 300)
                 try await Task.sleep(for: .milliseconds(400))
                 if let start = frame("circle:\(tasks[2])")?.midY, let list = shown() {
                     try await hold(from: start, to: list.maxY - 6)
