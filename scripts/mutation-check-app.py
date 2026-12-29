@@ -62,7 +62,8 @@ M = [
     ("Height: a row out of sight opens its peek", A + "CollectionPeek.swift", "            if let list = view.enclosingScrollView { shown", "            if false, let list = view.enclosingScrollView { shown", HEIGHT),
     ("Height: a row half out of sight counts whole", A + "CollectionPeek.swift", "{ shown = shown.intersection(list.convert(list.bounds, to: nil)) }", "{ if !shown.intersects(list.convert(list.bounds, to: nil)) { shown = .null } }", HEIGHT),
     ("Height: scrolling leaves the peek open", A + "ListScroller.swift", "            PeekController.shared.listScrolled()\n", "", HEIGHT),
-    ("Height: a shorter list closes the peek", A + "ListScroller.swift", "            guard scroller.offset != lastOffset else { return }\n", "", HEIGHT),
+    ("Height: a shorter list closes the peek", A + "TodayListView.swift", "                reportRowsInView()\n                // The whole list moved;", "                reportRowsInView(); PeekController.shared.listScrolled()\n                // The whole list moved;", HEIGHT),
+    ("Height: a line takes the list down to the arrow keys' row", A + "TodayListView.swift", "frame.minY >= rowsViewport.minY - 1,\n              frame.maxY <= rowsViewport.maxY + lost + 1 else", "frame.minY >= rowsViewport.minY - 1 else", HEIGHT),
     # Data safety (SPEC 12)
     ("Notify trigger in local time", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),
     ("Notify trigger pinned to the zone", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),

@@ -61,17 +61,13 @@ struct ScrollViewFinder: NSViewRepresentable {
             watched = found?.contentView
             // The imported lists' rows scroll too: the peek beside one closes.
             guard let found else { return }
-            lastOffset = scroller.offset
             found.contentView.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
                                                    object: found.contentView)
         }
         private weak var watched: NSClipView?
-        private var lastOffset: CGFloat = 0
-        /// Also told when only the list's size changed: that is no scrolling.
+        /// The clip view's bounds change when it scrolls, not when it only gets taller or shorter.
         @objc private func scrolled() {
-            guard scroller.offset != lastOffset else { return }
-            lastOffset = scroller.offset
             PeekController.shared.listScrolled()
             // Not inside the layout that may have moved them.
             Task { @MainActor [scroller] in scroller.onScroll?() }
