@@ -186,21 +186,24 @@ extension Snapshot {
                 }
                 let scroller = ListScroller()
                 scroller.scrollView = scroll
-                /// The goal's row, from its circle to its Daruma, inside the list's visible part.
-                @MainActor func goalInView() -> Bool {
-                    guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both"), let circle = frame("circle:\(read)") else { return false }
+                /// The list's visible part, from the window's top like the frames (its title bar
+                /// included: without it a row 28 points out of view passed for in view).
+                @MainActor func list() -> CGRect {
                     let r = scroll.convert(scroll.bounds, to: nil)
-                    let list = CGRect(x: r.minX, y: host.bounds.height - r.maxY, width: r.width, height: r.height)
-                    // The row begins about 7 points above its circle.
-                    return list.contains(d) && list.contains(circle.offsetBy(dx: 0, dy: -8))
+                    return CGRect(x: r.minX, y: window.frame.height - r.maxY, width: r.width, height: r.height)
+                }
+                /// The goal's whole row, its congratulation included, inside the list's visible part.
+                @MainActor func goalInView() -> Bool {
+                    guard let row = frame("row:\(read)") else { return false }
+                    return row.minY >= list().minY && row.maxY <= list().maxY
                 }
                 /// Scrolls to the top, else up from the end, until the goal's row is out of (or in)
                 /// view: on a list this short, Run's row under it can take the end.
                 @MainActor func scrollGoal(inView: Bool) async throws {
                     let end = scroller.maxOffset
-                    for offset in [0] + stride(from: end, to: 0, by: -8) {
+                    for offset in [0] + stride(from: end, to: max(end - 160, 0), by: -5) {
                         scroller.offset = offset
-                        try await Task.sleep(for: .milliseconds(300))
+                        try await Task.sleep(for: .milliseconds(200))
                         if goalInView() == inView { return }
                     }
                 }
@@ -214,7 +217,7 @@ extension Snapshot {
                 let waitedOutOfView = outOfView && model.darumaRoundWaits(read) && model.darumaEyePainting.isEmpty
                 try await scrollGoal(inView: true)
                 try await waitFor { frame("goalDaruma:both") != nil }
-                report("a round reached with its row out of view waits, and is painted when scrolled into view (waited \(waitedOutOfView), in view \(goalInView()), list \(Int(scroll.bounds.height)) of \(Int(scroll.documentView?.frame.height ?? -1)))",
+                report("a round reached with its row out of view waits, and is painted when scrolled into view (waited \(waitedOutOfView), in view \(goalInView()), reported \(model.rowsInView.contains(read)), first \(GoalDaruma.appeared.first ?? "none"), row \(frame("row:\(read)").map { "\(Int($0.minY)) to \(Int($0.maxY))" } ?? "none"), list \(Int(list().minY)) to \(Int(list().maxY)) at \(Int(scroller.offset)) of \(Int(scroller.maxOffset)))",
                        waitedOutOfView && goalInView() && frame("goalDaruma:both") != nil
                        && GoalDaruma.appeared.first == "left")
 

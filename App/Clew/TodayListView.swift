@@ -31,6 +31,8 @@ struct TodayListView: View {
     @State private var scroller = ListScroller()
     @State private var rowsViewport: CGRect = .zero
     @State private var dragScrollStart: CGFloat = 0
+    /// Where the list began then: a line above it coming or going moves all of it.
+    @State private var dragListTop: CGFloat = 0
     @State private var lastPointerY: CGFloat = 0
     @State private var listScroll: Timer?
     private var listScrolls: Bool { scrolledAtDrag || listHeight > rowsLimit }
@@ -44,7 +46,7 @@ struct TodayListView: View {
     }
     /// How far the list has scrolled since the drag began: the frozen row frames are
     /// measured against the pointer moved by this much.
-    private var scrolledSinceDrag: CGFloat { scroller.offset - dragScrollStart }
+    private var scrolledSinceDrag: CGFloat { scroller.offset - dragScrollStart - (rowsViewport.minY - dragListTop) }
     /// What is being dragged, drawn as one lifted card above the list and the timeline:
     /// a row over the list, a block over the hours (user, 2026-11-10: the same thing,
     /// moving smoothly between the two).
@@ -235,7 +237,7 @@ struct TodayListView: View {
     }
 
     /// The rows moved under a pointer that did not (the list scrolled by itself, a line
-    /// under it went, or the dragged task's steps folded): the gap follows.
+    /// around it came or went, or the dragged task's steps folded): the gap follows.
     private func gapFollowsRows() {
         guard lifted?.overTimeline != true, lifted?.stepId == nil else { return }
         let spans = dragFrames.map { (minY: Double($0.minY), maxY: Double($0.maxY)) }
@@ -283,6 +285,7 @@ struct TodayListView: View {
                     scrolledAtDrag = listScrolls
                     dragFrames = frames
                     dragScrollStart = scroller.offset
+                    dragListTop = rowsViewport.minY
                     dragging = row.id
                 }
                 let from = ids.firstIndex(of: row.id) ?? 0
@@ -371,6 +374,7 @@ struct TodayListView: View {
         if lifted == nil {
             dragFrames = sequence.map { rowFrames[$0] ?? .zero }
             dragScrollStart = scroller.offset
+            dragListTop = rowsViewport.minY
             blockGrab = value.startLocation.y - blockFrame(start: b.start, minutes: b.minutes).minY
         }
         if isOverTimeline(value.location.y), let day = model.shownTimeline {
@@ -642,6 +646,7 @@ struct TodayListView: View {
                 Color.clear.preference(key: RowFrames.self,
                                        value: [row.id: g.frame(in: .named(Self.listSpace))])
             })
+            .debugFrame("row:\(row.id)")
             .offset(y: offset(for: row.id, at: ids.firstIndex(of: row.id) ?? 0, in: ids))
             // The lifted card draws the dragged row, here or over the hours.
             .opacity(dragging == row.id ? 0 : 1)
@@ -1098,7 +1103,7 @@ struct TodayListView: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.listSpace)) } action: { rowsViewport = $0 }
             .onPreferenceChange(RowFrames.self) { rowFrames = $0; reportRowsInView() }
-            .onChange(of: rowsViewport) { reportRowsInView() }
+            .onChange(of: rowsViewport) { reportRowsInView(); gapFollowsRows() }
             .onChange(of: listScrolls) { reportRowsInView() }
 
             linesPart

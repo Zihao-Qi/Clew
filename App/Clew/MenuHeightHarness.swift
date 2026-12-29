@@ -210,31 +210,50 @@ extension Snapshot {
                 } else {
                     report("the goal's row is found at the list's end", false)
                 }
-                // Held still while a line goes: the rows slide down under the pointer, and the task
+                /// Holds the 15th row still, just inside the 11th at the list's end, while `goes` takes
+                /// a line away; how far the rows then slid, and where the row landed.
+                @MainActor func holdStill(while goes: () async throws -> Void) async throws -> (slid: CGFloat, at: Int?) {
+                    scroller.offset = scroller.maxOffset
+                    try await Task.sleep(for: .milliseconds(300))
+                    let ids = model.listRows.map(\.id)
+                    guard ids.count > 15, let start = frame("circle:\(ids[14])")?.midY, let over = frame("circle:\(ids[10])")?.midY,
+                          let above = frame("circle:\(ids[9])")?.midY else { return (0, nil) }
+                    let pointer = (over + above) / 2 + 4
+                    try await hold(from: start, to: pointer)
+                    try await goes()
+                    try await Task.sleep(for: .milliseconds(500))
+                    let slid = (frame("circle:\(ids[8])")?.midY ?? 0) - (above - (over - above))
+                    post(.leftMouseUp, pointer)
+                    try await Task.sleep(for: .milliseconds(500))
+                    return (slid, model.listRows.firstIndex { $0.id == ids[14] })
+                }
+                // A line under the list goes: the rows slide down under the pointer, and the task
                 // lands where the pointer then is.
                 model.notice = "A line that goes while a task is held"
                 try await Task.sleep(for: .milliseconds(700))
-                scroller.offset = scroller.maxOffset
-                try await Task.sleep(for: .milliseconds(400))
-                if let start = frame("circle:\(tasks[15])")?.midY, let over = frame("circle:\(tasks[10])")?.midY,
-                   let above = frame("circle:\(tasks[9])")?.midY {
-                    let before = model.listRows.map(\.id), from = scroller.offset
-                    let pointer = (over + above) / 2 + 4                     // just inside Task 11
-                    try await hold(from: start, to: pointer)
-                    try await Task.sleep(for: .milliseconds(200))
+                let under = try await holdStill {
+                    let from = scroller.offset
                     model.notice = nil
                     try await waitFor { scroller.offset < from - 10 }
-                    try await Task.sleep(for: .milliseconds(400))
-                    let slid = from - scroller.offset
-                    post(.leftMouseUp, pointer)
-                    try await Task.sleep(for: .milliseconds(500))
-                    let at = model.listRows.firstIndex { $0.id == tasks[15] }
-                    report("a line going while a task is held still: it lands under the pointer (slid \(Int(slid)), at \(at ?? -1))",
-                           slid > 10 && at != nil && at == before.firstIndex(of: tasks[9]))
-                } else {
-                    report("the rows at the list's end are found", false)
                 }
-                model.notice = nil
+                report("a line under the list going while a task is held still: it lands under the pointer (slid \(Int(under.slid)), at \(under.at ?? -1))",
+                       under.slid > 10 && under.at == 9)
+                // A line above it goes (the first tick's Daruma): the list moves up and scrolls back
+                // as far, so the rows stay, and so does the task's place.
+                model.menuOpened(onList: true)
+                model.darumaSeconds = 3
+                _ = try clew.checkIn(itemId: tasks[17])
+                model.refresh()
+                @MainActor func moment() -> Bool { DebugFrames.frames.keys.contains { $0.hasPrefix("darumaMoment:") } }
+                try await waitFor { moment() }
+                try await Task.sleep(for: .milliseconds(400))
+                let top = shown()?.minY ?? 0, showed = moment()
+                let over = try await holdStill {
+                    for _ in 0..<2 { try await waitFor { !moment() } }
+                }
+                let rose = top - (shown()?.minY ?? 0)
+                report("a line above the list going while a task is held still: the task keeps its place (rose \(Int(rose)), slid \(Int(over.slid)), at \(over.at ?? -1))",
+                       showed && rose > 10 && abs(over.slid) < 2 && over.at == 10)
                 // Closed while scrolled down: the next opening starts at the top (SPEC).
                 scroller.offset = scroller.maxOffset
                 try await Task.sleep(for: .milliseconds(200))
