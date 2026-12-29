@@ -312,22 +312,26 @@ extension Snapshot {
                 model.notice = nil
                 try await Task.sleep(for: .milliseconds(700))
                 // Scrolled away from it, the list stays where it was scrolled to: ↓ takes the first row
-                // and the list goes to its end; ↑ takes the last row and the list goes to its top.
+                // and the list goes to its end; ↑ takes the last row and the list goes to its top. (A
+                // lower screen, so that both rows are well out of sight.)
+                try await setHeight(560)
                 for (arrow, code, atEnd) in [(0xF701, UInt16(125), true), (0xF700, 126, false)] {
                     scroller.offset = 0
                     try await key(String(UnicodeScalar(arrow)!), code)
                     scroller.offset = atEnd ? scroller.maxOffset - 5 : 0
                     try await Task.sleep(for: .milliseconds(300))
-                    let away = scroller.offset
-                    let hidden = highlighted().flatMap { row in shown().map { atEnd ? row.maxY < $0.minY : row.minY > $0.maxY + 30 } } ?? false
+                    let away = scroller.offset, before = shown() ?? .zero, row = highlighted()
+                    let beyond = row.map { atEnd ? before.minY - $0.maxY : $0.minY - before.maxY } ?? -10_000
                     model.notice = "A line while the highlighted row is out of sight"
                     try await Task.sleep(for: .milliseconds(800))
-                    report("a line coming doesn't take the list to a row scrolled away from, \(atEnd ? "above" : "below") (\(Int(away)), then \(Int(scroller.offset)))",
-                           hidden && abs(scroller.offset - away) < 1 && listBefore - (shown()?.height ?? 0) > 12)
+                    let lost = before.height - (shown()?.height ?? 0)
+                    report("a line coming doesn't take the list to a row scrolled away from, \(atEnd ? "above" : "below") (\(Int(away)), then \(Int(scroller.offset)); the row \(Int(beyond)) out of sight, the line \(Int(lost)))",
+                           beyond > 0 && lost > 12 && abs(scroller.offset - away) < 1)
                     try await key("\u{1b}", 53)
                     model.notice = nil
                     try await Task.sleep(for: .milliseconds(700))
                 }
+                try await setHeight(640)
                 // Closed while scrolled down: the next opening starts at the top (SPEC).
                 scroller.offset = scroller.maxOffset
                 try await Task.sleep(for: .milliseconds(200))
