@@ -248,34 +248,45 @@ extension Snapshot {
             for amount in [1, 4] { try month.makeUp(itemId: book, day: lastDay, amount: amount) }
             monthModel.refresh()
             guard let bookItem = try month.item(id: book) else { report("the goal is there", false); exit(1) }
-            EditView.heightLimitForChecks = 540
-            let tall = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
-                                styleMask: [.titled], backing: .buffered, defer: false)
-            tall.contentView = NSHostingView(rootView: EditView(model: monthModel, item: bookItem, done: {})
-                .frame(width: 340, height: 700, alignment: .top))
-            try await focus(tall)
-            try await Task.sleep(for: .milliseconds(600))
-            try await press(tall, "makeUpDay")
             @MainActor func scrollViews(_ v: NSView) -> [NSScrollView] {
                 ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews)
             }
-            let scroll = tall.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
-            // Down to Save and the 12 points under it.
-            let top = tall.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
-            @MainActor func reach() -> CGFloat { scroll?.documentView?.frame.height ?? 0 }
-            @MainActor func form() -> CGFloat { (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top }
-            @MainActor func height() -> CGFloat { scroll?.frame.height ?? 0 }
-            for _ in 0..<20 where abs(reach() - form()) >= 5 || height() < 539 { try await Task.sleep(for: .milliseconds(100)) }
-            let shown = height()
-            report("Edit scrolls down to its last row with the calendar open (shows \(Int(shown)), scrolls through \(Int(reach())), is \(Int(form())))",
-                   form() > shown + 5 && abs(reach() - form()) < 5)
-            let cell = "calendarDay:\(lastDay)", low = (DebugFrames.frames[cell]?.maxY ?? 0) - top
-            try await press(tall, cell)
-            for _ in 0..<20 where DebugFrames.frames[cell] != nil { try await Task.sleep(for: .milliseconds(100)) }
-            report("a day in the calendar's last week takes a click there (ends at \(Int(low)) of \(Int(shown)))",
-                   low > 0 && low <= shown && DebugFrames.frames[cell] == nil
-                   && DebugFrames.frames["makeUpAmount:\(lastDay)"] != nil)
-            tall.orderOut(nil)
+            /// Edit with its calendar open, at most `limit` tall. `form`: its own height, down to
+            /// Save and the 12 points under it; `reach`: how much its scroll view scrolls through.
+            struct OpenEdit { var window: NSWindow; var top, shown, reach, form: CGFloat }
+            @MainActor func openCalendar(limit: CGFloat) async throws -> OpenEdit {
+                EditView.heightLimitForChecks = limit
+                let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+                w.contentView = NSHostingView(rootView: EditView(model: monthModel, item: bookItem, done: {})
+                    .frame(width: 340, height: 700, alignment: .top))
+                try await focus(w)
+                try await Task.sleep(for: .milliseconds(600))
+                try await press(w, "makeUpDay")
+                let scroll = w.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
+                @MainActor func now() -> OpenEdit {
+                    let top = w.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
+                    return OpenEdit(window: w, top: top, shown: scroll?.frame.height ?? 0,
+                                    reach: scroll?.documentView?.frame.height ?? 0,
+                                    form: (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top)
+                }
+                for _ in 0..<20 where abs(now().reach - now().form) >= 5 { try await Task.sleep(for: .milliseconds(100)) }
+                return now()
+            }
+            let whole = try await openCalendar(limit: 2_000)
+            whole.window.orderOut(nil)
+            for over in [6, 14, 24, 34, 50] {
+                let edit = try await openCalendar(limit: whole.form - CGFloat(over))
+                report("Edit \(over) points too tall scrolls to its last row with the calendar open (shows \(Int(edit.shown)), scrolls through \(Int(edit.reach)), is \(Int(edit.form)) of \(Int(whole.form)))",
+                       edit.form > edit.shown + 2 && abs(edit.reach - edit.form) < 5 && abs(edit.form - whole.form) < 5)
+                let cell = "calendarDay:\(lastDay)", low = (DebugFrames.frames[cell]?.maxY ?? 0) - edit.top
+                try await press(edit.window, cell)
+                for _ in 0..<20 where DebugFrames.frames[cell] != nil { try await Task.sleep(for: .milliseconds(100)) }
+                report("a day in its calendar's last week takes a click, \(over) points too tall (ends at \(Int(low)) of \(Int(edit.shown)))",
+                       low > 0 && low <= edit.shown && DebugFrames.frames[cell] == nil
+                       && DebugFrames.frames["makeUpAmount:\(lastDay)"] != nil)
+                edit.window.orderOut(nil)
+            }
             EditView.heightLimitForChecks = nil
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
