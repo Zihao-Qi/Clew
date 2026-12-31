@@ -233,6 +233,69 @@ extension Snapshot {
             report("unticked, then a Total reached: Save takes the block off",
                    placed && hidden && saves == savesBefore + 1 && late.openBlock(read) == nil)
             second.orderOut(nil)
+
+            // Edit a few points too tall for the screen with its calendar open (2026-12-31: its last
+            // week took no clicks, and Edit scrolled a week short; seen only on days when the check
+            // above needed that week). Always the same dates, in December 2025's last days.
+            let newYear = LocalDay(year: 2026, month: 1, day: 1)!, lastDay = newYear.adding(days: -1)
+            let fixed = HarnessClock()
+            fixed.by = newYear.noon.addingTimeInterval(-30 * 86_400).timeIntervalSinceNow
+            let month = Clew(store: try SQLiteStore.inMemory(), clock: fixed, zones: SystemTimeZone())
+            try month.closeCalendarPrompt()
+            let book = try month.addItem(NewItem(title: "Read", shape: .goal(target: 30))).id
+            fixed.by = newYear.noon.timeIntervalSinceNow
+            let monthModel = AppModel(clew: month, notify: false)
+            for amount in [1, 4] { try month.makeUp(itemId: book, day: lastDay, amount: amount) }
+            monthModel.refresh()
+            guard let bookItem = try month.item(id: book) else { report("the goal is there", false); exit(1) }
+            @MainActor func scrollViews(_ v: NSView) -> [NSScrollView] {
+                ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews)
+            }
+            /// Edit with its calendar open, at most `limit` tall. `form`: its own height, down to
+            /// Save and the 12 points under it; `reach`: how much its scroll view scrolls through.
+            struct OpenEdit { var window: NSWindow; var shown, reach, form: CGFloat }
+            @MainActor func openCalendar(limit: CGFloat) async throws -> OpenEdit {
+                EditView.heightLimitForChecks = limit
+                let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+                w.contentView = NSHostingView(rootView: EditView(model: monthModel, item: bookItem, done: {})
+                    .frame(width: 340, height: 700, alignment: .top))
+                try await focus(w)
+                try await Task.sleep(for: .milliseconds(600))
+                try await press(w, "makeUpDay")
+                let scroll = w.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
+                @MainActor func now() -> OpenEdit {
+                    let top = w.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
+                    return OpenEdit(window: w, shown: scroll?.frame.height ?? 0,
+                                    reach: scroll?.documentView?.frame.height ?? 0,
+                                    form: (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top)
+                }
+                // Until the calendar is there and Edit has stopped growing (a slow Mac).
+                var last: CGFloat = -1
+                for _ in 0..<30 {
+                    let at = now()
+                    if DebugFrames.frames["calendarDay:\(lastDay)"] != nil, at.form == last, abs(at.reach - at.form) < 5 { break }
+                    last = at.form
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                return now()
+            }
+            let whole = try await openCalendar(limit: 2_000)
+            whole.window.orderOut(nil)
+            whole.window.contentView = nil                   // its frames go too
+            try await Task.sleep(for: .milliseconds(200))
+            // 6: with the lazy grid it had, Edit 14 points or more too tall scrolled as it should.
+            let edit = try await openCalendar(limit: whole.form - 6)
+            report("Edit just too tall scrolls to its last row with the calendar open (shows \(Int(edit.shown)), scrolls through \(Int(edit.reach)), is \(Int(edit.form)) of \(Int(whole.form)))",
+                   edit.form > edit.shown + 2 && abs(edit.reach - edit.form) < 5 && abs(edit.form - whole.form) < 5)
+            // In the last week, or the one above it where weeks start on a Tuesday or Wednesday.
+            let picked = lastDay.adding(days: -2)
+            try await press(edit.window, "calendarDay:\(picked)")
+            for _ in 0..<20 where DebugFrames.frames["calendarDay:\(picked)"] != nil { try await Task.sleep(for: .milliseconds(100)) }
+            report("a day in its calendar's last week can be picked",
+                   DebugFrames.frames["calendarDay:\(picked)"] == nil && DebugFrames.frames["makeUpAmount:\(picked)"] != nil)
+            edit.window.orderOut(nil)
+            EditView.heightLimitForChecks = nil
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }

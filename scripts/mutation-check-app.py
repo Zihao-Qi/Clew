@@ -470,6 +470,38 @@ M = [
      ".keyboardShortcut(picked == nil ? .cancelAction : nil)", ".keyboardShortcut(.cancelAction)", MAKEUP),
     ("MakeUp outside clicks ignored", A + "DetailView.swift",
      "            .background { if picked != nil { OutsideClickWatcher { picked = nil } } }\n", "", MAKEUP),
+    # The grid as it was until 2026-12-31.
+    ("MakeUp the calendar is a lazy grid", A + "LaterDayViews.swift",
+     "            VStack(spacing: 2) {\n"
+     "                HStack(spacing: 0) {\n"
+     "                    ForEach(Array(weekdaySymbols.enumerated()), id: \\.offset) { _, symbol in\n"
+     "                        Text(verbatim: symbol)\n"
+     "                            .font(.caption.weight(.semibold))\n"
+     "                            .foregroundStyle(.secondary)\n"
+     "                            .frame(maxWidth: .infinity)\n"
+     "                            .accessibilityHidden(true)\n"
+     "                    }\n"
+     "                }\n"
+     "                ForEach(Array(stride(from: 0, to: cells.count, by: 7)), id: \\.self) { start in\n"
+     "                    HStack(spacing: 0) {\n"
+     "                        ForEach(start..<(start + 7), id: \\.self) { i in\n"
+     "                            if i < cells.count, let day = cells[i] { dayButton(day) } else { Color.clear.frame(height: 32) }\n"
+     "                        }\n"
+     "                    }\n"
+     "                }\n"
+     "            }\n",
+     "            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {\n"
+     "                ForEach(Array(weekdaySymbols.enumerated()), id: \\.offset) { _, symbol in\n"
+     "                    Text(verbatim: symbol)\n"
+     "                        .font(.caption.weight(.semibold))\n"
+     "                        .foregroundStyle(.secondary)\n"
+     "                        .frame(maxWidth: .infinity)\n"
+     "                        .accessibilityHidden(true)\n"
+     "                }\n"
+     "                ForEach(Array(cells.enumerated()), id: \\.offset) { _, day in\n"
+     "                    if let day { dayButton(day) } else { Color.clear.frame(height: 32) }\n"
+     "                }\n"
+     "            }\n", MAKEUP),
     ("MakeUp Edit shows the old day", A + "MakeUpViews.swift",
      "                .id(day)                                     // the chosen day's entries\n", "", MAKEUP),
     ("MakeUp a square's click reopens", A + "DetailView.swift",
@@ -1078,7 +1110,7 @@ try:
                 survived += 1
                 continue
             fails = noticed(check, baseline.get(check, set()))
-            print(f"{name:40} {'KILLED' if fails else 'SURVIVED'}  {fails[:1]}", flush=True)
+            print(f"{name:40} {'KILLED' if fails else 'SURVIVED'}  {fails}", flush=True)
             survived += 0 if fails else 1
         finally:
             f.write_text(orig)

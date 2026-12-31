@@ -383,7 +383,16 @@ struct EditView: View {
     /// Edit's own height, measured: it scrolls when taller than the screen allows
     /// (SPEC "Making up a missed day": the calendar and made-up days add rows).
     @State private var formHeight: CGFloat?
-    private var heightLimit: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 80 }
+    private var heightLimit: CGFloat {
+        #if DEBUG
+        if let fixed = Self.heightLimitForChecks { return fixed }
+        #endif
+        return (NSScreen.main?.visibleFrame.height ?? 800) - 80
+    }
+    #if DEBUG
+    /// The make-up check fixes it, so Edit scrolls on any Mac.
+    static var heightLimitForChecks: CGFloat?
+    #endif
 
     var body: some View {
         ScrollView {
