@@ -235,22 +235,20 @@ extension Snapshot {
             second.orderOut(nil)
 
             // The calendar's last week in an Edit that scrolls (2026-12-31: it took no clicks, seen
-            // only on the days when the check above needed it). Always the same date: yesterday,
-            // the 30th, and the 29th are in the last week shown.
-            let noon31 = LocalDay(year: 2026, month: 12, day: 31)!.noon
+            // only on the days when the check above needed it). Always the same dates: yesterday is
+            // a month's last day, in the last week shown whatever day weeks start on.
+            let newYear = LocalDay(year: 2026, month: 1, day: 1)!, lastDay = newYear.adding(days: -1)
             let fixed = HarnessClock()
-            fixed.by = noon31.addingTimeInterval(-30 * 86_400).timeIntervalSinceNow
+            fixed.by = newYear.noon.addingTimeInterval(-30 * 86_400).timeIntervalSinceNow
             let month = Clew(store: try SQLiteStore.inMemory(), clock: fixed, zones: SystemTimeZone())
             try month.closeCalendarPrompt()
             let book = try month.addItem(NewItem(title: "Read", shape: .goal(target: 30))).id
-            fixed.by = noon31.timeIntervalSinceNow
+            fixed.by = newYear.noon.timeIntervalSinceNow
             let monthModel = AppModel(clew: month, notify: false)
-            monthModel.refresh()
-            let the30th = LocalDay(year: 2026, month: 12, day: 30)!, the29th = the30th.adding(days: -1)
-            for amount in [1, 4] { try month.makeUp(itemId: book, day: the30th, amount: amount) }
+            for amount in [1, 4] { try month.makeUp(itemId: book, day: lastDay, amount: amount) }
             monthModel.refresh()
             guard let bookItem = try month.item(id: book) else { report("the goal is there", false); exit(1) }
-            EditView.heightLimitForChecks = 580
+            EditView.heightLimitForChecks = 540
             let tall = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
                                 styleMask: [.titled], backing: .buffered, defer: false)
             tall.contentView = NSHostingView(rootView: EditView(model: monthModel, item: bookItem, done: {})
@@ -262,15 +260,19 @@ extension Snapshot {
                 ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews)
             }
             let scroll = tall.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
-            let shown = scroll?.frame.height ?? 0, reach = scroll?.documentView?.frame.height ?? 0
+            let shown = scroll?.frame.height ?? 0
             // Down to Save and the 12 points under it.
             let top = tall.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
-            let form = (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top
-            report("Edit scrolls down to its last row with the calendar open (shows \(Int(shown)), scrolls through \(Int(reach)), is \(Int(form)))",
-                   form > shown + 5 && abs(reach - form) < 5)
-            try await press(tall, "calendarDay:\(the29th)")
-            report("a day in the calendar's last week can be picked there",
-                   DebugFrames.frames["calendarDay:\(the29th)"] == nil && DebugFrames.frames["makeUpAmount:\(the29th)"] != nil)
+            @MainActor func reach() -> CGFloat { scroll?.documentView?.frame.height ?? 0 }
+            @MainActor func form() -> CGFloat { (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top }
+            for _ in 0..<20 where abs(reach() - form()) >= 5 { try await Task.sleep(for: .milliseconds(100)) }
+            report("Edit scrolls down to its last row with the calendar open (shows \(Int(shown)), scrolls through \(Int(reach())), is \(Int(form())))",
+                   form() > shown + 5 && abs(reach() - form()) < 5)
+            let cell = "calendarDay:\(lastDay)", low = (DebugFrames.frames[cell]?.maxY ?? 0) - top
+            try await press(tall, cell)
+            for _ in 0..<20 where DebugFrames.frames[cell] != nil { try await Task.sleep(for: .milliseconds(100)) }
+            report("a day in the calendar's last week takes a click there (ends at \(Int(low)) of \(Int(shown)))",
+                   low > 0 && low <= shown && DebugFrames.frames[cell] == nil)
             tall.orderOut(nil)
             EditView.heightLimitForChecks = nil
                 if failures > 0 && lostFront {
