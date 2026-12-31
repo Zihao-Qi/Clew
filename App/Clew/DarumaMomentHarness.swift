@@ -176,7 +176,7 @@ extension Snapshot {
                 TodayListView.screenHeightForChecks = 420
                 try clew.startNextRound(itemId: read)
                 model.refresh()
-                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                try await waitFor { frame("goalDaruma:both") == nil && frame("row:\(read)") != nil }
                 @MainActor func finders(_ v: NSView) -> [NSView] {
                     (v is ScrollViewFinder.FinderView ? [v] : []) + v.subviews.flatMap(finders)
                 }
@@ -186,23 +186,29 @@ extension Snapshot {
                 }
                 let scroller = ListScroller()
                 scroller.scrollView = scroll
-                /// The goal's Daruma wholly inside the list's visible part.
-                @MainActor func goalInView() -> Bool {
-                    guard let d = frame("goalDaruma:left") ?? frame("goalDaruma:both") else { return false }
+                /// The list's visible part, from the window's top like the frames (its title bar
+                /// included: without it a row 28 points out of view passed for in view).
+                @MainActor func list() -> CGRect {
                     let r = scroll.convert(scroll.bounds, to: nil)
-                    let list = CGRect(x: r.minX, y: host.bounds.height - r.maxY, width: r.width, height: r.height)
-                    return list.contains(d)
+                    return CGRect(x: r.minX, y: window.frame.height - r.maxY, width: r.width, height: r.height)
                 }
-                /// Scrolls to the top or the end, whichever puts the goal's row out of (or in) view.
+                /// The goal's whole row, its congratulation included, inside the list's visible part.
+                @MainActor func goalInView() -> Bool {
+                    guard let row = frame("row:\(read)") else { return false }
+                    return row.minY >= list().minY && row.maxY <= list().maxY
+                }
+                /// Scrolls to the top, else up from the end, until the goal's row is out of (or in)
+                /// view: on a list this short, Run's row under it can take the end.
                 @MainActor func scrollGoal(inView: Bool) async throws {
-                    for offset in [0, scroller.maxOffset] {
+                    let end = scroller.maxOffset
+                    for offset in [0] + stride(from: end, to: max(end - 160, 0), by: -5) {
                         scroller.offset = offset
-                        try await Task.sleep(for: .milliseconds(300))
+                        try await Task.sleep(for: .milliseconds(200))
                         if goalInView() == inView { return }
                     }
                 }
                 try await scrollGoal(inView: false)
-                let outOfView = !goalInView() && scroller.maxOffset > 0
+                let outOfView = frame("row:\(read)") != nil && !goalInView() && scroller.maxOffset > 0
                 GoalDaruma.appeared = []
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()
@@ -211,7 +217,7 @@ extension Snapshot {
                 let waitedOutOfView = outOfView && model.darumaRoundWaits(read) && model.darumaEyePainting.isEmpty
                 try await scrollGoal(inView: true)
                 try await waitFor { frame("goalDaruma:both") != nil }
-                report("a round reached with its row out of view waits, and is painted when scrolled into view",
+                report("a round reached with its row out of view waits, and is painted when scrolled into view (waited \(waitedOutOfView), in view \(goalInView()), reported \(model.rowsInView.contains(read)), first \(GoalDaruma.appeared.first ?? "none"), row \(frame("row:\(read)").map { "\(Int($0.minY)) to \(Int($0.maxY))" } ?? "none"), list \(Int(list().minY)) to \(Int(list().maxY)) at \(Int(scroller.offset)) of \(Int(scroller.maxOffset)))",
                        waitedOutOfView && goalInView() && frame("goalDaruma:both") != nil
                        && GoalDaruma.appeared.first == "left")
 
@@ -220,7 +226,7 @@ extension Snapshot {
                 // list, so the list's report is given to the model directly.
                 try clew.startNextRound(itemId: read)
                 model.refresh()
-                try await waitFor { frame("goalDaruma:both") == nil && frame("goalDaruma:left") != nil }
+                try await waitFor { frame("goalDaruma:both") == nil && frame("row:\(read)") != nil }
                 try await scrollGoal(inView: false)
                 _ = try clew.checkIn(itemId: read)
                 model.refresh()

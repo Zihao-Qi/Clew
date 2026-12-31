@@ -202,11 +202,15 @@ stopped daily use, not adding features.
     bars, link mark, a link's site as Pick showed it, details, rating, right-click,
     the Delete key) and have their own order, dragged as on Today; Move Up / Move
     Down stop at each list's ends. New items go to its end. It is always shown in
-    full; when the menu reaches the bottom of the screen, Today and Goals & Later
-    scroll together (and while a row or a block is dragged near the list's top or
-    bottom edge, the list scrolls by itself, faster nearer the edge; *user*, 2026-11-18) (the timeline above and the collection rows and footer below stay
-    put; it opens scrolled to the top, and scrolls by itself while a row is dragged
-    near its edge). With nothing in it, its label is hidden too.
+    full; when the menu reaches the bottom of the screen, Today, Goals & Later and the
+    rows under them (YouTube, X, Articles, Notes) scroll together (*changed* 2026-12-28,
+    *user*: those rows used to stay above the bottom bar, also with Reflect open). The
+    timeline above stays put, and so do the bottom bar and what shows just above it
+    (Reflect, What next?, a line with Undo). The bottom bar is always wholly on the screen
+    (*user*, the same day), unless what stays put leaves the list less than about
+    three rows. While a row or a block is dragged near the list's top or
+    bottom edge, the list scrolls by itself, faster nearer the edge (*user*, 2026-11-18),
+    as far as the last task. It opens scrolled to the top. With nothing in it, its label is hidden too.
   - **Empty Today:** "Nothing for today." (or "Everything is on the timeline.") stays
     above the Goals & Later label, as now.
   - **Add** keeps its four kinds: Today and Habit go to Today; **Goal** and
@@ -288,7 +292,8 @@ stopped daily use, not adding features.
     today, so its block stays. Later items show in Goals & Later; Today's once tasks
     and habits stay on Today; items picked from Later before the update are on Today
     already and carry over as once tasks.
-  - The collection rows (YouTube, X, Articles) sit below both lists, above the footer, as before.
+  - The collection rows (YouTube, X, Articles) sit below both lists, as before, and scroll
+    with them in a long menu (*changed* 2026-12-28).
   - Details say where an item is: "On Today", "In Goals & Later", "Done Nov 9".
   - VoiceOver: the label "Goals & Later" is a heading; every row has "Move to Today",
     "Move to Goals & Later" or "Move to Later" as actions, so nothing needs a drag.
@@ -398,7 +403,7 @@ stopped daily use, not adding features.
   - **Where:** a small card at the **very top of the menu**, above the day timeline
     (and above the calendar prompt and every timeline line), on the list screen only.
     The menu grows by the card's height, never past the screen (the rows give way, as
-    for the timeline).
+    for the timeline, down to about three rows).
   - **When:** last week is the Monday-to-Sunday just before the week that holds
     today (Clew days: a week starts on Monday at Clew's rollover hour, 4 a.m.), even
     when Clew was not opened for weeks. The card shows **once**: the first time the
@@ -862,7 +867,8 @@ stopped daily use, not adding features.
     not on the button. Hover: "How did today feel?". It shows whenever the list shows, Today empty or not. Pressing
     it while its panel shows closes the panel.
   - **The panel** sits where What next?'s does, just above the bottom bar, as wide as
-    the list, on the same faint card (the menu grows to fit it; no row moves). One panel
+    the list, on the same faint card (the menu grows to fit it and no row moves; in a menu as tall as the screen the list
+    gives way instead, 2026-12-28). One panel
     at a time: opening it closes What next?'s (a closing the person did not choose there:
     nothing recorded) and pressing Next closes it. Esc, the Reflect button, the menu closing,
     leaving the list (Add, details, Settings) and the rollover close it. While it shows,
@@ -1525,7 +1531,8 @@ stopped daily use, not adding features.
   - **Stays** while the pointer is on the row, inside the panel, or moving from the row
     toward the panel's side (crossing other rows on the way, like a macOS submenu).
   - **Closes** 0.2 s after the pointer leaves both and stops heading for the panel; at
-    once on the row's click (its page opens), when a drag starts, when the menu closes
+    once on the row's click (its page opens), when a drag starts, when the list is scrolled
+    (2026-12-28; then it opens again once the pointer moves), when the menu closes
     or leaves the list (also by ⌘N or ⌘L; ⌘L is gone since 2026-11-15), and when nothing is left. The other
     collection's panel replaces it only after resting on that row; time spent heading
     for the open panel does not count as rest. Esc does what it does without the panel.
@@ -1604,7 +1611,7 @@ stopped daily use, not adding features.
   shadow stays below a dragged row's in both, so a drag still rises highest. Briefly engraved
   the same day; the user preferred floating for focus and dark mode); the block running now stands out a little
   (a stronger tint and an accent edge); the menu grows taller
-  by that much, but never past the screen (the list scrolls when it must). It
+  by that much, but never past the screen (the list scrolls when it must, down to about three rows). It
   opens on today; other days are a step away (*changed* 2026-12-09, *user*: it was
   today only; see "Other days" below). Nothing of Clew's own on it is red or says "missed".
   - **Text** (*user*, 2026-11-13): titles the size of the list's tasks (13 points),
@@ -2397,7 +2404,8 @@ stopped daily use, not adding features.
     (Reflect, right after it, moves with it: "How did today feel?"). Pressing it while its
     panel shows closes the panel.
   - **The panel** sits just above the bottom bar, as wide as the list, on a faint
-    card: the menu grows to fit it, so it covers nothing and no row moves (a panel
+    card: the menu grows to fit it, so it covers nothing and no row moves (in a menu as
+    tall as the screen the list gives way instead, 2026-12-28) (a panel
     over the list let the rows show through its text). Clicks elsewhere in the menu
     work as usual and leave it open (a row may be ticked meanwhile, see "While it
     shows").

@@ -131,6 +131,28 @@ import Testing
         #expect(state.open == .collection(.extensionX))
     }
 
+    /// The rows scroll with a long list (user, 2026-12-28).
+    @Test func scrollingTheListClosesItUntilThePointerMoves() {
+        var state = opened()
+        state.listScrolled()
+        #expect(state.open == nil && state.deadline == nil)
+        // Another row came under the still pointer.
+        state.pointer(on: .collection(.extensionX), at: p(1002), now: at(1))
+        state.tick(now: at(5))
+        #expect(state.open == nil)
+        state.pointer(on: .collection(.extensionX), at: p(1003), now: at(6))
+        state.tick(now: at(6.1))
+        #expect(state.open == .collection(.extensionX))
+        // Scrolled before the rest was over: nothing opens either.
+        var waiting = resting()
+        waiting.listScrolled()
+        waiting.tick(now: at(5))
+        #expect(waiting.open == nil && waiting.deadline == nil)
+        waiting.pointer(on: .collection(.extensionYouTube), at: p(1003), now: at(6))
+        waiting.tick(now: at(6.1))
+        #expect(waiting.open == .collection(.extensionYouTube))
+    }
+
     @Test func leavingTheListOrClosingTheMenuStartsAgain() {
         for leave in [{ (s: inout PeekState) in s.listLeft() }, { (s: inout PeekState) in s.menuClosed() }] {
             var state = opened()

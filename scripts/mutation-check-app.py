@@ -36,8 +36,34 @@ FEELING = "CLEW_FEELING_TEST"
 BOARD = "CLEW_BOARD_TEST"
 DATA = "CLEW_DATA_TEST"
 NOTIFY = "CLEW_NOTIFY_TEST"
+HEIGHT = "CLEW_HEIGHT_TEST"
 
 M = [
+    # The menu as tall as the screen (user, 2026-12-28).
+    ("Height: the bar isn't counted", A + "TodayListView.swift", "                   - barHeight - Self.screenMargin)", "                   - Self.screenMargin)", HEIGHT),
+    ("Height: what is above the list isn't measured", A + "TodayListView.swift", "action: { topHeight = $0 }", "action: { _ in }", HEIGHT),
+    ("Height: a line under the list isn't measured", A + "TodayListView.swift", "action: { linesHeight = $0 }", "action: { _ in }", HEIGHT),
+    ("Height: the panel's own line isn't counted", A + "TodayListView.swift", " - (showsPanel ? Self.panelGap : 0)\n", "\n", HEIGHT),
+    ("Height: a drag scrolls on to the lists", A + "TodayListView.swift", "max(scroller.maxOffset - (showsLists ? listsHeight : 0), scroller.offset)", "scroller.maxOffset", HEIGHT),
+    ("Height: a drag begun at the end jumps back up", A + "TodayListView.swift", "max(scroller.maxOffset - (showsLists ? listsHeight : 0), scroller.offset)", "scroller.maxOffset - (showsLists ? listsHeight : 0)", HEIGHT),
+    ("Height: the list grows past its limit", A + "ListScroller.swift", "min(rows.height, limit)", "rows.height", HEIGHT),
+    ("Height: a short list takes all the room", A + "ListScroller.swift", "fills ? limit : min(rows.height, limit)", "limit", HEIGHT),
+    ("Height: the menu shrinks under a dragged task", A + "TodayListView.swift", "fills: scrolledAtDrag)", "fills: false)", HEIGHT),
+    ("Height: the menu stays tall after a drop", A + "TodayListView.swift", "        scrolledAtDrag = false\n", "", HEIGHT),
+    ("Height: a still drag lands where the rows were", A + "TodayListView.swift", "scroller.onScroll = { gapFollowsRows() }", "scroller.onScroll = { }", HEIGHT),
+    ("Height: a closed menu keeps a task held", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ scroller.offset = 0 }", HEIGHT),
+    ("Height: the list moves away from a held task's gap", A + "TodayListView.swift", "if new.minY != old.minY { gapFollowsRows() }", "", HEIGHT),
+    ("Height: a line hides the arrow keys' row", A + "TodayListView.swift", "if new.height < old.height, let id = keyRow {", "if false, let id = keyRow {", HEIGHT),
+    ("Height: a line takes the list back to the arrow keys' row", A + "TodayListView.swift", "guard let frame = ownFrame(id), frame.minY >= rowsViewport.minY - 1,\n", "guard let frame = ownFrame(id),\n", HEIGHT),
+    ("Height: a line above the list moves the gap", A + "TodayListView.swift", " - (rowsViewport.minY - dragListTop) }", " }", HEIGHT),
+    ("Height: the list reopens scrolled down", A + "TodayListView.swift", "{ endDrag(); scroller.offset = 0 }", "{ endDrag() }", HEIGHT),
+    ("Height: the first layout forgets the timeline", A + "TodayListView.swift", "max(topHeight, showsTimeline ? TimelineMetrics.height : 0)", "topHeight", HEIGHT),
+    ("Height: a list that starts to scroll is rebuilt", A + "TodayListView.swift", "                .scrollBounceBehavior(.basedOnSize)\n            }\n", "                .scrollBounceBehavior(.basedOnSize)\n            }\n            .id(listScrolls)\n", HEIGHT),
+    ("Height: a row out of sight opens its peek", A + "CollectionPeek.swift", "            if let list = view.enclosingScrollView { shown", "            if false, let list = view.enclosingScrollView { shown", HEIGHT),
+    ("Height: a row half out of sight counts whole", A + "CollectionPeek.swift", "{ shown = shown.intersection(list.convert(list.bounds, to: nil)) }", "{ if !shown.intersects(list.convert(list.bounds, to: nil)) { shown = .null } }", HEIGHT),
+    ("Height: scrolling leaves the peek open", A + "ListScroller.swift", "            PeekController.shared.listScrolled()\n", "", HEIGHT),
+    ("Height: a shorter list closes the peek", A + "TodayListView.swift", "                reportRowsInView()\n                // The whole list moved;", "                reportRowsInView(); PeekController.shared.listScrolled()\n                // The whole list moved;", HEIGHT),
+    ("Height: a line takes the list down to the arrow keys' row", A + "TodayListView.swift", "frame.minY >= rowsViewport.minY - 1,\n              frame.maxY <= rowsViewport.maxY + lost + 1 else", "frame.minY >= rowsViewport.minY - 1 else", HEIGHT),
     # Data safety (SPEC 12)
     ("Notify trigger in local time", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),
     ("Notify trigger pinned to the zone", A + "NotificationsAdapter.swift", "var when = planned.triggerComponents\n", "var when = Calendar.current.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: planned.fireAt)\n", NOTIFY),

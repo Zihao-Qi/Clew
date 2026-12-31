@@ -6,6 +6,8 @@ import SwiftUI
 /// inside its content, hands it over.
 @MainActor final class ListScroller {
     weak var scrollView: NSScrollView?
+    /// The rows moved, by the user or by themselves (the list got taller or its rows fewer).
+    var onScroll: (() -> Void)?
 
     /// How far the list is scrolled down, in points (0 at the top).
     var offset: CGFloat {
@@ -31,8 +33,9 @@ struct ScrollViewFinder: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView { FinderView(scroller: scroller) }
     func updateNSView(_ view: NSView, context: Context) {
-        (view as? FinderView)?.scroller = scroller
-        if let found = view.enclosingScrollView { scroller.scrollView = found }
+        guard let view = view as? FinderView else { return }
+        view.scroller = scroller
+        view.find()
     }
 
     final class FinderView: NSView {
@@ -45,8 +48,47 @@ struct ScrollViewFinder: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let found = enclosingScrollView { scroller.scrollView = found }
+            find()
+        }
+
+        func find() {
+            // Out of the window (the list was left): it watches nothing, and never hands over a
+            // scroll view that is going away.
+            let found = window == nil ? nil : enclosingScrollView
+            if let found { scroller.scrollView = found }
+            guard watched !== found?.contentView else { return }
+            if let watched { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: watched) }
+            watched = found?.contentView
+            // The imported lists' rows scroll too: the peek beside one closes.
+            guard let found else { return }
+            found.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                                                   object: found.contentView)
+        }
+        private weak var watched: NSClipView?
+        /// The clip view's bounds change when it scrolls, not when it only gets taller or shorter.
+        @objc private func scrolled() {
+            PeekController.shared.listScrolled()
+            // Not inside the layout that may have moved them.
+            Task { @MainActor [scroller] in scroller.onScroll?() }
         }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// A list as tall as its rows, up to `limit`; exactly `limit` when it `fills`. Holds one
+/// ScrollView, whose own height without a limit is its content's.
+struct CappedHeight: Layout {
+    var limit: CGFloat
+    var fills = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let list = subviews.first else { return .zero }
+        let rows = list.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? rows.width, height: fills ? limit : min(rows.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
