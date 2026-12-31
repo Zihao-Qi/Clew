@@ -470,7 +470,7 @@ M = [
      ".keyboardShortcut(picked == nil ? .cancelAction : nil)", ".keyboardShortcut(.cancelAction)", MAKEUP),
     ("MakeUp outside clicks ignored", A + "DetailView.swift",
      "            .background { if picked != nil { OutsideClickWatcher { picked = nil } } }\n", "", MAKEUP),
-    ("MakeUp Edit shows the old day", A + "MakeUpViews.swift",
+    ("MakeUp Edit keeps the old day's entries", A + "MakeUpViews.swift",
      "                .id(day)                                     // the chosen day's entries\n", "", MAKEUP),
     ("MakeUp a square's click reopens", A + "DetailView.swift",
      "    private func toggle(_ day: LocalDay) { picked = picked == day ? nil : day }",

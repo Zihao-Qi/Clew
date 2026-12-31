@@ -75,6 +75,22 @@ extension Snapshot {
                 guard let r = DebugFrames.frames[key] else { report("found \(key)", false); return }
                 try await press(w, at: NSPoint(x: r.midX, y: w.frame.height - r.midY))
             }
+            /// Edit scrolls when it is taller than the screen allows (GitHub's is small): scrolls down
+            /// to what is below, as a person would before pressing it. Returns how far it was below.
+            @MainActor func reveal(_ w: NSWindow, _ key: String) async throws -> CGFloat {
+                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+                guard let r = DebugFrames.frames[key],
+                      let scroll = w.contentView.map(all)?.compactMap({ $0 as? NSScrollView })
+                          .max(by: { $0.frame.height < $1.frame.height }) else { return 0 }
+                let below = scroll.convert(scroll.bounds, to: nil).minY - (w.frame.height - r.maxY)
+                guard below > 0 else { return below }
+                let clip = scroll.contentView
+                let end = (scroll.documentView?.frame.height ?? 0) - clip.bounds.height
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(clip.bounds.minY + below + 8, end)))
+                scroll.reflectScrolledClipView(clip)
+                try await Task.sleep(for: .milliseconds(300))
+                return below
+            }
             @MainActor func keyIn(_ w: NSWindow, _ chars: String, code: UInt16 = 0,
                                   flags: NSEvent.ModifierFlags = []) async throws {
                 try await focus(w)
@@ -188,6 +204,8 @@ extension Snapshot {
                    done > 0 && shownAtFirst && hiddenAtReached && DebugFrames.frames["onTimeline"] != nil && saves == 0)
             try await press(editWindow, "makeUpDay")
             if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
+            let below = try await reveal(editWindow, "calendarDay:\(before)")   // the last weeks are low
+            print("  \(before) in Edit's calendar: \(Int(below)) points below what showed")
             try await press(editWindow, "calendarDay:\(before)")
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
