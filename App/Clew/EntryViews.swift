@@ -289,8 +289,6 @@ private struct EditFormHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-@MainActor enum EditTrial { static var kind = "" }   // TEMPORARY
-
 struct EditView: View {
     let model: AppModel
     let item: Item
@@ -385,24 +383,20 @@ struct EditView: View {
     /// Edit's own height, measured: it scrolls when taller than the screen allows
     /// (SPEC "Making up a missed day": the calendar and made-up days add rows).
     @State private var formHeight: CGFloat?
-    private var heightLimit: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 80 }
+    private var heightLimit: CGFloat {
+        #if DEBUG
+        if let fixed = Self.heightLimitForChecks { return fixed }
+        #endif
+        return (NSScreen.main?.visibleFrame.height ?? 800) - 80
+    }
+    #if DEBUG
+    /// The make-up check fixes it, so Edit scrolls on any Mac.
+    static var heightLimitForChecks: CGFloat?
+    #endif
 
     var body: some View {
-        switch EditTrial.kind {   // TEMPORARY
-        case "group":
-            scrolling { form.geometryGroup() }
-        case "capped":
-            CappedHeight(limit: heightLimit) { ScrollView { form }.scrollBounceBehavior(.basedOnSize) }
-        case "still":
-            scrolling { form.transaction { $0.animation = nil } }
-        default:
-            scrolling { form }
-        }
-    }
-
-    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View {
         ScrollView {
-            content().background(GeometryReader { g in
+            form.background(GeometryReader { g in
                 Color.clear.preference(key: EditFormHeight.self, value: g.size.height)
             })
         }

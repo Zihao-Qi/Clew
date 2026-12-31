@@ -71,8 +71,6 @@ struct MonthCalendar: View {
         return shown.noon.formatted(style)
     }
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
-
     var body: some View {
         VStack(spacing: 14) {   // user, 2026-11-18: the month sat too close to the weekdays
             HStack(spacing: 0) {
@@ -94,16 +92,24 @@ struct MonthCalendar: View {
                     .padding(.trailing, -9)
             }
             // The outer days' circles line up with the title and Save (design review).
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(verbatim: symbol)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
+            // Not a lazy grid: opened with an animation inside Edit's scroll view, that one kept a
+            // height a week short, and the last week took no clicks (2026-12-31).
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                        Text(verbatim: symbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
                 }
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
-                    if let day { dayButton(day) } else { Color.clear.frame(height: 32) }
+                ForEach(Array(stride(from: 0, to: cells.count, by: 7)), id: \.self) { start in
+                    HStack(spacing: 0) {
+                        ForEach(start..<(start + 7), id: \.self) { i in
+                            if i < cells.count, let day = cells[i] { dayButton(day) } else { Color.clear.frame(height: 32) }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, -7)

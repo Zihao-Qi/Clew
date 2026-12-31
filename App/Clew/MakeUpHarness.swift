@@ -75,22 +75,6 @@ extension Snapshot {
                 guard let r = DebugFrames.frames[key] else { report("found \(key)", false); return }
                 try await press(w, at: NSPoint(x: r.midX, y: w.frame.height - r.midY))
             }
-            /// Edit scrolls when it is taller than the screen allows (GitHub's is small): scrolls down
-            /// to what is below, as a person would before pressing it. Returns how far it was below.
-            @MainActor func reveal(_ w: NSWindow, _ key: String) async throws -> CGFloat {
-                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
-                guard let r = DebugFrames.frames[key],
-                      let scroll = w.contentView.map(all)?.compactMap({ $0 as? NSScrollView })
-                          .max(by: { $0.frame.height < $1.frame.height }) else { return 0 }
-                let below = scroll.convert(scroll.bounds, to: nil).minY - (w.frame.height - r.maxY)
-                guard below > 0 else { return below }
-                let clip = scroll.contentView
-                let end = (scroll.documentView?.frame.height ?? 0) - clip.bounds.height
-                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: min(clip.bounds.minY + below + 8, end)))
-                scroll.reflectScrolledClipView(clip)
-                try await Task.sleep(for: .milliseconds(300))
-                return below
-            }
             @MainActor func keyIn(_ w: NSWindow, _ chars: String, code: UInt16 = 0,
                                   flags: NSEvent.ModifierFlags = []) async throws {
                 try await focus(w)
@@ -204,72 +188,7 @@ extension Snapshot {
                    done > 0 && shownAtFirst && hiddenAtReached && DebugFrames.frames["onTimeline"] != nil && saves == 0)
             try await press(editWindow, "makeUpDay")
             if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
-            func r0(_ c: CGRect) -> String { "\(Int(c.width)) by \(Int(c.height))" }
-            // TEMPORARY (2026-12-31): what happens around this click on GitHub.
-            @MainActor func look(_ when: String) {
-                let f = DebugFrames.frames
-                func r(_ c: CGRect) -> String { "[\(Int(c.minX)) \(Int(c.minY)) \(Int(c.width)) \(Int(c.height))]" }
-                let keys = f.filter { k, _ in k.hasPrefix("makeUp") || k == "editSave" || k == "onTimeline" || k.hasPrefix("calendarChosen")
-                    || k.hasSuffix("\(before)") || k.hasSuffix("\(yesterday)") }
-                print("FAIL LOOK", when, "key:", editWindow.isKeyWindow, "active:", NSApp.isActive,
-                      "responder:", editWindow.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "saves:", saves,
-                      "notice:", late.notice ?? "none")
-                for (k, v) in keys.sorted(by: { $0.key < $1.key }) { print("FAIL  ", k, r(v)) }
-                if let d = f["calendarDay:\(before)"] {
-                    let p = CGPoint(x: d.midX, y: d.midY)
-                    print("FAIL   under the click:", f.filter { $0.value.contains(p) }.keys.sorted())
-                    let hit = editWindow.contentView?.superview?.hitTest(NSPoint(x: p.x, y: editWindow.frame.height - p.y))
-                    print("FAIL   hit:", hit.map { String(describing: type(of: $0)) + " " + r($0.frame) } ?? "nothing")
-                }
-                fflush(stdout)
-            }
-            print("FAIL now", Date(), "today", today, "days", late.makeUpDays(readItem).map { "\($0)" } ?? "none",
-                  "screen", r0(NSScreen.main?.visibleFrame ?? .zero))
-            // What makes the click dead: in this window, then the same steps one by one.
-            var line = 10
-            func say(_ parts: Any...) { line += 1; print("FAIL SCAN", line, parts.map { "\($0)" }.joined(separator: " ")); fflush(stdout) }
-            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
-            @MainActor func size(_ w: NSWindow) -> String {
-                let s = w.contentView.map(all)?.compactMap { $0 as? NSScrollView }.max { $0.frame.height < $1.frame.height }
-                return "scroll \(Int(s?.frame.height ?? -1)) document \(Int(s?.documentView?.frame.height ?? -1)) offset \(Int(s?.contentView.bounds.minY ?? -1))"
-            }
-            /// Whether pressing the day (at a part of its cell) closes the calendar.
-            @MainActor func answers(_ w: NSWindow, _ day: LocalDay, at part: CGPoint = CGPoint(x: 0.5, y: 0.5)) async throws -> Bool {
-                guard let r = DebugFrames.frames["calendarDay:\(day)"] else { return false }
-                try await press(w, at: NSPoint(x: r.minX + r.width * part.x, y: w.frame.height - r.minY - r.height * part.y))
-                return DebugFrames.frames["calendarDay:\(day)"] == nil
-            }
-            for trial in ["now", "group", "capped", "still", "none", "now", "group", "capped", "still", "none"] {
-                EditTrial.kind = trial
-            for variant in ["ticks there before"] {
-                for back in [2] {
-                    past.by = -30 * 86_400
-                    let old = try older.addItem(NewItem(title: "Old", shape: .goal(target: 30))).id
-                    past.by = 0
-                    if variant != "ticks added in the window" {
-                        _ = late.makeUp(old, day: yesterday, amount: 1); _ = late.makeUp(old, day: yesterday, amount: 4)
-                    }
-                    late.refresh()
-                    guard let oldItem = try older.item(id: old) else { exit(1) }
-                    let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-                    w.contentView = NSHostingView(rootView: EditView(model: late, item: oldItem, done: {})
-                        .frame(width: 340, height: 700, alignment: .top))
-                    try await focus(w)
-                    try await Task.sleep(for: .milliseconds(500))
-                    if variant == "ticks added in the window" {
-                        for _ in 0..<2 { try await press(w, "makeUpAdd:\(yesterday)") }
-                    }
-                    if variant.contains("reached") { try await typeTotal(5, in: w) }
-                    if variant.contains("raised") { try await typeTotal(6, in: w) }
-                    try await press(w, "makeUpDay")
-                    let ends = Int(DebugFrames.frames["editSave"]?.maxY ?? -1), sizes = size(w) + " save ends \(ends)", day = today.adding(days: -back)
-                    say(trial, day, try await answers(w, day) ? "answers" : "DEAD", sizes)
-                    w.orderOut(nil)
-                }
-            }
-            }
-            EditTrial.kind = ""
+            try await press(editWindow, "calendarDay:\(before)")
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
@@ -314,6 +233,46 @@ extension Snapshot {
             report("unticked, then a Total reached: Save takes the block off",
                    placed && hidden && saves == savesBefore + 1 && late.openBlock(read) == nil)
             second.orderOut(nil)
+
+            // The calendar's last week in an Edit that scrolls (2026-12-31: it took no clicks, seen
+            // only on the days when the check above needed it). Always the same date: yesterday,
+            // the 30th, and the 29th are in the last week shown.
+            let noon31 = LocalDay(year: 2026, month: 12, day: 31)!.noon
+            let fixed = HarnessClock()
+            fixed.by = noon31.addingTimeInterval(-30 * 86_400).timeIntervalSinceNow
+            let month = Clew(store: try SQLiteStore.inMemory(), clock: fixed, zones: SystemTimeZone())
+            try month.closeCalendarPrompt()
+            let book = try month.addItem(NewItem(title: "Read", shape: .goal(target: 30))).id
+            fixed.by = noon31.timeIntervalSinceNow
+            let monthModel = AppModel(clew: month, notify: false)
+            monthModel.refresh()
+            let the30th = LocalDay(year: 2026, month: 12, day: 30)!, the29th = the30th.adding(days: -1)
+            for amount in [1, 4] { try month.makeUp(itemId: book, day: the30th, amount: amount) }
+            monthModel.refresh()
+            guard let bookItem = try month.item(id: book) else { report("the goal is there", false); exit(1) }
+            EditView.heightLimitForChecks = 580
+            let tall = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                styleMask: [.titled], backing: .buffered, defer: false)
+            tall.contentView = NSHostingView(rootView: EditView(model: monthModel, item: bookItem, done: {})
+                .frame(width: 340, height: 700, alignment: .top))
+            try await focus(tall)
+            try await Task.sleep(for: .milliseconds(600))
+            try await press(tall, "makeUpDay")
+            @MainActor func scrollViews(_ v: NSView) -> [NSScrollView] {
+                ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews)
+            }
+            let scroll = tall.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
+            let shown = scroll?.frame.height ?? 0, reach = scroll?.documentView?.frame.height ?? 0
+            // Down to Save and the 12 points under it.
+            let top = tall.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
+            let form = (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top
+            report("Edit scrolls down to its last row with the calendar open (shows \(Int(shown)), scrolls through \(Int(reach)), is \(Int(form)))",
+                   form > shown + 5 && abs(reach - form) < 5)
+            try await press(tall, "calendarDay:\(the29th)")
+            report("a day in the calendar's last week can be picked there",
+                   DebugFrames.frames["calendarDay:\(the29th)"] == nil && DebugFrames.frames["makeUpAmount:\(the29th)"] != nil)
+            tall.orderOut(nil)
+            EditView.heightLimitForChecks = nil
                 if failures > 0 && lostFront {
                     print("Clew could not stay in front: run again with no other app in use."); fflush(stdout)
                 }
