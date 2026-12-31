@@ -225,42 +225,61 @@ extension Snapshot {
             }
             print("FAIL now", Date(), "today", today, "days", late.makeUpDays(readItem).map { "\($0)" } ?? "none",
                   "screen", r0(NSScreen.main?.visibleFrame ?? .zero))
-            // Which days answer, in a goal made 30 days ago: fresh, and after typing a Total.
-            past.by = -30 * 86_400
-            let old = try older.addItem(NewItem(title: "Old", shape: .goal(target: 30))).id
-            past.by = 0
-            late.refresh()
+            // What makes the click dead: in this window, then the same steps one by one.
             var line = 10
-            for typed in [false, true] {
-                guard let oldItem = try older.item(id: old) else { exit(1) }
-                let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
-                                 styleMask: [.titled], backing: .buffered, defer: false)
-                w.contentView = NSHostingView(rootView: EditView(model: late, item: oldItem, done: {})
-                    .frame(width: 340, height: 700, alignment: .top))
-                try await focus(w)
-                try await Task.sleep(for: .milliseconds(600))
-                if typed { try await typeTotal(1, in: w) }
-                try await press(w, "makeUpDay")
-                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
-                let scroll = w.contentView.map(all)?.compactMap { $0 as? NSScrollView }.max { $0.frame.height < $1.frame.height }
-                line += 1
-                print("FAIL SCAN", line, "typed", typed, "scroll", Int(scroll?.frame.height ?? -1), "document", Int(scroll?.documentView?.frame.height ?? -1),
-                      "offset", Int(scroll?.contentView.bounds.minY ?? -1), "save ends", Int(DebugFrames.frames["editSave"]?.maxY ?? -1))
-                for back in [24, 17, 10, 6, 5, 4, 3, 2, 1] {
-                    let day = today.adding(days: -back)
-                    line += 1
-                    guard let r = DebugFrames.frames["calendarDay:\(day)"] else { print("FAIL SCAN", line, day, "not made"); continue }
-                    let hit = w.contentView?.superview?.hitTest(NSPoint(x: r.midX, y: w.frame.height - r.midY))
-                    try await press(w, "calendarDay:\(day)")
-                    let closed = DebugFrames.frames["calendarDay:\(day)"] == nil
-                    print("FAIL SCAN", line, day, "y", Int(r.minY), closed ? "answers" : "DEAD",
-                          "hit", hit.map { "\(type(of: $0)) \(Int($0.frame.height))" } ?? "nothing")
-                    if closed { try await press(w, "makeUpDay") }
-                }
-                w.orderOut(nil)
-                fflush(stdout)
+            func say(_ parts: Any...) { line += 1; print("FAIL SCAN", line, parts.map { "\($0)" }.joined(separator: " ")); fflush(stdout) }
+            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+            @MainActor func size(_ w: NSWindow) -> String {
+                let s = w.contentView.map(all)?.compactMap { $0 as? NSScrollView }.max { $0.frame.height < $1.frame.height }
+                return "scroll \(Int(s?.frame.height ?? -1)) document \(Int(s?.documentView?.frame.height ?? -1)) offset \(Int(s?.contentView.bounds.minY ?? -1))"
             }
-            look("calendar open")
+            /// Whether pressing the day (at a part of its cell) closes the calendar.
+            @MainActor func answers(_ w: NSWindow, _ day: LocalDay, at part: CGPoint = CGPoint(x: 0.5, y: 0.5)) async throws -> Bool {
+                guard let r = DebugFrames.frames["calendarDay:\(day)"] else { return false }
+                try await press(w, at: NSPoint(x: r.minX + r.width * part.x, y: w.frame.height - r.minY - r.height * part.y))
+                return DebugFrames.frames["calendarDay:\(day)"] == nil
+            }
+            say("this window", size(editWindow))
+            for part in [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.9), CGPoint(x: 0.1, y: 0.5), CGPoint(x: 0.9, y: 0.5)] {
+                let ok = try await answers(editWindow, before, at: part)
+                say("this window", before, part, ok)
+                if ok { break }
+            }
+            try await press(editWindow, "makeUpDay")
+            say("closed by its button", DebugFrames.frames["calendarDay:\(before)"] == nil)
+            if DebugFrames.frames["calendarDay:\(before)"] == nil { try await press(editWindow, "makeUpDay") }
+            for d in [before, yesterday, before.adding(days: -1)] {
+                let ok = try await answers(editWindow, d)
+                say("this window, reopened", d, ok, size(editWindow))
+                if ok { break }
+            }
+            for variant in ["ticks there before", "ticks added in the window", "ticks there, Total reached and raised", "ticks there, Total raised only"] {
+                for back in [5, 2] {
+                    past.by = -30 * 86_400
+                    let old = try older.addItem(NewItem(title: "Old", shape: .goal(target: 30))).id
+                    past.by = 0
+                    if variant != "ticks added in the window" {
+                        _ = late.makeUp(old, day: yesterday, amount: 1); _ = late.makeUp(old, day: yesterday, amount: 4)
+                    }
+                    late.refresh()
+                    guard let oldItem = try older.item(id: old) else { exit(1) }
+                    let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+                    w.contentView = NSHostingView(rootView: EditView(model: late, item: oldItem, done: {})
+                        .frame(width: 340, height: 700, alignment: .top))
+                    try await focus(w)
+                    try await Task.sleep(for: .milliseconds(500))
+                    if variant == "ticks added in the window" {
+                        for _ in 0..<2 { try await press(w, "makeUpAdd:\(yesterday)") }
+                    }
+                    if variant.contains("reached") { try await typeTotal(5, in: w) }
+                    if variant.contains("raised") { try await typeTotal(6, in: w) }
+                    try await press(w, "makeUpDay")
+                    let sizes = size(w), day = today.adding(days: -back)
+                    say(variant, day, try await answers(w, day), sizes)
+                    w.orderOut(nil)
+                }
+            }
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
