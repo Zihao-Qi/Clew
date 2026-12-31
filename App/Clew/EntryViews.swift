@@ -289,6 +289,8 @@ private struct EditFormHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+@MainActor enum EditTrial { static var kind = "" }   // TEMPORARY
+
 struct EditView: View {
     let model: AppModel
     let item: Item
@@ -386,8 +388,21 @@ struct EditView: View {
     private var heightLimit: CGFloat { (NSScreen.main?.visibleFrame.height ?? 800) - 80 }
 
     var body: some View {
+        switch EditTrial.kind {   // TEMPORARY
+        case "group":
+            scrolling { form.geometryGroup() }
+        case "capped":
+            CappedHeight(limit: heightLimit) { ScrollView { form }.scrollBounceBehavior(.basedOnSize) }
+        case "still":
+            scrolling { form.transaction { $0.animation = nil } }
+        default:
+            scrolling { form }
+        }
+    }
+
+    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View {
         ScrollView {
-            form.background(GeometryReader { g in
+            content().background(GeometryReader { g in
                 Color.clear.preference(key: EditFormHeight.self, value: g.size.height)
             })
         }

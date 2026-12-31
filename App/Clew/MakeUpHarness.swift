@@ -239,22 +239,10 @@ extension Snapshot {
                 try await press(w, at: NSPoint(x: r.minX + r.width * part.x, y: w.frame.height - r.minY - r.height * part.y))
                 return DebugFrames.frames["calendarDay:\(day)"] == nil
             }
-            say("this window", size(editWindow))
-            for part in [CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.9), CGPoint(x: 0.1, y: 0.5), CGPoint(x: 0.9, y: 0.5)] {
-                let ok = try await answers(editWindow, before, at: part)
-                say("this window", before, part, ok)
-                if ok { break }
-            }
-            try await press(editWindow, "makeUpDay")
-            say("closed by its button", DebugFrames.frames["calendarDay:\(before)"] == nil)
-            if DebugFrames.frames["calendarDay:\(before)"] == nil { try await press(editWindow, "makeUpDay") }
-            for d in [before, yesterday, before.adding(days: -1)] {
-                let ok = try await answers(editWindow, d)
-                say("this window, reopened", d, ok, size(editWindow))
-                if ok { break }
-            }
-            for variant in ["ticks there before", "ticks added in the window", "ticks there, Total reached and raised", "ticks there, Total raised only"] {
-                for back in [5, 2] {
+            for trial in ["now", "group", "capped", "still", "none", "now", "group", "capped", "still", "none"] {
+                EditTrial.kind = trial
+            for variant in ["ticks there before"] {
+                for back in [2] {
                     past.by = -30 * 86_400
                     let old = try older.addItem(NewItem(title: "Old", shape: .goal(target: 30))).id
                     past.by = 0
@@ -275,11 +263,13 @@ extension Snapshot {
                     if variant.contains("reached") { try await typeTotal(5, in: w) }
                     if variant.contains("raised") { try await typeTotal(6, in: w) }
                     try await press(w, "makeUpDay")
-                    let sizes = size(w), day = today.adding(days: -back)
-                    say(variant, day, try await answers(w, day), sizes)
+                    let ends = Int(DebugFrames.frames["editSave"]?.maxY ?? -1), sizes = size(w) + " save ends \(ends)", day = today.adding(days: -back)
+                    say(trial, day, try await answers(w, day) ? "answers" : "DEAD", sizes)
                     w.orderOut(nil)
                 }
             }
+            }
+            EditTrial.kind = ""
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)

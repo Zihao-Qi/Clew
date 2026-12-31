@@ -107,7 +107,7 @@ struct MakeUpSection: View {
         VStack(alignment: .leading, spacing: 10) {          // as Edit's rows (visual review)
             HStack(spacing: 8) {
                 Text("Add for an earlier day")
-                Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                Button { withAnimation(EditTrial.kind == "none" ? nil : .snappy(duration: 0.25)) { open.toggle() } } label: {
                     HStack(spacing: 4) {
                         Text(verbatim: day.shortLabel)
                         Image(systemName: open ? "chevron.up" : "chevron.down")
