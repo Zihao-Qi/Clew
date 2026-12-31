@@ -1110,7 +1110,7 @@ try:
                 survived += 1
                 continue
             fails = noticed(check, baseline.get(check, set()))
-            print(f"{name:40} {'KILLED' if fails else 'SURVIVED'}  {fails[:1]}", flush=True)
+            print(f"{name:40} {'KILLED' if fails else 'SURVIVED'}  {fails[:5]}", flush=True)
             survived += 0 if fails else 1
         finally:
             f.write_text(orig)

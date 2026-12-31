@@ -260,19 +260,21 @@ extension Snapshot {
                 ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(scrollViews)
             }
             let scroll = tall.contentView.map(scrollViews)?.max { $0.frame.height < $1.frame.height }
-            let shown = scroll?.frame.height ?? 0
             // Down to Save and the 12 points under it.
             let top = tall.frame.height - (scroll.map { $0.convert($0.bounds, to: nil).maxY } ?? 0)
             @MainActor func reach() -> CGFloat { scroll?.documentView?.frame.height ?? 0 }
             @MainActor func form() -> CGFloat { (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top }
-            for _ in 0..<20 where abs(reach() - form()) >= 5 { try await Task.sleep(for: .milliseconds(100)) }
+            @MainActor func height() -> CGFloat { scroll?.frame.height ?? 0 }
+            for _ in 0..<20 where abs(reach() - form()) >= 5 || height() < 539 { try await Task.sleep(for: .milliseconds(100)) }
+            let shown = height()
             report("Edit scrolls down to its last row with the calendar open (shows \(Int(shown)), scrolls through \(Int(reach())), is \(Int(form())))",
                    form() > shown + 5 && abs(reach() - form()) < 5)
             let cell = "calendarDay:\(lastDay)", low = (DebugFrames.frames[cell]?.maxY ?? 0) - top
             try await press(tall, cell)
             for _ in 0..<20 where DebugFrames.frames[cell] != nil { try await Task.sleep(for: .milliseconds(100)) }
             report("a day in the calendar's last week takes a click there (ends at \(Int(low)) of \(Int(shown)))",
-                   low > 0 && low <= shown && DebugFrames.frames[cell] == nil)
+                   low > 0 && low <= shown && DebugFrames.frames[cell] == nil
+                   && DebugFrames.frames["makeUpAmount:\(lastDay)"] != nil)
             tall.orderOut(nil)
             EditView.heightLimitForChecks = nil
                 if failures > 0 && lostFront {
