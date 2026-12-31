@@ -225,15 +225,42 @@ extension Snapshot {
             }
             print("FAIL now", Date(), "today", today, "days", late.makeUpDays(readItem).map { "\($0)" } ?? "none",
                   "screen", r0(NSScreen.main?.visibleFrame ?? .zero))
-            look("calendar open")
-            try await press(editWindow, "calendarDay:\(before)")
-            look("after the click")
-            try await Task.sleep(for: .milliseconds(1500))
-            look("1.5 s later")
-            if DebugFrames.frames["calendarDay:\(before)"] != nil {
-                try await press(editWindow, "calendarDay:\(before)")
-                look("after a second click")
+            // Which days answer, in a goal made 30 days ago: fresh, and after typing a Total.
+            past.by = -30 * 86_400
+            let old = try older.addItem(NewItem(title: "Old", shape: .goal(target: 30))).id
+            past.by = 0
+            late.refresh()
+            var line = 10
+            for typed in [false, true] {
+                guard let oldItem = try older.item(id: old) else { exit(1) }
+                let w = NSWindow(contentRect: NSRect(x: -10_000, y: -6_000, width: 340, height: 700),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+                w.contentView = NSHostingView(rootView: EditView(model: late, item: oldItem, done: {})
+                    .frame(width: 340, height: 700, alignment: .top))
+                try await focus(w)
+                try await Task.sleep(for: .milliseconds(600))
+                if typed { try await typeTotal(1, in: w) }
+                try await press(w, "makeUpDay")
+                func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+                let scroll = w.contentView.map(all)?.compactMap { $0 as? NSScrollView }.max { $0.frame.height < $1.frame.height }
+                line += 1
+                print("FAIL SCAN", line, "typed", typed, "scroll", Int(scroll?.frame.height ?? -1), "document", Int(scroll?.documentView?.frame.height ?? -1),
+                      "offset", Int(scroll?.contentView.bounds.minY ?? -1), "save ends", Int(DebugFrames.frames["editSave"]?.maxY ?? -1))
+                for back in [24, 17, 10, 6, 5, 4, 3, 2, 1] {
+                    let day = today.adding(days: -back)
+                    line += 1
+                    guard let r = DebugFrames.frames["calendarDay:\(day)"] else { print("FAIL SCAN", line, day, "not made"); continue }
+                    let hit = w.contentView?.superview?.hitTest(NSPoint(x: r.midX, y: w.frame.height - r.midY))
+                    try await press(w, "calendarDay:\(day)")
+                    let closed = DebugFrames.frames["calendarDay:\(day)"] == nil
+                    print("FAIL SCAN", line, day, "y", Int(r.minY), closed ? "answers" : "DEAD",
+                          "hit", hit.map { "\(type(of: $0)) \(Int($0.frame.height))" } ?? "nothing")
+                    if closed { try await press(w, "makeUpDay") }
+                }
+                w.orderOut(nil)
+                fflush(stdout)
             }
+            look("calendar open")
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
