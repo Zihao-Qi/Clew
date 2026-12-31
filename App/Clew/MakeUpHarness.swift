@@ -270,15 +270,25 @@ extension Snapshot {
                                     reach: scroll?.documentView?.frame.height ?? 0,
                                     form: (DebugFrames.frames["editSave"]?.maxY ?? 0) + 12 - top)
                 }
-                for _ in 0..<20 where abs(now().reach - now().form) >= 5 { try await Task.sleep(for: .milliseconds(100)) }
+                // Until the calendar is there and Edit has stopped growing (a slow Mac).
+                var last: CGFloat = -1
+                for _ in 0..<30 {
+                    let at = now()
+                    if DebugFrames.frames["calendarDay:\(lastDay)"] != nil, at.form == last, abs(at.reach - at.form) < 5 { break }
+                    last = at.form
+                    try await Task.sleep(for: .milliseconds(100))
+                }
                 return now()
             }
             let whole = try await openCalendar(limit: 2_000)
             whole.window.orderOut(nil)
+            whole.window.contentView = nil                   // its frames go too
+            try await Task.sleep(for: .milliseconds(200))
             // 6: with the lazy grid it had, Edit 14 points or more too tall scrolled as it should.
             let edit = try await openCalendar(limit: whole.form - 6)
             report("Edit just too tall scrolls to its last row with the calendar open (shows \(Int(edit.shown)), scrolls through \(Int(edit.reach)), is \(Int(edit.form)) of \(Int(whole.form)))",
                    edit.form > edit.shown + 2 && abs(edit.reach - edit.form) < 5 && abs(edit.form - whole.form) < 5)
+            // In the last week, or the one above it where weeks start on a Tuesday or Wednesday.
             let picked = lastDay.adding(days: -2)
             try await press(edit.window, "calendarDay:\(picked)")
             for _ in 0..<20 where DebugFrames.frames["calendarDay:\(picked)"] != nil { try await Task.sleep(for: .milliseconds(100)) }
