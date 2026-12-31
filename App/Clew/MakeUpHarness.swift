@@ -204,9 +204,36 @@ extension Snapshot {
                    done > 0 && shownAtFirst && hiddenAtReached && DebugFrames.frames["onTimeline"] != nil && saves == 0)
             try await press(editWindow, "makeUpDay")
             if before.month != yesterday.month { try await press(editWindow, "calendarPrev") }
-            let below = try await reveal(editWindow, "calendarDay:\(before)")   // the last weeks are low
-            print("  \(before) in Edit's calendar: \(Int(below)) points below what showed")
+            func r0(_ c: CGRect) -> String { "\(Int(c.width)) by \(Int(c.height))" }
+            // TEMPORARY (2026-12-31): what happens around this click on GitHub.
+            @MainActor func look(_ when: String) {
+                let f = DebugFrames.frames
+                func r(_ c: CGRect) -> String { "[\(Int(c.minX)) \(Int(c.minY)) \(Int(c.width)) \(Int(c.height))]" }
+                let keys = f.filter { k, _ in k.hasPrefix("makeUp") || k == "editSave" || k == "onTimeline" || k.hasPrefix("calendarChosen")
+                    || k.hasSuffix("\(before)") || k.hasSuffix("\(yesterday)") }
+                print("FAIL LOOK", when, "key:", editWindow.isKeyWindow, "active:", NSApp.isActive,
+                      "responder:", editWindow.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "saves:", saves,
+                      "notice:", late.notice ?? "none")
+                for (k, v) in keys.sorted(by: { $0.key < $1.key }) { print("FAIL  ", k, r(v)) }
+                if let d = f["calendarDay:\(before)"] {
+                    let p = CGPoint(x: d.midX, y: d.midY)
+                    print("FAIL   under the click:", f.filter { $0.value.contains(p) }.keys.sorted())
+                    let hit = editWindow.contentView?.superview?.hitTest(NSPoint(x: p.x, y: editWindow.frame.height - p.y))
+                    print("FAIL   hit:", hit.map { String(describing: type(of: $0)) + " " + r($0.frame) } ?? "nothing")
+                }
+                fflush(stdout)
+            }
+            print("FAIL now", Date(), "today", today, "days", late.makeUpDays(readItem).map { "\($0)" } ?? "none",
+                  "screen", r0(NSScreen.main?.visibleFrame ?? .zero))
+            look("calendar open")
             try await press(editWindow, "calendarDay:\(before)")
+            look("after the click")
+            try await Task.sleep(for: .milliseconds(1500))
+            look("1.5 s later")
+            if DebugFrames.frames["calendarDay:\(before)"] != nil {
+                try await press(editWindow, "calendarDay:\(before)")
+                look("after a second click")
+            }
             report("another day in Edit shows that day's entries",
                    first.first.map { DebugFrames.frames["makeUpRemove:\($0.id)"] == nil } == true
                    && DebugFrames.frames["makeUpAmount:\(before)"] != nil)
