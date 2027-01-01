@@ -35,7 +35,7 @@ let package = Package(
         .target(name: "ClewAgent", dependencies: ["ClewDomain", "ClewAI"]),
         .testTarget(name: "ClewDomainTests", dependencies: ["ClewDomain"]),
         .testTarget(name: "ClewCoreTests", dependencies: ["ClewCore"]),
-        .testTarget(name: "ClewStoreTests", dependencies: ["ClewStore"]),
+        .testTarget(name: "ClewStoreTests", dependencies: ["ClewStore"], exclude: ["OldData"]),
         .testTarget(name: "ClewGatewayTests", dependencies: ["ClewGateway", "ClewStore"]),
         .testTarget(name: "ClewAITests", dependencies: ["ClewAI"]),
         .testTarget(name: "ClewAgentTests", dependencies: ["ClewAgent", "ClewAI"]),

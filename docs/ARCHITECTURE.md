@@ -1015,8 +1015,13 @@ evidence-integrity rules.
   lets Clew start anyway. The debug checks start before this point, so they run beside
   a running Clew.
 - **Forward-only, versioned migrations** using GRDB `DatabaseMigrator`. Every
-  release adds a fixture DB from the previous version, and a test migrates
-  *every* historical fixture to head.
+  format a release had (its newest migration) has one data file, written by that
+  release's own code (`scripts/make-old-data.sh`, kept as SQL text in
+  `Tests/ClewStoreTests/OldData`) and never changed since. `OldDataTests` opens each one:
+  it ends with exactly the tables, indexes and triggers of new data, every old value stays
+  except what a migration says it changes, and it reads as it did, against expectations
+  written by hand. A new migration can't be added while an older released format lacks its
+  file (2027-01-01).
 - **Rolling backups** with the SQLite online backup API: daily copies, keeping 14
   daily and, from older ones, the newest of each of 8 weeks (22 at most;
   `BackupRetention`, pure), plus any copy dated after today (clock or time zone moved
