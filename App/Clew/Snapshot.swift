@@ -583,16 +583,28 @@ enum Snapshot {
                 print("  other key:", other.isKeyWindow, "main key:", window.isKeyWindow, "draft:", probe.draft as Any)
 
                 // Add's own box reads a page's title the same way.
-                other.close()
+                other.orderOut(nil)
                 model.loadTitle = { _ in "Sea birds" }
                 var added = false
                 window.makeKeyAndOrderFront(nil)
-                try await focus()   // the keyboard first: Add takes it as it appears
-                window.contentView = NSHostingView(rootView: AddView(model: model) { added = true }.frame(width: 360))
+                try await focus()
+                let add = NSHostingView(rootView: AddView(model: model) { added = true }.frame(width: 360))
+                window.contentView = add
                 try await Task.sleep(for: .milliseconds(600))
+                // The view was put into a window already in front: its field may not have taken
+                // the keyboard by itself (CI, 2027-01-01).
+                func field(in view: NSView) -> NSTextField? {
+                    if let f = view as? NSTextField, f.isEditable { return f }
+                    return view.subviews.lazy.compactMap { field(in: $0) }.first
+                }
+                let nameField = field(in: add)
+                if nameField?.currentEditor() == nil { window.makeFirstResponder(nameField) }
+                report("Add's field has the keyboard", nameField?.currentEditor() != nil)
                 try await type("http://127.0.0.1:9/add")
                 try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                print("  Add after the title came:", nameField?.stringValue ?? "no field")
                 try await type(" again")
+                print("  Add before Return:", nameField?.stringValue ?? "no field")
                 try await key("\r", code: 36)
                 let fromAdd = model.today?.rows.first { $0.item.url?.absoluteString == "http://127.0.0.1:9/add" }?.item
                 report("Add keeps a page's title and its link apart (\(fromAdd?.title ?? "none"))",
