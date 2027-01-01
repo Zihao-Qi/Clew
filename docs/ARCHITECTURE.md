@@ -769,8 +769,9 @@ active days count check-ins voided or not, `addedLater` aside.
 voids an earlier day's live ticks (a goal's latest only, refused once its round closed) and
 removes the blocks of `addedLater` ones; other blocks keep `tickId` and `decidedAt`, so they
 show undone and never tick again. Its Undo, `putBack`, never lifts a void: it writes copies
-under new ids (same day, `at`, rating, source), moves the block's `tickId` and the finishing
-step tick to them, and refuses with `taskChanged` when the item no longer has room for them.
+under new ids (same day, `at`, rating, source), moves the block's `tickId` or `coverId`, the finishing
+step tick and a closed late line (`lateTicksSeen`) to them, and refuses with `taskChanged` when the
+item no longer has room for them (a goal: up to its total, or what it had before) or has them already.
 This is the one way a `user` tick is written for an earlier day.
 
 - **Deciding** (`settleBlocks`, Core): a live block whose end has passed and has no

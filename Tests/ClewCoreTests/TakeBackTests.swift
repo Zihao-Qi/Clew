@@ -136,6 +136,63 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(try standing() == 2 && live(trip).count == 1)
     }
 
+    /// A step's own block that finished the task: not finished with it, ticked again by Undo.
+    @Test func aStepsBlockGoesAndComesBackWithItsTask() throws {
+        let trip = try add("trip", .today)
+        let step = try clew.addStep(taskId: trip, title: "pack").id
+        let b = try clew.placeStepOnTimeline(stepId: step, start: at(9, 10))
+        clock.set(at(9, 11)); try clew.settleBlocks()
+        #expect(live(trip).count == 1)
+        clock.set(at(10, 9))
+        func state() throws -> BlockState? { try clew.timeline(on: day(9)).blocks.first { $0.id == b.id }?.state }
+        #expect(try state() == .ticked)
+        let taken = try clew.takeBack(itemId: trip, day: day(9))
+        #expect(try state() == .undone)
+        try clew.putBack(taken)
+        #expect(try state() == .ticked && live(trip).count == 1)
+    }
+
+    /// A block that a tick by hand covered is covered again after Undo.
+    @Test func aCoveredBlockIsCoveredAgainAfterUndo() throws {
+        let read = try add("read", .goal(target: 5))
+        _ = try clew.placeOnTimeline(itemId: read, start: at(9, 10))
+        clock.set(at(9, 10, 10)); _ = try clew.checkIn(itemId: read)
+        clock.set(at(9, 11)); try clew.settleBlocks()
+        clock.set(at(10, 9))
+        func states() throws -> [BlockState] { try clew.timeline(on: day(9)).blocks.map(\.state) }
+        #expect(try states() == [.covered])
+        let taken = try clew.takeBack(itemId: read, day: day(9))
+        #expect(try states() == [.skipped])
+        try clew.putBack(taken)
+        #expect(try states() == [.covered])
+    }
+
+    /// Undo goes back to what was there even above a total lowered since; never twice.
+    @Test func aGoalsUndoReturnsExactlyOnce() throws {
+        let read = try add("read", .goal(target: 5))
+        for m in 1...4 { clock.set(at(9, 10, m)); _ = try clew.checkIn(itemId: read) }
+        try clew.editItem(id: read, ItemEdit(title: "read", url: nil, target: 2))
+        clock.set(at(10, 9))
+        let over = try clew.takeBack(itemId: read, day: day(9))
+        try clew.putBack(over)
+        #expect(live(read).count == 4)
+        try clew.editItem(id: read, ItemEdit(title: "read", url: nil, target: 9))
+        #expect(throws: ClewError.taskChanged) { try clew.putBack(over) }
+        #expect(live(read).count == 4)
+    }
+
+    /// "Ticked for yesterday", closed this morning, stays closed after Undo.
+    @Test func aClosedLateLineStaysClosedAfterUndo() throws {
+        let call = try add("call", .today), rent = try add("rent", .today)
+        for id in [call, rent] { _ = try clew.placeOnTimeline(itemId: id, start: at(9, 22)) }
+        clock.set(at(10, 9)); try clew.settleBlocks()
+        try clew.dismissLateTicks(itemId: call)
+        #expect(try clew.lateTicks().map(\.itemId) == [rent])
+        try clew.putBack(try clew.takeBack(itemId: call, day: day(9)))
+        try clew.putBack(try clew.takeBack(itemId: rent, day: day(9)))
+        #expect(try clew.lateTicks().map(\.itemId) == [rent])                 // the one left open stays open
+    }
+
     @Test func todayDeletedAndCollectionItemsAreRefused() throws {
         let call = try add("call", .today)
         _ = try clew.checkIn(itemId: call)

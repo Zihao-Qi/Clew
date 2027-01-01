@@ -11,6 +11,9 @@ public struct TakenBack: Hashable, Sendable {
     public let ticks: [CheckIn]
     /// Blocks recorded with them ("Other days", step 3), removed too.
     public let removedBlocks: [UUID]
+    /// What the item had counted before: a goal's Undo may go back to it even above a
+    /// total lowered since (Opus review).
+    public let progress: Int
 }
 
 extension Clew {
@@ -33,6 +36,7 @@ extension Clew {
                 ticks = [ticks.max { ($0.at, $0.id.uuidString) < ($1.at, $1.id.uuidString) }!]
                 guard !Self.roundClosed(over: ticks[0], roundStart: start) else { throw ClewError.notAllowed }
             }
+            let progress = try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0
             var removed: [UUID] = []
             for tick in ticks {
                 try w.voidCheckIn(id: tick.id, at: now, reason: "taken back")
@@ -40,25 +44,28 @@ extension Clew {
                 removed += try w.timeBlocks(from: day).filter { $0.tickId == tick.id && $0.removedAt == nil }.map(\.id)
                 try removeBlocks(holding: tick, now: now, w)
             }
-            return TakenBack(itemId: itemId, ticks: ticks, removedBlocks: removed)
+            return TakenBack(itemId: itemId, ticks: ticks, removedBlocks: removed, progress: progress)
         }
     }
 
     /// Undo of a take back. A void is for ever, so the ticks are written again as they
     /// were (day, time, amount, rating, source), under new ids, and what named the old ones
-    /// (a block, the step that finished the task) names the new. Refused when the task has
-    /// changed since: deleted, done again, a next round begun, no room in the goal.
+    /// (a block, the step that finished the task, a closed "Ticked for yesterday" line)
+    /// names the new. Refused when the task has changed since: deleted, done again, a next
+    /// round begun, no room in the goal, or put back already.
     public func putBack(_ taken: TakenBack) throws {
         let now = clockForQueries.now()
         try storeForQueries.write { w in
             guard let item = try w.item(id: taken.itemId), item.deletedAt == nil else { throw ClewError.taskChanged }
             let done = try w.progressAmounts(itemIds: [item.id])[item.id] ?? 0
             let start = try w.roundStarts(itemIds: [item.id])[item.id]
+            let after = try w.checkIns(itemIds: [item.id], from: taken.ticks.map(\.localDay).min() ?? currentDay()).filter { !$0.isVoided }
             for tick in taken.ticks {
                 let free = switch item.kind {
                 case .once, .link: done == 0
-                case .habit: try !w.checkIns(itemIds: [item.id], from: tick.localDay).contains { $0.localDay == tick.localDay && !$0.isVoided }
-                case .goal: done + tick.amount <= (item.progress.target ?? .max) && !Self.roundClosed(over: tick, roundStart: start)
+                case .habit: !after.contains { $0.localDay == tick.localDay }
+                case .goal: done + tick.amount <= max(item.progress.target ?? .max, taken.progress) && !Self.roundClosed(over: tick, roundStart: start)
+                    && !after.contains { $0.localDay == tick.localDay && $0.at == tick.at && $0.source == tick.source }
                 }
                 guard free, try w.checkIn(id: tick.id)?.isVoided == true else { throw ClewError.taskChanged }
             }
@@ -77,13 +84,16 @@ extension Clew {
                 }
                 for var b in try w.timeBlocks(from: old.localDay) where b.itemId == item.id {
                     let step = b.stepTickId.flatMap { steps[$0] }
-                    guard b.tickId == old.id || step != nil else { continue }
+                    guard b.tickId == old.id || b.coverId == old.id || step != nil else { continue }
                     if b.tickId == old.id { b.tickId = tick.id }
+                    if b.coverId == old.id { b.coverId = tick.id }
                     if let step { b.stepTickId = step }
                     if taken.removedBlocks.contains(b.id) { b.removedAt = nil }
                     b.updatedAt = now
                     try w.save(b)
                 }
+                let seen = try Self.lateTicksSeen(w)
+                if seen.contains(old.id) { try Self.saveLateTicksSeen(seen + [tick.id], at: now, w) }
             }
         }
     }
