@@ -75,18 +75,20 @@ final class SuggestionAsk {
 }
 
 extension AppModel {
-    /// What Suggest steps sends for a task: its title (marked untrusted if fetched), its
-    /// note and its steps. Nothing else (SPEC "Suggest steps").
+    /// What Suggest steps sends for a task: its title (marked untrusted if it came from
+    /// the web), its note and its steps. Nothing else, and nothing at all for a title that
+    /// holds its link's address (SPEC "Suggest steps").
     func suggestInput(_ taskId: UUID) -> SuggestSteps.Input? {
-        guard let row = row(taskId) else { return nil }
-        return SuggestSteps.Input(title: row.item.title, untrusted: row.item.titleOrigin == .fetched,
+        guard let row = row(taskId), row.item.fromWeb != .address else { return nil }
+        return SuggestSteps.Input(title: row.item.title, untrusted: row.item.fromWeb != .no,
                                   note: row.item.note,
                                   steps: allSteps(of: taskId).map { .init(name: $0.step.title, done: $0.isDone) })
     }
 
     /// ✨ shows only while signed in, the switch on, and a step can be added.
     func canSuggestSteps(_ taskId: UUID) -> Bool {
-        guard let ai, ai.canSuggestSteps, let row = row(taskId) else { return false }
+        guard let ai, ai.canSuggestSteps, let row = row(taskId),
+              row.item.fromWeb != .address else { return false }   // no title to send
         // Not on a done task (SPEC "Suggest steps"), though a step may be added to reopen it.
         return canAddStep(row) && !row.isDone
     }

@@ -520,7 +520,7 @@ extension Clew {
     /// drag on the timeline (SPEC 2026-11-19) gives its own `minutes`. A block that has
     /// already ended decides at once, as a dropped row's does.
     @discardableResult
-    public func addOnTimeline(title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil,
+    public func addOnTimeline(title: String, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb = .no, url: URL? = nil,
                               start: Date, minutes: Int? = nil) throws -> (item: Item, block: TimeBlock) {
         // One clock read: the task's day and the block's day are the same day.
         let now = clockForQueries.now()
@@ -531,7 +531,7 @@ extension Clew {
         let length = minutes ?? min(Self.blockDefaultMinutes, Int(bounds.end.timeIntervalSince(start) / 60))
         try Self.checkLength(length, start: start, bounds)
         return try storeForQueries.write { w in
-            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, url: url, shape: .today),
+            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, fromWeb: fromWeb, url: url, shape: .today),
                                          source: .user, now: now, day: today, w)
             let block = TimeBlock(id: newID(), itemId: item.id, localDay: today, start: start, minutes: length,
                                   placedAt: now, updatedAt: now)

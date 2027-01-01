@@ -26,7 +26,28 @@ enum Schema {
         migrator.registerMigration("v17-day-records", migrate: v17)
         migrator.registerMigration("v18-day-reflections", migrate: v18)
         migrator.registerMigration("v19-day-diaries", migrate: v19)
+        migrator.registerMigration("v20-from-web", migrate: v20)
         return migrator
+    }
+
+    /// Whether a task's words came from the web (AGENT.md §4), never lowered. Older rows
+    /// didn't record it: `FromWeb.ofOldItem` takes what can't be told as from the web.
+    private static func v20(_ db: Database) throws {
+        try db.execute(sql: """
+            ALTER TABLE item ADD COLUMN fromWeb TEXT NOT NULL DEFAULT 'no'
+                CHECK (fromWeb IN ('no', 'page', 'address'));
+            """)
+        for row in try Row.fetchAll(db, sql: "SELECT id, title, titleOrigin, source, url FROM item") {
+            let fromWeb = FromWeb.ofOldItem(
+                title: row["title"], titleOrigin: TitleOrigin(rawValue: row["titleOrigin"]) ?? .fetched,
+                source: Source(rawValue: row["source"]) ?? .import, url: (row["url"] as String?).flatMap(URL.init(string:)))
+            try db.execute(sql: "UPDATE item SET fromWeb = ? WHERE id = ?", arguments: [fromWeb.rawValue, row["id"] as String])
+        }
+        try db.execute(sql: """
+            CREATE TRIGGER item_fromWeb_rises BEFORE UPDATE OF fromWeb ON item
+            WHEN (NEW.fromWeb = 'no' AND OLD.fromWeb <> 'no') OR (NEW.fromWeb = 'page' AND OLD.fromWeb = 'address')
+            BEGIN SELECT RAISE(ABORT, 'from the web is never lowered'); END;
+            """)
     }
 
     /// The diary under Reflect's faces (SPEC "How did today feel?", 2026-12-15): one row

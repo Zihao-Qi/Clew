@@ -14,7 +14,8 @@ final class MemoryBook {
     @ObservationIgnored private let url: URL?
 
     private struct File: Codable {
-        var version = 1
+        /// 2 (2027-01-01): what was recorded says "typed" only of tasks not from the web.
+        var version = 2
         var notes: [Note]
         var activity: Activity
     }
@@ -25,6 +26,8 @@ final class MemoryBook {
               let file = try? JSONDecoder().decode(File.self, from: data) else { return }
         notes = file.notes
         activity = file.activity
+        // Recorded before tasks said whether they came from the web: dropped once, unsent.
+        if file.version < 2 { clearActivity() }
     }
 
     static func defaultURL() -> URL? {

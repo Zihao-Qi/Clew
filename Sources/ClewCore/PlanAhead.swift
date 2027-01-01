@@ -37,7 +37,7 @@ extension Clew {
     /// A double-click or a drag on a later day's empty hours: a new task waiting in Goals
     /// & Later for that day, with its block, in one write.
     @discardableResult
-    public func addOnDay(title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil, day: LocalDay,
+    public func addOnDay(title: String, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb = .no, url: URL? = nil, day: LocalDay,
                          start: Date, minutes: Int? = nil) throws -> (item: Item, block: TimeBlock) {
         let now = clockForQueries.now()
         let today = LocalDay(of: now, in: zonesForQueries.current(), rolloverHour: rolloverHour)
@@ -47,7 +47,7 @@ extension Clew {
         let length = minutes ?? min(Self.blockDefaultMinutes, Int(bounds.end.timeIntervalSince(start) / 60))
         try Self.checkLength(length, start: start, bounds)
         return try storeForQueries.write { w in
-            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, url: url, shape: .later),
+            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, fromWeb: fromWeb, url: url, shape: .later),
                                          source: .user, now: now, day: today, w)
             try setLaterDay(itemId: item.id, day: day, today: today, now: now, w)
             let block = TimeBlock(id: newID(), itemId: item.id, localDay: day, start: start, minutes: length,

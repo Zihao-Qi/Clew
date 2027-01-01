@@ -54,6 +54,9 @@ public enum NewItemShape: Hashable, Sendable {
 public struct NewItem: Hashable, Sendable {
     public var title: String
     public var titleOrigin: TitleOrigin
+    /// At least this (the box knows its title began as a page's); the item's own title and
+    /// link can raise it.
+    public var fromWeb: FromWeb
     public var url: URL?
     public var shape: NewItemShape
     /// A habit's time slot on the day timeline (SPEC 2026-11-10; goals have none since
@@ -64,10 +67,11 @@ public struct NewItem: Hashable, Sendable {
     /// A priority (SPEC 2026-11-19): Today and Habit only.
     public var priority: Bool
 
-    public init(title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil, shape: NewItemShape,
+    public init(title: String, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb = .no, url: URL? = nil, shape: NewItemShape,
                 slot: TimeSlot? = nil, laterDay: LocalDay? = nil, priority: Bool = false) {
         self.title = title
         self.titleOrigin = titleOrigin
+        self.fromWeb = fromWeb
         self.url = url
         self.shape = shape
         self.slot = slot
@@ -235,12 +239,13 @@ public final class Clew: Sendable {
         if let laterDay = new.laterDay {
             guard state == .later, laterDay > day else { throw ClewError.notAllowed }
         }
-        let item = Item(
-            id: makeID(), kind: kind, title: title, titleOrigin: new.titleOrigin, url: url,
+        var item = Item(
+            id: makeID(), kind: kind, title: title, titleOrigin: new.titleOrigin, fromWeb: new.fromWeb, url: url,
             schedule: schedule, progress: progress,
             state: state, plannedDay: planned, sortKey: (try w.maxSortKey() ?? 0) + 1, source: source,
             slot: new.slot, priority: new.priority, createdAt: now, updatedAt: now
         )
+        item.noticeWeb()
         try w.insert(item)
         if let laterDay = new.laterDay {
             try w.insert(Plan(id: makeID(), itemId: item.id, localDay: laterDay, at: now, source: source, todaySortKey: nil))
@@ -281,6 +286,7 @@ public final class Clew: Sendable {
             if title != item.title { item.titleOrigin = .typed }
             item.title = title
             item.url = url
+            item.noticeWeb()
             item.updatedAt = now
             if case .set(let slot) = edit.slot, slot != item.slot {
                 item.slot = slot

@@ -59,7 +59,7 @@ final class WhatNextPanelState {
     /// ▶ Focus 25 min on the pick.
     func focus(_ model: AppModel) {
         guard let pick = picks.first, let row = model.row(pick.itemId) else { return }
-        model.ai?.recordNext(task: row.item.title, typed: row.item.titleOrigin == .typed, focus: true,
+        model.ai?.recordNext(task: row.item.title, typed: row.item.fromWeb == .no, focus: true,
                              other: pick.itemId != first, item: pick.itemId)
         close()
         model.startFocus(row, minutes: 25)
@@ -68,7 +68,7 @@ final class WhatNextPanelState {
     /// The pick's title: the panel closes and the list goes to the task.
     func goTo(_ model: AppModel) {
         guard let pick = picks.first, let row = model.row(pick.itemId) else { return }
-        model.ai?.recordNext(task: row.item.title, typed: row.item.titleOrigin == .typed, focus: false,
+        model.ai?.recordNext(task: row.item.title, typed: row.item.fromWeb == .no, focus: false,
                              other: pick.itemId != first, item: pick.itemId)
         close()
         model.requestReveal(pick.itemId)
@@ -110,7 +110,7 @@ extension AppModel {
             let mine = blocks.filter { b in
                 b.block.itemId == row.id && (b.block.stepId.map(openSteps.contains) ?? true)
             }
-            return WhatNext.Candidate(itemId: row.id, title: row.item.title, typed: row.item.titleOrigin == .typed,
+            return WhatNext.Candidate(itemId: row.id, title: row.item.title, typed: row.item.fromWeb == .no,
                                       isGoal: row.item.progress.target != nil, priority: row.item.priority,
                                       stepsDone: steps.filter(\.isDone).count, steps: steps.count,
                                       blocks: mine.map { WhatNext.Block(start: $0.block.start, end: Self.end($0)) })

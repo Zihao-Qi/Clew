@@ -1375,11 +1375,10 @@ final class AppModel {
     /// The timeline's name box, on Return (SPEC 2026-11-13): a today task and its block, in
     /// one step. A link's page title is kept as fetched unless it was edited.
     @discardableResult
-    func addOnTimeline(_ text: String, fetchedTitle: String?, at start: Date, minutes: Int) -> Bool {
-        let parsed = QuickEntry.parse(text)
+    func addOnTimeline(_ parsed: QuickEntry.Parsed, at start: Date, minutes: Int) -> Bool {
         if blockAlerts { askForNotifications() }
         return run {
-            try $0.addOnTimeline(title: parsed.title, titleOrigin: parsed.title == fetchedTitle ? .fetched : .typed,
+            try $0.addOnTimeline(title: parsed.title, titleOrigin: parsed.titleOrigin, fromWeb: parsed.fromWeb,
                                  url: parsed.url, start: start, minutes: minutes)
         }
     }
@@ -1450,12 +1449,11 @@ final class AppModel {
     }
     /// The name box on a later day's hours: a new task waiting for that day.
     @discardableResult
-    func addOnShownDay(_ text: String, fetchedTitle: String?, at start: Date, minutes: Int) -> Bool {
+    func addOnShownDay(_ parsed: QuickEntry.Parsed, at start: Date, minutes: Int) -> Bool {
         guard let day = shownTimeline?.day, showsLaterDay else { return false }
-        let parsed = QuickEntry.parse(text)
         if blockAlerts { askForNotifications() }
         return run {
-            try $0.addOnDay(title: parsed.title, titleOrigin: parsed.title == fetchedTitle ? .fetched : .typed,
+            try $0.addOnDay(title: parsed.title, titleOrigin: parsed.titleOrigin, fromWeb: parsed.fromWeb,
                             url: parsed.url, day: day, start: start, minutes: minutes)
         }
     }
@@ -1513,12 +1511,11 @@ final class AppModel {
     }
     /// The name box on an earlier day's hours: a new task, done that day.
     @discardableResult
-    func recordOnShownDay(_ text: String, fetchedTitle: String?, at start: Date, minutes: Int) -> Bool {
+    func recordOnShownDay(_ parsed: QuickEntry.Parsed, at start: Date, minutes: Int) -> Bool {
         guard let day = shownTimeline?.day, showsEarlierDay else { return false }
-        let parsed = QuickEntry.parse(text)
         var made: (item: Item, block: TimeBlock)?
         guard run({
-            made = try $0.addRecordedOnDay(title: parsed.title, titleOrigin: parsed.title == fetchedTitle ? .fetched : .typed,
+            made = try $0.addRecordedOnDay(title: parsed.title, titleOrigin: parsed.titleOrigin, fromWeb: parsed.fromWeb,
                                            url: parsed.url, day: day, start: start, minutes: minutes)
         }), let made else { return false }
         showRecorded(made.block.id, made.item.title, day, made: true)
@@ -2019,9 +2016,9 @@ final class AppModel {
     func item(_ id: UUID) -> Item? { row(id)?.item ?? ((try? clew?.item(id: id)) ?? nil) }
 
     /// What the person did, for Clew's notes: only while AI is ready, and text only for
-    /// a task whose title they typed (docs/AGENT.md §7).
+    /// a task not from the web (docs/AGENT.md §7).
     func remember(_ kind: ActivityEvent.Kind, _ task: Item, step: String? = nil, value: Int? = nil, tick: UUID? = nil) {
-        ai?.record(kind, task: task.title, typed: task.titleOrigin == .typed, step: step, value: value, tick: tick,
+        ai?.record(kind, task: task.title, typed: task.fromWeb == .no, step: step, value: value, tick: tick,
                    item: task.id)
     }
     @discardableResult

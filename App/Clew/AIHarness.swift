@@ -428,6 +428,66 @@ extension Snapshot {
         let fetched = ai2.memory.activity.events.last
         report("choosing a fetched task remembers it as a link, never its title",
                fetched?.kind == .nextChosen && fetched?.task == nil && fetched?.link == true)
+        // From the web for good (docs/AGENT.md §4): renamed, still a link to memory, and sent
+        // marked; with its address as the title, never sent at all.
+        _ = try other.editItem(id: page, ItemEdit(title: "My page", url: URL(string: "https://example.com/a")))
+        let bare = QuickEntry.parse("https://example.com/team/plan-b")
+        let address = try other.addItem(NewItem(title: bare.title, url: bare.url, shape: .today)).id
+        try other.addStep(taskId: page, title: "Read it")
+        await ai2.refreshModels()
+        otherModel.refresh()
+        report("a renamed page is still not the person's own words",
+               otherModel.whatNextCandidates().first { $0.itemId == page }?.typed == false
+               && otherModel.canSuggestSteps(page) && otherModel.suggestInput(page)?.untrusted == true)
+        report("a title that is a link's address is never sent: no ✨",
+               !otherModel.canSuggestSteps(address) && otherModel.suggestInput(address) == nil)
+        if let step = otherModel.allSteps(of: page).first { otherModel.tapStep(step) }
+        let ticked = ai2.memory.activity.events.last
+        report("a step ticked on it is remembered without words",
+               ticked?.link == true && ticked?.task == nil && ticked?.step == nil)
+        if let step = otherModel.allSteps(of: page).first, otherModel.row(page)?.isDone == true { otherModel.tapStep(step) }
+
+        // The timeline's box, on today's hours and other days': what it knew is kept.
+        let noonHere = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        final class AtNoon: Clock, @unchecked Sendable {
+            let date: Date
+            init(_ date: Date) { self.date = date }
+            func now() -> Date { date }
+        }
+        let boxes = Clew(store: try SQLiteStore.inMemory(), clock: AtNoon(noonHere), zones: SystemTimeZone())
+        try boxes.closeCalendarPrompt()
+        try boxes.setTimelineShown(true)
+        let boxModel = AppModel(clew: boxes, notify: false)
+        boxModel.refresh()
+        let mine = QuickEntry.Parsed(title: "My page", url: URL(string: "https://example.com/a"), isBareLink: false, fromWeb: .page)
+        func fromPage() throws -> Int { try boxes.exportDocument().records.items.filter { $0.fromWeb == .page }.count }
+        let onToday = boxModel.addOnTimeline(mine, at: noonHere.addingTimeInterval(3600), minutes: 30)
+        let first = try fromPage()
+        boxModel.showDay(by: 1)
+        let onLater = boxModel.addOnShownDay(mine, at: noonHere.addingTimeInterval(25 * 3600), minutes: 30)
+        let second = try fromPage()
+        boxModel.showDay(by: -2)
+        let onEarlier = boxModel.recordOnShownDay(mine, at: noonHere.addingTimeInterval(-25 * 3600), minutes: 30)
+        let third = try fromPage()
+        report("the timeline's box keeps that a title was a page's, on every day",
+               onToday && onLater && onEarlier && [first, second, third] == [1, 2, 3])
+
+        // What was recorded before 2027-01-01 may say "typed" of a page's title: dropped once.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("clew-memory-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let book = MemoryBook(url: file)
+        book.add(about: "Mornings", says: "Hard to start before 9")
+        book.record(ActivityEvent.make(.taskTicked, at: Date(), calendar: .current, task: "A page", typed: true))
+        let kept = MemoryBook(url: file).activity.events.count
+        var saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
+        saved["version"] = 1
+        try JSONSerialization.data(withJSONObject: saved).write(to: file)
+        let once = MemoryBook(url: file)
+        let onDisk = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        report("activity from before the update is dropped once, the notes stay",
+               kept == 1 && once.activity.events.isEmpty && once.notes.map(\.says) == ["Hard to start before 9"]
+               && onDisk?["version"] as? Int == 2 && MemoryBook(url: file).notes.count == 1)
+
         ask2.toggle(otherModel)
         ask2.focus(otherModel)
         let focused = ai2.memory.activity.events.last

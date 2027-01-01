@@ -1,0 +1,59 @@
+import Foundation
+
+/// Whether an item's words came from the web (docs/AGENT.md §4): set when it is made,
+/// before or after any edit in the box, and only ever raised. Not `titleOrigin`, which
+/// says whether a rescan may replace the title and turns `typed` once it is edited.
+public enum FromWeb: String, Codable, Sendable, CaseIterable, Comparable {
+    /// The person's own words.
+    case no
+    /// The title began as a page's: a stranger's words, edited or not. AI gets it only
+    /// marked untrusted, and nothing kept is made from it.
+    case page
+    /// The title holds its link's address: AI never gets it (SPEC "Suggest steps").
+    case address
+
+    private var rank: Int { switch self { case .no: 0; case .page: 1; case .address: 2 } }
+    public static func < (a: FromWeb, b: FromWeb) -> Bool { a.rank < b.rank }
+
+    /// The least an item with this title and link is.
+    public static func least(title: String, titleOrigin: TitleOrigin, url: URL?) -> FromWeb {
+        if let url, holdsAddress(title, of: url) { return .address }
+        return titleOrigin == .fetched ? .page : .no
+    }
+
+    /// An item made before this was recorded (migration v20, and exports without it): what
+    /// can't be told is taken as from the web. Never change what this answers: data was
+    /// classified with it. A link removed earlier, with a title of plain words, can't be seen.
+    public static func ofOldItem(title: String, titleOrigin: TitleOrigin, source: Source, url: URL?) -> FromWeb {
+        if title.contains(where: { "/?:.".contains($0) }) { return .address }
+        if let url, holdsAddress(title, of: url) { return .address }   // a host without a dot
+        if titleOrigin == .fetched || url != nil { return .page }
+        switch source {
+        case .extensionYouTube, .extensionX, .extensionArticles, .dayflow, .import: return .page
+        case .user, .notification, .timeline, .addedLater: return .no
+        }
+    }
+
+    /// Whether `title` shows `url`'s address, alone or among other words: any web address,
+    /// or the link's host and path (the host alone for a site's first page), whatever the
+    /// case, escaped or not, also when the title was cut short inside it.
+    static func holdsAddress(_ title: String, of url: URL) -> Bool {
+        let title = title.lowercased()
+        if title.contains("http://") || title.contains("https://") { return true }
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              var host = parts.host?.lowercased(), !host.isEmpty else { return false }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        let port = parts.port.map { ":\($0)" } ?? ""
+        let query = parts.percentEncodedQuery.map { "?" + $0.lowercased() } ?? ""
+        for path in [parts.path, parts.percentEncodedPath].map({ $0.lowercased() }) {
+            var short = path
+            while short.hasSuffix("/") { short.removeLast() }
+            if title.contains(host + short) || title.contains(host + port + short) { return true }
+            if title.hasSuffix("…"), let start = title.range(of: host, options: .backwards)?.lowerBound {
+                let cut = title[start...].dropLast()
+                if (host + path + query).hasPrefix(cut) || (host + port + path + query).hasPrefix(cut) { return true }
+            }
+        }
+        return false
+    }
+}

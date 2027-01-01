@@ -434,6 +434,26 @@ enum Snapshot {
                 if let typedLink { model.delete(typedLink.id) }
                 try await Task.sleep(for: .milliseconds(200))
 
+                // A page's title that holds another link: the pasted one stays the link, and
+                // never lands among the words (2027-01-01). Edited before Return: still the page's.
+                for (page, more, title, origin, fromWeb) in [
+                    ("Plans https://other.org/p", "", "Plans https://other.org/p", TitleOrigin.fetched, FromWeb.address),
+                    ("Sea birds", " today", "Sea birds today", .typed, .page),
+                ] {
+                    model.loadTitle = { _ in page }
+                    try await mouse(x, y2, clicks: 2)
+                    try await type("http://127.0.0.1:9/secret")
+                    try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                    try await type(more)
+                    try await key("\r", code: 36)
+                    let filled = model.today?.rows.first { $0.item.url?.absoluteString == "http://127.0.0.1:9/secret" }?.item
+                    report("the box keeps a page's title and its link apart (\(filled?.title ?? "none"))",
+                           filled?.title == title && filled?.titleOrigin == origin && filled?.fromWeb == fromWeb)
+                    if let filled { model.delete(filled.id) }
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                model.loadTitle = { _ in nil }
+
                 try await mouse(x, y2, clicks: 2)
                 try await type("clicked away")
                 let wasOpen = probe.draft != nil          // not vacuous (Gemini review)
@@ -561,6 +581,21 @@ enum Snapshot {
                 report("the window losing the keyboard drops it",
                        boxOpen && probe.draft == nil && !titles().contains("lost focus"))
                 print("  other key:", other.isKeyWindow, "main key:", window.isKeyWindow, "draft:", probe.draft as Any)
+
+                // Add's own box reads a page's title the same way.
+                other.close()
+                model.loadTitle = { _ in "Sea birds" }
+                var added = false
+                window.contentView = NSHostingView(rootView: AddView(model: model) { added = true }.frame(width: 360))
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .milliseconds(500))
+                try await type("http://127.0.0.1:9/add")
+                try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
+                try await type(" again")
+                try await key("\r", code: 36)
+                let fromAdd = model.today?.rows.first { $0.item.url?.absoluteString == "http://127.0.0.1:9/add" }?.item
+                report("Add keeps a page's title and its link apart (\(fromAdd?.title ?? "none"))",
+                       added && fromAdd?.title == "Sea birds again" && fromAdd?.titleOrigin == .typed && fromAdd?.fromWeb == .page)
                 exit(failures == 0 ? 0 : 1)
             } catch {
                 print("new task test failed:", error)

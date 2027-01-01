@@ -815,6 +815,20 @@ private func sampleCheckIn(_ item: Item, _ d: String = "2026-11-11", amount: Int
         }
     }
 
+    /// Kept as set, raised at most, and never lowered, whoever writes (AGENT.md §4).
+    @Test func fromTheWebIsKeptAndNeverLowered() throws {
+        let store = try SQLiteStore.inMemory()
+        var item = sampleItem()
+        item.fromWeb = .page
+        try store.write { try $0.insert(item) }
+        #expect(try store.read { try $0.item(id: item.id) }?.fromWeb == .page)
+        for lower in [FromWeb.no] { item.fromWeb = lower; #expect(throws: (any Error).self) { try store.write { try $0.update(item) } } }
+        item.fromWeb = .address
+        try store.write { try $0.update(item) }
+        for lower in [FromWeb.no, .page] { item.fromWeb = lower; #expect(throws: (any Error).self) { try store.write { try $0.update(item) } } }
+        #expect(try store.read { try $0.item(id: item.id) }?.fromWeb == .address)
+    }
+
     @Test func titleOriginRoundTripsAndDefaultsToTypedForOldRows() throws {
         // A database created by v1a, before titleOrigin existed.
         let queue = try DatabaseQueue()
