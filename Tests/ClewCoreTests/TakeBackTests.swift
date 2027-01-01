@@ -181,6 +181,22 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(live(read).count == 4)
     }
 
+    /// Two blocks that ended while the Mac slept tick at one instant: taking one back can
+    /// still be undone, once.
+    @Test func aGoalsUndoIsNotStoppedByATickOfTheSameInstant() throws {
+        let read = try add("read", .goal(target: 30))
+        let first = try clew.placeOnTimeline(itemId: read, start: at(9, 14))
+        _ = try clew.addBlock(after: first.id)
+        clock.set(at(9, 16)); try clew.settleBlocks()
+        #expect(live(read).count == 2 && Set(live(read).map(\.at)).count == 1)
+        clock.set(at(10, 9))
+        let taken = try clew.takeBack(itemId: read, day: day(9))
+        try clew.putBack(taken)
+        #expect(live(read).count == 2)
+        #expect(throws: ClewError.taskChanged) { try clew.putBack(taken) }
+        #expect(live(read).count == 2)
+    }
+
     /// A next round begun after the take back closes the old one to Undo.
     @Test func aGoalsUndoIsRefusedOnceANextRoundBegan() throws {
         let read = try add("read", .goal(target: 2))

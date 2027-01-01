@@ -14,6 +14,9 @@ public struct TakenBack: Hashable, Sendable {
     /// What the item had counted before: a goal's Undo may go back to it even above a
     /// total lowered since (Opus review).
     public let progress: Int
+    /// The day's ticks left live: blocks that ended while the Mac slept tick at one
+    /// instant, so one of these can look just like a tick put back (Opus review).
+    public let left: Set<UUID>
 }
 
 extension Clew {
@@ -28,7 +31,8 @@ extension Clew {
         return try storeForQueries.write { w in
             guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }
             guard !Self.isCollectionItem(item) else { throw ClewError.notAllowed }
-            var ticks = try w.checkIns(itemIds: [itemId], from: day).filter { $0.localDay == day && !$0.isVoided }
+            let live = try w.checkIns(itemIds: [itemId], from: day).filter { $0.localDay == day && !$0.isVoided }
+            var ticks = live
             guard !ticks.isEmpty else { throw ClewError.checkInNotFound }
             if item.kind == .goal {
                 // A round that Next round closed stays as it was.
@@ -37,6 +41,7 @@ extension Clew {
                 guard !Self.roundClosed(over: ticks[0], roundStart: start) else { throw ClewError.notAllowed }
             }
             let progress = try w.progressAmounts(itemIds: [itemId])[itemId] ?? 0
+            let left = Set(live.map(\.id)).subtracting(ticks.map(\.id))
             var removed: [UUID] = []
             for tick in ticks {
                 try w.voidCheckIn(id: tick.id, at: now, reason: "taken back")
@@ -44,7 +49,7 @@ extension Clew {
                 removed += try w.timeBlocks(from: day).filter { $0.tickId == tick.id && $0.removedAt == nil }.map(\.id)
                 try removeBlocks(holding: tick, now: now, w)
             }
-            return TakenBack(itemId: itemId, ticks: ticks, removedBlocks: removed, progress: progress)
+            return TakenBack(itemId: itemId, ticks: ticks, removedBlocks: removed, progress: progress, left: left)
         }
     }
 
@@ -65,7 +70,7 @@ extension Clew {
                 case .once, .link: done == 0
                 case .habit: !after.contains { $0.localDay == tick.localDay }
                 case .goal: done + tick.amount <= max(item.progress.target ?? .max, taken.progress) && !Self.roundClosed(over: tick, roundStart: start)
-                    && !after.contains { $0.localDay == tick.localDay && $0.at == tick.at && $0.source == tick.source }
+                    && !after.contains { $0.at == tick.at && $0.source == tick.source && !taken.left.contains($0.id) }
                 }
                 guard free, try w.checkIn(id: tick.id)?.isVoided == true else { throw ClewError.taskChanged }
             }
