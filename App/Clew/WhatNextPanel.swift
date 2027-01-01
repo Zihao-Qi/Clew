@@ -56,13 +56,13 @@ final class WhatNextPanelState {
         picks.swapAt(0, i)
     }
 
-    /// ▶ Focus 25 min on the pick.
-    func focus(_ model: AppModel) {
+    /// ▶ Focus 30 min, or 15 min, on the pick.
+    func focus(_ model: AppModel, minutes: Int) {
         guard let pick = picks.first, let row = model.row(pick.itemId) else { return }
         model.ai?.recordNext(task: row.item.title, typed: row.item.fromWeb == .no, focus: true,
                              other: pick.itemId != first, item: pick.itemId)
         close()
-        model.startFocus(row, minutes: 25)
+        model.startFocus(row, minutes: minutes)
     }
 
     /// The pick's title: the panel closes and the list goes to the task.
@@ -204,22 +204,12 @@ struct WhatNextPanel: View {
         let reason = model.whatNextReason(pick)
         let others = picks.dropFirst().compactMap { p in model.row(p.itemId).map { (p.itemId, $0.item.title) } }
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                ClickableText(text: title, bold: true) { ask.goTo(model) }
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityLabel(Text("Go to \(title)"))
-                    .accessibilitySortPriority(1)
-                    .debugFrame("whatNextTitle")
-                Spacer(minLength: 8)
-                if model.whatNextCanFocus(pick.itemId) {
-                    Button { ask.focus(model) } label: { Label("Focus 25 min", systemImage: "play.fill") }
-                        .fixedSize()
-                        .accessibilityLabel(Text("Focus 25 minutes on \(title)"))
-                        .accessibilitySortPriority(2)
-                        .debugFrame("whatNextFocus")
-                }
-            }
+            ClickableText(text: title, bold: true) { ask.goTo(model) }
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityLabel(Text("Go to \(title)"))
+                .accessibilitySortPriority(1)
+                .debugFrame("whatNextTitle")
             Text(verbatim: reason)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -237,10 +227,25 @@ struct WhatNextPanel: View {
                     }
                 }
             }
-            HStack {
+            // Two lengths, always in the same place; the person chooses, Clew never guesses
+            // how long a task takes (SPEC "What next?").
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                if model.whatNextCanFocus(pick.itemId) {
+                    Button { ask.focus(model, minutes: 30) } label: { Label("Focus 30 min", systemImage: "play.fill") }
+                        .fixedSize()
+                        .accessibilityLabel(Text("Focus 30 minutes on \(title)"))
+                        .accessibilitySortPriority(2)
+                        .debugFrame("whatNextFocus")
+                    Button("15 min") { ask.focus(model, minutes: 15) }
+                        .fixedSize()
+                        .accessibilityLabel(Text("Focus 15 minutes on \(title)"))
+                        .accessibilitySortPriority(2)
+                        .debugFrame("whatNextFocusShort")
+                }
                 Spacer()
                 notNow
             }
+            .padding(.top, 2)
         }
         // Its order stays inside the panel, never above the list's rows (review).
         .accessibilityElement(children: .contain)

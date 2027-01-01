@@ -68,8 +68,9 @@ public struct FocusSummary: Hashable, Sendable {
 }
 
 extension Clew {
-    /// The lengths offered when starting (user, 2026-11-10: fixed choices).
-    public static let focusMinutes = [10, 25, 45]
+    /// The lengths offered when starting (user, 2026-11-10: fixed choices; 2027-01-01:
+    /// quarter hours, as blocks on the timeline).
+    public static let focusMinutes = [15, 30, 45]
     public static let breakMinutes = 5
     /// "5 more min" when time is up.
     public static let extraMinutes = 5

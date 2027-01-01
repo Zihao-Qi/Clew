@@ -421,6 +421,7 @@ M = [
  ("XB17 no bookmark route", W+"Gateway.swift", "        case (\"POST\", \"/v1/bookmark\"): response = bookmark(request)\n", "", "ClewGatewayTests"),
  ("XB18 bookmark without auth", W+"Gateway.swift", "    private func bookmark(_ request: HTTPRequest) -> HTTPResponse {\n        if let denied = authorize(request, .import) { return denied }\n", "    private func bookmark(_ request: HTTPRequest) -> HTTPResponse {\n", "ClewGatewayTests"),
  # v1.2 step 1: the focus timer (SPEC 2026-11-10).
+ ("FT0 the old lengths", C+"Focus.swift", "focusMinutes = [15, 30, 45]", "focusMinutes = [10, 25, 45]", "FocusTests"),
  ("FT1 any length", C+"Focus.swift", "        guard Self.focusMinutes.contains(minutes) else { throw ClewError.notAllowed }\n", "", "FocusTests"),
  ("FT4 focus replaced", C+"Focus.swift", "            if try Self.focusTimer(w)?.phase == .focus { throw ClewError.focusRunning }\n", "", "FocusTests"),
  ("FT5 break not replaced", C+"Focus.swift", "if try Self.focusTimer(w)?.phase == .focus { throw ClewError.focusRunning }", "if try Self.focusTimer(w) != nil { throw ClewError.focusRunning }", "FocusTests"),

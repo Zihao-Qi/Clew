@@ -398,7 +398,7 @@ first jobs have earned their place.
   "What Clew noticed" (AI-N, §7): Clew's unanswered notes in last week's card with
   True / Not really, no request.
 - **2026-11-25 (*user*)**: What next? (AI-4) is next: ✨ beside the Settings gear,
-  one pick with a reason and up to 2 others, ▶ Focus for 25 minutes, the pick's title
+  one pick with a reason and up to 2 others, ▶ Focus for 25 minutes (30 or 15 since 2027-01-01), the pick's title
   scrolls to its row; nothing changes without ▶ Focus. It reads Today's open tasks,
   the time, the free minutes on today's timeline (never an event's title) and memory.
 - **2026-11-25 (*user*)**: What next? is asked ahead when the menu opens (pressing it
