@@ -106,6 +106,10 @@ struct BoardView: View {
                     undoLine(Text("Deleted “\(deleted.title)”"), label: Text("Undo deleting \(deleted.title)"),
                              key: "boardUndo:\(deleted.title)") { model.boardUndoDelete() }
                 }
+                if let last = model.lastTakenBack {
+                    undoLine(Text("Not finished: “\(last.title)”"), label: Text("Undo: \(last.title) was finished"),
+                             key: "boardUndoTake:\(last.title)") { model.boardUndoTakeBack() }
+                }
                 if model.lastDeletedNote != nil {
                     undoLine(Text("Deleted note"), label: Text("Undo deleting the note"), key: "boardUndoNote") { model.boardUndoDeleteNote() }
                 }
@@ -125,6 +129,7 @@ struct BoardView: View {
         .animation(.easeOut(duration: 0.2), value: model.boardRefusal)
         .animation(.easeOut(duration: 0.2), value: model.lastDeleted?.id)
         .animation(.easeOut(duration: 0.2), value: model.lastDeletedNote)
+        .animation(.easeOut(duration: 0.2), value: model.lastTakenBack?.taken)
         .frame(minWidth: 900, minHeight: 560)
         // Not restored at launch, as Settings: a menu bar app shows no window then.
         .background(NonRestorableWindow(ref: ownWindow))
@@ -799,7 +804,8 @@ private struct BoardColumn: View {
     }
 
     /// What a card's circle does, if anything (SPEC "Board", step 4): today's as the
-    /// menu's; a past day's habit made up or taken back, on its make-up days only.
+    /// menu's; on a past day, anything done is taken back (*user*, 2027-01-01), and a habit
+    /// not done is made up, on its make-up days only.
     private func circle(for row: DayDetail.Row) -> BoardTaskCard.Circle? {
         circleAction(for: row).map { c in
             BoardTaskCard.Circle(label: c.label, key: "boardCircle:\(day.day):\(row.item.title)", action: c.action)
@@ -819,11 +825,15 @@ private struct BoardColumn: View {
                 model.boardTap(id)
             }
         case .past:
-            guard row.item.kind == .habit, model.makeUpDays(row.item)?.contains(day.day) == true else { return nil }
             let date = day.day.shortLabel
-            return row.done
-                ? .init(label: String(localized: "Take back \(title) on \(date)")) { model.boardTakeBack(id, day: day.day) }
-                : .init(label: String(localized: "Make up \(title) for \(date)")) { model.boardMakeUp(id, day: day.day) }
+            if row.done {
+                guard row.canTakeBack else { return nil }
+                let label = row.item.kind == .goal ? String(localized: "Take back the last of \(title) on \(date)")
+                    : String(localized: "Take back \(title) on \(date)")
+                return .init(label: label) { model.boardTakeBack(row.item, day: day.day) }
+            }
+            guard row.item.kind == .habit, model.makeUpDays(row.item)?.contains(day.day) == true else { return nil }
+            return .init(label: String(localized: "Make up \(title) for \(date)")) { model.boardMakeUp(id, day: day.day) }
         case .later:
             return nil
         }

@@ -70,7 +70,16 @@ public struct DayDetail: Hashable, Sendable {
         public let item: Item
         public let priority: Bool
         public let done: Bool
+        /// A past day's: done, and it can be taken back (`takeBack`).
+        public var canTakeBack = false
         public var id: UUID { item.id }
+
+        public init(item: Item, priority: Bool, done: Bool, canTakeBack: Bool = false) {
+            self.item = item
+            self.priority = priority
+            self.done = done
+            self.canTakeBack = canTakeBack
+        }
     }
 
     public let day: LocalDay
@@ -215,6 +224,9 @@ struct DaysFacts {
     let records: [LocalDay: DayRecord]
     /// The items with a live tick dated each day.
     let ticked: [LocalDay: Set<UUID>]
+    /// The latest live tick of each, by its instant.
+    private let lastTick: [LocalDay: [UUID: CheckIn]]
+    private var roundStarts: [UUID: Date?] = [:]
     let reflections: [LocalDay: DayReflection]
     let diaries: [LocalDay: DayDiary]
     /// Live focus sessions' minutes dated each day, any item.
@@ -224,8 +236,9 @@ struct DaysFacts {
     init(_ r: any StoreReader, from: LocalDay, through: LocalDay) throws {
         self.r = r
         records = Dictionary(try r.dayRecords(from: from, through: through).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
-        ticked = Dictionary(grouping: try r.checkIns(from: from, through: through), by: \.localDay)
-            .mapValues { Set($0.map(\.itemId)) }
+        lastTick = Dictionary(grouping: try r.checkIns(from: from, through: through), by: \.localDay)
+            .mapValues { Dictionary($0.map { ($0.itemId, $0) }, uniquingKeysWith: { $0.at >= $1.at ? $0 : $1 }) }
+        ticked = lastTick.mapValues { Set($0.keys) }
         reflections = Dictionary(try r.dayReflections(from: from, through: through).map { ($0.day, $0) },
                                  uniquingKeysWith: { a, _ in a })
         diaries = Dictionary(try r.dayDiaries(from: from, through: through).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
@@ -255,10 +268,20 @@ struct DaysFacts {
             let priorities = Set(record.priorityIds)
             rows = try record.itemIds.compactMap { id in
                 guard let item = try item(id), !item.leftItsDays else { return nil }
-                return DayDetail.Row(item: item, priority: priorities.contains(id), done: ticked.contains(id))
+                return DayDetail.Row(item: item, priority: priorities.contains(id), done: ticked.contains(id),
+                                     canTakeBack: try canTakeBack(item, on: day))
             }
         }
         return rows.filter(\.priority) + rows.filter { !$0.priority }
+    }
+
+    /// What `takeBack` takes: anything done that day, but for a goal's round that Next
+    /// round closed, and a collection's items.
+    private mutating func canTakeBack(_ item: Item, on day: LocalDay) throws -> Bool {
+        guard let tick = lastTick[day]?[item.id], !Clew.isCollectionItem(item) else { return false }
+        guard item.kind == .goal else { return true }
+        if roundStarts[item.id] == nil { roundStarts[item.id] = .some(try r.roundStarts(itemIds: [item.id])[item.id]) }
+        return !Clew.roundClosed(over: tick, roundStart: roundStarts[item.id] ?? nil)
     }
 
     func focusMinutes(_ day: LocalDay) -> Int { focus[day] ?? 0 }

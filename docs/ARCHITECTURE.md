@@ -765,6 +765,13 @@ are every source but `timeline` and `addedLater`; `addedLater` ticks are not act
 either (Clew was not used that day). A tick made on its day keeps its day active when it
 is later voided (undone, or taken back on the Board; SPEC "Board", *user* 2026-12-16):
 active days count check-ins voided or not, `addedLater` aside.
+`takeBack(itemId:day:)` (Core `TakeBack.swift`; the Board's Not finished, *user* 2027-01-01)
+voids an earlier day's live ticks (a goal's latest only, refused once its round closed) and
+removes the blocks of `addedLater` ones; other blocks keep `tickId` and `decidedAt`, so they
+show undone and never tick again. Its Undo, `putBack`, never lifts a void: it writes copies
+under new ids (same day, `at`, rating, source), moves the block's `tickId` and the finishing
+step tick to them, and refuses with `taskChanged` when the item no longer has room for them.
+This is the one way a `user` tick is written for an earlier day.
 
 - **Deciding** (`settleBlocks`, Core): a live block whose end has passed and has no
   `decidedAt` decides once, then keeps `decidedAt`. Its task must be live and active

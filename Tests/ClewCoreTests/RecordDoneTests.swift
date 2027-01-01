@@ -208,14 +208,17 @@ private let tuesday = LocalDay(string: "2026-11-10")!
         try #expect(block(b.id).removedAt != nil && (try clew.timeline(on: monday).blocks.isEmpty))
     }
 
-    /// The Board's take back (SPEC "Board", step 4): a made-up tick's block goes with it,
-    /// as Remove.
+    /// The Board's Not finished (SPEC "Board"): a made-up tick's block goes with it, as
+    /// Remove; its Undo brings both back.
     @Test func takingBackTakesAMadeUpTicksBlockToo() throws {
         let habit = try madeSunday(.habit(.daily))
         let b = try clew.recordOnDay(itemId: habit, day: monday, start: at(9, 8))
-        let voided = try clew.takeBack(itemId: habit, day: monday)
-        #expect(voided.map(\.id) == [b.tickId!])
+        let taken = try clew.takeBack(itemId: habit, day: monday)
+        #expect(taken.ticks.map(\.id) == [b.tickId!] && taken.removedBlocks == [b.id])
         try #expect(block(b.id).removedAt != nil && (try clew.timeline(on: monday).blocks.isEmpty) && live(habit).isEmpty)
+        try clew.putBack(taken)
+        let back = try #require(try clew.timeline(on: monday).blocks.first)
+        #expect(back.id == b.id && back.recorded && live(habit).map(\.id) == [block(b.id).tickId!])
     }
 
     @Test func aClosedRoundLeavesAGoalsBlockReadOnly() throws {

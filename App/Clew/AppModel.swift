@@ -1042,10 +1042,7 @@ final class AppModel {
             guard boardRun({ tick = try $0.checkIn(itemId: itemId) }), let tick else { return }
             remember(.taskTicked, row.item, tick: tick.id)
         } else {
-            let last = row.lastTickToday?.id
-            var undone: CheckIn?
-            if boardRun({ undone = try $0.undoToday(itemId: itemId) }), undone != nil { ai?.untick(last) }
-            if ratingPrompt?.itemId == itemId { ratingPrompt = nil }
+            boardNotFinished(itemId)
         }
     }
 
@@ -1054,12 +1051,35 @@ final class AppModel {
         if let refusal = makeUp(itemId, day: day, amount: 1) { boardSay(refusal) }
     }
 
-    /// A past day's done habit: its ticks that day taken back (*user*, 2026-12-16), the
-    /// unsent memory of them dropped, as the menu's undo.
-    func boardTakeBack(_ itemId: UUID, day: LocalDay) {
-        var voided: [CheckIn] = []
-        guard boardRun({ voided = try $0.takeBack(itemId: itemId, day: day) }) else { return }
-        for tick in voided { ai?.untick(tick.id) }
+    /// What was done on a past day taken back, the task kept (*user*, 2026-12-16 habits,
+    /// 2027-01-01 every kind); the unsent memory of it dropped, as the menu's undo. Undo
+    /// for a few seconds.
+    func boardTakeBack(_ item: Item, day: LocalDay) {
+        var taken: TakenBack?
+        guard boardRun({ taken = try $0.takeBack(itemId: item.id, day: day) }), let taken else { return }
+        for tick in taken.ticks { ai?.untick(tick.id) }
+        lastTakenBack = (taken, item.title)
+        lastTakenBackTask?.cancel()
+        lastTakenBackTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.lastTakenBack = nil
+        }
+    }
+
+    func boardUndoTakeBack() {
+        guard let (taken, _) = lastTakenBack else { return }
+        lastTakenBack = nil
+        boardRun { try $0.putBack(taken) }
+    }
+
+    /// Today's "Not finished" on the Board: the latest of today's ticks, as the menu's undo
+    /// (a goal's last +1, which its circle can't take back).
+    func boardNotFinished(_ itemId: UUID) {
+        guard let last = row(itemId)?.lastTickToday?.id else { return refresh() }
+        var undone: CheckIn?
+        if boardRun({ undone = try $0.undoToday(itemId: itemId) }), undone != nil { ai?.untick(last) }
+        if ratingPrompt?.itemId == itemId { ratingPrompt = nil }
     }
 
     /// + Add task: to Today, or waiting for a later day, as Add with just that text (a
@@ -1798,6 +1818,10 @@ final class AppModel {
     var lastDeletedNote: UUID?
     @ObservationIgnored var lastDeletedNoteTask: Task<Void, Never>?
 
+    /// What was taken back last on the Board, for a few seconds: "Not finished: “…” · Undo".
+    private(set) var lastTakenBack: (taken: TakenBack, title: String)?
+    @ObservationIgnored private var lastTakenBackTask: Task<Void, Never>?
+
     /// The task deleted last, for a few seconds: "Deleted “…” · Undo" (SPEC 2026-11-10).
     private(set) var lastDeleted: (id: UUID, title: String, isStep: Bool)?
     @ObservationIgnored private var lastDeletedTask: Task<Void, Never>?
@@ -2293,7 +2317,6 @@ final class AppModel {
         case .focusRunning: String(localized: "A focus timer is already running. Stop it first.")
         case .invalidMinutes(let max): String(localized: "Pick between 1 and \(max) minutes.")
         case .tooManyPriorities(let max): String(localized: "Up to \(max) priorities. Finish or unmark one first.")
-        case .tickedOnTimeline: String(localized: "Ticked on that day's timeline")
         case .taskChanged: String(localized: "This task has changed.")
         }
     }
