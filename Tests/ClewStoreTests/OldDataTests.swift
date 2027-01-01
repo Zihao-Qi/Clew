@@ -19,7 +19,7 @@ import Testing
                                 "v10-plan-today-key", "v11-goals-without-schedule", "v14-steps"]
 
     /// The newest migration while no release has it yet, then nil (README "Release").
-    static let unreleased: String? = nil
+    static let unreleased: String? = "v20-from-web"
     /// Columns no release has ever written. Any other column that is empty in a whole file
     /// would let a migration lose it unnoticed: the story needs a case for it.
     static let neverWritten: Set = ["item.note", "item.parentId", "goalRound.voidedAt"]
@@ -174,6 +174,11 @@ import Testing
         inAnyOrder(all.items.filter { $0.titleOrigin == .fetched }.map(\.title),
                    ["A page about birds", "A post let go", "A post that came back", "A post to read", "Bread in a day", "How bridges stand"],
                    since(16, "A long read"))
+        // From the web (v20): a page's title, edited or not, and a link's address as the title.
+        inAnyOrder(all.items.filter { $0.fromWeb == .address }.map(\.title), ["example.com/team/plan-b"])
+        inAnyOrder(all.items.filter { $0.fromWeb == .page }.map(\.title),
+                   ["A page about birds", "A post let go", "A post that came back", "A post to read", "Bread in a day", "Fish, for the aquarium",
+                    "How bridges stand"], since(16, "A long read"))
         #expect(all.items.first { $0.title == "Gym" }?.schedule == .weekdays([.monday, .thursday]))
 
         // What was done: day, how, how much, rating, undone. A bookmark taken off X counts as

@@ -692,8 +692,8 @@ private struct Access: StoreWriter {
             sql: """
                 INSERT INTO item (id, kind, title, url, note, parentId, schedule, progress, state, plannedDay,
                                   sortKey, source, externalRef, createdAt, updatedAt, deletedAt, titleOrigin, slot,
-                                  priority)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                  priority, fromWeb)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: try Self.itemArguments(item)
         )
@@ -706,7 +706,7 @@ private struct Access: StoreWriter {
             sql: """
                 UPDATE item SET id = ?, kind = ?, title = ?, url = ?, note = ?, parentId = ?, schedule = ?,
                     progress = ?, state = ?, plannedDay = ?, sortKey = ?, source = ?, externalRef = ?,
-                    createdAt = ?, updatedAt = ?, deletedAt = ?, titleOrigin = ?, slot = ?, priority = ?
+                    createdAt = ?, updatedAt = ?, deletedAt = ?, titleOrigin = ?, slot = ?, priority = ?, fromWeb = ?
                 WHERE id = ?
                 """,
             arguments: args
@@ -776,6 +776,7 @@ private struct Access: StoreWriter {
             try json(i.schedule), try json(i.progress), i.state.rawValue, i.plannedDay?.description,
             i.sortKey, i.source.rawValue, i.externalRef, i.createdAt, i.updatedAt, i.deletedAt,
             i.titleOrigin.rawValue, try i.slot.map(json), i.priority,
+            i.fromWeb.rawValue,
         ]
     }
 
@@ -786,6 +787,7 @@ private struct Access: StoreWriter {
             kind: try raw(row, "kind", table: t),
             title: try required(row, "title", table: t),
             titleOrigin: try raw(row, "titleOrigin", table: t),
+            fromWeb: try raw(row, "fromWeb", table: t),
             url: (row["url"] as String?).flatMap(URL.init(string:)),
             note: row["note"],
             parentId: try optionalUUID(row, "parentId", table: t),

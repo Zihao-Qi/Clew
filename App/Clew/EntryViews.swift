@@ -161,9 +161,9 @@ struct AddView: View {
     @State private var onADay = false
     @State private var day = Date()
     @State private var dayOpen = false
-    /// The title fetched for the pasted link, if any; it is put into the field so it
-    /// can be edited, and recorded as `.fetched` only if left as fetched.
-    @State private var fetchedTitle: String?
+    /// The title fetched for the pasted link, if any, with that link; both are put into
+    /// the field so they can be edited. An emptied field forgets it.
+    @State private var filled: QuickEntry.Filled?
     @State private var fetchTask: Task<Void, Never>?
     @FocusState private var focused: Bool
 
@@ -240,7 +240,8 @@ struct AddView: View {
 
     private func textChanged() {
         // A link is added to Today like anything else; Later only when chosen (SPEC §5).
-        let parsed = QuickEntry.parse(text)
+        if text.isEmpty { filled = nil }
+        let parsed = QuickEntry.parse(text, filled: filled)
         if parsed.isBareLink, let url = parsed.url {
             fetchTitle(url, typed: text)
         } else {
@@ -258,8 +259,9 @@ struct AddView: View {
             guard !Task.isCancelled else { return }
             fetchTask = nil
             if let title, text == typed {
-                fetchedTitle = title
-                text = "\(title) \(url.absoluteString)"
+                let page = QuickEntry.Filled(title: title, url: url)
+                filled = page
+                text = page.text
             }
         }
     }
@@ -267,17 +269,17 @@ struct AddView: View {
     private func save() {
         fetchTask?.cancel()
         fetchTask = nil
-        let parsed = QuickEntry.parse(text)
+        let parsed = QuickEntry.parse(text, filled: filled)
         let shape: NewItemShape = switch kind {
         case .today: .today
         case .later: .later
         case .habit: .habit(schedule.schedule)
         case .goal: .goal(target: target)
         }
-        let origin: TitleOrigin = parsed.title == fetchedTitle ? .fetched : .typed
         let timeSlot = kind == .habit ? slot.slot : nil
         let laterDay = kind == .later && onADay ? LocalDay(picked: day) : nil
-        if model.add(NewItem(title: parsed.title, titleOrigin: origin, url: parsed.url, shape: shape, slot: timeSlot,
+        if model.add(NewItem(title: parsed.title, titleOrigin: parsed.titleOrigin, fromWeb: parsed.fromWeb, url: parsed.url,
+                             shape: shape, slot: timeSlot,
                              laterDay: laterDay, priority: (kind == .today || kind == .habit) && priority)) {
             done()
         }

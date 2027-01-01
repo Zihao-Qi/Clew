@@ -39,8 +39,8 @@ struct NewTaskBox: View {
     let close: () -> Void
 
     @State private var text = ""
-    /// The title fetched for a pasted link: recorded as fetched only if left as it is.
-    @State private var fetchedTitle: String?
+    /// The title fetched for a pasted link, with that link (as in `+ add`).
+    @State private var filled: QuickEntry.Filled?
     @State private var fetchTask: Task<Void, Never>?
     @FocusState private var focused: Bool
 
@@ -80,7 +80,8 @@ struct NewTaskBox: View {
 
     private func textChanged() {
         // A pasted link gets its page title, as in `+ add`.
-        let parsed = QuickEntry.parse(text)
+        if text.isEmpty { filled = nil }
+        let parsed = QuickEntry.parse(text, filled: filled)
         guard parsed.isBareLink, let url = parsed.url else {
             // No longer a bare link: a load still waiting for the pause is not wanted.
             fetchTask?.cancel()
@@ -94,8 +95,9 @@ struct NewTaskBox: View {
             guard !Task.isCancelled else { return }
             fetchTask = nil
             if let title, text == typed {
-                fetchedTitle = title
-                text = "\(title) \(url.absoluteString)"
+                let page = QuickEntry.Filled(title: title, url: url)
+                filled = page
+                text = page.text
             }
         }
     }
@@ -106,11 +108,12 @@ struct NewTaskBox: View {
         fetchTask = nil
         // Refused (a name too long): the box stays with its text, and the notice says why.
         // On a later day (SPEC "Other days", step 2): a task waiting for that day.
+        let parsed = QuickEntry.parse(text, filled: filled)
         let made = model.showsLaterDay
-            ? model.addOnShownDay(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
+            ? model.addOnShownDay(parsed, at: draft.start, minutes: draft.minutes)
             : model.showsEarlierDay
-            ? model.recordOnShownDay(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
-            : model.addOnTimeline(text, fetchedTitle: fetchedTitle, at: draft.start, minutes: draft.minutes)
+            ? model.recordOnShownDay(parsed, at: draft.start, minutes: draft.minutes)
+            : model.addOnTimeline(parsed, at: draft.start, minutes: draft.minutes)
         if made { close() }
     }
 

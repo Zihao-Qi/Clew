@@ -2270,14 +2270,15 @@ stopped daily use, not adding features.
   - **What is sent:** the task's title, its note, its steps' names and whether each is
     done, and the instruction to reply in the title's language; with them, the notes
     and recent activity (see "Memory"). Never the link's address or any page's
-    content. A fetched page
-    title is sent marked untrusted, and the instructions say to treat it as data only
+    content: a task whose title holds its link's address (a link added with no title), or any
+    whole web address, has no ✨. A title that came from the web, edited since or not (*changed* 2027-01-01),
+    is sent marked untrusted, and the instructions say to treat it as data only
     (docs/AGENT.md §4).
   - **Checked before showing:** each suggestion trimmed (a leading "1.", "-" or "•"
     removed, and a final period), 1–80 characters, one line (one with a line break is
     refused, not joined; *added* 2026-12-09), not the same as an existing step or an earlier
     suggestion (ignoring case and spaces), no banned words (docs/AGENT.md §5; a banned
-    phrase the person's own typed title carries is allowed, a fetched title's is not). Up to 5 kept; none
+    phrase the person's own title carries is allowed, not one from the web). Up to 5 kept; none
     left is a failure.
   - **When it fails:** in the suggestions' place, "Couldn't suggest steps. Try again."
     for 5 seconds; no retry by itself. Usage limit: "ChatGPT usage limit reached ·
@@ -2320,15 +2321,17 @@ stopped daily use, not adding features.
     person ticks a task or a step (not imports' own ticks), a rating, focus time
     ended, a step added from a suggestion, suggestions dismissed, a suggested step
     deleted later, a note confirmed or rejected (its line; see "What Clew noticed"),
-    What next?'s pick taken or its answer dismissed (see "What next?"). Titles and step names are included only for a task whose title the
-    person typed; a step they added with + or Add all counts as theirs. An event for
-    a task with a fetched or imported title carries no text, only that it is a link.
+    What next?'s pick taken or its answer dismissed (see "What next?"). Titles and step names are included only for a task not from the
+    web (*changed* 2027-01-01: a page's or an imported title stays from the web when it is
+    edited, and so does a link's address); a step they added with + or Add all counts as theirs. An event for
+    a task from the web carries no text, only that it is a link. What was recorded and not
+    yet sent before that change is dropped once; the memories stay.
     Unticking drops that tick's unsent events; a new rating replaces an unsent one. At
     most the 20 newest unsent events are kept. Each job's request sends all notes and
     these events; its answer may add one note, or change or delete one of Clew's own.
     When the answer completes, its events count as sent, even if nothing in it passes;
     a cancel, a timeout or a failed request keeps them. A request that carries a
-    fetched or imported title, or one of the person's notes (see "Notes to tasks"),
+    title from the web, or one of the person's notes (see "Notes to tasks"),
     sends no events and keeps no note from that answer. No extra request
     is made. A new or changed note appears in the list at once; the menu shows notes
     only in last week's card (see "What Clew noticed").
@@ -2438,8 +2441,8 @@ stopped daily use, not adding features.
       5. **A good time for it** (`hint`): any of a hint's words is a whole word of its
          title (words split at anything not a letter or digit; ignoring case and
          accents, by Unicode rules, not the Mac's language), and now is within the hint's hours (`from` inclusive, `to`
-         exclusive; `from` after `to` runs across midnight). Only a title the person
-         typed (never a fetched or imported one, docs/AGENT.md §4). No hints by
+         exclusive; `from` after `to` runs across midnight). Only a task not from
+         the web (docs/AGENT.md §4). No hints by
          default.
       6. **In your list's order** (`listOrder`): every other task.
     - **Order:** by the rule's place (planned last); within a rule, `blockNow` by the
@@ -2525,7 +2528,7 @@ stopped daily use, not adding features.
   - **Remembered** (see "Memory"; only while AI is ready, as all activity): ▶ Focus or
     the title on a pick is activity `nextChosen` (`"how": "focus"` or `"open"`;
     `"other": true` when the task chosen was not the first pick), with the task as
-    other events carry it (its title only if typed, else `"link": true`); Not now, Esc
+    other events carry it (its title only if not from the web, else `"link": true`); Not now, Esc
     and Next on an answer are `nextDismissed` (no task). Closings the person did not
     choose (the menu closing, the rollover, a task leaving, …) record nothing.
   - **Kept:** nothing.

@@ -1,3 +1,4 @@
+import ClewDomain
 import Foundation
 
 /// Interprets what was typed or pasted into `+ add`: an optional title and at most
@@ -8,17 +9,72 @@ public enum QuickEntry {
         public let url: URL?
         /// True when the text was only a link. SPEC: a pasted link goes to Later.
         public let isBareLink: Bool
+        public let titleOrigin: TitleOrigin
+        /// `page` once a page's title was filled in, edited since or not.
+        public let fromWeb: FromWeb
 
-        public init(title: String, url: URL?, isBareLink: Bool) {
+        public init(title: String, url: URL?, isBareLink: Bool, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb = .no) {
             self.title = title
             self.url = url
             self.isBareLink = isBareLink
+            self.titleOrigin = titleOrigin
+            self.fromWeb = fromWeb
         }
     }
 
-    public static func parse(_ text: String) -> Parsed {
+    /// The page title a name box filled in, and for which link: the box's text shows both,
+    /// and is read with them, so a link inside the page's title is never taken for the
+    /// one that was pasted, nor the pasted one for a title.
+    public struct Filled: Equatable, Sendable {
+        public let title: String
+        public let url: URL
+
+        public init(title: String, url: URL) {
+            self.title = title
+            self.url = url
+        }
+
+        /// What the box shows, to edit.
+        public var text: String { "\(title) \(url.absoluteString)" }
+    }
+
+    /// The box's text, after `filled` was put there (nil: nothing was).
+    public static func parse(_ text: String, filled: Filled?) -> Parsed {
+        guard let filled else { return parse(text) }
+        var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let itsWords = filled.title.split(separator: " ").map(String.init)
+        /// Still the page's words, even all new ones (a title without spaces is one word: no
+        /// telling); and an address if they hold what is left of the pasted one.
+        func page(_ title: String, _ url: URL?, isBareLink: Bool = false) -> Parsed {
+            Parsed(title: title, url: url, isBareLink: isBareLink, titleOrigin: title == filled.title ? .fetched : .typed,
+                   fromWeb: FromWeb.holdsAddress(title, of: filled.url) ? .address : .page)
+        }
+        if words.starts(with: itsWords) {
+            // The title as filled in: the link is after it, never one the title holds.
+            var rest = Array(words.dropFirst(itsWords.count))
+            if let link = rest.lastIndex(of: filled.url.absoluteString) {   // the pasted one, before any other
+                rest.remove(at: link)
+                return page(([filled.title] + rest).joined(separator: " "), filled.url)
+            }
+            let after = parse(rest.joined(separator: " "))
+            return page(after.title.isEmpty || after.isBareLink ? filled.title : "\(filled.title) \(after.title)", after.url)
+        }
+        guard let link = words.lastIndex(of: filled.url.absoluteString) else {
+            // Its link was edited or taken away.
+            let p = parse(text, notLinks: Set(itsWords))
+            return page(p.title, p.url, isBareLink: p.isBareLink)
+        }
+        words.remove(at: link)
+        guard !words.isEmpty else { return parse(text) }   // the link alone again
+        return page(words.joined(separator: " "), filled.url)
+    }
+
+    public static func parse(_ text: String) -> Parsed { parse(text, notLinks: []) }
+
+    /// `notLinks`: words that are never taken as the link (a page's title may hold some).
+    private static func parse(_ text: String, notLinks: Set<String>) -> Parsed {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let index = words.firstIndex(where: { webURL($0) != nil }), let url = webURL(words[index]) else {
+        guard let index = words.firstIndex(where: { webURL($0) != nil && !notLinks.contains($0) }), let url = webURL(words[index]) else {
             return Parsed(title: words.joined(separator: " "), url: nil, isBareLink: false)
         }
         var rest = words

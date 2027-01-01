@@ -95,7 +95,7 @@ makes history trustworthy, rewards stable, and sync rules small and explicit (§
 ### 4.2 Entities
 
 ```
-Item            id (UUID), kind, title, titleOrigin: typed | fetched, url?, note?, parentId?,
+Item            id (UUID), kind, title, titleOrigin: typed | fetched, fromWeb: no | page | address, url?, note?, parentId?,
                 schedule (JSON value type), progress (JSON value type),
                 state: active | later | paused | archived,
                 plannedDay?, sortKey, source, externalRef?, slot? (v1.2), priority (2026-11-19),
@@ -157,8 +157,11 @@ Award           (v1.3 plan; not stored, 2026-12-10: Daruma are derived, see §9)
   `GoalRound`; the current round is the latest non-voided one, and check-ins before
   its `startedAt` belong to earlier rounds. Lifetime totals still count every
   check-in. A reached goal accepts no `+1` until a next round or a higher target.
-- **`titleOrigin`:** `fetched` when the title came from the web page (stranger-written,
-  untrusted for the agent, AGENT §4); editing the title makes it `typed`.
+- **`titleOrigin`:** `fetched` while the title is as the web page gave it, so a rescan may
+  replace it; editing the title makes it `typed`.
+- **`fromWeb`** (v20, 2027-01-01): whether the words came from the web, for the agent (AGENT
+  §4): a page's title, or the link's address. Set at creation, raised by a later title
+  that holds the address, never lowered (a trigger refuses it).
 - **Composite progress:** `progress` is `.none`, `.counter(target)` (ML course
   10/30), or `.children` (**v1.1**, for imports: the "Watch later" row = done
   children / all children). A YouTube playlist imported as a course becomes a
@@ -1194,6 +1197,7 @@ was false, because some fact fields change after insert.)
 | QuickNote | row-level last writer wins by `updatedAt`; `createdAt` and `during*` never change; tombstones (2026-11-22) |
 | StepTick | union by `id`; void is monotonic |
 | Item, Reminder, Settings | **row-level** last writer wins by `updatedAt` (every definition table has `updatedAt` + `deletedAt`). Field-level merge, if two devices editing different fields of one item ever matters, uses CKSyncEngine's server-record conflict callback with stored system fields; decided in v2 |
+| `Item.fromWeb` | the highest of the two (`address` > `page` > `no`), whichever row wins; a record without it lowers nothing (2027-01-01) |
 | Settings `celebratedAwards` | set union (2026-12-10: a Daruma celebrated on either device stays celebrated) |
 | WatchProgress | newest `observedAt` wins |
 | DayRecord | one row per `localDay`; last writer wins by `updatedAt` (two Macs on one day: the later list) |

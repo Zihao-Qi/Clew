@@ -58,7 +58,7 @@ extension Clew {
     /// A double-click or a drag on an earlier day's empty hours: a new task (on Today, as
     /// one made on today's hours), done that day, with its block, in one write.
     @discardableResult
-    public func addRecordedOnDay(title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil, day: LocalDay,
+    public func addRecordedOnDay(title: String, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb = .no, url: URL? = nil, day: LocalDay,
                                  start: Date, minutes: Int? = nil) throws -> (item: Item, block: TimeBlock) {
         let now = clockForQueries.now()
         let zone = zonesForQueries.current()
@@ -66,7 +66,7 @@ extension Clew {
         guard day < today else { throw ClewError.notAllowed }
         let length = try Self.recordLength(start: start, minutes: minutes, bounds: dayBounds(day))
         return try storeForQueries.write { w in
-            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, url: url, shape: .today),
+            let item = try insertNewItem(NewItem(title: title, titleOrigin: titleOrigin, fromWeb: fromWeb, url: url, shape: .today),
                                          source: .user, now: now, day: today, w)
             return (item, try record(item.id, day: day, start: start, minutes: length, now: now, zone: zone, w))
         }

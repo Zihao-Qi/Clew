@@ -145,6 +145,7 @@ extension Clew {
                     }
                     if item.titleOrigin == .fetched, item.title != entry.title {
                         item.title = entry.title
+                        item.noticeWeb()
                         changed = true
                         result.renamed += 1
                     }

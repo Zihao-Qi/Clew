@@ -33,8 +33,8 @@ public enum Source: String, Codable, Sendable, CaseIterable {
     case addedLater
 }
 
-/// Where an item's title came from. A fetched title was written by a stranger, so the
-/// future AI coach treats it as untrusted text (AGENT.md §4).
+/// Whether a title is still as fetched, so a rescan may replace it; editing it makes it
+/// `typed`. What AI may do with it is `FromWeb`'s question.
 public enum TitleOrigin: String, Codable, Sendable, CaseIterable {
     case typed
     case fetched
@@ -68,6 +68,8 @@ public struct Item: Hashable, Sendable, Identifiable, Codable {
     public var kind: ItemKind
     public var title: String
     public var titleOrigin: TitleOrigin
+    /// Whether its words came from the web; never lowered (AGENT.md §4).
+    public var fromWeb: FromWeb
     public var url: URL?
     public var note: String?
     public var parentId: UUID?
@@ -88,7 +90,8 @@ public struct Item: Hashable, Sendable, Identifiable, Codable {
     public var deletedAt: Date?
 
     public init(
-        id: UUID, kind: ItemKind, title: String, titleOrigin: TitleOrigin = .typed, url: URL? = nil, note: String? = nil,
+        id: UUID, kind: ItemKind, title: String, titleOrigin: TitleOrigin = .typed, fromWeb: FromWeb? = nil,
+        url: URL? = nil, note: String? = nil,
         parentId: UUID? = nil, schedule: Schedule, progress: ProgressSpec, state: ItemState,
         plannedDay: LocalDay? = nil, sortKey: Double, source: Source, externalRef: String? = nil,
         slot: TimeSlot? = nil, priority: Bool = false, createdAt: Date, updatedAt: Date, deletedAt: Date? = nil
@@ -97,6 +100,7 @@ public struct Item: Hashable, Sendable, Identifiable, Codable {
         self.kind = kind
         self.title = title
         self.titleOrigin = titleOrigin
+        self.fromWeb = fromWeb ?? .least(title: title, titleOrigin: titleOrigin, url: url)
         self.url = url
         self.note = note
         self.parentId = parentId
@@ -122,18 +126,32 @@ extension Item {
 }
 
 extension Item {
+    /// After a change of its title or link: words from the web now make it so for good.
+    /// `oldLink`: the one it had, whose address may have been moved into the title.
+    public mutating func noticeWeb(oldLink: URL? = nil) {
+        fromWeb = max(fromWeb, .least(title: title, titleOrigin: titleOrigin, url: url),
+                      FromWeb.holdsAddress(title, of: oldLink) ? .address : .no)
+    }
+}
+
+extension Item {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, title, titleOrigin, url, note, parentId, schedule, progress, state, plannedDay, sortKey, source,
+        case id, kind, title, titleOrigin, fromWeb, url, note, parentId, schedule, progress, state, plannedDay, sortKey, source,
              externalRef, slot, priority, createdAt, updatedAt, deletedAt
     }
 
-    /// Exports from before 2026-11-19 have no `priority`: false.
+    /// Exports from before 2026-11-19 have no `priority`: false. Those from before
+    /// 2027-01-01 have no `fromWeb`: as migration v20 takes them.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let old = FromWeb.ofOldItem(
+            title: try c.decode(String.self, forKey: .title), titleOrigin: try c.decode(TitleOrigin.self, forKey: .titleOrigin),
+            source: try c.decode(Source.self, forKey: .source), url: try c.decodeIfPresent(URL.self, forKey: .url))
         self.init(
             id: try c.decode(UUID.self, forKey: .id), kind: try c.decode(ItemKind.self, forKey: .kind),
             title: try c.decode(String.self, forKey: .title),
             titleOrigin: try c.decode(TitleOrigin.self, forKey: .titleOrigin),
+            fromWeb: try c.decodeIfPresent(FromWeb.self, forKey: .fromWeb) ?? old,
             url: try c.decodeIfPresent(URL.self, forKey: .url), note: try c.decodeIfPresent(String.self, forKey: .note),
             parentId: try c.decodeIfPresent(UUID.self, forKey: .parentId),
             schedule: try c.decode(Schedule.self, forKey: .schedule),
