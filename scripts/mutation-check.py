@@ -1737,6 +1737,7 @@ M = [
  ("TB22 Undo leaves a step's block not finished", C+"TakeBack.swift", "                    if let step { b.stepTickId = step }\n", "", "TakeBackTests"),
  ("TB23 Undo opens a closed late line", C+"TakeBack.swift", "                if seen.contains(old.id) { try Self.saveLateTicksSeen(seen + [tick.id], at: now, w) }\n", "", "TakeBackTests"),
  ("TB24 Undo closes every late line", C+"TakeBack.swift", "if seen.contains(old.id) {", "if true {", "TakeBackTests"),
+ ("TB25 Undo adds to a round that closed", C+"TakeBack.swift", "taken.progress) && !Self.roundClosed(over: tick, roundStart: start)", "taken.progress)", "TakeBackTests"),
 # The Board's moves (SPEC "Board": Moving, step 5)
 ("BM1 rollover not checked", C+"BoardMove.swift", "        guard today == seen else { throw ClewError.taskChanged }\n", "", "BoardMoveTests"),
 ("BM2 place not checked", C+"BoardMove.swift", "            guard Self.places(in: list)[itemId] == from else { throw ClewError.taskChanged }\n", "", "BoardMoveTests"),

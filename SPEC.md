@@ -1096,8 +1096,8 @@ stopped daily use, not adding features.
       does in the menu. A task, link, video or habit: done, and a done one undone (the
       latest of today's ticks voided, as the menu's undo). A goal: +1 each click, its
       card showing its count after the title ("3/30"); a reached goal's circle shows ✓
-      and does nothing (its choices are in the menu); the Board has no "−" (the menu's
-      undoes). No rating is asked on the Board (the menu is closed; the row's rating
+      and does nothing (its choices are in the menu); the Board has no "−" (right-click ›
+      Not finished takes the last one back). No rating is asked on the Board (the menu is closed; the row's rating
       stays there, on hover, as usual). The rest of the card drags it (Moving, below).
     - **Today's face and words** (Diary and All, only today, as Reflect): the five faces
       in a row under the head (a click picks one, a click on the picked one clears it);
@@ -1167,7 +1167,7 @@ stopped daily use, not adding features.
     - **Settings › History** reads again after every refresh too (as the Board), so a
       day taken back on the Board shows there at once when both are open.
     - **VoiceOver:** today's circle: "Mark Walk done" / "Mark Walk not done"; a goal's
-      "Add one to Read, 3 of 30", reached "Read, reached"; a past habit's "Make up Walk
+      "Add one to Read, 3 of 30", reached "Read, reached"; on a past day "Make up Walk
       for Tue, Dec 8" / "Take back Walk on Tue, Dec 8", a goal's "Take back the last of Read on
       Tue, Dec 8"; a circle that cannot be clicked is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
       Dec 17", its box the same. The faces as

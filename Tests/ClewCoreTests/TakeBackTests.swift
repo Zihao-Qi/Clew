@@ -181,6 +181,29 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(live(read).count == 4)
     }
 
+    /// A next round begun after the take back closes the old one to Undo.
+    @Test func aGoalsUndoIsRefusedOnceANextRoundBegan() throws {
+        let read = try add("read", .goal(target: 2))
+        _ = try clew.checkIn(itemId: read)
+        clock.set(at(10, 9))
+        let taken = try clew.takeBack(itemId: read, day: day(9))
+        for m in 1...2 { clock.set(at(10, 9, m)); _ = try clew.checkIn(itemId: read) }
+        clock.set(at(10, 10)); _ = try clew.startNextRound(itemId: read)
+        #expect(throws: ClewError.taskChanged) { try clew.putBack(taken) }
+        #expect(live(read).count == 2)
+    }
+
+    /// One done from Goals & Later is back there, not on Today.
+    @Test func aLaterTaskGoesBackToLater() throws {
+        let book = try add("book", .later)
+        _ = try clew.checkIn(itemId: book)
+        clock.set(at(10, 9))
+        #expect(try !clew.today().goalsAndLater.contains { $0.id == book })
+        _ = try clew.takeBack(itemId: book, day: day(9))
+        #expect(try clew.today().goalsAndLater.contains { $0.id == book && !$0.isDone })
+        #expect(try !clew.today().rows.contains { $0.id == book })
+    }
+
     /// "Ticked for yesterday", closed this morning, stays closed after Undo.
     @Test func aClosedLateLineStaysClosedAfterUndo() throws {
         let call = try add("call", .today), rent = try add("rent", .today)
