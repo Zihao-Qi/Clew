@@ -12,19 +12,6 @@ enum ErasingState: Equatable {
     case failed
 }
 
-extension Item {
-    /// The title as the lists show it: one deleted for good has none left (SPEC "Trash").
-    var shownTitle: String {
-        guard isErased else { return title }
-        return switch kind {
-        case .once: String(localized: "Deleted task")
-        case .habit: String(localized: "Deleted habit")
-        case .goal: String(localized: "Deleted goal")
-        case .link: String(localized: "Deleted link")
-        }
-    }
-}
-
 /// How far the clearing is, under Trash's list; nothing when it is done.
 struct ErasingLine: View {
     let state: ErasingState
@@ -80,8 +67,8 @@ enum TrashQuestion {
         case .one(let entry):
             return switch entry.daysDone {
             case 0: String(localized: "It's removed from Clew and its backups on this Mac. You can't undo this.")
-            case 1: String(localized: "Its name is removed from Clew and its backups on this Mac. The day you did it still counts in your history. You can't undo this.")
-            default: String(localized: "Its name is removed from Clew and its backups on this Mac. The \(entry.daysDone) days you did it still count in your history. You can't undo this.")
+            case 1: String(localized: "Its name is removed from Clew and its backups on this Mac. The day you did it still counts in Done so far. You can't undo this.")
+            default: String(localized: "Its name is removed from Clew and its backups on this Mac. The \(entry.daysDone) days you did it still count in Done so far. You can't undo this.")
             }
         case .all(let trash):
             let count = trash.listed.count + trash.older.count, older = trash.older.count, steps = trash.steps.count
@@ -101,7 +88,7 @@ enum TrashQuestion {
             default: [String(localized: "\(steps) steps you deleted from tasks go too.")]
             }
             let stays = trash.all.contains { $0.daysDone > 0 }
-                ? [String(localized: "What you did still counts in your history, without the names.")] : []
+                ? [String(localized: "What you did still counts in Done so far.")] : []
             return ([goes] + too + stays + [String(localized: "You can't undo this.")]).joined(separator: " ")
         }
     }

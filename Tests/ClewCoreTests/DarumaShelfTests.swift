@@ -30,6 +30,29 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(try clew.darumaShelf().map(\.day) == [day(2)])
     }
 
+    /// Deleting a task left undone fills its day's ring, and earns no Daruma; deleting a
+    /// done one takes none away (*user*, 2027-01-01: deleted tasks leave History's days).
+    @Test func deletingATaskNeitherEarnsNorLosesADayAllDone() throws {
+        var done: [UUID] = [], open = UUID()
+        for d in 1...10 {
+            clock.set(at(d, 9))
+            done.append(try task("Task \(d)"))
+            _ = try clew.checkIn(itemId: done[d - 1])
+            if d == 10 { open = try task("Open") }
+            try clew.recordDay(try clew.today())
+        }
+        clock.set(at(11, 9))
+        func tenDays() throws -> Bool { try clew.darumaShelf().contains { $0.kind == .daysAllDone(10) } }
+        try clew.deleteItem(itemId: open)
+        #expect(try clew.daysMonth(year: 2026, month: 11).daysAllDone == 10 && !tenDays())
+        try clew.undeleteItem(itemId: open)
+        try store.write { try $0.insert(CheckIn(id: UUID(), itemId: open, localDay: day(10), at: at(11, 9),
+                                                timeZoneId: "America/New_York", amount: 1, source: .addedLater)) }
+        #expect(try tenDays())
+        try clew.deleteItem(itemId: done[2])
+        #expect(try clew.daysMonth(year: 2026, month: 11).daysAllDone == 9 && tenDays())
+    }
+
     /// Days all done are History's filled rings: past days from their records (done is
     /// live), today from the live list.
     @Test func tenDaysAllDoneComeFromHistorysRings() throws {

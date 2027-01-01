@@ -693,30 +693,31 @@ extension Snapshot {
                 try await pick("\(past):\(note("Ask about the folder", on: past)?.uuidString ?? "")", "")
                 report("a Month note line's right-click: the note's items", pastNoteMenu.isEmpty
                        && model.boardMenuOffered == ["Add to Today", "Add to Later", "— Delete !"])
-                // A task deleted already keeps its past card, with no Delete (review).
+                // A deleted task leaves its past days here too, and their count; restored, it
+                // is back (*user*, 2027-01-01).
                 model.boardScope = .week
                 model.boardPart = .all
                 try await showDays(from: past)
+                func pastCount() -> DayCounts? { model.board(from: past, through: past)?.first?.counts }
+                let withPost = pastCount(), shownBefore = has("boardTask:\(past):Post the letter")
                 try clew.deleteItem(itemId: post)                     // elsewhere: no Undo here
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(400))
-                let postDeleted = model.today?.rows.contains { $0.item.id == post } != true
-                try await pick("\(past):\(post)", "Delete")
-                report("a task deleted already keeps its past card, with no Delete and no Undo (deleted \(postDeleted), card \(has("boardTask:\(past):Post the letter")), menu \(model.boardMenuOffered), undo \(has("boardUndo:Post the letter")))",
-                       postDeleted && has("boardTask:\(past):Post the letter") && !model.boardMenuOffered.contains { $0.contains("Delete") }
-                           && !has("boardUndo:Post the letter"))
-                // Deleted for good: the card stays, with no name (SPEC "Trash").
-                if let gone = try clew.trash().first(where: { $0.id == post }) { try clew.deleteForGood([gone]) }
-                model.refresh()
-                try await Task.sleep(for: .milliseconds(400))
-                let nameless = has("boardTask:\(past):Deleted task") && !has("boardTask:\(past):Post the letter")
+                let withoutPost = pastCount()
+                let cardGone = !has("boardTask:\(past):Post the letter") && has("boardTask:\(past):Call the bank")
                 model.boardScope = .month
                 model.boardPart = .tasks   // a past cell lists its tasks only there
                 model.boardMonth = MonthGrid.month(of: past)
                 model.refresh()
                 try await Task.sleep(for: .milliseconds(700))
-                report("one deleted for good keeps its past card and its line in Month as Deleted task",
-                       nameless && has("boardLine:\(past):Deleted task"))
+                let lineGone = !has("boardLine:\(past):Post the letter") && has("boardLine:\(past):Call the bank")
+                report("a deleted task leaves its past day, in Week and Month, and its count (\(withPost.map { "\($0.done)/\($0.total)" } ?? "-") → \(withoutPost.map { "\($0.done)/\($0.total)" } ?? "-"))",
+                       shownBefore && cardGone && lineGone
+                           && withPost.flatMap { w in withoutPost.map { $0.done == w.done - 1 && $0.total == w.total - 1 } } == true)
+                try clew.undeleteItem(itemId: post)
+                model.refresh()
+                try await Task.sleep(for: .milliseconds(700))
+                report("restored, it is back on its past day", has("boardLine:\(past):Post the letter") && pastCount() == withPost)
                 model.boardScope = .week
                 model.boardPart = .all
                 try await press("boardToday")
@@ -835,7 +836,7 @@ extension Snapshot {
                            && has("boardCellCounts:\(past)") && !has("boardLine:\(past):Plan the trip"))
                 try await capture(window, "board-month-all")
                 try await show(.tasks)
-                let postLine = DebugFrames.frames["boardLine:\(past):Deleted task"]   // "Post the letter", above
+                let postLine = DebugFrames.frames["boardLine:\(past):Post the letter"]
                 let bankLine = DebugFrames.frames["boardLine:\(past):Call the bank"]
                 report("Tasks: the ring alone, each task, done first",
                        has("boardCellRing:\(past)") && !has("boardCellFace:\(past)") && !has("boardLine:\(past):words")

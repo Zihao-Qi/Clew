@@ -227,12 +227,51 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(try clew.dayDetail(day(9))?.counts.gold == 0)
     }
 
-    @Test func aDeletedItemKeepsItsTitleInItsDay() throws {
-        let a = try add("call the bank", .today)
+    /// A deleted task is gone from its past days (*user*, 2027-01-01): row, ring, gold and
+    /// best, in History and on the Board; Restore brings all of it back.
+    @Test func aDeletedItemLeavesItsPastDaysUntilRestored() throws {
+        let bank = try add("call the bank", .today, priority: true)
+        let rent = try add("pay rent", .today)
+        try clew.checkIn(itemId: bank)
+        try record()
+        try clew.setFeeling(4, on: day(9))
+        try clew.setBest(bank, on: day(9))
+        clock.set(at(10, 9))
+        func month() throws -> DaysMonth { try clew.daysMonth(year: 2026, month: 11) }
+        func board() throws -> BoardDay? { try clew.board(from: day(9), through: day(9)).first }
+        let full = DayCounts(done: 1, total: 2, gold: 1), left = DayCounts(done: 0, total: 1, gold: 0)
+        let before = try clew.dayDetail(day(9))
+        #expect(before?.counts == full && before?.best == "call the bank")
+        try clew.deleteItem(itemId: bank)
+        let detail = try clew.dayDetail(day(9))
+        #expect(detail?.rows.map(\.id) == [rent] && detail?.counts == left)
+        #expect(detail?.level == 4 && detail?.best == nil)
+        #expect(try month().days[day(9)] == left && month().bests.isEmpty)
+        #expect(try board()?.rows.map(\.id) == [rent] && board()?.counts == left && board()?.best == nil)
+        #expect(try clew.doneSoFar().perDay[day(9)] == 1)          // what was done stays done
+        try clew.undeleteItem(itemId: bank)
+        let back = try clew.dayDetail(day(9))
+        #expect(back?.rows.map(\.id) == before?.rows.map(\.id) && back?.counts == full && back?.best == "call the bank")
+        #expect(try month().days[day(9)] == full && month().bests == [day(9): "call the bank"])
+        // Every task of a day deleted: a day with no ring.
+        for id in [bank, rent] { try clew.deleteItem(itemId: id) }
+        #expect(try clew.dayDetail(day(9)) == nil && month().days[day(9)] == nil)
+    }
+
+    /// A collection's item leaves when its site's list does, which can mean finished.
+    @Test func aCollectionsItemKeepsItsDay() throws {
+        let post = try add("a post", .today)
+        try clew.checkIn(itemId: post)
         try record()
         clock.set(at(10, 9))
-        try clew.deleteItem(itemId: a)
-        #expect(try clew.dayDetail(day(9))?.rows.map(\.item.title) == ["call the bank"])
+        try store.write { w in
+            var item = try #require(try w.item(id: post))
+            item.source = .extensionX
+            item.deletedAt = at(10, 9)
+            try w.update(item)
+        }
+        #expect(try clew.dayDetail(day(9))?.rows.map(\.id) == [post])
+        #expect(try counts(day(9)) == DayCounts(done: 1, total: 1, gold: 0))
     }
 
     @Test func makingUpAnItemNotOnThatDaysListAddsNoPart() throws {

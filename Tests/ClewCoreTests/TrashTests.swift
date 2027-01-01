@@ -69,7 +69,6 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         try clew.setBest(habit, on: LocalDay(string: "2026-11-04")!)
         clock.set(at(6, 9))
         try clew.deleteItem(itemId: habit)
-        #expect(try clew.dayDetail(LocalDay(string: "2026-11-04")!)?.best == "Stretch")
         let facts = try store.read { try $0.allRecords() }
         #expect(try entry(habit).daysDone == 3)
         try clew.deleteForGood([try entry(habit)])
@@ -78,9 +77,9 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try clew.trash().isEmpty)
         let after = try store.read { try $0.allRecords() }
         #expect(after.checkIns == facts.checkIns && after.dayRecords == facts.dayRecords && after.dayReflections == facts.dayReflections)
-        // The past day keeps its row and count, with no name; it isn't named as the best.
-        let past = try #require(try clew.dayDetail(LocalDay(string: "2026-11-04")!))
-        #expect(past.counts.done == 1 && past.rows.map(\.item.id) == [habit] && past.level == 4 && past.best == nil)
+        // It left its past days when deleted, and stays away; what was done still counts.
+        #expect(try clew.dayDetail(LocalDay(string: "2026-11-04")!) == nil)
+        #expect(try clew.doneSoFar().perDay.values.reduce(0, +) == 3)
         #expect(try clew.daysMonth(year: 2026, month: 11).bests.isEmpty)
     }
 
@@ -228,8 +227,7 @@ private func at(_ d: Int, _ h: Int, month: Int = 11) -> Date {
         #expect(try store.read { try $0.quickNote(id: note) }?.isErased == true)
         #expect(try clew.item(id: kept)?.title == "Still here")
         #expect(try store.read { try $0.allRecords() }.checkIns == facts.checkIns && facts.checkIns.count == 1)
-        let past = try #require(try clew.dayDetail(LocalDay(string: "2026-11-01")!))
-        #expect(past.counts.done == 1 && past.rows.contains { $0.item.id == old && $0.item.isErased })
+        #expect(try clew.dayDetail(LocalDay(string: "2026-11-01")!) == nil)
     }
 
     /// One of them restored while the question was open: none goes, and Trash asks again.

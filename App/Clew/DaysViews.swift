@@ -256,15 +256,14 @@ struct DayDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(row.priority ? PriorityGold.color : row.done ? Color.accentColor : Color.secondary)
-                    Text(verbatim: row.item.shownTitle)
-                        .italic(row.item.isErased)
+                    Text(verbatim: row.item.title)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .foregroundStyle(row.done ? .secondary : .primary)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: Self.spokenRow(row)))
-                .debugFrame("daysRow:\(row.item.shownTitle)")
+                .debugFrame("daysRow:\(row.item.title)")
             }
         }
     }
@@ -297,7 +296,7 @@ struct DayDetailView: View {
     }
 
     static func spokenRow(_ row: DayDetail.Row) -> String {
-        var parts = [row.item.shownTitle]
+        var parts = [row.item.title]
         if row.priority { parts.append(String(localized: "priority")) }
         parts.append(row.done ? String(localized: "done") : String(localized: "not done"))
         return parts.joined(separator: ", ")

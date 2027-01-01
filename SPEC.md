@@ -631,8 +631,8 @@ stopped daily use, not adding features.
     day's order (Today's rows, then Goals & Later items ticked that day). Each row is
     drawn as Today's list draws it: its circle, filled with a ✓ when done; a
     priority's circle gold, done or not, the others' the accent colour when done and
-    plain when not; a done title in the secondary colour; title only; a deleted item keeps its title (history is kept), one deleted for good
-    reads *Deleted task* (Trash).
+    plain when not; a done title in the secondary colour; title only. A deleted item has no row and no part in the ring (*user*, 2027-01-01;
+    before, it kept its title here): see Trash, "Its past days".
     (The user's mock drew them otherwise; this follows the list.) Read-only: nothing to
     tick or change here. Days without a ring do nothing.
   - **Fresh:** read when the pane opens, Settings comes forward, or Today changes (so
@@ -768,7 +768,8 @@ stopped daily use, not adding features.
       made-up days included: the nth. Each habit separately, no streak required.
     - **10, 100 or 365 days all done:** the days whose ring in History is all done
       (every part done, above 0: the filled ✓, or the closed ring with a face; today's
-      as it is now): the nth, not necessarily consecutive.
+      as it is now): the nth, not necessarily consecutive. A task deleted since still
+      counts as it was here, though the ring no longer shows it (Trash, "Its past days").
     - **10, 50 or 100 goal rounds in all:** every goal's reached rounds, deleted goals'
       included, by their days: the nth.
     - **1,000 active days:** the 1,000th distinct day counted by Progress › Active days,
@@ -942,8 +943,8 @@ stopped daily use, not adding features.
     rollover), as History's day records. A cleared level stays a row (no level, its
     best kept). A best item is shown as the day's best only while it has any live tick
     dated that day (a goal's several ticks: any one; a tick undone hides the star and a
-    tick back shows it again); a deleted item keeps its title in History, and one deleted
-    for good is no longer named (Trash). Changing the
+    tick back shows it again); a deleted item is no longer named (*changed* 2027-01-01,
+    Trash "Its past days"). Changing the
     level keeps the best. In backups and the JSON export (every row, cleared ones too);
     never sent anywhere; the AI and Memory do not read it (not in this step). Rows dated
     after today (the clock set back) are left out until their day, as History's rings
@@ -1007,8 +1008,7 @@ stopped daily use, not adding features.
     - **A few words:** the day's words in a faint tinted box (as Reflect's box), line
       breaks kept, selectable. Left out when blank.
     - **Tasks** (a later day: **Planned**): the day's rows, as History's selected day
-      lists them (the same rows, done or not, a deleted item keeping its title, one deleted for
-      good as *Deleted task*), each a
+      lists them (the same rows, done or not, without deleted items), each a
       small card with its circle, ✓ when done, gold for a priority; done first, then
       the rest, priorities first in each; a ★ before the day's best; a ↻ at the end of a
       habit. Not done on a past day (*user*: kept, faint): the title in the tertiary
@@ -1213,10 +1213,9 @@ stopped daily use, not adding features.
       days, 2026-11-18; this is the Board's.) Then, below a line, **Delete** on every
       task card and Month task line, habits and goals too and on any day, as the menu's
       Edit: the task goes to Trash, and the window's foot shows "Deleted “Title” · Undo"
-      for a few seconds, as the menu does (*user*, 2026-12-17: "everything as edit", the
+      for a few seconds, as the menu does; its cards leave the past days too (*user*, 2026-12-17: "everything as edit", the
       Board has the menu bar's functions). Delete is also a Week card's VoiceOver action.
-      A task deleted already (a past day keeps its card) has no Delete; Delete's and
-      Undo's refusals show at the Board's foot.
+      Delete's and Undo's refusals show at the Board's foot.
     - **Move to a Day…:** a popover from the card with the calendar the menu's "On a
       day" uses: days after today, opening on the month of the task's day (marked) or
       tomorrow's. A click picks a day and closes it; its own day does nothing. Esc, a
@@ -1260,6 +1259,14 @@ stopped daily use, not adding features.
     it was deleted: that one stays removed, as back it would tick the task at once
     (Gemini review); a note open or done as it was. A failure shows in the pane ("Couldn't read
     Trash. Try again.", or why Restore was refused), not in the menu. The row goes.
+  - **Its past days (*user*, 2027-01-01):** deleted, a task, habit, goal or link is gone
+    from every past day in History and on the Board too: its row, its part of the ring
+    and the count, and its name as a day's best. A day left with no task has no ring.
+    Restore (or Undo) brings all of it back. What was done stays done: Done so far,
+    active days, focus time and the Daruma don't change (a day all done counts for them
+    by the list that day had, so deleting a task neither earns nor loses one). A
+    collection's video, post or article leaves Clew when its site's list does, which can
+    mean finished: this isn't a delete, and its days stay.
   - **Clew never erases by itself (*user*, 2026-12-26).** A delete only marks it deleted
     (ARCHITECTURE §4.2), so after 30 days it only stops being listed. Only Delete for
     good and Empty Trash erase.
@@ -1267,16 +1274,15 @@ stopped daily use, not adding features.
     button on a row always asks first: "Delete “Book flights” for good?", then what goes
     and what stays. Never done, or a note: "It's removed from Clew and its backups on this
     Mac. You can't undo this." Done on some days: "Its name is removed from Clew and its
-    backups on this Mac. The 35 days you did it still count in your history. You can't
+    backups on this Mac. The 35 days you did it still count in Done so far. You can't
     undo this." Buttons: **Delete for Good**, **Cancel**.
     - **What goes:** its title, note, link and steps, or the note's whole text; its name
       in other notes ("During …"); alerts on screen that name it; what the AI's recent
       activity says about it. All this at once from the data, and right after from every
       backup Clew keeps (daily, weekly, before a restore, before an update) and from the
       data the last restore set aside (ARCHITECTURE §7 "Erasing").
-    - **What stays (*user*):** the ticks, so no day's count, total, Daruma or focus time
-      changes. A past day shows its row as *Deleted task* (habit, goal, link), in
-      History and on the Board; it is no longer named as a day's best. Restore and any
+    - **What stays (*user*):** the ticks, so Done so far, active days, the Daruma and focus
+      time don't change (its past days lost it when it was deleted, above). Restore and any
       Undo still on screen no longer bring it back, nor does restoring an old backup.
     - **Only what was asked about:** restored, or restored and deleted again, while the
       question was open, it stays, and Trash says it couldn't be done.
@@ -1307,7 +1313,7 @@ stopped daily use, not adding features.
       name too, unless the note is older than the step. Its task deleted while the question was open: none goes, as below.
     - **It asks first:** "Empty Trash?", then "42 things are removed from Clew and its backups
       on this Mac, 38 of them deleted more than 30 days ago. What you did still counts in
-      your history, without the names. You can't undo this." (the second sentence only when
+      Done so far. You can't undo this." (the second sentence only when
       any was done). With steps it adds "5 steps you deleted from tasks go too."; one thing and
       steps: "“Walk” is removed from Clew and its backups on this Mac. 5 steps you deleted
       from tasks go too. You can't undo this."; steps only:

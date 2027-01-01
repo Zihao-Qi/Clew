@@ -408,7 +408,7 @@ so its cell, its rows and its share of the month line and of the first month com
 the live list (Today's rows, then Goals & Later rows ticked today, those never
 priorities). `daysMonth(month, today:)` (one read) returns each day's ring (rows dated
 after today ignored), the month line's counts, the first month with a ring (or, from
-2026-12-13, a `DayReflection` level) on or before today, and, for a day, its rows (items read even when deleted; priorities first, then
+2026-12-13, a `DayReflection` level) on or before today, and, for a day, its rows (without items the person deleted, `leftItsDays`, 2027-01-01, which take no part in the ring either; priorities first, then
 the record's order: Today's rows, then the ticked Goals & Later ones) and its focus minutes (live
 `FocusSession`s dated that day, any item). Exports and backups carry `dayRecord` (older
 exports read as none); restore replaces it with the rest. **App:** `DaysSection`, the

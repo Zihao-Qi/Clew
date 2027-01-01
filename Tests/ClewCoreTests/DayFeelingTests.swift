@@ -297,10 +297,10 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 12, day: d)
         }
         #expect(try clew.dayDetail(day(14))?.level == 4 && clew.dayDetail(day(14))?.best == nil)
         #expect(try clew.daysMonth(year: 2026, month: 12).bests.isEmpty)
-        // Deleted, it keeps its title.
+        // Deleted, it is no longer named.
         try store.write { try $0.save(DayReflection(day: day(14), level: 4, bestItemId: read, updatedAt: at(15, 9))) }
         try clew.deleteItem(itemId: read)
-        #expect(try clew.dayDetail(day(14))?.best == "read")
+        #expect(try clew.dayDetail(day(14))?.best == nil && clew.daysMonth(year: 2026, month: 12).bests.isEmpty)
         // A first answer before any ring moves ‹'s stop to its month.
         try store.write { try $0.save(DayReflection(day: LocalDay(year: 2026, month: 10, day: 3)!, level: 2,
                                                      bestItemId: nil, updatedAt: at(15, 9))) }

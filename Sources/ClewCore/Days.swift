@@ -21,9 +21,11 @@ public struct DayCounts: Hashable, Sendable {
 
     /// A past day's counts: its record, and which items have a live tick dated that day.
     /// Done is live (a tick made up later fills its part; a removed one empties it).
-    public static func of(_ record: DayRecord, ticked: Set<UUID>) -> DayCounts {
-        let done = Set(record.itemIds).intersection(ticked)
-        return DayCounts(done: done.count, total: Set(record.itemIds).count,
+    /// `gone`: items that left their days (deleted), no part of the ring.
+    public static func of(_ record: DayRecord, ticked: Set<UUID>, without gone: Set<UUID> = []) -> DayCounts {
+        let listed = Set(record.itemIds).subtracting(gone)
+        let done = listed.intersection(ticked)
+        return DayCounts(done: done.count, total: listed.count,
                          gold: Set(record.priorityIds).intersection(done).count)
     }
 }
@@ -78,8 +80,7 @@ public struct DayDetail: Hashable, Sendable {
     /// Live focus sessions dated that day, any item.
     public let focusMinutes: Int
     /// That day's level (SPEC "How did today feel?"), and its best's title while the best
-    /// has a live tick dated that day (a deleted item keeps its title; one deleted for
-    /// good has none and isn't named).
+    /// has a live tick dated that day (a deleted one isn't named).
     public var level: Int? = nil
     public var best: String? = nil
     /// That day's diary, when it has any words (blank: nil).
@@ -141,8 +142,10 @@ extension Clew {
             if first <= through {
                 let ticked = Dictionary(grouping: try r.checkIns(from: first, through: through), by: \.localDay)
                     .mapValues { Set($0.map(\.itemId)) }
-                for record in try r.dayRecords(from: first, through: through) {
-                    let counts = DayCounts.of(record, ticked: ticked[record.day] ?? [])
+                let records = try r.dayRecords(from: first, through: through)
+                let gone = try Set(records.flatMap(\.itemIds)).filter { try r.item(id: $0)?.leftItsDays == true }
+                for record in records {
+                    let counts = DayCounts.of(record, ticked: ticked[record.day] ?? [], without: gone)
                     if counts.total > 0 { days[record.day] = counts }
                 }
             }
@@ -236,7 +239,8 @@ struct DaysFacts {
             let ticked = ticked[day] ?? []
             let priorities = Set(record.priorityIds)
             rows = try record.itemIds.compactMap { id in
-                try item(id).map { DayDetail.Row(item: $0, priority: priorities.contains(id), done: ticked.contains(id)) }
+                guard let item = try item(id), !item.leftItsDays else { return nil }
+                return DayDetail.Row(item: item, priority: priorities.contains(id), done: ticked.contains(id))
             }
         }
         return rows.filter(\.priority) + rows.filter { !$0.priority }
@@ -262,8 +266,12 @@ struct DaysFacts {
 }
 
 extension Item {
-    /// Its title as a day's best; nil when deleted for good (SPEC "Trash").
-    var bestTitle: String? { isErased ? nil : title }
+    /// Deleted by the person, in Trash or for good: gone from its days in History and on
+    /// the Board, until Restore (*user*, 2027-01-01). A collection's item leaves when its
+    /// site's list does, which can mean finished: that one stays.
+    var leftItsDays: Bool { deletedAt != nil && !Clew.isCollectionItem(self) }
+    /// Its title as a day's best; nil when it left its days.
+    var bestTitle: String? { leftItsDays ? nil : title }
 }
 
 // The section's rules (SPEC "Days"): which month shows, and which day stays selected.
