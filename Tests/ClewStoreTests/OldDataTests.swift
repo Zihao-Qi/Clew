@@ -66,17 +66,21 @@ import Testing
         }
     }
 
-    /// Every column has a value somewhere in each file, or losing it would go unnoticed.
+    /// Every column has a value somewhere in each file, other than its default, or losing
+    /// it would go unnoticed.
     @Test(arguments: formats) func everyColumnIsUsed(_ format: String) throws {
         let queue = try DatabaseQueue(path: try oldFile(format).path)
         let empty = try queue.read { db in
             try tables(db).flatMap { table in
-                try db.columns(in: table).filter { try Int.fetchOne(db, sql: "SELECT count(\"\($0.name)\") FROM \"\(table)\"") == 0 }
+                try db.columns(in: table).filter {
+                    try Int.fetchOne(db, sql: "SELECT count(*) FROM \"\(table)\" WHERE \"\($0.name)\" IS NOT \($0.defaultValueSQL ?? "NULL")") == 0
+                }
                     .map { "\(table).\($0.name)" }
             }
         }
-        // 1.5.0 had no way to take back a plan for today.
-        #expect(Set(empty) == Self.neverWritten.union(format == "v9-time-slots" ? ["plan.voidedAt"] : []))
+        // 1.5.0 had no way to take back a plan for today; +4 at once came with making up a day.
+        #expect(Set(empty) == Self.neverWritten.union(format == "v9-time-slots" ? ["plan.voidedAt"] : [])
+            .union(Self.number(format) < 16 ? ["checkIn.amount"] : []))
         try queue.close()
     }
 
@@ -143,7 +147,7 @@ import Testing
             r.item.title + (r.isDone ? " ✓" : "") + (r.item.progress.target.map { " \(r.progressAmount)/\($0)" } ?? "") + (r.item.priority ? " !" : "")
         }
         #expect(today.rows.map(line) == (n < 11 ? ["Stretch ✓", "Read 30 pages 3/30", "Stand up", "Call Anna", "Prepare the talk", "Tidy the desk"]
-            : ["Stretch ✓", "Stand up"] + (n < 17 ? ["Call Anna"] : []) + ["Prepare the talk", "Tidy the desk", "Read 30 pages 3/30"]))
+            : ["Stretch ✓", "Stand up"] + (n < 17 ? ["Call Anna"] : []) + ["Prepare the talk", "Tidy the desk", "Read 30 pages \(n < 16 ? 3 : 7)/30"]))
         // "Write a letter", reached on Monday, is hidden from Tuesday on (SPEC "A reached goal").
         #expect(today.goalsAndLater.map(line) == ["Short round 1/2", "Learn piano", "A page about birds", "example.com/team/plan-b",
                                                   "Fish, for the aquarium", "Water the plants"]
@@ -160,14 +164,14 @@ import Testing
 
         // What was done: day, rating, undone, how.
         let ticks = all.checkIns.map { c in
-            "\(c.localDay) \(name(c.itemId)) \(c.source.rawValue)" + (c.rating.map { " rated \($0)" } ?? "") + (c.voidedAt == nil ? "" : " undone")
+            "\(c.localDay) \(name(c.itemId)) \(c.source.rawValue)" + (c.amount == 1 ? "" : " +\(c.amount)") + (c.rating.map { " rated \($0)" } ?? "") + (c.voidedAt == nil ? "" : " undone")
         }
         // A bookmark taken off X counts as read; put back, that is undone.
         #expect(ticks.sorted() == (["2026-11-02 A post let go extension.x", "2026-11-02 A post that came back extension.x undone", "2026-11-02 Call Anna user undone", "2026-11-02 Gym user", "2026-11-02 Pay rent user rated 5",
                                     "2026-11-02 Read 30 pages user", "2026-11-02 Read 30 pages user", "2026-11-02 Read 30 pages user",
                                     "2026-11-02 Short round user", "2026-11-02 Short round user", "2026-11-02 Short round user",
                                     "2026-11-02 Write a letter user", "2026-11-02 Write the intro timeline", "2026-11-03 Stretch user"]
-            + (n >= 15 ? ["2026-11-02 Pack timeline"] : []) + (n >= 16 ? ["2026-11-02 Stretch addedLater"] : [])).sorted())
+            + (n >= 15 ? ["2026-11-02 Pack timeline"] : []) + (n >= 16 ? ["2026-11-02 Read 30 pages addedLater +4", "2026-11-02 Stretch addedLater"] : [])).sorted())
         #expect(all.goalRounds.map { "\($0.localDay) \(name($0.itemId)) \($0.target)" } == ["2026-11-02 Short round 2"])
         #expect(all.focusSessions.map { "\(name($0.itemId)) \($0.minutes)" + ($0.voidedAt == nil ? "" : " removed") }.sorted() == ["Pay rent 25", "Pay rent 90 removed"])
         #expect(all.laterReviews.map { "\(name($0.itemId)) \($0.decision)" + ($0.voidedAt == nil ? "" : " undone") }.sorted()

@@ -185,6 +185,7 @@ func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d",
         #endif
         #if SCHEMA_16
         _ = try clew.makeUp(itemId: stretch, day: day(2))
+        _ = try clew.makeUp(itemId: pages, day: day(2), amount: 4)
         #endif
         #if SCHEMA_17
         try clew.planOnDay(itemId: anna, day: day(5), start: at(5, 14))

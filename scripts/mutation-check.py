@@ -1733,6 +1733,7 @@ M = [
  ("OD8 a new format not named", S+"Schema.swift", "        migrator.registerMigration(\"v19-day-diaries\", migrate: v19)\n", "        migrator.registerMigration(\"v19-day-diaries\", migrate: v19)\n        migrator.registerMigration(\"v20-x\") { _ in }\n", "OldDataTests"),
  ("OD9 removed blocks come back", S+"Schema.swift", "ALTER TABLE plan ADD COLUMN todaySortKey REAL;", "ALTER TABLE plan ADD COLUMN todaySortKey REAL; UPDATE timeBlock SET removedAt = NULL;", "OldDataTests"),
  ("OD10 a new table starts filled", S+"Schema.swift", "            CREATE TABLE dayDiary (", "            INSERT INTO dayRecord (localDay, itemIds, priorityIds, updatedAt) VALUES ('2026-11-01', '[]', '[]', '2026-11-01 14:00:00.000');\n            CREATE TABLE dayDiary (", "OldDataTests"),
+ ("OD11 a day made up with +4 counts 1", S+"Schema.swift", "            CREATE TABLE dayDiary (", "            DROP TRIGGER checkIn_substance_immutable; UPDATE checkIn SET amount = 1;\n            CREATE TABLE dayDiary (", "OldDataTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
