@@ -105,7 +105,7 @@ extension Clew {
             let diary = try r.dayDiaries(from: LocalDay(year: 1, month: 1, day: 1)!, through: today)
                 .first { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }?.day
             let note = try r.firstQuickNoteAt().map { min(LocalDay(of: $0, in: zone, rolloverHour: rolloverHour), today) }
-            let first = [try r.firstRecordedDay(through: today.adding(days: -1)), try r.firstReflectedDay(through: today),
+            let first = [try Self.firstDayWithARing(r, through: today.adding(days: -1)), try r.firstReflectedDay(through: today),
                          diary, note, today].compactMap { $0 }.min()!
             return MonthGrid.month(of: first)
         }

@@ -603,7 +603,8 @@ stopped daily use, not adding features.
     empty, and its face if answered); its date is in the accent colour.
   - **What a day's ring counts** is what the menu bar's `done/total` counted when Clew
     last saw that day (the items on Today, plus Goals & Later items ticked that day;
-    gold for the priorities on Today), kept for each day from this feature on. A day's
+    gold for the priorities on Today), kept for each day from this feature on, less what was
+    deleted since (Trash, "Its past days"). A day's
     items and priorities stop changing once Clew has seen a later day (within a week),
     even if the clock or time zone then goes back. **Done is live**: one of those items counts as done when it
     has a live tick dated that day, so a habit made up later for that day, or a time
@@ -1170,7 +1171,7 @@ stopped daily use, not adding features.
     - **What moves:** cards whose task has a place: on today's column, on a later day,
       or a past day's "Not done" card (*user*: to plan it again; the past card stays
       as it was, faint, as history). Habits, goals, ticked tasks and past cards whose
-      task was since done, deleted or archived have no place: the card does not lift
+      task was since done or archived have no place: the card does not lift
       and its menu has no Move items. Past cards lift in any week, also one with no
       day that takes them.
     - **Where it lands:** a column or cell takes the card when its day is today or
@@ -1263,8 +1264,10 @@ stopped daily use, not adding features.
     from every past day in History and on the Board too: its row, its part of the ring
     and the count, and its name as a day's best. A day left with no task has no ring.
     Restore (or Undo) brings all of it back. What was done stays done: Done so far,
-    active days, focus time and the Daruma don't change (a day all done counts for them
-    by the list that day had, so deleting a task neither earns nor loses one). A
+    active days and focus time don't change. For the Daruma a past day all done counts
+    by the list that day had, so deleting a task neither earns nor loses one there; today
+    is the list as it is now, and a deleted habit's or goal's own Daruma go with it
+    ("Daruma", Deleted items). A
     collection's video, post or article leaves Clew when its site's list does, which can
     mean finished: this isn't a delete, and its days stay.
   - **Clew never erases by itself (*user*, 2026-12-26).** A delete only marks it deleted

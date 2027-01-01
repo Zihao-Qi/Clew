@@ -23,8 +23,8 @@ extension Clew {
                 DarumaRules.Habit(item: $0, days: Set((habitDays[$0.id] ?? []).map(\.localDay)))
             }
             // Days all done: each past day from its record (done is live), today's from the
-            // live list. A task deleted since still counts here, unlike in History's rings:
-            // tidying up neither earns nor loses a Daruma.
+            // live list. A task deleted since still counts on a past day, unlike in History's
+            // rings: tidying up old days neither earns nor loses a Daruma.
             var allDone = Set<LocalDay>()
             let yesterday = today.adding(days: -1)
             if let first = try r.firstRecordedDay(through: yesterday) {

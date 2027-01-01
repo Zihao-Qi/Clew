@@ -258,6 +258,28 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(try clew.dayDetail(day(9)) == nil && month().days[day(9)] == nil)
     }
 
+    /// ‹ stops at the first month with a ring: not at one whose tasks were all deleted.
+    @Test func theFirstMonthIsOneThatStillHasATask() throws {
+        func first(_ month: Int) -> LocalDay { LocalDay(year: 2026, month: month, day: 1)! }
+        func firsts() throws -> [LocalDay] { [try clew.daysMonth(year: 2026, month: 12).firstMonth, try clew.boardFirstMonth()] }
+        clock.set(at(5, 9, month: 9))
+        let a = try add("a", .today)
+        try clew.checkIn(itemId: a)
+        try record()
+        clock.set(at(5, 9, month: 10))
+        let b = try add("b", .today)
+        try clew.checkIn(itemId: b)
+        try record()
+        clock.set(at(5, 9, month: 12))
+        #expect(try firsts() == [first(9), first(9)])
+        try clew.deleteItem(itemId: a)
+        #expect(try firsts() == [first(10), first(10)])
+        try clew.deleteItem(itemId: b)
+        #expect(try firsts() == [first(12), first(12)])
+        try clew.undeleteItem(itemId: a)
+        #expect(try firsts() == [first(9), first(9)])
+    }
+
     /// A collection's item leaves when its site's list does, which can mean finished.
     @Test func aCollectionsItemKeepsItsDay() throws {
         let post = try add("a post", .today)

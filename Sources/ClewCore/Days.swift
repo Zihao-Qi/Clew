@@ -152,7 +152,7 @@ extension Clew {
             let live = try todayList(r, on: today)
             let todayCounts = DayCounts(done: live.done, total: live.total, gold: live.prioritiesDone)
             if today >= first, today <= last, todayCounts.total > 0 { days[today] = todayCounts }
-            let recorded = try r.firstRecordedDay(through: today.adding(days: -1))
+            let recorded = try Self.firstDayWithARing(r, through: today.adding(days: -1))
             let reflected = try r.firstReflectedDay(through: today)
             let firstDay = [recorded, reflected, today].compactMap { $0 }.min()!
             var feelings: [LocalDay: Int] = [:]
@@ -173,6 +173,21 @@ extension Clew {
                              firstMonth: LocalDay(year: firstDay.year, month: firstDay.month, day: 1)!,
                              feelings: feelings, bests: bests)
         }
+    }
+
+    /// The first recorded day that still has a task: days whose tasks were all deleted have
+    /// no ring. All the records are read only when the very first is such a day.
+    static func firstDayWithARing(_ r: any StoreReader, through: LocalDay) throws -> LocalDay? {
+        guard let first = try r.firstRecordedDay(through: through) else { return nil }
+        var gone: [UUID: Bool] = [:]
+        func hasTask(_ record: DayRecord) throws -> Bool {
+            try record.itemIds.contains { id in
+                if gone[id] == nil { gone[id] = try r.item(id: id)?.leftItsDays == true }
+                return gone[id] == false
+            }
+        }
+        if try r.dayRecords(from: first, through: first).contains(where: hasTask) { return first }
+        return try r.dayRecords(from: first, through: through).first(where: hasTask)?.day
     }
 
     /// The selected day: its rows and focus time; nil when it has no ring.
