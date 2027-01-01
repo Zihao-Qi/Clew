@@ -1738,9 +1738,9 @@ M = [
  ("FW1 a page edited becomes yours", C+"Clew.swift", "            item.noticeWeb(oldLink: oldLink)\n", "            item.fromWeb = item.titleOrigin == .typed ? .no : .page\n", "FromWebTests"),
  ("FW2 the box forgets its page", C+"QuickEntry.swift", "titleOrigin: title == filled.title ? .fetched : .typed, fromWeb: .page)", "titleOrigin: title == filled.title ? .fetched : .typed)", "FromWebTests"),
  ("FW3 a page whose link went is yours", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .no)", "FromWebTests"),
- ("FW4 the first link in the text", C+"QuickEntry.swift", "words.lastIndex(of: filled.url.absoluteString)", "words.firstIndex(where: { webURL($0) != nil })", "FromWebTests"),
+ ("FW4 the first link in the text", C+"QuickEntry.swift", "words.lastIndex(of: address)", "words.firstIndex(where: { webURL($0) != nil })", "FromWebTests"),
  ("FW5 an address is a page", "Sources/ClewDomain/FromWeb.swift", "if holdsAddress(title, of: url) { return .address }\n        return titleOrigin", "return titleOrigin", "FromWebTests"),
- ("FW6 a cut address passes", "Sources/ClewDomain/FromWeb.swift", "if title.hasSuffix(\"…\"), let start", "if false, let start", "FromWebTests"),
+ ("FW6 a cut address passes", "Sources/ClewDomain/FromWeb.swift", "if title.hasSuffix(\"…\") {", "if false {", "FromWebTests"),
  ("FW7 an escaped path passes", "Sources/ClewDomain/FromWeb.swift", "for path in [parts.path, parts.percentEncodedPath]", "for path in [parts.percentEncodedPath]", "FromWebTests"),
  ("FW8 the case hides it", "Sources/ClewDomain/FromWeb.swift", "{ s.lowercased().filter", "{ s.filter", "FromWebTests"),
  ("FW9 another address passes", "Sources/ClewDomain/FromWeb.swift", "if title.contains(\"http://\") || title.contains(\"https://\") { return true }\n", "", "FromWebTests"),
@@ -1763,6 +1763,10 @@ M = [
  ("FW26 what is left of the address passes", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)", "fromWeb: .page)", "FromWebTests"),
  ("FW27 a link in the page title is taken", C+"QuickEntry.swift", "webURL($0) != nil && !notLinks.contains($0)", "webURL($0) != nil", "FromWebTests"),
  ("FW28 IPv6 brackets hide it", "Sources/ClewDomain/FromWeb.swift", ".filter { $0 != \"[\" && $0 != \"]\" }", "", "FromWebTests"),
+ ("FW29 a deleted link is found in the title", C+"QuickEntry.swift", "        if words == itsWords {", "        if false {", "FromWebTests"),
+ ("FW30 a replaced box is still the page", C+"QuickEntry.swift", "!FromWeb.holdsAddress(words.joined(separator: \" \"), of: filled.url) { return parse(text) }", "false { return parse(text) }", "FromWebTests"),
+ ("FW31 one old word left counts as replaced", C+"QuickEntry.swift", "!old.contains($0.lowercased()) && ", "", "FromWebTests"),
+ ("FW32 part of the address counts as replaced", C+"QuickEntry.swift", " && !address.lowercased().contains($0.lowercased())", "", "FromWebTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

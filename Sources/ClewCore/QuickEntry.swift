@@ -38,14 +38,23 @@ public enum QuickEntry {
         public var text: String { "\(title) \(url.absoluteString)" }
     }
 
-    /// The box's text, after `filled` was put there (nil: nothing was).
+    /// The box's text, after `filled` was put there (nil: nothing was). A title that holds
+    /// its link's address is found where the item is made; here only what the item can't see.
     public static func parse(_ text: String, filled: Filled?) -> Parsed {
         guard let filled else { return parse(text) }
         var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let link = words.lastIndex(of: filled.url.absoluteString) else {
+        let itsWords = filled.title.split(separator: " ").map(String.init), address = filled.url.absoluteString
+        if words == itsWords {   // the pasted link deleted, even where the title holds it too
+            return Parsed(title: filled.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .page)
+        }
+        guard let link = words.lastIndex(of: address) else {
+            // Everything replaced by other words: the person's own.
+            let old = Set(itsWords.map { $0.lowercased() })
+            if words.allSatisfy({ !old.contains($0.lowercased()) && !address.lowercased().contains($0.lowercased()) }),
+               !FromWeb.holdsAddress(words.joined(separator: " "), of: filled.url) { return parse(text) }
             // Its link was edited or taken away; the words are still the page's, and may
             // hold what is left of the address.
-            let p = parse(text, notLinks: Set(filled.title.split(separator: " ").map(String.init)))
+            let p = parse(text, notLinks: Set(itsWords))
             return Parsed(title: p.title, url: p.url, isBareLink: p.isBareLink,
                           titleOrigin: p.title == filled.title ? .fetched : .typed,
                           fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)

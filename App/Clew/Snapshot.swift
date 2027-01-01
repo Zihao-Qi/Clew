@@ -586,9 +586,10 @@ enum Snapshot {
                 other.close()
                 model.loadTitle = { _ in "Sea birds" }
                 var added = false
-                window.contentView = NSHostingView(rootView: AddView(model: model) { added = true }.frame(width: 360))
                 window.makeKeyAndOrderFront(nil)
-                try await Task.sleep(for: .milliseconds(500))
+                try await focus()   // the keyboard first: Add takes it as it appears
+                window.contentView = NSHostingView(rootView: AddView(model: model) { added = true }.frame(width: 360))
+                try await Task.sleep(for: .milliseconds(600))
                 try await type("http://127.0.0.1:9/add")
                 try await Task.sleep(for: AppModel.typingPause + .milliseconds(400))
                 try await type(" again")

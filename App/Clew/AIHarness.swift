@@ -442,10 +442,10 @@ extension Snapshot {
         report("a title that is a link's address is never sent: no ✨",
                !otherModel.canSuggestSteps(address) && otherModel.suggestInput(address) == nil)
         if let step = otherModel.allSteps(of: page).first { otherModel.tapStep(step) }
-        let ticked = ai2.memory.activity.events.last
+        let ticked = ai2.memory.activity.events.suffix(2)   // the step, and the task it finished
         report("a step ticked on it is remembered without words",
-               [.stepTicked, .taskTicked].contains(ticked?.kind) && ticked?.link == true
-               && ticked?.task == nil && ticked?.step == nil)
+               ticked.map(\.kind) == [.stepTicked, .taskTicked]
+               && ticked.allSatisfy { $0.link && $0.task == nil && $0.step == nil })
         if let step = otherModel.allSteps(of: page).first, otherModel.row(page)?.isDone == true { otherModel.tapStep(step) }
 
         // The timeline's box, on today's hours and other days': what it knew is kept.

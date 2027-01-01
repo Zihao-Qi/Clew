@@ -40,6 +40,8 @@ private struct Harness {
                      "http://localhost:8080/a", "https://example.com/a%20b/%C3%BC", "https://user:pw@example.com/x#part",
                      "http://[fd00::1]/secret", "http://[fd00::1]:8080/secret", "https://müller.example/plan", "https://xn--mller-kva.example/plan",
                      "https://example.com/" + String(repeating: "a", count: 200), "https://example.com/?q=" + String(repeating: "b", count: 200),
+                     "https://example.com/blog/example.com-" + String(repeating: "a", count: 90),
+                     "https://" + String(repeating: "h", count: 45) + "." + String(repeating: "i", count: 45) + ".example/secret",
                      "https://example.com/a/?q=" + String(repeating: "c", count: 200)] {
             let h = Harness()
             let p = QuickEntry.parse(text)
@@ -70,6 +72,8 @@ private struct Harness {
             #expect(least(title, link) == .address, "\(title)")
         }
         for title in ["Plan B", "Plan B | example.com", "team/plan-b", "Plans, all of them…"] { #expect(least(title, link) == .page, "\(title)") }
+        #expect(least("bücher.example/secret", "https://xn--bcher-kva.example/secret") == .address)
+        #expect(least("xn--bcher-kva.example/secret", "https://bücher.example/secret") == .address)
         #expect(least("Example.com – news", "https://example.com/") == .address)
         // A whole address needs no link of its own: typed in brackets, or a task made from a note.
         #expect(FromWeb.least(title: "Read (https://other.org/x)", titleOrigin: .typed, url: nil) == .address)
@@ -122,7 +126,13 @@ private struct Harness {
         // The pasted link edited or deleted: the one in the page's title is still not it.
         #expect(QuickEntry.parse("\(page.title) https://example.com/new", filled: page).url == url("https://example.com/new"))
         #expect(QuickEntry.parse("\(page.title) https://example.com/new", filled: page).title == page.title)
-        #expect(QuickEntry.parse(page.title, filled: page) == .init(title: page.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .address))
+        #expect(QuickEntry.parse(page.title, filled: page) == .init(title: page.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .page))
+        let twice = QuickEntry.Filled(title: "See \(link)", url: link)
+        #expect(QuickEntry.parse(twice.title, filled: twice).title == twice.title && QuickEntry.parse(twice.title, filled: twice).url == nil)
+        // Everything replaced: the person's own words, unless some of the old ones stay.
+        #expect(QuickEntry.parse("Buy milk", filled: birds) == .init(title: "Buy milk", url: nil, isBareLink: false))
+        #expect(QuickEntry.parse("Buy milk https://example.com/milk", filled: birds).fromWeb == .page)
+        #expect(QuickEntry.parse("The secret", filled: birds).fromWeb == .page)
         // The page's title is its own link.
         let itself = QuickEntry.Filled(title: link.absoluteString, url: link)
         #expect(QuickEntry.parse(itself.text, filled: itself).title == link.absoluteString)
