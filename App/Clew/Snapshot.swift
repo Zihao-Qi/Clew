@@ -1283,7 +1283,7 @@ enum Snapshot {
             if let task = model.today?.rows.first(where: { $0.item.title == "Read papers" }) {
                 let real = clock.date
                 clock.date = Date().addingTimeInterval(-9 * 60)
-                model.startFocus(task, minutes: 25)
+                model.startFocus(task, minutes: 30)
                 clock.date = real
                 model.refresh()   // the timer's tick reads the clock now
                 for appearance in [NSAppearance.Name.aqua, .darkAqua] {
@@ -1293,8 +1293,8 @@ enum Snapshot {
                 render(MenuBarLabel(today: model.today, focus: model.focus, now: Date()).padding(4), appearance: .aqua,
                        to: dir.appendingPathComponent("label-timer.png"))
                 model.stopFocus()
-                clock.date = Date().addingTimeInterval(-11 * 60)
-                model.startFocus(task, minutes: 10)
+                clock.date = Date().addingTimeInterval(-16 * 60)
+                model.startFocus(task, minutes: 15)
                 clock.date = real
                 model.refresh()
                 render(RootView(model: model, screen: .list), appearance: .aqua, to: dir.appendingPathComponent("timeup-light.png"))

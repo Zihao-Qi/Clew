@@ -39,18 +39,18 @@ extension Snapshot {
                 model.refresh()
                 report("a block running now that still needs something is the task",
                        model.noteContext()?.itemId == milk && model.noteContext()?.title == "Buy milk")
-                try clew.startFocus(itemId: intro, minutes: 25)
+                try clew.startFocus(itemId: intro, minutes: 30)
                 model.refresh()
                 let context = model.noteContext()
                 report("a running focus comes first, with its minutes left",
-                       context?.itemId == intro && context?.detail.contains("25") == true)
+                       context?.itemId == intro && context?.detail.contains("30 min") == true)
                 if let row = model.row(milk) { model.tap(row) }
                 try clew.stopFocus()
                 model.refresh()
                 report("a done task's block is not chosen; nothing running: no task", model.noteContext() == nil)
                 // A paused focus says so; a goal's running block counts until it is reached;
                 // of a task's own block and a step's starting together, the task's.
-                try clew.startFocus(itemId: intro, minutes: 25)
+                try clew.startFocus(itemId: intro, minutes: 30)
                 try clew.pauseFocus()
                 model.refresh()
                 report("a paused focus says paused", model.noteContext()?.detail.contains("paused") == true)
@@ -101,7 +101,7 @@ extension Snapshot {
                        && twoDays == "\(sixDays.formatted(.dateTime.weekday(.abbreviated))) \(sixDays.formatted(date: .omitted, time: .shortened))"
                        && !sevenDays.contains(":") && !month.contains(":") && !month.contains("2026") && lastYear.contains("2025"))
 
-                try clew.startFocus(itemId: intro, minutes: 25)
+                try clew.startFocus(itemId: intro, minutes: 30)
                 model.refresh()
 
                 // Real keys in the box.
@@ -306,13 +306,13 @@ extension Snapshot {
                 box.open()
                 try await Task.sleep(for: .milliseconds(200))
                 try clew.stopFocus()
-                try clew.startFocus(itemId: talk, minutes: 25)
+                try clew.startFocus(itemId: talk, minutes: 30)
                 try clew.pauseFocus()
                 model.refresh()
                 box.close()
                 report("a focus changed meanwhile is left paused", model.focus?.itemId == talk && model.focus?.isPaused == true)
                 try clew.stopFocus()
-                try clew.startFocus(itemId: intro, minutes: 25)
+                try clew.startFocus(itemId: intro, minutes: 30)
                 model.refresh()
                 // A click elsewhere: another window takes the keyboard.
                 box.open()
@@ -340,7 +340,7 @@ extension Snapshot {
                 let long = try late.addItem(NewItem(title: "Long task", shape: .today)).id
                 let lateModel = AppModel(clew: late, notify: false)
                 clock.date = midday.addingTimeInterval(-30 * 60)
-                try late.startFocus(itemId: long, minutes: 25)
+                try late.startFocus(itemId: long, minutes: 15)
                 clock.date = midday
                 lateModel.refresh()
                 box.model = lateModel
@@ -486,7 +486,7 @@ extension Snapshot {
                     ("four lines, no task, after a shorter banner", nil, four),
                 ]
                 for (name, task, lines) in centring {
-                    if let task { try clew.startFocus(itemId: task, minutes: 25) }
+                    if let task { try clew.startFocus(itemId: task, minutes: 30) }
                     model.refresh()
                     box.open()
                     try await Task.sleep(for: .milliseconds(300))
@@ -555,7 +555,7 @@ extension Snapshot {
                        && !near(color(done, x: 1, y: 30), color(unsettled, x: 1, y: 30)))
 
                 // Quitting with the box open: the draft is kept and the focus runs again.
-                try clew.startFocus(itemId: intro, minutes: 25)
+                try clew.startFocus(itemId: intro, minutes: 30)
                 model.refresh()
                 box.open()
                 try await Task.sleep(for: .milliseconds(300))

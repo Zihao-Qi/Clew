@@ -318,10 +318,10 @@ private let eightToNine = TimeSlot(hour: 8, minute: 0, minutes: 60)!
     @Test func focusDoneCountsTheAnswerAsTheSittingsTick() throws {
         let id = try habit()
         try settle(at: at(10, 5))
-        clock.set(at(10, 8, 40)); try clew.startFocus(itemId: id, minutes: 25)
+        clock.set(at(10, 8, 40)); try clew.startFocus(itemId: id, minutes: 30)
         try settle(at: at(10, 9))
         try clew.answerSlotBlock(id: try #require(blocks(id).first).id)
-        clock.set(at(10, 9, 5))
+        clock.set(at(10, 9, 10))
         // A habit is ticked once a day: Done keeps the answer's tick, no second one.
         let answer = try #require(ticks(id).first)
         #expect(try clew.finishFocus()?.id == answer.id && ticks(id).count == 1)

@@ -68,11 +68,11 @@ extension Snapshot {
                 NSTimeZone.default = ny
 
                 // 1. Every kind of moment at the second 1:30; the focus timer's from the real plan.
-                let night = Setting(second.addingTimeInterval(-1_500), ny)
+                let night = Setting(second.addingTimeInterval(-900), ny)
                 let clew = Clew(store: try SQLiteStore.inMemory(), clock: night, zones: night)
                 try clew.closeCalendarPrompt()
                 let task = try clew.addItem(NewItem(title: "Write", shape: .today)).id
-                try clew.startFocus(itemId: task, minutes: 25)
+                try clew.startFocus(itemId: task, minutes: 15)
                 let focus = try clew.plannedNotifications().first { $0.id == "clew.focus" }
                 report("a focus timer ending at the second 1:30 fires then",
                        focus?.fireAt == second && fires(focus.map(NotificationsAdapter.request(for:))) == second)

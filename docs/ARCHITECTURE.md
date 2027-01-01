@@ -718,7 +718,7 @@ click is never stale.
 kept in the setting `focusTimer` (JSON; `null` when none; an unreadable one is no
 timer), so it survives sleep and quitting. All times are absolute; elapsed time never
 goes below zero if the clock moves back. Commands: `startFocus(itemId:minutes:)`
-(only `focusMinutes` = 10/25/45, only items on today's list, which never holds a
+(only `focusMinutes` = 15/30/45, only items on today's list, which never holds a
 collection's items; a running focus throws `focusRunning`, a break is replaced),
 `pauseFocus`, `resumeFocus` (adds the paused span), `extendFocus` (focus only: +5 min
 from now, or from the planned end if not up yet), `startBreak` (only from a focus whose

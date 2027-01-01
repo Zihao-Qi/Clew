@@ -547,7 +547,7 @@ private let tuesday = LocalDay(string: "2026-11-10")!
     @Test func focusDoneAddsNothingWhenABlockTickedDuringIt() throws {
         let id = try goal()
         try clew.placeOnTimeline(itemId: id, start: at(10, 10))
-        clock.set(at(10, 10, 10)); try clew.startFocus(itemId: id, minutes: 25)
+        clock.set(at(10, 10, 10)); try clew.startFocus(itemId: id, minutes: 30)
         try settle(at: at(10, 10, 30))                     // the block ticks while the timer runs
         clock.set(at(10, 10, 40))
         #expect(try clew.finishFocus() == nil)

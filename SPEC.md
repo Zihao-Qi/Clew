@@ -1571,7 +1571,8 @@ stopped daily use, not adding features.
   watch progress for videos, a short history (saved, picked, kept, done · felt), and
   Open video / Open link.
 - **Focus timer (v1.2, 2026-11-10):** a tomato clock on a task on Today. Right-click
-  the row → Focus → **10, 25 or 45 minutes** (*changed* the same day: a ▶ on hover sat
+  the row → Focus → **15, 30 or 45 minutes** (*changed* 2027-01-01, *user*: 10, 25 or 45
+  before; quarter hours, as blocks on the timeline) (*changed* the same day: a ▶ on hover sat
   before the count, so it moved between goal and plain rows); one timer at a
   time (a running focus must be stopped first; a break is simply replaced). The task's
   bar fills with the time in the chosen bar style, and the menu bar shows the
@@ -2480,18 +2481,22 @@ stopped daily use, not adding features.
   - **The answer:**
 
     ```
-     Write the intro                ▶ Focus 25 min
+     Write the intro
      2 of 4 steps done
      Or: Reply to Anna · Pay rent
-                                          Not now
+     ▶ Focus 30 min   15 min              Not now
     ```
 
-    The pick's title (one line, cut with …) and **▶ Focus 25 min** on the first line,
-    its reason under it in secondary text (up to 2 lines), then "Or:" and the other
-    tasks (none: no "Or:" line), then **Not now**. The pick's title and the others are
+    The pick's title (one line, cut with …), its reason under it in secondary text (up
+    to 2 lines), then "Or:" and the other tasks (none: no "Or:" line), then **▶ Focus
+    30 min**, **15 min** and **Not now** (*changed* 2027-01-01, *user*: one length, 25
+    minutes, sat beside the title). The pick's title and the others are
     plain text that shows it can be clicked on hover (underline, pointing hand).
-    - **▶ Focus 25 min** starts a 25-minute focus on the pick, as Focus › 25 min in its
-      right-click menu, and closes the panel. A task off the list only because all its
+    - **▶ Focus 30 min** and **15 min** start a focus of that length on the pick, as
+      Focus › 30 min and 15 min in its right-click menu, and close the panel. The person
+      chooses: 30 when ready to work, 15 just to begin ("5 more min" comes when time is
+      up). Clew never guesses, nor remembers the last choice: the two always stand in the
+      same place. 45 stays in the right-click menu. A task off the list only because all its
       open steps are on the timeline (no block of its own) has no ▶ Focus here: its
       timer would have no row to show it; its title still goes to it.
     - **The pick's title** closes the panel and scrolls to the task: its row in the
@@ -2512,7 +2517,8 @@ stopped daily use, not adding features.
     on Today does not close it while a shown task is open). The menu closing, leaving
     the list, the rollover or a focus timer starting close it.
   - **VoiceOver:** Next reads "What next?"; the answer reads "Suggested: <title>.
-    <reason>", then **Focus 25 minutes on <title>**, "Go to <title>" (moves VoiceOver
+    <reason>", then **Focus 30 minutes on
+    <title>**, **Focus 15 minutes on <title>**, "Go to <title>" (moves VoiceOver
     to the row or block), each other "Choose <title>", and **Not now**. Esc closes it.
   - **Sent:** nothing, to anyone (*changed* 2026-11-26): no tasks, no notes, no
     free time.
