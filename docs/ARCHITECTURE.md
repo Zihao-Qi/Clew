@@ -1020,8 +1020,9 @@ evidence-integrity rules.
   `Tests/ClewStoreTests/OldData`) and never changed since. `OldDataTests` opens each one:
   it ends with exactly the tables, indexes and triggers of new data, every old value stays
   except what a migration says it changes, and it reads as it did, against expectations
-  written by hand. A new migration can't be added while an older released format lacks its
-  file (2027-01-01).
+  written by hand. Every column Clew writes has a value somewhere in each file, or losing it
+  would go unnoticed. A new migration must be named as not released, and from its release on
+  it needs its file (2027-01-01).
 - **Rolling backups** with the SQLite online backup API: daily copies, keeping 14
   daily and, from older ones, the newest of each of 8 weeks (22 at most;
   `BackupRetention`, pure), plus any copy dated after today (clock or time zone moved

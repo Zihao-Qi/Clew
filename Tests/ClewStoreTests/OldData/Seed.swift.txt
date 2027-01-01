@@ -66,6 +66,13 @@ func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d",
         let pages = try add("Read 30 pages", .goal(target: 30, schedule: .daily), slot: TimeSlot(hour: 20, minute: 0, minutes: 60))
         let round = try add("Short round", .goal(target: 2, schedule: .daily))
         #endif
+        #if SCHEMA_12
+        let letter = try add("Write a letter", .goal(target: 1))
+        try clew.moveToToday(itemId: letter)
+        #else
+        let letter = try add("Write a letter", .goal(target: 1, schedule: .daily))
+        #endif
+        _ = try add("Stand up", .habit(.daily), slot: TimeSlot(hour: 11, minute: 0, minutes: 15))   // its block asks
         let rent = try add("Pay rent", .today), anna = try add("Call Anna", .today), intro = try add("Write the intro", .today)
         let talk = try add("Prepare the talk", .today)
         _ = try add("Learn piano", .later)
@@ -80,11 +87,31 @@ func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d",
         try clew.setReminder(itemId: rent, time: nil)
         try clew.placeOnTimeline(itemId: intro, start: at(2, 10), minutes: 45)
 
+        try clew.placeOnTimeline(itemId: gym, start: at(2, 10, 30), minutes: 15)     // ticked before it ends
+        try clew.placeOnTimeline(itemId: round, start: at(2, 10, 45), minutes: 15)   // counted by hand before it ends
+        try clew.placeOnTimeline(itemId: letter, start: at(2, 20), minutes: 30)      // reached before it starts
+        // What a person took back: a block moved, then removed; a task put off again.
+        let desk = try add("Tidy the desk", .today)
+        let block = try clew.placeOnTimeline(itemId: desk, start: at(2, 16), minutes: 30)
+        _ = try clew.moveBlock(id: block.id, start: at(2, 16, 30))
+        try clew.removeBlock(id: block.id)
+        #if SCHEMA_12
+        try clew.setReminder(itemId: desk, time: TimeOfDay(hour: 19, minute: 0), todayOnly: true)
+        #endif
+        let plants = try add("Water the plants", .later)
+        #if SCHEMA_12
+        try clew.moveToToday(itemId: plants)
+        #else
+        try clew.planForToday(itemIds: [plants])
+        #endif
+        try clew.moveToLater(itemId: plants)
+
         clock.date = at(2, 9, 30)
         let paid = try clew.checkIn(itemId: rent)
         try clew.rate(checkInId: paid.id, rating: 5)
         try clew.checkIn(itemId: gym)
         try clew.checkIn(itemId: anna)
+        try clew.checkIn(itemId: letter)
         clock.date = at(2, 9, 40)
         try clew.undoToday(itemId: anna)
         for _ in 0..<3 { try clew.checkIn(itemId: pages) }
@@ -102,6 +129,12 @@ func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d",
             ExternalEntry(externalRef: "bbbbbbbbbbb", title: "Bread in a day")], listTotal: 2))
         _ = try clew.bookmarkChanged(source: .extensionX, entry: ExternalEntry(externalRef: "1000000000000000001", title: "A post to read"),
                                      bookmarked: true)
+        for (ref, title) in [("1000000000000000002", "A post let go"), ("1000000000000000003", "A post that came back")] {
+            let post = ExternalEntry(externalRef: ref, title: title)
+            _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: true)
+            _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: false)
+            if ref.hasSuffix("3") { _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: true) }
+        }
         #if !SCHEMA_12
         try clew.keepLater(itemId: try clew.laterItems().first { $0.title == "Learn piano" }!.id)
         #endif
@@ -114,6 +147,13 @@ func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d",
         let three = try clew.addStep(taskId: talk, title: "A step too many")
         try clew.deleteStep(id: three.id)
         try clew.tickStep(id: one.id)
+        // Packed: a step unticked and ticked again, the last one by its block, which finishes the task.
+        let pack = try add("Pack", .today)
+        let clothes = try clew.addStep(taskId: pack, title: "Clothes"), tickets = try clew.addStep(taskId: pack, title: "Tickets")
+        try clew.tickStep(id: clothes.id)
+        try clew.untickStep(id: clothes.id)
+        try clew.tickStep(id: clothes.id)
+        try clew.placeStepOnTimeline(stepId: tickets.id, start: at(2, 10, 15), minutes: 15)
         #endif
         #if SCHEMA_16
         try clew.addNote("Ask about the window", during: (itemId: intro, title: "Write the intro"))

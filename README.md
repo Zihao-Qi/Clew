@@ -256,7 +256,7 @@ For the maintainer:
    `Casks/clew.rb`. Homebrew offers the update once it's merged.
 5. If the release has a new data format (a new migration in `Schema.swift`), run
    `scripts/make-old-data.sh v<version>` and open a pull request with the new file and what
-   it must read as (`OldDataTests`).
+   it must read as (`OldDataTests`, where `unreleased` goes back to nil).
 
 To try the app build locally, run `scripts/release-build.sh <version>`. The result isn't
 signed with Clew's certificate; to use a build, see
