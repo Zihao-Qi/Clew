@@ -48,12 +48,9 @@ public enum QuickEntry {
             return Parsed(title: filled.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .page)
         }
         guard let link = words.lastIndex(of: address) else {
-            // Everything replaced by other words: the person's own.
-            let old = Set(itsWords.map { $0.lowercased() })
-            if words.allSatisfy({ !old.contains($0.lowercased()) && !address.lowercased().contains($0.lowercased()) }),
-               !FromWeb.holdsAddress(words.joined(separator: " "), of: filled.url) { return parse(text) }
-            // Its link was edited or taken away; the words are still the page's, and may
-            // hold what is left of the address.
+            // Its link was edited or taken away; the words still count as the page's, even
+            // all new ones (a title without spaces is one word: no telling). They may hold
+            // what is left of the address.
             let p = parse(text, notLinks: Set(itsWords))
             return Parsed(title: p.title, url: p.url, isBareLink: p.isBareLink,
                           titleOrigin: p.title == filled.title ? .fetched : .typed,

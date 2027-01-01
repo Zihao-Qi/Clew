@@ -72,6 +72,7 @@ private struct Harness {
             #expect(least(title, link) == .address, "\(title)")
         }
         for title in ["Plan B", "Plan B | example.com", "team/plan-b", "Plans, all of them…"] { #expect(least(title, link) == .page, "\(title)") }
+        #expect(least("[fd00::1]/secret", "http://[fd00::1]/secret") == .address && least("fd00::1/secret", "http://[fd00::1]/secret") == .address)
         #expect(least("bücher.example/secret", "https://xn--bcher-kva.example/secret") == .address)
         #expect(least("xn--bcher-kva.example/secret", "https://bücher.example/secret") == .address)
         #expect(least("Example.com – news", "https://example.com/") == .address)
@@ -129,10 +130,9 @@ private struct Harness {
         #expect(QuickEntry.parse(page.title, filled: page) == .init(title: page.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .page))
         let twice = QuickEntry.Filled(title: "See \(link)", url: link)
         #expect(QuickEntry.parse(twice.title, filled: twice).title == twice.title && QuickEntry.parse(twice.title, filled: twice).url == nil)
-        // Everything replaced: the person's own words, unless some of the old ones stay.
-        #expect(QuickEntry.parse("Buy milk", filled: birds) == .init(title: "Buy milk", url: nil, isBareLink: false))
-        #expect(QuickEntry.parse("Buy milk https://example.com/milk", filled: birds).fromWeb == .page)
-        #expect(QuickEntry.parse("The secret", filled: birds).fromWeb == .page)
+        // Shortened with its link deleted: one new word, still the page's.
+        let chinese = QuickEntry.Filled(title: "机器学习入门教程", url: link)
+        #expect(QuickEntry.parse("机器学习入门", filled: chinese) == .init(title: "机器学习入门", url: nil, isBareLink: false, fromWeb: .page))
         // The page's title is its own link.
         let itself = QuickEntry.Filled(title: link.absoluteString, url: link)
         #expect(QuickEntry.parse(itself.text, filled: itself).title == link.absoluteString)

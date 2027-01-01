@@ -38,15 +38,14 @@ public enum FromWeb: String, Codable, Sendable, CaseIterable, Comparable {
     /// or the link's host and path (the host alone for a site's first page), whatever the
     /// case, escaped or not, also when the title was cut short inside it.
     public static func holdsAddress(_ title: String, of url: URL?) -> Bool {
-        func plain(_ s: String) -> String { s.lowercased().filter { $0 != "[" && $0 != "]" } }   // IPv6 with or without its brackets
-        let title = plain(title)
+        let title = title.lowercased()
         if title.contains("http://") || title.contains("https://") { return true }
         guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return false }
         // As the title wrote it, and as it is sent (a name not in ASCII has two forms).
-        let hosts = Set([url.host, parts.host, parts.encodedHost].compactMap { $0.map(plain) }.filter { !$0.isEmpty })
+        let hosts = Set([url.host, parts.host, parts.encodedHost].compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
         let port = parts.port.map { ":\($0)" } ?? ""
         let query = parts.percentEncodedQuery.map { "?" + $0.lowercased() } ?? ""
-        for var host in hosts { for path in [parts.path, parts.percentEncodedPath].map(plain) {
+        for var host in hosts { for path in [parts.path, parts.percentEncodedPath].map({ $0.lowercased() }) {
             if host.hasPrefix("www.") { host.removeFirst(4) }
             var short = path
             while short.hasSuffix("/") { short.removeLast() }
