@@ -1723,6 +1723,18 @@ M = [
 ("BM5 waiting read as later", C+"BoardMove.swift", "list.waiting[row.id].map(TaskPlace.day) ?? .later", ".later", "BoardMoveTests"),
 ("BM6 ticked has a place", C+"BoardMove.swift", "        for row in list.rows where canHaveDay(row) { places[row.id] = .today }", "        for row in list.rows where row.item.kind == .once || row.item.kind == .link { places[row.id] = .today }", "BoardMoveTests"),
 ("BM7 to later keeps day", C+"BoardMove.swift", "                try setLaterDay(itemId: itemId, day: nil, today: today, now: now, w)", "                try setLaterDay(itemId: itemId, day: today.adding(days: 1), today: today, now: now, w)", "BoardMoveTests"),
+ # Data from every released format still opens (ARCHITECTURE §7, 2027-01-01).
+ ("OD1 old tasks become priorities", S+"Schema.swift", "priority INTEGER NOT NULL DEFAULT 0", "priority INTEGER NOT NULL DEFAULT 1", "OldDataTests"),
+ ("OD2 a goal keeps its slot", S+"Schema.swift", "UPDATE item SET schedule = ?, slot = NULL WHERE kind = 'goal'", "UPDATE item SET schedule = ? WHERE kind = 'goal'", "OldDataTests"),
+ ("OD3 a goal stays daily", S+"Schema.swift", "encoder.encode(Schedule.unscheduled)", "encoder.encode(Schedule.daily)", "OldDataTests"),
+ ("OD4 a goal's open block is forgotten", S+"Schema.swift", "              AND b.removedAt IS NULL AND b.decidedAt IS NULL\n", "              AND 0\n", "OldDataTests"),
+ ("OD5 a shipped migration edited", S+"Schema.swift", "CREATE INDEX focusSession_item ON focusSession(itemId, localDay);", "CREATE INDEX focusSession_item ON focusSession(itemId);", "OldDataTests"),
+ ("OD6 a migration turns reminders off", S+"Schema.swift", "ALTER TABLE reminder ADD COLUMN day TEXT", "ALTER TABLE reminder ADD COLUMN day TEXT; UPDATE reminder SET enabled = 0", "OldDataTests"),
+ ("OD7 old plans come first", S+"Schema.swift", "ALTER TABLE plan ADD COLUMN todaySortKey REAL;", "ALTER TABLE plan ADD COLUMN todaySortKey REAL DEFAULT 0;", "OldDataTests"),
+ ("OD8 a new format not named", S+"Schema.swift", "        migrator.registerMigration(\"v19-day-diaries\", migrate: v19)\n", "        migrator.registerMigration(\"v19-day-diaries\", migrate: v19)\n        migrator.registerMigration(\"v20-x\") { _ in }\n", "OldDataTests"),
+ ("OD9 removed blocks come back", S+"Schema.swift", "ALTER TABLE plan ADD COLUMN todaySortKey REAL;", "ALTER TABLE plan ADD COLUMN todaySortKey REAL; UPDATE timeBlock SET removedAt = NULL;", "OldDataTests"),
+ ("OD10 a new table starts filled", S+"Schema.swift", "            CREATE TABLE dayDiary (", "            INSERT INTO dayRecord (localDay, itemIds, priorityIds, updatedAt) VALUES ('2026-11-01', '[]', '[]', '2026-11-01 14:00:00.000');\n            CREATE TABLE dayDiary (", "OldDataTests"),
+ ("OD11 a day made up with +4 counts 1", S+"Schema.swift", "            CREATE TABLE dayDiary (", "            DROP TRIGGER checkIn_substance_immutable; UPDATE checkIn SET amount = 1;\n            CREATE TABLE dayDiary (", "OldDataTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

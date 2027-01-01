@@ -1,0 +1,197 @@
+// Fills a data file the way a person would have in two days, with an old release's own
+// code. scripts/make-old-data.sh builds it inside that release; it is never part of the
+// package (hence .txt). Everything in it is made up.
+//
+// SCHEMA_n is set when the release's format is n or newer: what it couldn't do yet is left
+// out. OldDataTests.swift says by hand what each file must read as afterwards, so a change
+// here needs new files and new expectations: add to it only for a new format.
+import ClewCore
+import ClewDomain
+import ClewStore
+import Foundation
+
+final class SeedClock: Clock, @unchecked Sendable {
+    var date = Date(timeIntervalSince1970: 0)
+    func now() -> Date { date }
+}
+struct NewYork: TimeZoneSource { func current() -> TimeZone { TimeZone(identifier: "America/New_York")! } }
+
+func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = NewYork().current()
+    return calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+}
+func day(_ n: Int) -> LocalDay { LocalDay(string: String(format: "2026-11-%02d", n))! }
+
+@main struct Seed {
+    static func main() throws {
+        let url = URL(fileURLWithPath: CommandLine.arguments[1])
+        #if SCHEMA_19
+        let store = try SQLiteStore.open(at: url, copyBeforeUpdate: nil)
+        #else
+        let store = try SQLiteStore.open(at: url)
+        #endif
+        let clock = SeedClock()
+        let clew = Clew(store: store, clock: clock, zones: NewYork())
+        /// Time passes and Clew looks: blocks tick, days are kept.
+        func look(_ date: Date) throws {
+            clock.date = date
+            _ = try clew.settleBlocks()
+            #if SCHEMA_12
+            _ = try clew.settlePlans()
+            #endif
+            let list = try clew.today()
+            #if SCHEMA_17
+            try clew.recordDay(list)
+            #else
+            _ = list
+            #endif
+        }
+        func add(_ title: String, _ shape: NewItemShape, url: String? = nil, fetched: Bool = false, slot: TimeSlot? = nil) throws -> UUID {
+            try clew.addItem(NewItem(title: title, titleOrigin: fetched ? .fetched : .typed, url: url.flatMap(URL.init(string:)),
+                                     shape: shape, slot: slot)).id
+        }
+
+        // Monday, November 2.
+        try look(at(2, 9))
+        try clew.setFocusOffersBreak(false)
+        try clew.setRatingsEnabled(true)
+        let stretch = try add("Stretch", .habit(.daily), slot: TimeSlot(hour: 18, minute: 0, minutes: 30))
+        let gym = try add("Gym", .habit(.weekdays([.monday, .thursday])))
+        #if SCHEMA_12
+        let pages = try add("Read 30 pages", .goal(target: 30)), round = try add("Short round", .goal(target: 2))
+        try clew.moveToToday(itemId: pages)
+        try clew.moveToToday(itemId: round)
+        #else
+        let pages = try add("Read 30 pages", .goal(target: 30, schedule: .daily), slot: TimeSlot(hour: 20, minute: 0, minutes: 60))
+        let round = try add("Short round", .goal(target: 2, schedule: .daily))
+        #endif
+        #if SCHEMA_12
+        let letter = try add("Write a letter", .goal(target: 1))
+        try clew.moveToToday(itemId: letter)
+        #else
+        let letter = try add("Write a letter", .goal(target: 1, schedule: .daily))
+        #endif
+        _ = try add("Stand up", .habit(.daily), slot: TimeSlot(hour: 11, minute: 0, minutes: 15))   // its block asks
+        let rent = try add("Pay rent", .today), anna = try add("Call Anna", .today), intro = try add("Write the intro", .today)
+        let talk = try add("Prepare the talk", .today)
+        _ = try add("Learn piano", .later)
+        _ = try add("A page about birds", .later, url: "https://example.com/birds", fetched: true)
+        _ = try add("example.com/team/plan-b", .later, url: "https://example.com/team/plan-b")   // a link alone
+        let fish = try add("A page about fish", .later, url: "https://example.com/fish", fetched: true)
+        _ = try clew.editItem(id: fish, ItemEdit(title: "Fish, for the aquarium", url: URL(string: "https://example.com/fish")))
+        let old = try add("An old idea", .later)
+        try clew.deleteItem(itemId: old)
+        try clew.setReminder(itemId: stretch, time: TimeOfDay(hour: 9, minute: 30))
+        try clew.setReminder(itemId: rent, time: TimeOfDay(hour: 20, minute: 15))
+        try clew.setReminder(itemId: rent, time: nil)
+        try clew.placeOnTimeline(itemId: intro, start: at(2, 10), minutes: 45)
+
+        try clew.placeOnTimeline(itemId: gym, start: at(2, 10, 30), minutes: 15)     // ticked before it ends
+        try clew.placeOnTimeline(itemId: round, start: at(2, 10, 45), minutes: 15)   // counted by hand before it ends
+        try clew.placeOnTimeline(itemId: letter, start: at(2, 20), minutes: 30)      // reached before it starts
+        // What a person took back: a block moved, then removed; a task put off again.
+        let desk = try add("Tidy the desk", .today)
+        let block = try clew.placeOnTimeline(itemId: desk, start: at(2, 16), minutes: 30)
+        _ = try clew.moveBlock(id: block.id, start: at(2, 16, 30))
+        try clew.removeBlock(id: block.id)
+        #if SCHEMA_12
+        try clew.setReminder(itemId: desk, time: TimeOfDay(hour: 19, minute: 0), todayOnly: true)
+        #endif
+        let plants = try add("Water the plants", .later)
+        #if SCHEMA_12
+        try clew.moveToToday(itemId: plants)
+        #else
+        try clew.planForToday(itemIds: [plants])
+        #endif
+        try clew.moveToLater(itemId: plants)
+
+        clock.date = at(2, 9, 30)
+        let paid = try clew.checkIn(itemId: rent)
+        try clew.rate(checkInId: paid.id, rating: 5)
+        try clew.checkIn(itemId: gym)
+        try clew.checkIn(itemId: anna)
+        try clew.checkIn(itemId: letter)
+        clock.date = at(2, 9, 40)
+        try clew.undoToday(itemId: anna)
+        for _ in 0..<3 { try clew.checkIn(itemId: pages) }
+        for _ in 0..<2 { try clew.checkIn(itemId: round) }
+        clock.date = at(2, 9, 41)
+        try clew.startNextRound(itemId: round)
+        clock.date = at(2, 9, 42)
+        try clew.checkIn(itemId: round)
+        try clew.addFocusTime(itemId: rent, day: day(2), minutes: 25)
+        clock.date = at(2, 9, 45)
+        let wrong = try clew.addFocusTime(itemId: rent, day: day(2), minutes: 90)
+        try clew.removeFocusSession(id: wrong.id)
+        try clew.importExternal(ImportBatch(source: .extensionYouTube, entries: [
+            ExternalEntry(externalRef: "aaaaaaaaaaa", title: "How bridges stand", progress: 0.4),
+            ExternalEntry(externalRef: "bbbbbbbbbbb", title: "Bread in a day")], listTotal: 2))
+        _ = try clew.bookmarkChanged(source: .extensionX, entry: ExternalEntry(externalRef: "1000000000000000001", title: "A post to read"),
+                                     bookmarked: true)
+        for (ref, title) in [("1000000000000000002", "A post let go"), ("1000000000000000003", "A post that came back")] {
+            let post = ExternalEntry(externalRef: ref, title: title)
+            _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: true)
+            _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: false)
+            if ref.hasSuffix("3") { _ = try clew.bookmarkChanged(source: .extensionX, entry: post, bookmarked: true) }
+        }
+        #if !SCHEMA_12
+        try clew.keepLater(itemId: try clew.laterItems().first { $0.title == "Learn piano" }!.id)
+        #endif
+        _ = talk
+        #if SCHEMA_13
+        try clew.setPriority(itemId: intro, true)
+        #endif
+        #if SCHEMA_15
+        let one = try clew.addStep(taskId: talk, title: "Outline"), two = try clew.addStep(taskId: talk, title: "First draft")
+        let three = try clew.addStep(taskId: talk, title: "A step too many")
+        try clew.deleteStep(id: three.id)
+        try clew.tickStep(id: one.id)
+        // Packed: a step unticked and ticked again, the last one by its block, which finishes the task.
+        let pack = try add("Pack", .today)
+        let clothes = try clew.addStep(taskId: pack, title: "Clothes"), tickets = try clew.addStep(taskId: pack, title: "Tickets")
+        try clew.tickStep(id: clothes.id)
+        try clew.untickStep(id: clothes.id)
+        try clew.tickStep(id: clothes.id)
+        try clew.placeStepOnTimeline(stepId: tickets.id, start: at(2, 10, 15), minutes: 15)
+        #endif
+        #if SCHEMA_16
+        try clew.addNote("Ask about the window", during: (itemId: intro, title: "Write the intro"))
+        let done = try clew.addNote("Buy stamps")
+        try clew.setNoteDone(id: done.id, true)
+        let gone = try clew.addNote("Never mind")
+        try clew.deleteNote(id: gone.id)
+        let task = try clew.addNote("Book the train")
+        _ = try clew.makeTask(fromNote: task.id, in: .later)
+        _ = try clew.saveArticle(address: "https://example.com/long-read", canonical: nil, title: "A long read")
+        #endif
+        #if SCHEMA_18
+        _ = try clew.setFeeling(4, on: day(2))
+        _ = try clew.setBest(rent, on: day(2))
+        #endif
+        #if SCHEMA_19
+        _ = try clew.setDiary("A good start.", on: day(2))
+        #endif
+        try look(at(2, 11))      // the intro's block is over: ticked
+
+        // Tuesday: a goal's block for the evening is left open when Clew quits for the last time.
+        try look(at(3, 9))
+        try clew.checkIn(itemId: stretch)
+        #if SCHEMA_12
+        try clew.moveToToday(itemId: pages)
+        #endif
+        #if SCHEMA_15
+        try clew.placeStepOnTimeline(stepId: two.id, start: at(3, 15), minutes: 30)
+        #endif
+        #if SCHEMA_16
+        _ = try clew.makeUp(itemId: stretch, day: day(2))
+        _ = try clew.makeUp(itemId: pages, day: day(2), amount: 4)
+        #endif
+        #if SCHEMA_17
+        try clew.planOnDay(itemId: anna, day: day(5), start: at(5, 14))
+        #endif
+        try look(at(3, 12))
+        try clew.placeOnTimeline(itemId: pages, start: at(3, 21), minutes: 60)
+        try store.close()
+    }
+}

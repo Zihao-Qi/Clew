@@ -1,0 +1,331 @@
+-- v16-quick-notes, as Clew v1.13.0 wrote it (scripts/make-old-data.sh). Never edit.
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY);
+INSERT INTO grdb_migrations VALUES('v1');
+INSERT INTO grdb_migrations VALUES('v2-rounds-titleOrigin');
+INSERT INTO grdb_migrations VALUES('v3-reminders-settings');
+INSERT INTO grdb_migrations VALUES('v4-later-reviews');
+INSERT INTO grdb_migrations VALUES('v5-five-point-ratings');
+INSERT INTO grdb_migrations VALUES('v6-watch-progress');
+INSERT INTO grdb_migrations VALUES('v7-focus-sessions');
+INSERT INTO grdb_migrations VALUES('v8-time-blocks');
+INSERT INTO grdb_migrations VALUES('v9-time-slots');
+INSERT INTO grdb_migrations VALUES('v10-plan-today-key');
+INSERT INTO grdb_migrations VALUES('v11-goals-without-schedule');
+INSERT INTO grdb_migrations VALUES('v12-one-day-reminders');
+INSERT INTO grdb_migrations VALUES('v13-priority');
+INSERT INTO grdb_migrations VALUES('v14-steps');
+INSERT INTO grdb_migrations VALUES('v15-step-blocks');
+INSERT INTO grdb_migrations VALUES('v16-quick-notes');
+CREATE TABLE item (
+    id          TEXT PRIMARY KEY NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('once', 'habit', 'goal', 'link')),
+    title       TEXT NOT NULL,
+    url         TEXT,
+    note        TEXT,
+    parentId    TEXT REFERENCES item(id),
+    schedule    TEXT NOT NULL,   -- versioned JSON (Schedule)
+    progress    TEXT NOT NULL,   -- versioned JSON (ProgressSpec)
+    state       TEXT NOT NULL CHECK (state IN ('active', 'later', 'paused', 'archived')),
+    plannedDay  TEXT,            -- YYYY-MM-DD
+    sortKey     REAL NOT NULL,
+    source      TEXT NOT NULL,
+    externalRef TEXT,
+    createdAt   DATETIME NOT NULL,
+    updatedAt   DATETIME NOT NULL,
+    deletedAt   DATETIME
+, titleOrigin TEXT NOT NULL DEFAULT 'typed'
+    CHECK (titleOrigin IN ('typed', 'fetched')), slot TEXT, priority INTEGER NOT NULL DEFAULT 0 CHECK (priority IN (0, 1)));
+INSERT INTO item VALUES('75DB2148-A6B8-4BA4-9806-CD5E68259181','habit','Stretch',NULL,NULL,NULL,'{"type":"daily","v":1}','{"type":"none","v":1}','active',NULL,1.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed','{"hour":18,"minute":0,"minutes":30}',0);
+INSERT INTO item VALUES('C70B0FAC-BB5F-488E-9C01-771C585FFED4','habit','Gym',NULL,NULL,NULL,'{"days":[1,4],"type":"weekdays","v":1}','{"type":"none","v":1}','active',NULL,2.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('0FA73A96-3098-4204-B9F5-145926763275','goal','Read 30 pages',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"target":30,"type":"counter","v":1}','active',NULL,3.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('998A904B-1AE0-4935-90A3-0DC2ECF8B431','goal','Short round',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"target":2,"type":"counter","v":1}','active',NULL,4.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('F275719A-3F6D-4C48-8BA3-5065AB723EB2','goal','Write a letter',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"target":1,"type":"counter","v":1}','active',NULL,5.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('CBD056C4-AB44-48A7-A181-7CDFAB73006C','habit','Stand up',NULL,NULL,NULL,'{"type":"daily","v":1}','{"type":"none","v":1}','active',NULL,6.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed','{"hour":11,"minute":0,"minutes":15}',0);
+INSERT INTO item VALUES('4E0CD4D9-64CB-486D-9F0D-0121104CE11D','once','Pay rent',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',7.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('8021ED0C-BDC4-42AE-95DF-674D417F9277','once','Call Anna',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',8.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('3538BA1E-05C3-440A-97D9-468821335D1C','once','Write the intro',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',9.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:45:00.000',NULL,'typed',NULL,1);
+INSERT INTO item VALUES('66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','once','Prepare the talk',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',10.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('25BA5ACA-1B4B-4372-8E15-64113ED1C823','once','Learn piano',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,11.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('F9FB4C06-C1F2-4ACB-BA86-3349A53E3A98','link','A page about birds','https://example.com/birds',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,12.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'fetched',NULL,0);
+INSERT INTO item VALUES('177D0117-56AE-46A6-A2D2-E67CF2CD0ECE','link','example.com/team/plan-b','https://example.com/team/plan-b',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,13.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('DD1C4178-E09D-4E50-BDFA-787329247F3F','link','Fish, for the aquarium','https://example.com/fish',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,14.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('254CEFFF-1FB7-4CD7-9926-C2181034E172','once','An old idea',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,15.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000','2026-11-02 14:00:00.000','typed',NULL,0);
+INSERT INTO item VALUES('615F7800-CE80-4D8F-AB13-38E06904F84E','once','Tidy the desk',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',16.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('E729E74C-005F-4B73-9C12-DE57E7795640','once','Water the plants',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,17.0,'user',NULL,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('30F2E973-3A2C-4042-BF6C-40F675A133C4','link','How bridges stand','https://www.youtube.com/watch?v=aaaaaaaaaaa',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,18.0,'extension.youtube','aaaaaaaaaaa','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'fetched',NULL,0);
+INSERT INTO item VALUES('7F0F0C0F-ED9F-4F87-AA17-F061DB5A1C8C','link','Bread in a day','https://www.youtube.com/watch?v=bbbbbbbbbbb',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,19.0,'extension.youtube','bbbbbbbbbbb','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'fetched',NULL,0);
+INSERT INTO item VALUES('030D2500-9637-4181-BD47-FEA0177BA1D4','link','A post to read','https://x.com/i/status/1000000000000000001',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,20.0,'extension.x','1000000000000000001','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'fetched',NULL,0);
+INSERT INTO item VALUES('58AAC7BA-6976-466B-83AC-04D1A38B63F8','link','A post let go','https://x.com/i/status/1000000000000000002',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,21.0,'extension.x','1000000000000000002','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000','fetched',NULL,0);
+INSERT INTO item VALUES('DFA0D196-2EF9-4A5D-9A79-C658E22080F2','link','A post that came back','https://x.com/i/status/1000000000000000003',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,22.0,'extension.x','1000000000000000003','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'fetched',NULL,0);
+INSERT INTO item VALUES('6C3712AB-3380-4485-9FEF-AB55814AEBE2','once','Pack',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','active','2026-11-02',23.0,'user',NULL,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('B6CFF43C-8E39-439B-96DB-B6A37EDF45D5','once','Book the train',NULL,NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,24.0,'user',NULL,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'typed',NULL,0);
+INSERT INTO item VALUES('9C0FDFDC-D439-4659-917D-7B09510DD21F','link','A long read','https://example.com/long-read',NULL,NULL,'{"type":"unscheduled","v":1}','{"type":"none","v":1}','later',NULL,25.0,'extension.articles','example.com/long-read','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL,'fetched',NULL,0);
+CREATE TABLE plan (
+    id        TEXT PRIMARY KEY NOT NULL,
+    itemId    TEXT NOT NULL REFERENCES item(id),
+    localDay  TEXT NOT NULL,
+    at        DATETIME NOT NULL,
+    source    TEXT NOT NULL,
+    voidedAt  DATETIME
+, todaySortKey REAL);
+INSERT INTO "plan" VALUES('68A00EE2-97B9-492E-82A8-EC591787DB31','0FA73A96-3098-4204-B9F5-145926763275','2026-11-02','2026-11-02 14:00:00.000','user',NULL,3.0);
+INSERT INTO "plan" VALUES('3EE3EDCC-C41E-4E8E-B64C-11B98362BBB6','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02','2026-11-02 14:00:00.000','user',NULL,4.0);
+INSERT INTO "plan" VALUES('0591A4A9-9986-465E-9859-6D9534C34631','F275719A-3F6D-4C48-8BA3-5065AB723EB2','2026-11-02','2026-11-02 14:00:00.000','user',NULL,5.0);
+INSERT INTO "plan" VALUES('F713C7A3-9435-4FC3-AD4C-F1C62057A29B','E729E74C-005F-4B73-9C12-DE57E7795640','2026-11-02','2026-11-02 14:00:00.000','user','2026-11-02 14:00:00.000',17.0);
+INSERT INTO "plan" VALUES('9687AF68-F281-4C51-9DAD-C2D217AD415A','0FA73A96-3098-4204-B9F5-145926763275','2026-11-03','2026-11-03 14:00:00.000','user',NULL,17.0);
+CREATE TABLE goalRound (
+    id         TEXT PRIMARY KEY NOT NULL,
+    itemId     TEXT NOT NULL REFERENCES item(id),
+    startedAt  DATETIME NOT NULL,
+    localDay   TEXT NOT NULL,
+    target     INTEGER NOT NULL CHECK (target >= 1),
+    source     TEXT NOT NULL,
+    voidedAt   DATETIME
+);
+INSERT INTO goalRound VALUES('58D8F712-A4EF-4458-B2E9-14E5FBF6DB70','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02 14:41:00.000','2026-11-02',2,'user',NULL);
+CREATE TABLE reminder (
+    id         TEXT PRIMARY KEY NOT NULL,
+    itemId     TEXT NOT NULL REFERENCES item(id),
+    hour       INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    minute     INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+    enabled    BOOLEAN NOT NULL,
+    updatedAt  DATETIME NOT NULL,
+    deletedAt  DATETIME
+, day TEXT);
+INSERT INTO reminder VALUES('2980FAE4-316B-4318-AB35-AA885446E2B1','75DB2148-A6B8-4BA4-9806-CD5E68259181',9,30,1,'2026-11-02 14:00:00.000',NULL,NULL);
+INSERT INTO reminder VALUES('3CC794FA-31C6-48CB-9C93-A610C36C2F4C','4E0CD4D9-64CB-486D-9F0D-0121104CE11D',20,15,1,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL);
+INSERT INTO reminder VALUES('21EE1F02-6CF9-46DC-8663-B18C7F7F974A','615F7800-CE80-4D8F-AB13-38E06904F84E',19,0,1,'2026-11-02 14:00:00.000',NULL,'2026-11-02');
+CREATE TABLE settings (
+    key        TEXT PRIMARY KEY NOT NULL,
+    value      TEXT NOT NULL,   -- JSON
+    updatedAt  DATETIME NOT NULL
+);
+INSERT INTO settings VALUES('focusOffersBreak','false','2026-11-02 14:00:00.000');
+INSERT INTO settings VALUES('ratingDots','true','2026-11-02 14:00:00.000');
+INSERT INTO settings VALUES('listOrder.extension.youtube','["aaaaaaaaaaa","bbbbbbbbbbb"]','2026-11-02 14:45:00.000');
+INSERT INTO settings VALUES('lastBookmarkClick.extension.x','1793630700.0','2026-11-02 14:45:00.000');
+INSERT INTO settings VALUES('listOrder.extension.x','["1000000000000000003","1000000000000000001"]','2026-11-02 14:45:00.000');
+INSERT INTO settings VALUES('listOrder.extension.articles','["example.com\/long-read"]','2026-11-02 14:45:00.000');
+CREATE TABLE laterReview (
+    id        TEXT PRIMARY KEY NOT NULL,
+    itemId    TEXT NOT NULL REFERENCES item(id),
+    decision  TEXT NOT NULL CHECK (decision IN ('keep', 'letGo')),
+    at        DATETIME NOT NULL,
+    localDay  TEXT NOT NULL,
+    source    TEXT NOT NULL,
+    voidedAt  DATETIME
+);
+INSERT INTO laterReview VALUES('3E7DB646-FEAE-4798-A221-548A053B7659','58AAC7BA-6976-466B-83AC-04D1A38B63F8','letGo','2026-11-02 14:45:00.000','2026-11-02','extension.x',NULL);
+INSERT INTO laterReview VALUES('70050995-70B2-4D48-860F-3C2B77FC8DAE','DFA0D196-2EF9-4A5D-9A79-C658E22080F2','letGo','2026-11-02 14:45:00.000','2026-11-02','extension.x','2026-11-02 14:45:00.000');
+CREATE TABLE IF NOT EXISTS "checkIn" (
+    id          TEXT PRIMARY KEY NOT NULL,
+    itemId      TEXT NOT NULL REFERENCES item(id),
+    localDay    TEXT NOT NULL,
+    at          DATETIME NOT NULL,
+    timeZoneId  TEXT NOT NULL,
+    amount      INTEGER NOT NULL DEFAULT 1 CHECK (amount >= 1),
+    rating      INTEGER CHECK (rating BETWEEN 1 AND 5),
+    ratedAt     DATETIME,
+    source      TEXT NOT NULL,
+    voidedAt    DATETIME,
+    voidReason  TEXT
+);
+INSERT INTO checkIn VALUES('C7B8EF27-97BC-4A4B-ACEE-77A3681423AA','4E0CD4D9-64CB-486D-9F0D-0121104CE11D','2026-11-02','2026-11-02 14:30:00.000','America/New_York',1,5,'2026-11-02 14:30:00.000','user',NULL,NULL);
+INSERT INTO checkIn VALUES('AB0CB820-AC1E-47EF-AA4F-7A1D62C3BA65','C70B0FAC-BB5F-488E-9C01-771C585FFED4','2026-11-02','2026-11-02 14:30:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('40FF6B1D-62BB-4C40-ADFD-7572EFD8DF01','8021ED0C-BDC4-42AE-95DF-674D417F9277','2026-11-02','2026-11-02 14:30:00.000','America/New_York',1,NULL,NULL,'user','2026-11-02 14:40:00.000','undo');
+INSERT INTO checkIn VALUES('FF164D85-D22C-4905-928A-143B4400FF0B','F275719A-3F6D-4C48-8BA3-5065AB723EB2','2026-11-02','2026-11-02 14:30:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('6185F90F-B7E3-4073-8739-E98F1825D21B','0FA73A96-3098-4204-B9F5-145926763275','2026-11-02','2026-11-02 14:40:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('3FF6BD19-1BA1-40CE-B5D8-9141A6824271','0FA73A96-3098-4204-B9F5-145926763275','2026-11-02','2026-11-02 14:40:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('9225DFC4-6712-4CA1-9300-05857928F1ED','0FA73A96-3098-4204-B9F5-145926763275','2026-11-02','2026-11-02 14:40:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('0C22CF1D-3AD7-45EC-BE69-5FA2699CEE39','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02','2026-11-02 14:40:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('6CA1FC7E-6287-4F7F-97AF-849DE630E547','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02','2026-11-02 14:40:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('6E7103E5-343C-48E8-860C-F51890AF99E2','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02','2026-11-02 14:42:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('9C82EB90-1A1F-4BB6-B904-57FCF2AA9842','58AAC7BA-6976-466B-83AC-04D1A38B63F8','2026-11-02','2026-11-02 14:45:00.000','America/New_York',1,NULL,NULL,'extension.x',NULL,NULL);
+INSERT INTO checkIn VALUES('03990897-115A-4188-A20A-E3E568FC5F1F','DFA0D196-2EF9-4A5D-9A79-C658E22080F2','2026-11-02','2026-11-02 14:45:00.000','America/New_York',1,NULL,NULL,'extension.x','2026-11-02 14:45:00.000','back on the list');
+INSERT INTO checkIn VALUES('FA70353C-0C8B-4BE0-843F-9C84A2B20EF9','3538BA1E-05C3-440A-97D9-468821335D1C','2026-11-02','2026-11-02 16:00:00.000','America/New_York',1,NULL,NULL,'timeline',NULL,NULL);
+INSERT INTO checkIn VALUES('99C41504-B95F-49CE-8A1E-29CE8B9602FA','6C3712AB-3380-4485-9FEF-AB55814AEBE2','2026-11-02','2026-11-02 16:00:00.000','America/New_York',1,NULL,NULL,'timeline',NULL,NULL);
+INSERT INTO checkIn VALUES('F041D2D5-C615-442A-8A73-48D5FC9C0E5C','75DB2148-A6B8-4BA4-9806-CD5E68259181','2026-11-03','2026-11-03 14:00:00.000','America/New_York',1,NULL,NULL,'user',NULL,NULL);
+INSERT INTO checkIn VALUES('49B939B3-049F-4A2E-A77B-8BC66AF5B237','75DB2148-A6B8-4BA4-9806-CD5E68259181','2026-11-02','2026-11-03 14:00:00.000','America/New_York',1,NULL,NULL,'addedLater',NULL,NULL);
+INSERT INTO checkIn VALUES('2E47155C-509D-4433-81F6-C010ED768C36','0FA73A96-3098-4204-B9F5-145926763275','2026-11-02','2026-11-03 14:00:00.000','America/New_York',4,NULL,NULL,'addedLater',NULL,NULL);
+CREATE TABLE watchProgress (
+    itemId      TEXT PRIMARY KEY NOT NULL REFERENCES item(id),
+    fraction    REAL NOT NULL CHECK (fraction BETWEEN 0 AND 1),
+    observedAt  DATETIME NOT NULL,
+    source      TEXT NOT NULL
+);
+INSERT INTO watchProgress VALUES('30F2E973-3A2C-4042-BF6C-40F675A133C4',0.4000000000000000222,'2026-11-02 14:45:00.000','extension.youtube');
+CREATE TABLE focusSession (
+    id        TEXT PRIMARY KEY NOT NULL,
+    itemId    TEXT NOT NULL REFERENCES item(id),
+    localDay  TEXT NOT NULL,
+    at        DATETIME NOT NULL,
+    minutes   INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 720),
+    kind      TEXT NOT NULL CHECK (kind IN ('timer', 'manual')),
+    voidedAt  DATETIME
+);
+INSERT INTO focusSession VALUES('31427B4D-A11D-43AB-A69C-5D012C1F4FC7','4E0CD4D9-64CB-486D-9F0D-0121104CE11D','2026-11-02','2026-11-02 14:42:00.000',25,'manual',NULL);
+INSERT INTO focusSession VALUES('0DB1F3BA-1039-4DF4-87DC-7C1F5BE06331','4E0CD4D9-64CB-486D-9F0D-0121104CE11D','2026-11-02','2026-11-02 14:45:00.000',90,'manual','2026-11-02 14:45:00.000');
+CREATE TABLE timeBlock (
+    id         TEXT PRIMARY KEY NOT NULL,
+    itemId     TEXT NOT NULL REFERENCES item(id),
+    localDay   TEXT NOT NULL,
+    start      DATETIME NOT NULL,
+    minutes    INTEGER NOT NULL CHECK (minutes BETWEEN 15 AND 1500 AND minutes % 15 = 0),
+    placedAt   DATETIME NOT NULL,
+    updatedAt  DATETIME NOT NULL,
+    decidedAt  DATETIME,
+    tickId     TEXT REFERENCES checkIn(id),
+    coverId    TEXT REFERENCES checkIn(id),
+    removedAt  DATETIME
+, origin TEXT NOT NULL DEFAULT 'hand' CHECK (origin IN ('hand', 'slot')), touchedAt DATETIME, askedAt DATETIME, releasedAt DATETIME, stepId TEXT REFERENCES step(id), stepTickId TEXT REFERENCES stepTick(id));
+INSERT INTO timeBlock VALUES('A1D860E3-3DE1-498C-823E-74DEA9B4C0AC','3538BA1E-05C3-440A-97D9-468821335D1C','2026-11-02','2026-11-02 15:00:00.000',45,'2026-11-02 14:00:00.000','2026-11-02 16:00:00.000','2026-11-02 16:00:00.000','FA70353C-0C8B-4BE0-843F-9C84A2B20EF9',NULL,NULL,'hand',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('7331BEA1-F5C3-4ED2-81A2-294E430FFA41','C70B0FAC-BB5F-488E-9C01-771C585FFED4','2026-11-02','2026-11-02 15:30:00.000',15,'2026-11-02 14:00:00.000','2026-11-02 16:00:00.000','2026-11-02 16:00:00.000',NULL,NULL,NULL,'hand',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('29508C77-3818-4DD1-957B-4D1AC0809D97','998A904B-1AE0-4935-90A3-0DC2ECF8B431','2026-11-02','2026-11-02 15:45:00.000',15,'2026-11-02 14:00:00.000','2026-11-02 16:00:00.000','2026-11-02 16:00:00.000',NULL,'0C22CF1D-3AD7-45EC-BE69-5FA2699CEE39',NULL,'hand',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('7C962694-A0A0-4CB4-8AD7-6ACD1983E765','F275719A-3F6D-4C48-8BA3-5065AB723EB2','2026-11-02','2026-11-03 01:00:00.000',30,'2026-11-02 14:00:00.000','2026-11-03 14:00:00.000','2026-11-03 14:00:00.000',NULL,NULL,NULL,'hand',NULL,NULL,'2026-11-02 16:00:00.000',NULL,NULL);
+INSERT INTO timeBlock VALUES('24C54E63-973A-4031-ABB5-6F040DF37F2A','615F7800-CE80-4D8F-AB13-38E06904F84E','2026-11-02','2026-11-02 21:30:00.000',30,'2026-11-02 14:00:00.000','2026-11-02 14:00:00.000',NULL,NULL,NULL,'2026-11-02 14:00:00.000','hand','2026-11-02 14:00:00.000',NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('F390921D-1344-4CE6-94F6-CB641B9EC85F','6C3712AB-3380-4485-9FEF-AB55814AEBE2','2026-11-02','2026-11-02 15:15:00.000',15,'2026-11-02 14:45:00.000','2026-11-02 16:00:00.000','2026-11-02 16:00:00.000','99C41504-B95F-49CE-8A1E-29CE8B9602FA',NULL,NULL,'hand',NULL,NULL,NULL,'2AF98715-58BC-4E62-876D-FD1937D90AAD','16AA7734-3850-4E16-A52B-D1E08E2399F3');
+INSERT INTO timeBlock VALUES('3A00787C-A7A5-4026-93D2-2D7CA370FF87','75DB2148-A6B8-4BA4-9806-CD5E68259181','2026-11-02','2026-11-02 23:00:00.000',30,'2026-11-02 16:00:00.000','2026-11-03 14:00:00.000','2026-11-03 14:00:00.000',NULL,NULL,NULL,'slot',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('79FDC6C9-CEA1-4C61-8872-1AA5F96F25A5','75DB2148-A6B8-4BA4-9806-CD5E68259181','2026-11-03','2026-11-03 23:00:00.000',30,'2026-11-03 14:00:00.000','2026-11-03 14:00:00.000',NULL,NULL,NULL,NULL,'slot',NULL,NULL,NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('1A9B8D47-18D3-4A92-BF7B-89F637E7159E','CBD056C4-AB44-48A7-A181-7CDFAB73006C','2026-11-03','2026-11-03 16:00:00.000',15,'2026-11-03 14:00:00.000','2026-11-03 17:00:00.000',NULL,NULL,NULL,NULL,'slot',NULL,'2026-11-03 17:00:00.000',NULL,NULL,NULL);
+INSERT INTO timeBlock VALUES('584DED84-A28A-413D-941A-04DAEA4436EA','66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','2026-11-03','2026-11-03 20:00:00.000',30,'2026-11-03 14:00:00.000','2026-11-03 14:00:00.000',NULL,NULL,NULL,NULL,'hand',NULL,NULL,NULL,'5638D697-7AEF-4B42-B79F-E7FD56AEF96B',NULL);
+INSERT INTO timeBlock VALUES('92620687-01B1-45C9-BF05-D8202F89C874','0FA73A96-3098-4204-B9F5-145926763275','2026-11-03','2026-11-04 02:00:00.000',60,'2026-11-03 17:00:00.000','2026-11-03 17:00:00.000',NULL,NULL,NULL,NULL,'hand',NULL,NULL,NULL,NULL,NULL);
+CREATE TABLE step (
+    id         TEXT PRIMARY KEY NOT NULL,
+    taskId     TEXT NOT NULL REFERENCES item(id),
+    title      TEXT NOT NULL,
+    sortKey    REAL NOT NULL,
+    createdAt  DATETIME NOT NULL,
+    updatedAt  DATETIME NOT NULL,
+    deletedAt  DATETIME
+);
+INSERT INTO step VALUES('684BB022-8B84-43AD-B2D0-61E4A4E93906','66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','Outline',1.0,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL);
+INSERT INTO step VALUES('5638D697-7AEF-4B42-B79F-E7FD56AEF96B','66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','First draft',2.0,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL);
+INSERT INTO step VALUES('BFC10441-4340-469D-A5B2-D54DE27ADFCE','66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','A step too many',3.0,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000','2026-11-02 14:45:00.000');
+INSERT INTO step VALUES('6AB65328-08D4-4751-A766-360EB1F118C6','6C3712AB-3380-4485-9FEF-AB55814AEBE2','Clothes',1.0,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL);
+INSERT INTO step VALUES('2AF98715-58BC-4E62-876D-FD1937D90AAD','6C3712AB-3380-4485-9FEF-AB55814AEBE2','Tickets',2.0,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000',NULL);
+CREATE TABLE stepTick (
+    id                 TEXT PRIMARY KEY NOT NULL,
+    stepId             TEXT NOT NULL REFERENCES step(id),
+    taskId             TEXT NOT NULL REFERENCES item(id),
+    localDay           TEXT NOT NULL,
+    at                 DATETIME NOT NULL,
+    source             TEXT NOT NULL,
+    finishedCheckInId  TEXT REFERENCES checkIn(id),
+    voidedAt           DATETIME
+);
+INSERT INTO stepTick VALUES('38B42DF8-0A51-4276-8B3E-55E5D70B131F','684BB022-8B84-43AD-B2D0-61E4A4E93906','66AA35A9-D4C1-4C61-A991-E1ADAD798DF2','2026-11-02','2026-11-02 14:45:00.000','user',NULL,NULL);
+INSERT INTO stepTick VALUES('0B7D9494-17D0-4327-A7D3-39C5890D9370','6AB65328-08D4-4751-A766-360EB1F118C6','6C3712AB-3380-4485-9FEF-AB55814AEBE2','2026-11-02','2026-11-02 14:45:00.000','user',NULL,'2026-11-02 14:45:00.000');
+INSERT INTO stepTick VALUES('228AED31-E82A-42B4-9B88-C3CC24153CD2','6AB65328-08D4-4751-A766-360EB1F118C6','6C3712AB-3380-4485-9FEF-AB55814AEBE2','2026-11-02','2026-11-02 14:45:00.000','user',NULL,NULL);
+INSERT INTO stepTick VALUES('16AA7734-3850-4E16-A52B-D1E08E2399F3','2AF98715-58BC-4E62-876D-FD1937D90AAD','6C3712AB-3380-4485-9FEF-AB55814AEBE2','2026-11-02','2026-11-02 16:00:00.000','timeline','99C41504-B95F-49CE-8A1E-29CE8B9602FA',NULL);
+CREATE TABLE quickNote (
+    id            TEXT PRIMARY KEY NOT NULL,
+    text          TEXT NOT NULL,
+    createdAt     DATETIME NOT NULL,
+    duringItemId  TEXT,
+    duringTitle   TEXT,
+    doneAt        DATETIME,
+    taskId        TEXT,
+    madeTo        TEXT CHECK (madeTo IN ('today', 'later')),
+    updatedAt     DATETIME NOT NULL,
+    deletedAt     DATETIME
+);
+INSERT INTO quickNote VALUES('70B88CC3-3B89-4146-9C18-65863E9DE7AB','Ask about the window','2026-11-02 14:45:00.000','3538BA1E-05C3-440A-97D9-468821335D1C','Write the intro',NULL,NULL,NULL,'2026-11-02 14:45:00.000',NULL);
+INSERT INTO quickNote VALUES('6FFBC397-4CDD-4C6A-8520-7503F5993F9E','Buy stamps','2026-11-02 14:45:00.000',NULL,NULL,'2026-11-02 14:45:00.000',NULL,NULL,'2026-11-02 14:45:00.000',NULL);
+INSERT INTO quickNote VALUES('F2C7DE57-B0D5-4FF9-831B-2B4417F73AE7','Never mind','2026-11-02 14:45:00.000',NULL,NULL,NULL,NULL,NULL,'2026-11-02 14:45:00.000','2026-11-02 14:45:00.000');
+INSERT INTO quickNote VALUES('BEC7A717-8C01-486E-A1C0-F121F3689F85','Book the train','2026-11-02 14:45:00.000',NULL,NULL,'2026-11-02 14:45:00.000','B6CFF43C-8E39-439B-96DB-B6A37EDF45D5','later','2026-11-02 14:45:00.000',NULL);
+CREATE TRIGGER item_no_delete BEFORE DELETE ON item
+BEGIN SELECT RAISE(ABORT, 'items are soft-deleted, never deleted'); END;
+CREATE TRIGGER plan_no_delete BEFORE DELETE ON plan
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER plan_void_monotonic BEFORE UPDATE ON plan
+WHEN OLD.voidedAt IS NOT NULL AND NEW.voidedAt IS NOT OLD.voidedAt
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER goalRound_no_delete BEFORE DELETE ON goalRound
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER goalRound_substance_immutable BEFORE UPDATE ON goalRound
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId
+  OR NEW.startedAt IS NOT OLD.startedAt OR NEW.localDay IS NOT OLD.localDay
+  OR NEW.target IS NOT OLD.target OR NEW.source IS NOT OLD.source
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER goalRound_void_monotonic BEFORE UPDATE ON goalRound
+WHEN OLD.voidedAt IS NOT NULL AND NEW.voidedAt IS NOT OLD.voidedAt
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER reminder_no_delete BEFORE DELETE ON reminder
+BEGIN SELECT RAISE(ABORT, 'reminders are soft-deleted, never deleted'); END;
+CREATE TRIGGER laterReview_no_delete BEFORE DELETE ON laterReview
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER laterReview_substance_immutable BEFORE UPDATE ON laterReview
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId OR NEW.decision IS NOT OLD.decision
+  OR NEW.at IS NOT OLD.at OR NEW.localDay IS NOT OLD.localDay OR NEW.source IS NOT OLD.source
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER laterReview_void_monotonic BEFORE UPDATE ON laterReview
+WHEN OLD.voidedAt IS NOT NULL AND NEW.voidedAt IS NOT OLD.voidedAt
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER checkIn_no_delete BEFORE DELETE ON checkIn
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER checkIn_substance_immutable BEFORE UPDATE ON checkIn
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId
+  OR NEW.localDay IS NOT OLD.localDay OR NEW.at IS NOT OLD.at
+  OR NEW.timeZoneId IS NOT OLD.timeZoneId OR NEW.amount IS NOT OLD.amount
+  OR NEW.source IS NOT OLD.source
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER checkIn_void_monotonic BEFORE UPDATE ON checkIn
+WHEN OLD.voidedAt IS NOT NULL
+  AND (NEW.voidedAt IS NOT OLD.voidedAt OR NEW.voidReason IS NOT OLD.voidReason)
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER focusSession_no_delete BEFORE DELETE ON focusSession
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER focusSession_substance_immutable BEFORE UPDATE ON focusSession
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId OR NEW.localDay IS NOT OLD.localDay
+  OR NEW.at IS NOT OLD.at OR NEW.minutes IS NOT OLD.minutes OR NEW.kind IS NOT OLD.kind
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER focusSession_void_monotonic BEFORE UPDATE ON focusSession
+WHEN OLD.voidedAt IS NOT NULL AND NEW.voidedAt IS NOT OLD.voidedAt
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER timeBlock_no_delete BEFORE DELETE ON timeBlock
+BEGIN SELECT RAISE(ABORT, 'time blocks are removed with a tombstone, never deleted'); END;
+CREATE TRIGGER plan_substance_immutable BEFORE UPDATE ON plan
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId
+  OR NEW.localDay IS NOT OLD.localDay OR NEW.at IS NOT OLD.at
+  OR NEW.source IS NOT OLD.source OR NEW.todaySortKey IS NOT OLD.todaySortKey
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER step_no_delete BEFORE DELETE ON step
+BEGIN SELECT RAISE(ABORT, 'steps are removed with a tombstone, never deleted'); END;
+CREATE TRIGGER step_fixed BEFORE UPDATE ON step
+WHEN NEW.id IS NOT OLD.id OR NEW.taskId IS NOT OLD.taskId OR NEW.createdAt IS NOT OLD.createdAt
+BEGIN SELECT RAISE(ABORT, 'a step keeps its task'); END;
+CREATE TRIGGER stepTick_no_delete BEFORE DELETE ON stepTick
+BEGIN SELECT RAISE(ABORT, 'facts are never deleted'); END;
+CREATE TRIGGER stepTick_substance_immutable BEFORE UPDATE ON stepTick
+WHEN NEW.id IS NOT OLD.id OR NEW.stepId IS NOT OLD.stepId OR NEW.taskId IS NOT OLD.taskId
+  OR NEW.localDay IS NOT OLD.localDay OR NEW.at IS NOT OLD.at OR NEW.source IS NOT OLD.source
+  OR NEW.finishedCheckInId IS NOT OLD.finishedCheckInId
+BEGIN SELECT RAISE(ABORT, 'fact substance is immutable'); END;
+CREATE TRIGGER stepTick_void_monotonic BEFORE UPDATE ON stepTick
+WHEN OLD.voidedAt IS NOT NULL AND NEW.voidedAt IS NOT OLD.voidedAt
+BEGIN SELECT RAISE(ABORT, 'voids are monotonic'); END;
+CREATE TRIGGER timeBlock_fixed BEFORE UPDATE ON timeBlock
+WHEN NEW.id IS NOT OLD.id OR NEW.itemId IS NOT OLD.itemId OR NEW.localDay IS NOT OLD.localDay
+  OR NEW.placedAt IS NOT OLD.placedAt OR NEW.stepId IS NOT OLD.stepId
+BEGIN SELECT RAISE(ABORT, 'a time block keeps its task, step, day and placing'); END;
+CREATE TRIGGER quickNote_no_delete BEFORE DELETE ON quickNote
+BEGIN SELECT RAISE(ABORT, 'notes are removed with a tombstone, never deleted'); END;
+CREATE TRIGGER quickNote_fixed BEFORE UPDATE ON quickNote
+WHEN NEW.id IS NOT OLD.id OR NEW.createdAt IS NOT OLD.createdAt
+  OR NEW.duringItemId IS NOT OLD.duringItemId OR NEW.duringTitle IS NOT OLD.duringTitle
+BEGIN SELECT RAISE(ABORT, 'a note keeps when and during what it was written'); END;
+CREATE UNIQUE INDEX item_source_externalRef ON item(source, externalRef)
+    WHERE externalRef IS NOT NULL;
+CREATE INDEX item_state ON item(state) WHERE deletedAt IS NULL;
+CREATE INDEX plan_item ON plan(itemId);
+CREATE INDEX goalRound_item ON goalRound(itemId, startedAt);
+CREATE UNIQUE INDEX reminder_item ON reminder(itemId) WHERE deletedAt IS NULL;
+CREATE INDEX laterReview_item ON laterReview(itemId);
+CREATE INDEX checkIn_item_day ON checkIn(itemId, localDay);
+CREATE INDEX focusSession_item ON focusSession(itemId, localDay);
+CREATE INDEX timeBlock_day ON timeBlock(localDay, start);
+CREATE INDEX step_task ON step(taskId);
+CREATE INDEX stepTick_task ON stepTick(taskId);
+COMMIT;
