@@ -38,29 +38,30 @@ public enum QuickEntry {
         public var text: String { "\(title) \(url.absoluteString)" }
     }
 
-    /// The box's text, after `filled` was put there (nil: nothing was). A title that holds
-    /// its link's address is found where the item is made; here only what the item can't see.
+    /// The box's text, after `filled` was put there (nil: nothing was).
     public static func parse(_ text: String, filled: Filled?) -> Parsed {
         guard let filled else { return parse(text) }
         var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        let itsWords = filled.title.split(separator: " ").map(String.init), address = filled.url.absoluteString
-        if words == itsWords {   // the pasted link deleted, even where the title holds it too
-            return Parsed(title: filled.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .page)
+        let itsWords = filled.title.split(separator: " ").map(String.init)
+        /// Still the page's words, even all new ones (a title without spaces is one word: no
+        /// telling); and an address if they hold what is left of the pasted one.
+        func page(_ title: String, _ url: URL?, isBareLink: Bool = false) -> Parsed {
+            Parsed(title: title, url: url, isBareLink: isBareLink, titleOrigin: title == filled.title ? .fetched : .typed,
+                   fromWeb: FromWeb.holdsAddress(title, of: filled.url) ? .address : .page)
         }
-        guard let link = words.lastIndex(of: address) else {
-            // Its link was edited or taken away; the words still count as the page's, even
-            // all new ones (a title without spaces is one word: no telling). They may hold
-            // what is left of the address.
+        if words.starts(with: itsWords) {
+            // The title as filled in: the link is after it, never one the title holds.
+            let after = parse(words.dropFirst(itsWords.count).joined(separator: " "))
+            return page(after.title.isEmpty || after.isBareLink ? filled.title : "\(filled.title) \(after.title)", after.url)
+        }
+        guard let link = words.lastIndex(of: filled.url.absoluteString) else {
+            // Its link was edited or taken away.
             let p = parse(text, notLinks: Set(itsWords))
-            return Parsed(title: p.title, url: p.url, isBareLink: p.isBareLink,
-                          titleOrigin: p.title == filled.title ? .fetched : .typed,
-                          fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)
+            return page(p.title, p.url, isBareLink: p.isBareLink)
         }
         words.remove(at: link)
         guard !words.isEmpty else { return parse(text) }   // the link alone again
-        let title = words.joined(separator: " ")
-        return Parsed(title: title, url: filled.url, isBareLink: false,
-                      titleOrigin: title == filled.title ? .fetched : .typed, fromWeb: .page)
+        return page(words.joined(separator: " "), filled.url)
     }
 
     public static func parse(_ text: String) -> Parsed { parse(text, notLinks: []) }

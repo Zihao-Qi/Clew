@@ -50,11 +50,12 @@ public enum FromWeb: String, Codable, Sendable, CaseIterable, Comparable {
             var short = path
             while short.hasSuffix("/") { short.removeLast() }
             if title.contains(host + short) || title.contains(host + port + short) { return true }
-            // Cut short: it ends with the beginning of the address (4 characters or more).
+            // Cut short: it ends with the beginning of the address (8 characters or more:
+            // "Why local news…" on news.example is a title).
             if title.hasSuffix("…") {
                 let end = title.dropLast()
                 for whole in [host + path + query, host + port + path + query] {
-                    if (4...max(4, whole.count)).contains(where: { end.hasSuffix(whole.prefix($0)) }) { return true }
+                    if (8...max(8, whole.count)).contains(where: { end.hasSuffix(whole.prefix($0)) }) { return true }
                 }
             }
         } }

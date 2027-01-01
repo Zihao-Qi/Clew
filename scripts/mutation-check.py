@@ -1736,9 +1736,9 @@ M = [
  ("OD11 a day made up with +4 counts 1", S+"Schema.swift", "            CREATE TABLE dayDiary (", "            DROP TRIGGER checkIn_substance_immutable; UPDATE checkIn SET amount = 1;\n            CREATE TABLE dayDiary (", "OldDataTests"),
  # Words from the web stay so (AGENT §4, 2027-01-01).
  ("FW1 a page edited becomes yours", C+"Clew.swift", "            item.noticeWeb(oldLink: oldLink)\n", "            item.fromWeb = item.titleOrigin == .typed ? .no : .page\n", "FromWebTests"),
- ("FW2 the box forgets its page", C+"QuickEntry.swift", "titleOrigin: title == filled.title ? .fetched : .typed, fromWeb: .page)", "titleOrigin: title == filled.title ? .fetched : .typed)", "FromWebTests"),
- ("FW3 a page whose link went is yours", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .no)", "FromWebTests"),
- ("FW4 the first link in the text", C+"QuickEntry.swift", "words.lastIndex(of: address)", "words.firstIndex(where: { webURL($0) != nil })", "FromWebTests"),
+ ("FW2 the box forgets its page", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(title, of: filled.url) ? .address : .page)", "fromWeb: FromWeb.holdsAddress(title, of: filled.url) ? .address : .no)", "FromWebTests"),
+ ("FW3 a page whose link went is yours", C+"QuickEntry.swift", "            return page(p.title, p.url, isBareLink: p.isBareLink)", "            return p", "FromWebTests"),
+ ("FW4 the first link in the text", C+"QuickEntry.swift", "words.lastIndex(of: filled.url.absoluteString)", "words.firstIndex(where: { webURL($0) != nil })", "FromWebTests"),
  ("FW5 an address is a page", "Sources/ClewDomain/FromWeb.swift", "if holdsAddress(title, of: url) { return .address }\n        return titleOrigin", "return titleOrigin", "FromWebTests"),
  ("FW6 a cut address passes", "Sources/ClewDomain/FromWeb.swift", "if title.hasSuffix(\"…\") {", "if false {", "FromWebTests"),
  ("FW7 an escaped path passes", "Sources/ClewDomain/FromWeb.swift", "for path in [parts.path, parts.percentEncodedPath]", "for path in [parts.percentEncodedPath]", "FromWebTests"),
@@ -1760,9 +1760,10 @@ M = [
  ("FW23 an earlier day forgets", C+"RecordDone.swift", "titleOrigin: titleOrigin, fromWeb: fromWeb,", "titleOrigin: titleOrigin,", "FromWebTests"),
  ("FW24 a new bare link is a page", C+"Clew.swift", "        item.noticeWeb()\n        try w.insert(item)\n", "        try w.insert(item)\n", "FromWebTests"),
  ("FW25 an address moved to the title", C+"Clew.swift", "item.noticeWeb(oldLink: oldLink)", "item.noticeWeb()", "FromWebTests"),
- ("FW26 what is left of the address passes", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)", "fromWeb: .page)", "FromWebTests"),
+ ("FW26 what is left of the address passes", C+"QuickEntry.swift", "fromWeb: FromWeb.holdsAddress(title, of: filled.url) ? .address : .page)", "fromWeb: .page)", "FromWebTests"),
  ("FW27 a link in the page title is taken", C+"QuickEntry.swift", "webURL($0) != nil && !notLinks.contains($0)", "webURL($0) != nil", "FromWebTests"),
- ("FW29 a deleted link is found in the title", C+"QuickEntry.swift", "        if words == itsWords {", "        if false {", "FromWebTests"),
+ ("FW29 a link the title holds is taken", C+"QuickEntry.swift", "        if words.starts(with: itsWords) {", "        if false {", "FromWebTests"),
+ ("FW30 a cut title is an address too soon", "Sources/ClewDomain/FromWeb.swift", "(8...max(8, whole.count))", "(4...max(4, whole.count))", "FromWebTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;
