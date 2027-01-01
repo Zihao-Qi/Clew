@@ -139,82 +139,109 @@ import Testing
         let all = try store.read { try $0.allRecords() }
         let title = Dictionary(uniqueKeysWithValues: all.items.map { ($0.id, $0.title) })
         func name(_ id: UUID) -> String { title[id] ?? "?" }
+        /// The words that are there, with a space between.
+        func line(_ words: String?...) -> String { words.compactMap { $0 }.joined(separator: " ") }
+        /// In format `m` and later.
+        func since(_ m: Int, _ lines: String...) -> [String] { n >= m ? lines : [] }
+        func before(_ m: Int, _ lines: String...) -> [String] { n < m ? lines : [] }
+        func inAnyOrder(_ found: [String], _ expected: [String]..., at place: SourceLocation = #_sourceLocation) {
+            let expected = expected.flatMap { $0 }.sorted(), found = found.sorted()
+            #expect(found == expected, sourceLocation: place)
+        }
+        func time(_ hour: Int, _ minute: Int) -> String { "\(hour):\(minute)" }
 
         // The list. Tuesday: no gym. Goals of 1.5.0 wait below since v11; the one with a
         // block still open tonight stays on Today. Since 1.14, Anna waits for Thursday.
         let today = try clew.today()
-        func line(_ r: TodayRow) -> String {
-            r.item.title + (r.isDone ? " ✓" : "") + (r.item.progress.target.map { " \(r.progressAmount)/\($0)" } ?? "") + (r.item.priority ? " !" : "")
+        func row(_ r: TodayRow) -> String {
+            line(r.item.title, r.isDone ? "✓" : nil, r.item.progress.target.map { "\(r.progressAmount)/\($0)" }, r.item.priority ? "!" : nil)
         }
-        #expect(today.rows.map(line) == (n < 11 ? ["Stretch ✓", "Read 30 pages 3/30", "Stand up", "Call Anna", "Prepare the talk", "Tidy the desk"]
-            : ["Stretch ✓", "Stand up"] + (n < 17 ? ["Call Anna"] : []) + ["Prepare the talk", "Tidy the desk", "Read 30 pages \(n < 16 ? 3 : 7)/30"]))
+        let pages = n < 16 ? "Read 30 pages 3/30" : "Read 30 pages 7/30"
+        let onToday: [[String]] = [["Stretch ✓"], before(11, pages), ["Stand up"], before(17, "Call Anna"),
+                                   ["Prepare the talk", "Tidy the desk"], since(11, pages)]
+        #expect(today.rows.map(row) == onToday.flatMap { $0 })
         // "Write a letter", reached on Monday, is hidden from Tuesday on (SPEC "A reached goal").
-        #expect(today.goalsAndLater.map(line) == ["Short round 1/2", "Learn piano", "A page about birds", "example.com/team/plan-b",
-                                                  "Fish, for the aquarium", "Water the plants"]
-            + (n >= 16 ? ["Book the train"] : []) + (n >= 17 ? ["Call Anna"] : []))
-        #expect(today.waiting.map { "\(name($0.key)) \($0.value)" } == (n >= 17 ? ["Call Anna 2026-11-05"] : []))
+        let below: [[String]] = [["Short round 1/2", "Learn piano", "A page about birds", "example.com/team/plan-b", "Fish, for the aquarium",
+                                  "Water the plants"], since(16, "Book the train"), since(17, "Call Anna")]
+        #expect(today.goalsAndLater.map(row) == below.flatMap { $0 })
+        inAnyOrder(today.waiting.map { line(name($0.key), $0.value.description) }, since(17, "Call Anna 2026-11-05"))
 
         // Tasks: what is deleted, a priority, a habit's time, whose title it is.
-        #expect(all.items.filter { $0.deletedAt != nil }.map(\.title).sorted() == ["A post let go", "An old idea"])
-        #expect(all.items.filter(\.priority).map(\.title) == (n >= 13 ? ["Write the intro"] : []))
-        #expect(all.items.filter { $0.slot != nil }.map { "\($0.title) \($0.slot!.hour):\($0.slot!.minute) \($0.slot!.minutes)" }.sorted() == ["Stand up 11:0 15", "Stretch 18:0 30"])
-        #expect(all.items.filter { $0.titleOrigin == .fetched }.map(\.title).sorted() == (["A page about birds", "A post let go", "A post that came back",
-            "A post to read", "Bread in a day", "How bridges stand"] + (n >= 16 ? ["A long read"] : [])).sorted())
+        inAnyOrder(all.items.filter { $0.deletedAt != nil }.map(\.title), ["A post let go", "An old idea"])
+        inAnyOrder(all.items.filter(\.priority).map(\.title), since(13, "Write the intro"))
+        inAnyOrder(all.items.compactMap { i in i.slot.map { line(i.title, time($0.hour, $0.minute), "\($0.minutes)") } },
+                   ["Stand up 11:0 15", "Stretch 18:0 30"])
+        inAnyOrder(all.items.filter { $0.titleOrigin == .fetched }.map(\.title),
+                   ["A page about birds", "A post let go", "A post that came back", "A post to read", "Bread in a day", "How bridges stand"],
+                   since(16, "A long read"))
         #expect(all.items.first { $0.title == "Gym" }?.schedule == .weekdays([.monday, .thursday]))
 
-        // What was done: day, rating, undone, how.
-        let ticks = all.checkIns.map { c in
-            "\(c.localDay) \(name(c.itemId)) \(c.source.rawValue)" + (c.amount == 1 ? "" : " +\(c.amount)") + (c.rating.map { " rated \($0)" } ?? "") + (c.voidedAt == nil ? "" : " undone")
+        // What was done: day, how, how much, rating, undone. A bookmark taken off X counts as
+        // read; put back, that is undone.
+        let ticks: [String] = all.checkIns.map { c in
+            line(c.localDay.description, name(c.itemId), c.source.rawValue, c.amount == 1 ? nil : "+\(c.amount)",
+                 c.rating.map { "rated \($0)" }, c.voidedAt == nil ? nil : "undone")
         }
-        // A bookmark taken off X counts as read; put back, that is undone.
-        #expect(ticks.sorted() == (["2026-11-02 A post let go extension.x", "2026-11-02 A post that came back extension.x undone", "2026-11-02 Call Anna user undone", "2026-11-02 Gym user", "2026-11-02 Pay rent user rated 5",
-                                    "2026-11-02 Read 30 pages user", "2026-11-02 Read 30 pages user", "2026-11-02 Read 30 pages user",
-                                    "2026-11-02 Short round user", "2026-11-02 Short round user", "2026-11-02 Short round user",
-                                    "2026-11-02 Write a letter user", "2026-11-02 Write the intro timeline", "2026-11-03 Stretch user"]
-            + (n >= 15 ? ["2026-11-02 Pack timeline"] : []) + (n >= 16 ? ["2026-11-02 Read 30 pages addedLater +4", "2026-11-02 Stretch addedLater"] : [])).sorted())
-        #expect(all.goalRounds.map { "\($0.localDay) \(name($0.itemId)) \($0.target)" } == ["2026-11-02 Short round 2"])
-        #expect(all.focusSessions.map { "\(name($0.itemId)) \($0.minutes)" + ($0.voidedAt == nil ? "" : " removed") }.sorted() == ["Pay rent 25", "Pay rent 90 removed"])
-        #expect(all.laterReviews.map { "\(name($0.itemId)) \($0.decision)" + ($0.voidedAt == nil ? "" : " undone") }.sorted()
-            == ["A post let go letGo", "A post that came back letGo undone"] + (n < 12 ? ["Learn piano keep"] : []))
+        inAnyOrder(ticks, ["2026-11-02 A post let go extension.x", "2026-11-02 A post that came back extension.x undone",
+                           "2026-11-02 Call Anna user undone", "2026-11-02 Gym user", "2026-11-02 Pay rent user rated 5"],
+                   Array(repeating: "2026-11-02 Read 30 pages user", count: 3), Array(repeating: "2026-11-02 Short round user", count: 3),
+                   ["2026-11-02 Write a letter user", "2026-11-02 Write the intro timeline", "2026-11-03 Stretch user"],
+                   since(15, "2026-11-02 Pack timeline"),
+                   since(16, "2026-11-02 Read 30 pages addedLater +4", "2026-11-02 Stretch addedLater"))
+        inAnyOrder(all.goalRounds.map { line($0.localDay.description, name($0.itemId), "\($0.target)") }, ["2026-11-02 Short round 2"])
+        inAnyOrder(all.focusSessions.map { line(name($0.itemId), "\($0.minutes)", $0.voidedAt == nil ? nil : "removed") },
+                   ["Pay rent 25", "Pay rent 90 removed"])
+        inAnyOrder(all.laterReviews.map { line(name($0.itemId), $0.decision.rawValue, $0.voidedAt == nil ? nil : "undone") },
+                   ["A post let go letGo", "A post that came back letGo undone"], before(12, "Learn piano keep"))
 
         // The timeline: what is still to come, and what became of the other blocks.
         let blocks = all.timeBlocks
-        #expect(blocks.filter { $0.decidedAt == nil && $0.removedAt == nil }.map {
-            "\($0.localDay) \(name($0.itemId)) \($0.minutes) \($0.origin.rawValue)" + ($0.stepId == nil ? "" : " a step's") + ($0.askedAt == nil ? "" : " asks")
-        }.sorted() == (["2026-11-03 Read 30 pages 60 \(n < 11 ? "slot" : "hand")", "2026-11-03 Stand up 15 slot asks", "2026-11-03 Stretch 30 slot"]
-            + (n >= 15 ? ["2026-11-03 Prepare the talk 30 hand a step's"] : []) + (n >= 17 ? ["2026-11-05 Call Anna 30 hand"] : [])).sorted())
-        #expect(blocks.filter { $0.tickId != nil }.map { name($0.itemId) }.sorted() == (n >= 15 ? ["Pack"] : []) + ["Write the intro"])
-        #expect(blocks.filter { $0.coverId != nil }.map { name($0.itemId) } == ["Short round"])
-        #expect(blocks.filter { $0.releasedAt != nil }.map { name($0.itemId) } == ["Write a letter"])
-        #expect(blocks.filter { $0.removedAt != nil }.map { name($0.itemId) + ($0.touchedAt == nil ? "" : " moved") } == ["Tidy the desk moved"])
+        let open: [String] = blocks.filter { $0.decidedAt == nil && $0.removedAt == nil }.map { b in
+            line(b.localDay.description, name(b.itemId), "\(b.minutes)", b.origin.rawValue, b.stepId == nil ? nil : "a step's", b.askedAt == nil ? nil : "asks")
+        }
+        inAnyOrder(open, ["2026-11-03 Stand up 15 slot asks", "2026-11-03 Stretch 30 slot"],
+                   before(11, "2026-11-03 Read 30 pages 60 slot"), since(11, "2026-11-03 Read 30 pages 60 hand"),
+                   since(15, "2026-11-03 Prepare the talk 30 hand a step's"), since(17, "2026-11-05 Call Anna 30 hand"))
+        inAnyOrder(blocks.filter { $0.tickId != nil }.map { name($0.itemId) }, ["Write the intro"], since(15, "Pack"))
+        inAnyOrder(blocks.filter { $0.coverId != nil }.map { name($0.itemId) }, ["Short round"])
+        inAnyOrder(blocks.filter { $0.releasedAt != nil }.map { name($0.itemId) }, ["Write a letter"])
+        inAnyOrder(blocks.filter { $0.removedAt != nil }.map { line(name($0.itemId), $0.touchedAt == nil ? nil : "moved") }, ["Tidy the desk moved"])
         // Days on Today: 1.5.0 kept one for a Later item only; v11 gives tonight's goal one.
-        #expect(all.plans.map { "\($0.localDay) \(name($0.itemId)) \($0.source.rawValue)" + ($0.todaySortKey == nil ? " no place" : "") + ($0.voidedAt == nil ? "" : " taken back") }.sorted()
-            == (n < 11 ? ["2026-11-02 Water the plants user no place", "2026-11-03 Read 30 pages user no place"]
-                : (["2026-11-02 Read 30 pages user", "2026-11-02 Short round user", "2026-11-02 Water the plants user taken back", "2026-11-02 Write a letter user",
-                    "2026-11-03 Read 30 pages user"] + (n >= 17 ? ["2026-11-05 Call Anna user no place"] : []))))
+        let plans: [String] = all.plans.map { p in
+            line(p.localDay.description, name(p.itemId), p.source.rawValue, p.todaySortKey == nil ? "no place" : nil, p.voidedAt == nil ? nil : "taken back")
+        }
+        inAnyOrder(plans, before(11, "2026-11-02 Water the plants user no place", "2026-11-03 Read 30 pages user no place"),
+                   since(11, "2026-11-02 Read 30 pages user", "2026-11-02 Short round user", "2026-11-02 Water the plants user taken back",
+                         "2026-11-02 Write a letter user", "2026-11-03 Read 30 pages user"),
+                   since(17, "2026-11-05 Call Anna user no place"))
 
         // Reminders, settings, other sites' lists.
-        #expect(all.reminders.map { "\(name($0.itemId)) \($0.time.hour):\($0.time.minute) " + ($0.day.map { "on \($0)" } ?? "every day") + ($0.deletedAt == nil ? "" : " removed") }.sorted()
-            == ["Pay rent 20:15 every day removed", "Stretch 9:30 every day"] + (n >= 12 ? ["Tidy the desk 19:0 on 2026-11-02"] : []))
-        #expect(try !clew.focusOffersBreak() && clew.ratingsEnabled())
+        let reminders: [String] = all.reminders.map { r in
+            line(name(r.itemId), time(r.time.hour, r.time.minute), r.day.map { "on \($0)" } ?? "every day", r.deletedAt == nil ? nil : "removed")
+        }
+        inAnyOrder(reminders, ["Pay rent 20:15 every day removed", "Stretch 9:30 every day"], since(12, "Tidy the desk 19:0 on 2026-11-02"))
+        #expect(try !clew.focusOffersBreak())
+        #expect(try clew.ratingsEnabled())
         let sites = try clew.collections()
-        #expect(sites.first { $0.source == .extensionYouTube }?.toWatch == 2 && sites.first { $0.source == .extensionX }?.toWatch == 2)
-        #expect(all.watchProgress.map { "\(name($0.itemId)) \($0.fraction)" } == ["How bridges stand 0.4"])
+        #expect(sites.first { $0.source == .extensionYouTube }?.toWatch == 2)
+        #expect(sites.first { $0.source == .extensionX }?.toWatch == 2)
+        inAnyOrder(all.watchProgress.map { line(name($0.itemId), "\($0.fraction)") }, ["How bridges stand 0.4"])
 
         // Steps, notes, days: from the format that brought them.
-        #expect(all.steps.map { $0.title + ($0.deletedAt == nil ? "" : " removed") }.sorted() == (n >= 15 ? ["A step too many removed", "Clothes", "First draft", "Outline", "Tickets"] : []))
-        #expect(all.stepTicks.map { t in
-            (all.steps.first { $0.id == t.stepId }?.title ?? "?") + " \(t.source.rawValue)" + (t.voidedAt == nil ? "" : " undone") + (t.finishedCheckInId == nil ? "" : " finished it")
-        }.sorted() == (n >= 15 ? ["Clothes user", "Clothes user undone", "Outline user", "Tickets timeline finished it"] : []))
-        #expect(all.quickNotes.map { q in
-            q.text + (q.duringTitle.map { " during \($0)" } ?? "") + (q.taskId.map { " became \(name($0))" } ?? "")
-                + (q.doneAt == nil ? "" : " done") + (q.deletedAt == nil ? "" : " removed")
-        }.sorted() == (n >= 16 ? ["Ask about the window during Write the intro", "Book the train became Book the train done", "Buy stamps done", "Never mind removed"] : []))
-        #expect(all.dayRecords.map { "\($0.day) \($0.itemIds.map(name).sorted().joined(separator: ", "))" }.sorted() == (n >= 17 ? [
+        inAnyOrder(all.steps.map { line($0.title, $0.deletedAt == nil ? nil : "removed") },
+                   since(15, "A step too many removed", "Clothes", "First draft", "Outline", "Tickets"))
+        let steps = Dictionary(uniqueKeysWithValues: all.steps.map { ($0.id, $0.title) })
+        inAnyOrder(all.stepTicks.map { t in
+            line(steps[t.stepId] ?? "?", t.source.rawValue, t.voidedAt == nil ? nil : "undone", t.finishedCheckInId == nil ? nil : "finished it")
+        }, since(15, "Clothes user", "Clothes user undone", "Outline user", "Tickets timeline finished it"))
+        inAnyOrder(all.quickNotes.map { q in
+            line(q.text, q.duringTitle.map { "during \($0)" }, q.taskId.map { "became \(name($0))" }, q.doneAt == nil ? nil : "done", q.deletedAt == nil ? nil : "removed")
+        }, since(16, "Ask about the window during Write the intro", "Book the train became Book the train done", "Buy stamps done", "Never mind removed"))
+        inAnyOrder(all.dayRecords.map { line($0.day.description, $0.itemIds.map(name).sorted().joined(separator: ", ")) }, since(17,
             "2026-11-02 Call Anna, Gym, Pack, Pay rent, Prepare the talk, Read 30 pages, Short round, Stand up, Stretch, Tidy the desk, Write a letter, Write the intro",
-            "2026-11-03 Prepare the talk, Read 30 pages, Stand up, Stretch, Tidy the desk"] : []))
-        #expect(all.dayReflections.map { "\($0.day) \($0.level ?? 0) \($0.bestItemId.map(name) ?? "")" } == (n >= 18 ? ["2026-11-02 4 Pay rent"] : []))
-        #expect(all.dayDiaries.map { "\($0.day) \($0.text)" } == (n >= 19 ? ["2026-11-02 A good start."] : []))
+            "2026-11-03 Prepare the talk, Read 30 pages, Stand up, Stretch, Tidy the desk"))
+        inAnyOrder(all.dayReflections.map { line($0.day.description, $0.level.map { "\($0)" }, $0.bestItemId.map(name)) }, since(18, "2026-11-02 4 Pay rent"))
+        inAnyOrder(all.dayDiaries.map { line($0.day.description, $0.text) }, since(19, "2026-11-02 A good start."))
         try store.close()
     }
 }
