@@ -43,7 +43,7 @@ extension Snapshot {
                 model.refresh()
                 let context = model.noteContext()
                 report("a running focus comes first, with its minutes left",
-                       context?.itemId == intro && context?.detail.contains("25") == true)
+                       context?.itemId == intro && context?.detail.contains("30 min") == true)
                 if let row = model.row(milk) { model.tap(row) }
                 try clew.stopFocus()
                 model.refresh()
