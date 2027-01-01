@@ -127,8 +127,10 @@ extension Item {
 
 extension Item {
     /// After a change of its title or link: words from the web now make it so for good.
-    public mutating func noticeWeb() {
-        fromWeb = max(fromWeb, .least(title: title, titleOrigin: titleOrigin, url: url))
+    /// `oldLink`: the one it had, whose address may have been moved into the title.
+    public mutating func noticeWeb(oldLink: URL? = nil) {
+        fromWeb = max(fromWeb, .least(title: title, titleOrigin: titleOrigin, url: url),
+                      FromWeb.holdsAddress(title, of: oldLink) ? .address : .no)
     }
 }
 

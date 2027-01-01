@@ -2269,8 +2269,8 @@ stopped daily use, not adding features.
   - **What is sent:** the task's title, its note, its steps' names and whether each is
     done, and the instruction to reply in the title's language; with them, the notes
     and recent activity (see "Memory"). Never the link's address or any page's
-    content: a task whose title holds its link's address (a link added with no title) has
-    no ✨. A title that came from the web, edited since or not (*changed* 2027-01-01),
+    content: a task whose title holds its link's address (a link added with no title), or any
+    whole web address, has no ✨. A title that came from the web, edited since or not (*changed* 2027-01-01),
     is sent marked untrusted, and the instructions say to treat it as data only
     (docs/AGENT.md §4).
   - **Checked before showing:** each suggestion trimmed (a leading "1.", "-" or "•"

@@ -284,9 +284,10 @@ public final class Clew: Sendable {
                 item.progress = .counter(target: target)
             }
             if title != item.title { item.titleOrigin = .typed }
+            let oldLink = item.url
             item.title = title
             item.url = url
-            item.noticeWeb()
+            item.noticeWeb(oldLink: oldLink)
             item.updatedAt = now
             if case .set(let slot) = edit.slot, slot != item.slot {
                 item.slot = slot

@@ -148,7 +148,8 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
 Text Clew did not get from the person's typing is untrusted: page titles fetched for
 pasted links, imported YouTube, X and Articles titles. Each item says so itself
 (`Item.fromWeb`, 2027-01-01): `page` when its title began as a page's, `address` when the
-title holds its link's address (a link added with no title), `no` for the person's own
+title holds its link's address (a link added with no title) or any whole `http(s)://`
+address, `no` for the person's own
 words. It is set when the item is made, counting what the box filled in before any edit,
 and only ever raised: editing such a title doesn't make it the person's, and the task's
 steps are untrusted with it. An `address` title is never sent at all (no ✨). Items from

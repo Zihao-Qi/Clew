@@ -38,6 +38,7 @@ private struct Harness {
     @Test func aBareLinkIsItsAddress() throws {
         for text in ["https://www.youtube.com/watch?v=abc", "https://example.com/", "http://payroll-internal", "https://Example.com/Team/Plan-B/",
                      "http://localhost:8080/a", "https://example.com/a%20b/%C3%BC", "https://user:pw@example.com/x#part",
+                     "http://[fd00::1]/secret", "http://[fd00::1]:8080/secret", "https://müller.example/plan", "https://xn--mller-kva.example/plan",
                      "https://example.com/" + String(repeating: "a", count: 200), "https://example.com/?q=" + String(repeating: "b", count: 200),
                      "https://example.com/a/?q=" + String(repeating: "c", count: 200)] {
             let h = Harness()
@@ -70,7 +71,9 @@ private struct Harness {
         }
         for title in ["Plan B", "Plan B | example.com", "team/plan-b", "Plans, all of them…"] { #expect(least(title, link) == .page, "\(title)") }
         #expect(least("Example.com – news", "https://example.com/") == .address)
-        #expect(FromWeb.least(title: "See https://other.org/x", titleOrigin: .typed, url: nil) == .no)   // no link: a note's own words
+        // A whole address needs no link of its own: typed in brackets, or a task made from a note.
+        #expect(FromWeb.least(title: "Read (https://other.org/x)", titleOrigin: .typed, url: nil) == .address)
+        #expect(FromWeb.least(title: "Read other.org", titleOrigin: .typed, url: nil) == .no)
     }
 
     @Test func editingCanRaiseItAndNeverLowersIt() throws {
@@ -79,6 +82,10 @@ private struct Harness {
         let raised = try h.clew.editItem(id: item.id, ItemEdit(title: "example.com/plan", url: url("https://example.com/plan")))
         #expect(raised.fromWeb == .address)
         #expect(try h.clew.editItem(id: item.id, ItemEdit(title: "Plan", url: nil)).fromWeb == .address)
+        // The address moved from Link into the title, in one save.
+        let linked = try h.clew.addItem(NewItem(title: "Plan", url: url("https://example.com/plan"), shape: .today))
+        #expect(linked.fromWeb == .no)
+        #expect(try h.clew.editItem(id: linked.id, ItemEdit(title: "Plan example.com/plan", url: nil)).fromWeb == .address)
     }
 
     @Test func importedTitlesAre() throws {
@@ -108,6 +115,14 @@ private struct Harness {
         #expect(QuickEntry.parse("Birds of mine", filled: birds).fromWeb == .page)
         #expect(QuickEntry.parse("\(link)", filled: birds).isBareLink)
         #expect(QuickEntry.parse("Birds \(link)", filled: nil).fromWeb == .no)
+        // What is left of the pasted address when its space or its https:// is deleted.
+        for text in ["Birds\(link)", "Birds example.com/secret"] {
+            #expect(QuickEntry.parse(text, filled: birds).fromWeb == .address, "\(text)")
+        }
+        // The pasted link edited or deleted: the one in the page's title is still not it.
+        #expect(QuickEntry.parse("\(page.title) https://example.com/new", filled: page).url == url("https://example.com/new"))
+        #expect(QuickEntry.parse("\(page.title) https://example.com/new", filled: page).title == page.title)
+        #expect(QuickEntry.parse(page.title, filled: page) == .init(title: page.title, url: nil, isBareLink: false, titleOrigin: .fetched, fromWeb: .address))
         // The page's title is its own link.
         let itself = QuickEntry.Filled(title: link.absoluteString, url: link)
         #expect(QuickEntry.parse(itself.text, filled: itself).title == link.absoluteString)

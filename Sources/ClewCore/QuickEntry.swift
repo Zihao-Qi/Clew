@@ -43,10 +43,12 @@ public enum QuickEntry {
         guard let filled else { return parse(text) }
         var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard let link = words.lastIndex(of: filled.url.absoluteString) else {
-            // Its link was edited or taken away; the words are still the page's.
-            let p = parse(text)
+            // Its link was edited or taken away; the words are still the page's, and may
+            // hold what is left of the address.
+            let p = parse(text, notLinks: Set(filled.title.split(separator: " ").map(String.init)))
             return Parsed(title: p.title, url: p.url, isBareLink: p.isBareLink,
-                          titleOrigin: p.title == filled.title ? .fetched : .typed, fromWeb: .page)
+                          titleOrigin: p.title == filled.title ? .fetched : .typed,
+                          fromWeb: FromWeb.holdsAddress(p.title, of: filled.url) ? .address : .page)
         }
         words.remove(at: link)
         guard !words.isEmpty else { return parse(text) }   // the link alone again
@@ -55,9 +57,12 @@ public enum QuickEntry {
                       titleOrigin: title == filled.title ? .fetched : .typed, fromWeb: .page)
     }
 
-    public static func parse(_ text: String) -> Parsed {
+    public static func parse(_ text: String) -> Parsed { parse(text, notLinks: []) }
+
+    /// `notLinks`: words that are never taken as the link (a page's title may hold some).
+    private static func parse(_ text: String, notLinks: Set<String>) -> Parsed {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let index = words.firstIndex(where: { webURL($0) != nil }), let url = webURL(words[index]) else {
+        guard let index = words.firstIndex(where: { webURL($0) != nil && !notLinks.contains($0) }), let url = webURL(words[index]) else {
             return Parsed(title: words.joined(separator: " "), url: nil, isBareLink: false)
         }
         var rest = words
