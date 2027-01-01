@@ -70,7 +70,7 @@ extension Clew {
                 case .once, .link: done == 0
                 case .habit: !after.contains { $0.localDay == tick.localDay }
                 case .goal: done + tick.amount <= max(item.progress.target ?? .max, taken.progress) && !Self.roundClosed(over: tick, roundStart: start)
-                    && !after.contains { $0.at == tick.at && $0.source == tick.source && !taken.left.contains($0.id) }
+                    && !after.contains { $0.localDay == tick.localDay && $0.at == tick.at && $0.source == tick.source && !taken.left.contains($0.id) }
                 }
                 guard free, try w.checkIn(id: tick.id)?.isVoided == true else { throw ClewError.taskChanged }
             }

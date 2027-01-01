@@ -195,6 +195,11 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         #expect(live(read).count == 2)
         #expect(throws: ClewError.taskChanged) { try clew.putBack(taken) }
         #expect(live(read).count == 2)
+        // The next day's block ticked at that instant too (a time zone crossed east).
+        let next = CheckIn(id: UUID(), itemId: read, localDay: day(10), at: live(read)[0].at, timeZoneId: "America/New_York", source: .timeline)
+        try store.write { try $0.insert(next) }
+        try clew.putBack(try clew.takeBack(itemId: read, day: day(9)))
+        #expect(live(read).count == 3)
     }
 
     /// A next round begun after the take back closes the old one to Undo.
