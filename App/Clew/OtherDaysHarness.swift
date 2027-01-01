@@ -349,7 +349,7 @@ extension Snapshot {
                 @MainActor func rest2() async throws {
                 // Today's focus timer never shows on that day's recorded block of the same habit.
                 if let row = model.row(reading) {
-                    model.startFocus(row, minutes: 25)
+                    model.startFocus(row, minutes: 30)
                     let focused = try clew.recordOnDay(itemId: reading, day: yesterday.day,
                                                        start: yesterday.start.addingTimeInterval(7 * 3600))
                     model.refresh()

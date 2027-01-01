@@ -291,7 +291,7 @@ extension Snapshot {
         let outAsk = WhatNextPanelState()
         outAsk.toggle(signedOut)
         report("signed out: Next shows and chooses", signedOut.canShowNext && outAsk.picks.count == 3)
-        try clew.startFocus(itemId: intro, minutes: 25)
+        try clew.startFocus(itemId: intro, minutes: 30)
         try clew.pauseFocus()
         model.refresh()
         report("no Next while a focus timer exists, even paused", !model.canShowNext)
@@ -316,9 +316,9 @@ extension Snapshot {
         ask.choose(anna)
         report("another becomes the pick, the old pick takes its place", ask.picks.map(\.itemId) == [anna, intro, rent])
         ai.memory.clearActivity()
-        ask.focus(model)
-        report("▶ Focus 25 min starts a focus on the pick and closes",
-               model.focus?.itemId == anna && model.focus?.length == 25 * 60 && !ask.isOpen)
+        ask.focus(model, minutes: 30)
+        report("▶ Focus 30 min starts a focus on the pick and closes",
+               model.focus?.itemId == anna && model.focus?.length == 30 * 60 && !ask.isOpen)
         let chosen = ai.memory.activity.events.last
         report("…remembered: nextChosen, focus, not the first pick",
                chosen?.kind == .nextChosen && chosen?.how == "focus" && chosen?.other == true && chosen?.task == "Reply to Anna")
@@ -370,7 +370,7 @@ extension Snapshot {
         report("none left: it closes quietly", !ask.isOpen && ai.memory.activity.events.allSatisfy { $0.kind != .nextDismissed })
         for id in [rent, intro, anna] { if let row = model.row(id) { model.tap(row) } }
         ask.toggle(model)
-        try clew.startFocus(itemId: anna, minutes: 10)
+        try clew.startFocus(itemId: anna, minutes: 15)
         model.refresh()
         ask.update(model)
         report("a focus starting elsewhere closes it", !ask.isOpen)
@@ -429,7 +429,7 @@ extension Snapshot {
         report("choosing a fetched task remembers it as a link, never its title",
                fetched?.kind == .nextChosen && fetched?.task == nil && fetched?.link == true)
         ask2.toggle(otherModel)
-        ask2.focus(otherModel)
+        ask2.focus(otherModel, minutes: 30)
         let focused = ai2.memory.activity.events.last
         report("…with ▶ Focus too", focused?.how == "focus" && focused?.task == nil && focused?.link == true)
         try other.stopFocus()

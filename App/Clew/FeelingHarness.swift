@@ -147,6 +147,16 @@ extension Snapshot {
                 try await click("feelingButton")
                 report("the button again closes it", !panelOpen())
 
+                // Next's two lengths, by their buttons (user, 2027-01-01).
+                for (button, minutes) in [("whatNextFocus", 30), ("whatNextFocusShort", 15)] {
+                    try await click("whatNextButton")
+                    try await click(button)
+                    report("Next's \(minutes) min button starts \(minutes) minutes (\(model.focus.map { "\($0.length / 60)" } ?? "none"))",
+                           model.focus?.length == TimeInterval(minutes * 60) && !model.whatNext.isOpen)
+                    model.stopFocus()
+                    try await settle()
+                }
+
                 try await click("feelingButton")
                 report("Today's best? waits for a level", frame("feelingBest:\(walk)") == nil)
                 let question = "feelingCaption:" + String(localized: "How did today feel?")

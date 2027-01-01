@@ -244,7 +244,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Focus timer")
                 } footer: {
-                    Text("Right-click a task and choose Focus to work on it for 10, 25 or 45 minutes. When time is up, it asks whether you're done; it never ticks by itself. Recorded time shows on the task's details, where you can also add time you worked without the timer.")
+                    Text("Right-click a task and choose Focus to work on it for 15, 30 or 45 minutes. When time is up, it asks whether you're done; it never ticks by itself. Recorded time shows on the task's details, where you can also add time you worked without the timer.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

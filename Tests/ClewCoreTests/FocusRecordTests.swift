@@ -21,7 +21,7 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
 
     @Test func stoppingAFocusRecordsItsRealMinutes() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 25)
+        try clew.startFocus(itemId: id, minutes: 30)
         clock.set(local(10, 10, 5)); try clew.pauseFocus()
         clock.set(local(10, 10, 20)); try clew.resumeFocus()       // 15 minutes paused
         clock.set(local(10, 10, 27, 20)); try clew.stopFocus()      // 12 min 20 s counted
@@ -42,7 +42,7 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
     @Test func aTimerOnATaskThatIsDeletedSavesNothing() throws {
         // Its details are gone, so there is nowhere to show the time (Gemini review).
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
+        try clew.startFocus(itemId: id, minutes: 15)
         clock.set(local(10, 10, 8)); try clew.deleteItem(itemId: id)
         try clew.stopFocus()
         #expect(sessions.isEmpty)
@@ -58,59 +58,59 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
 
     @Test func doneRecordsTheWholeFocus() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
-        clock.set(local(10, 10, 12)); try clew.finishFocus()        // 2 minutes over
-        #expect(sessions.map(\.minutes) == [12])
+        try clew.startFocus(itemId: id, minutes: 15)
+        clock.set(local(10, 10, 17)); try clew.finishFocus()        // 2 minutes over
+        #expect(sessions.map(\.minutes) == [17])
     }
 
     /// A timer left running past Time's up (overnight, the lid closed) counts at most 15
     /// minutes more; "5 more min" moves Time's up (review 2026-12-07).
     @Test func aForgottenFocusCountsAtMostAQuarterHourPastTimesUp() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
-        clock.set(local(10, 10, 24)); try clew.stopFocus()          // 14 over: all of it
-        clock.set(local(10, 11, 0)); try clew.startFocus(itemId: id, minutes: 25)
+        try clew.startFocus(itemId: id, minutes: 15)
+        clock.set(local(10, 10, 29)); try clew.stopFocus()          // 14 over: all of it
+        clock.set(local(10, 11, 0)); try clew.startFocus(itemId: id, minutes: 30)
         clock.set(local(10, 22, 0)); try clew.stopFocus()           // 11 hours later
-        try clew.startFocus(itemId: id, minutes: 10)
-        try clew.extendFocus()                                      // Time's up at 15 min
+        try clew.startFocus(itemId: id, minutes: 15)
+        try clew.extendFocus()                                      // Time's up at 20 min
         clock.set(local(10, 23, 0)); try clew.finishFocus()
-        #expect(sessions.map(\.minutes).sorted() == [24, 30, 40])
+        #expect(sessions.map(\.minutes).sorted() == [29, 35, 45])
     }
 
     /// "5 more min" pressed hours after Time's up does not bring the forgotten hours back;
     /// the countdown still ends 5 minutes later (review 2026-12-07).
     @Test func aLateFiveMoreMinutesDoesNotCountTheForgottenHours() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
+        try clew.startFocus(itemId: id, minutes: 15)
         clock.set(local(10, 15, 0)); try clew.extendFocus()         // five hours on
         let timer = try #require(try clew.focusTimer())
         #expect(timer.remaining(at: clock.now()) == 5 * 60)
         clock.set(local(10, 15, 5)); try clew.finishFocus()
-        #expect(sessions.map(\.minutes) == [30])                   // 10 + 15 + 5
+        #expect(sessions.map(\.minutes) == [35])                   // 15 + 15 + 5
     }
 
     /// A real pause before the forgotten hours stays left out too; the late "5 more min"
     /// still ends 5 minutes on.
     @Test func aLateFiveMoreMinutesAfterAPauseCountsOnlyWorkedTime() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
+        try clew.startFocus(itemId: id, minutes: 15)
         clock.set(local(10, 10, 4)); try clew.pauseFocus()          // 4 minutes worked
         clock.set(local(10, 11, 0)); try clew.resumeFocus()         // an hour's pause
         clock.set(local(10, 16, 0)); try clew.extendFocus()         // forgotten until 16:00
         #expect(try #require(try clew.focusTimer()).remaining(at: clock.now()) == 5 * 60)
         clock.set(local(10, 16, 5)); try clew.finishFocus()
-        #expect(sessions.map(\.minutes) == [30])                   // 10 + 15 + 5, the pause out
+        #expect(sessions.map(\.minutes) == [35])                   // 15 + 15 + 5, the pause out
     }
 
     @Test func breaksAndMomentsAreNotRecorded() throws {
         let id = try task()
-        try clew.startFocus(itemId: id, minutes: 10)
+        try clew.startFocus(itemId: id, minutes: 15)
         clock.set(local(10, 10, 0, 29)); try clew.stopFocus()       // under half a minute
         #expect(sessions.isEmpty)
-        try clew.startFocus(itemId: id, minutes: 10)
-        clock.set(local(10, 10, 11)); try clew.startBreak()         // the focus ends: recorded...
-        clock.set(local(10, 10, 16)); try clew.stopFocus()          // ...the break is never time worked
-        #expect(sessions.map(\.minutes) == [11])
+        try clew.startFocus(itemId: id, minutes: 15)
+        clock.set(local(10, 10, 16)); try clew.startBreak()         // the focus ends: recorded...
+        clock.set(local(10, 10, 21)); try clew.stopFocus()          // ...the break is never time worked
+        #expect(sessions.map(\.minutes) == [16])
     }
 
     @Test func recordingCanBeTurnedOffButAddingByHandStays() throws {
@@ -118,8 +118,8 @@ private func local(_ d: Int, _ h: Int, _ m: Int = 0, _ s: Int = 0) -> Date {
         #expect(try clew.focusRecordsTime())
         try clew.setFocusRecordsTime(false)
         #expect(try !clew.focusRecordsTime())
-        try clew.startFocus(itemId: id, minutes: 10)
-        clock.set(local(10, 10, 10)); try clew.stopFocus()
+        try clew.startFocus(itemId: id, minutes: 15)
+        clock.set(local(10, 10, 15)); try clew.stopFocus()
         #expect(sessions.isEmpty)
         try clew.addFocusTime(itemId: id, day: LocalDay(string: "2026-11-09")!, minutes: 30)
         #expect(sessions.map(\.kind) == [.manual])

@@ -80,7 +80,7 @@ You can change the first two in Settings › General.
 **Get going**
 - **Next:** can't choose? With two or more tasks left today, Clew picks one to do now and
   says why.
-- **Focus timer:** work on one task for 10, 25 or 45 minutes.
+- **Focus timer:** work on one task for 15, 30 or 45 minutes.
 - **Notes:** write a thought down without losing your place, and turn it into a task later.
 - **Reminders and summaries:** off until you turn them on, and a task reminds you at most
   once a day.

@@ -233,10 +233,10 @@ private let tuesday = LocalDay(string: "2026-11-10")!
 
     @Test func aRecordingDuringFocusIsNoBlockTick() throws {
         let habit = try madeSunday(.habit(.daily))
-        _ = try clew.startFocus(itemId: habit, minutes: 25)
+        _ = try clew.startFocus(itemId: habit, minutes: 30)
         clock.set(at(10, 9, 5))
         _ = try clew.recordOnDay(itemId: habit, day: monday, start: at(9, 8))
-        clock.set(at(10, 9, 25))
+        clock.set(at(10, 9, 30))
         let done = try clew.finishFocus()
         #expect(done?.localDay == tuesday)
     }
