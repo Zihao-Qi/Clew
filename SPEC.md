@@ -1121,7 +1121,7 @@ stopped daily use, not adding features.
       a task waiting for that day (as Add with "On a day"). The box closes at the
       rollover. Add's refusals as Add's (too long, and so on). Past days have none.
     - **A past day's habit** (Tasks and All): its circle can be clicked only for a habit
-      that can be made up (not paused, archived, deleted or a collection's) and only on
+      that can be made up (not paused, archived or a collection's) and only on
       its make-up days (from its creation day to yesterday); other past rows (once
       tasks, links, goals, those habits) and a later day's rows cannot be clicked.
       - **Not done:** made up for that day, as Make up (its refusals as Make up's).
@@ -1164,7 +1164,7 @@ stopped daily use, not adding features.
     Later, done by one Clew command that first checks the task is still where the
     Board saw it.
     - **Where a task is:** a task that can have a day (a once task or link, nothing
-      ticked today or toward it, not archived, paused, deleted or in a collection) is
+      ticked today or toward it, not archived, paused or in a collection) is
       in one of three places: **on Today** (its own or moved there), **waiting for a
       day**, or **in Later** with no day. The Board reads each such task's place with
       its days; a card is the task's wherever it shows.
@@ -1197,7 +1197,7 @@ stopped daily use, not adding features.
       ever taken.)
     - **A past card whose task was moved on:** a past day's "Not done" card whose task
       is now on Today or waiting for a day shows where, quiet, at its end ("→ Today",
-      "→ Fri 18"); one in Later with no day, done or deleted shows nothing more.
+      "→ Fri 18"); one in Later with no day or done shows nothing more.
     - **Month:** only task lines drag (Tasks, and later days in All; never words or
       notes), and only those visible: what "+N more" hides does not, though a cell
       with "+N more" still takes drops; cells outside the month take none. A click on

@@ -171,7 +171,8 @@ extension Snapshot {
                 }
                 func says(_ days: Int) -> String { TrashQuestion.one(made(days)).warning }
                 report("the question counts the days it was done",
-                       !says(0).contains("Done so far") && says(35).contains("The 35 days you did it still count in Done so far."))
+                       !says(0).contains("Done so far") && says(1).contains("The day you did it still counts in Done so far.")
+                       && says(35).contains("The 35 days you did it still count in Done so far."))
 
                 // Empty Trash: "Old receipt" left the list long ago and is still there. Alone,
                 // it is asked about by name, as nothing else on screen says which one it is.

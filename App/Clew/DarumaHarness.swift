@@ -226,6 +226,24 @@ extension Snapshot {
                        under(2027, [purpleId, whiteId], before: 2026) && order([purpleId, whiteId])
                            && frame("darumaImage:\(whiteId)") != nil)
 
+                // A goal reached earlier, then deleted (on the Board): its Daruma goes, though
+                // Today is the same and nothing else makes the shelf read.
+                let now = clock.day
+                clock.day = LocalDay(string: "2026-12-29")!
+                let row = try clew.addItem(NewItem(title: "Row 1 mile", shape: .goal(target: 1))).id
+                _ = try clew.checkIn(itemId: row)
+                clock.day = now
+                model.refresh()
+                reads.count += 1
+                let rowDoll = "goal.round.\(row.uuidString).first"
+                try await waitFor { frame("daruma:\(rowDoll)") != nil }
+                let rowShown = frame("daruma:\(rowDoll)") != nil, todayBefore = model.today
+                try clew.deleteItem(itemId: row)
+                model.refresh()
+                try await waitFor { frame("daruma:\(rowDoll)") == nil }
+                report("a goal reached earlier and deleted takes its Daruma off the open shelf",
+                       rowShown && model.today == todayBefore && frame("daruma:\(rowDoll)") == nil)
+
                 // Its card, opened by a click on the shelf.
                 window.makeKeyAndOrderFront(nil)
                 try await waitFor { window.isKeyWindow }

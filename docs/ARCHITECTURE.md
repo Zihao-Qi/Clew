@@ -403,7 +403,7 @@ waking record the day; a day the app never refreshed (not running, or asleep or 
 through it) has no row. **Core** `DayRing` (pure, beside `MenuBarRing`): a record and
 the live ticks dated that day give `done` (record ids with a live tick that day, any
 source: `addedLater`, a late block's tick; regardless of goal rounds), `total`
-(`itemIds.count`), `gold` (done ids in `priorityIds`). Today uses the live `TodayList`,
+(`itemIds.count`, less the items deleted since), `gold` (done ids in `priorityIds`). Today uses the live `TodayList`,
 so its cell, its rows and its share of the month line and of the first month come from
 the live list (Today's rows, then Goals & Later rows ticked today, those never
 priorities). `daysMonth(month, today:)` (one read) returns each day's ring (rows dated
