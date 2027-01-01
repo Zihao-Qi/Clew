@@ -136,6 +136,13 @@ private struct Harness {
         #expect(QuickEntry.parse(twice.title, filled: twice).title == twice.title && QuickEntry.parse(twice.title, filled: twice).url == nil)
         let changed = QuickEntry.parse("\(twice.title) https://example.com/b", filled: twice)
         #expect(changed.title == twice.title && changed.url == url("https://example.com/b"))
+        // A word before the title: the link in the title is still not it.
+        let before = QuickEntry.parse("My \(page.title) \(link)", filled: page)
+        #expect(before.title == "My \(page.title)" && before.url == link)
+        let beforeNew = QuickEntry.parse("My \(page.title) https://example.com/new", filled: page)
+        #expect(beforeNew.title == "My \(page.title)" && beforeNew.url == url("https://example.com/new"))
+        // Another link typed before the pasted one: the pasted one stays the link.
+        #expect(QuickEntry.parse("\(birds.title) https://b.org \(link)", filled: birds).url == link)
         // Shortened with its link deleted: one new word, still the page's.
         let chinese = QuickEntry.Filled(title: "机器学习入门教程", url: link)
         #expect(QuickEntry.parse("机器学习入门", filled: chinese) == .init(title: "机器学习入门", url: nil, isBareLink: false, fromWeb: .page))

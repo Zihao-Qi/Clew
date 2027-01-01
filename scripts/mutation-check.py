@@ -1765,6 +1765,7 @@ M = [
  ("FW27 a link in the page title is taken", C+"QuickEntry.swift", "webURL($0) != nil && !notLinks.contains($0)", "webURL($0) != nil", "FromWebTests"),
  ("FW29 a link the title holds is taken", C+"QuickEntry.swift", "        if words.starts(with: itsWords) {", "        if false {", "FromWebTests"),
  ("FW30 a cut title is an address too soon", "Sources/ClewDomain/FromWeb.swift", "(8...max(8, whole.count))", "(4...max(4, whole.count))", "FromWebTests"),
+ ("FW31 another link typed after the title wins", C+"QuickEntry.swift", "if let link = rest.lastIndex(of: filled.url.absoluteString) {", "if let link = rest.lastIndex(of: filled.url.absoluteString), rest.count == 1 {", "FromWebTests"),
 ]
 
 # --patterns: only check that every entry still matches its source exactly once (fast;

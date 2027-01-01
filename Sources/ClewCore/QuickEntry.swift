@@ -51,7 +51,12 @@ public enum QuickEntry {
         }
         if words.starts(with: itsWords) {
             // The title as filled in: the link is after it, never one the title holds.
-            let after = parse(words.dropFirst(itsWords.count).joined(separator: " "))
+            var rest = Array(words.dropFirst(itsWords.count))
+            if let link = rest.lastIndex(of: filled.url.absoluteString) {   // the pasted one, before any other
+                rest.remove(at: link)
+                return page(([filled.title] + rest).joined(separator: " "), filled.url)
+            }
+            let after = parse(rest.joined(separator: " "))
             return page(after.title.isEmpty || after.isBareLink ? filled.title : "\(filled.title) \(after.title)", after.url)
         }
         guard let link = words.lastIndex(of: filled.url.absoluteString) else {
