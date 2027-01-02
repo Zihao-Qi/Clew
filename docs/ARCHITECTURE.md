@@ -767,7 +767,8 @@ is later voided (undone, or taken back on the Board; SPEC "Board", *user* 2026-1
 active days count check-ins voided or not, `addedLater` aside.
 `takeBack(itemId:day:)` (Core `TakeBack.swift`; the Board's Not finished, *user* 2027-01-01)
 voids an earlier day's live ticks (a goal's latest only, refused once its round closed) and
-removes the blocks of `addedLater` ones; other blocks keep `tickId` and `decidedAt`, so they
+removes the blocks of `addedLater` ones, bringing back today's blocks that adding them took
+(`restoreReleased`, but for one that ended meanwhile); other blocks keep `tickId` and `decidedAt`, so they
 show undone and never tick again. Its Undo, `putBack`, never lifts a void: it writes copies
 under new ids (same day, `at`, rating, source), moves the block's `tickId` or `coverId`, the finishing
 step tick and a closed late line (`lateTicksSeen`) to them, and refuses with `taskChanged` when the
@@ -833,7 +834,9 @@ This is the one way a `user` tick is written for an earlier day.
   `recordOnDay` checks `recordRefusal` (kind, ticked today, before the item existed,
   already done that day, round reached), then writes an `addedLater` tick (amount 1,
   `at` now) and a block holding it (`tickId`) at once, and releases the task's blocks
-  left today. `addRecordedOnDay` makes a `.today` task with both. A recorded block is
+  left today. `markDone(itemId:on:)` (the Board's empty circle on a past day, *user*
+  2027-01-02) does the same without a block; `DayDetail.Row.canMarkDone` asks the same rule
+  of facts read once for all the days shown. `addRecordedOnDay` makes a `.today` task with both. A recorded block is
   live, before today, without a step, its tick live and `addedLater`: only it moves,
   resizes (the tick kept) or goes; `takeBack` (Remove block, a drag to the list:
   `putRecordedBack`, which places a once task or link) voids the tick and removes the

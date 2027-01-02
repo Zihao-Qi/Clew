@@ -520,7 +520,8 @@ stopped daily use, not adding features.
 - **Making up a missed day (user, 2026-12-02; Gemini Neon review).** A habit or goal
   done on an earlier day but not ticked then (read 10 pages Tuesday, forgot to tick)
   can be added later, for that day. Once tasks, links and videos have no such choice
-  (they are done or not); nor have paused, archived or deleted items.
+  here (they are done or not; a task or link can be marked on the Board or an earlier
+  day's timeline); nor have paused, archived or deleted items.
   - **Which days:** from the day the item was created (its Clew day where the Mac is
     now) to yesterday, by the rollover (at 1 a.m. Wednesday, yesterday is Monday).
     Today is ticked as usual. An item created today has no such days, so neither
@@ -1139,11 +1140,25 @@ stopped daily use, not adding features.
       - **Today:** a done card has Not finished in its right-click as well: the latest of
         today's ticks, as the menu's undo. So a goal's last +1 can be taken back here,
         though its circle still adds one.
-    - **A past day's habit not done:** its circle can be clicked only for a habit that can
-      be made up (not paused, archived or a collection's) and only on its make-up days
-      (from its creation day to yesterday): made up for that day, as Make up (its
-      refusals as Make up's). Other past rows not done and a later day's rows cannot be
-      clicked.
+    - **A past day's empty circle (*user*, 2027-01-02; before, only a habit's):** a click
+      marks it done **for that day**, not today; clicked again, it is taken back (above).
+      What can be recorded, and how it counts, is as on that day's timeline ("An earlier
+      day", without a block): a tick dated that day, added later, so no active day, no
+      rating asked and nothing Memory learns from.
+      - **A task or link** not done yet: it leaves Today or Goals & Later, and stops
+        waiting for a later day. Its blocks on today's timeline go with it; taken back,
+        they return, but for one whose time has passed.
+      - **A habit:** made up, as Make up, on its make-up days (from its creation day to
+        yesterday; its refusals as Make up's); one done often enough that week leaves
+        Today as a task does.
+      - **A goal with a total:** one more, from its creation day, while its round is not
+        reached; larger amounts are in Edit. Its circle is then blue: the next click takes
+        one back.
+      - **Right after Not finished,** while its Undo still shows, the click is that Undo:
+        the time, the rating and the block it had come back too. If the task changed since
+        (a goal with no room for what was taken), it is marked anew instead.
+      - **Cannot be clicked:** a task or link done on another day (it counts once), one
+        paused, archived or a collection's, and a later day's rows.
     - **What follows a take back:** the unsent memory of those ticks is dropped, as the
       menu's undo (Undo doesn't bring it back); what the AI was already sent stays.
       Everything counted from ticks follows (History's ring and counts, the heatmap, days
@@ -1168,7 +1183,8 @@ stopped daily use, not adding features.
       day taken back on the Board shows there at once when both are open.
     - **VoiceOver:** today's circle: "Mark Walk done" / "Mark Walk not done"; a goal's
       "Add one to Read, 3 of 30", reached "Read, reached"; on a past day "Make up Walk
-      for Tue, Dec 8" / "Take back Walk on Tue, Dec 8", a goal's "Take back the last of Read on
+      for Tue, Dec 8", a task's "Mark Call the bank done on Tue, Dec 8", a goal's "Add one
+      to Read on Tue, Dec 8" / "Take back Walk on Tue, Dec 8", a goal's "Take back the last of Read on
       Tue, Dec 8"; a circle that cannot be clicked is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
       Dec 17", its box the same. The faces as
       Reflect's. Each card stays one element with its circle a separate button.

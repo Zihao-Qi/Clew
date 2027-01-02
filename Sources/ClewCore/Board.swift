@@ -69,7 +69,7 @@ extension Clew {
             // The live list: today's rows, and what waits for a later day.
             let live = through >= today ? try todayList(r, on: today) : nil
             let lastSeen = min(through, today)
-            var facts = from <= lastSeen ? try DaysFacts(r, from: from, through: lastSeen) : nil
+            var facts = from <= lastSeen ? try DaysFacts(r, from: from, through: lastSeen, created: createdDay()) : nil
             var notes: [LocalDay: [QuickNote]] = [:]
             if from <= lastSeen {
                 let written = try r.quickNotes(createdFrom: from.instant(at: rollover, in: zone, rolloverHour: rolloverHour),

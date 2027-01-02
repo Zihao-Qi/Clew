@@ -72,13 +72,16 @@ public struct DayDetail: Hashable, Sendable {
         public let done: Bool
         /// A past day's: done, and it can be taken back (`takeBack`).
         public var canTakeBack = false
+        /// A past day's: not done, and it can be marked done for that day (`markDone`).
+        public var canMarkDone = false
         public var id: UUID { item.id }
 
-        public init(item: Item, priority: Bool, done: Bool, canTakeBack: Bool = false) {
+        public init(item: Item, priority: Bool, done: Bool, canTakeBack: Bool = false, canMarkDone: Bool = false) {
             self.item = item
             self.priority = priority
             self.done = done
             self.canTakeBack = canTakeBack
+            self.canMarkDone = canMarkDone
         }
     }
 
@@ -199,12 +202,17 @@ extension Clew {
         return try r.dayRecords(from: first, through: through).first(where: hasTask)?.day
     }
 
+    func createdDay() -> (Item) -> LocalDay {
+        let zone = zonesForQueries.current()
+        return { [rolloverHour] in LocalDay(of: $0.createdAt, in: zone, rolloverHour: rolloverHour) }
+    }
+
     /// The selected day: its rows and focus time; nil when it has no ring.
     public func dayDetail(_ day: LocalDay) throws -> DayDetail? {
         let today = currentDay()
         guard day <= today else { return nil }
         return try storeForQueries.read { r in
-            var facts = try DaysFacts(r, from: day, through: day)
+            var facts = try DaysFacts(r, from: day, through: day, created: createdDay())
             let rows = try facts.rows(day, today: today, live: day == today ? try todayList(r, on: today) : nil)
             guard !rows.isEmpty else { return nil }
             let counts = DayCounts(done: rows.filter(\.done).count, total: rows.count,
@@ -227,14 +235,19 @@ struct DaysFacts {
     /// The latest live tick of each, by its instant.
     private let lastTick: [LocalDay: [UUID: CheckIn]]
     private var roundStarts: [UUID: Date?] = [:]
+    /// The day an item was made, where the Mac is now.
+    private let created: (Item) -> LocalDay
+    /// What every recorded item has counted, read once, when a row is not done.
+    private var progress: [UUID: Int]?
     let reflections: [LocalDay: DayReflection]
     let diaries: [LocalDay: DayDiary]
     /// Live focus sessions' minutes dated each day, any item.
     let focus: [LocalDay: Int]
     private var items: [UUID: Item?] = [:]
 
-    init(_ r: any StoreReader, from: LocalDay, through: LocalDay) throws {
+    init(_ r: any StoreReader, from: LocalDay, through: LocalDay, created: @escaping (Item) -> LocalDay) throws {
         self.r = r
+        self.created = created
         records = Dictionary(try r.dayRecords(from: from, through: through).map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
         lastTick = Dictionary(grouping: try r.checkIns(from: from, through: through), by: \.localDay)
             .mapValues { Dictionary($0.map { ($0.itemId, $0) }, uniquingKeysWith: { $0.at >= $1.at ? $0 : $1 }) }
@@ -268,8 +281,10 @@ struct DaysFacts {
             let priorities = Set(record.priorityIds)
             rows = try record.itemIds.compactMap { id in
                 guard let item = try item(id), !item.leftItsDays else { return nil }
-                return DayDetail.Row(item: item, priority: priorities.contains(id), done: ticked.contains(id),
-                                     canTakeBack: try canTakeBack(item, on: day))
+                let done = ticked.contains(id)
+                return DayDetail.Row(item: item, priority: priorities.contains(id), done: done,
+                                     canTakeBack: try canTakeBack(item, on: day),
+                                     canMarkDone: try !done && canMarkDone(item, on: day))
             }
         }
         return rows.filter(\.priority) + rows.filter { !$0.priority }
@@ -282,6 +297,13 @@ struct DaysFacts {
         guard item.kind == .goal else { return true }
         if roundStarts[item.id] == nil { roundStarts[item.id] = .some(try r.roundStarts(itemIds: [item.id])[item.id]) }
         return !Clew.roundClosed(over: tick, roundStart: roundStarts[item.id] ?? nil)
+    }
+
+    /// What `markDone` marks, for a row with no live tick that day.
+    private mutating func canMarkDone(_ item: Item, on day: LocalDay) throws -> Bool {
+        if progress == nil { progress = try r.progressAmounts(itemIds: Array(Set(records.values.flatMap(\.itemIds)))) }
+        return Clew.recordRefusal(item, day: day, created: created(item), progress: { progress?[item.id] ?? 0 },
+                                  tickedThatDay: { false }) == nil
     }
 
     func focusMinutes(_ day: LocalDay) -> Int { focus[day] ?? 0 }

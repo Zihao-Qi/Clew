@@ -52,7 +52,7 @@ extension Snapshot {
                 model.refresh()  // Dec 8's day record: the habits on its list
                 clock.by = -7 * 86_400
                 let plan = try clew.addItem(NewItem(title: "Plan the trip", shape: .today, priority: true)).id
-                _ = try clew.addItem(NewItem(title: "Call the bank", shape: .today))
+                let bank = try clew.addItem(NewItem(title: "Call the bank", shape: .today)).id
                 // Done after an undone one, so "done first" moves it up (review).
                 let post = try clew.addItem(NewItem(title: "Post the letter", shape: .today)).id
                 _ = try clew.checkIn(itemId: plan)
@@ -448,17 +448,37 @@ extension Snapshot {
 
                 // A past day's habit: made up, taken back; ticked on the day: taken back too.
                 try await press("boardPrev")
-                let fixed = has("boardCircle:\(past):Plan the trip") && !has("boardCircle:\(past):Call the bank")
                 try await press("boardCircle:\(past):Read")
                 let madeUp = pastRow(reading)?.done == true
                 try await press("boardCircle:\(past):Read")
                 report("a past habit is made up, and taken back", madeUp && pastRow(reading)?.done == false)
-                report("a past task's circle can be clicked only when it is done", fixed)
+                // A task not done that day: a click marks it done for that day, off Today; another
+                // opens it again (*user*, 2027-01-02). Done today, its past circle can't be clicked.
+                @MainActor func onToday(_ id: UUID) -> Bool { model.today?.rows.contains { $0.item.id == id } == true }
+                try await press("boardCircle:\(past):Call the bank")
+                let bankDone = pastRow(bank)?.done == true && !onToday(bank) && pastRow(reading)?.done == false
+                try await press("boardCircle:\(past):Call the bank")
+                report("a past task's empty circle marks it done that day, and open again",
+                       bankDone && pastRow(bank)?.done == false && onToday(bank))
+                model.boardTap(bank)
+                try await Task.sleep(for: .milliseconds(400))
+                let bankFixed = pastRow(bank)?.done == false && has("boardTask:\(past):Call the bank") && !has("boardCircle:\(past):Call the bank")
+                model.boardTap(bank)
+                try await Task.sleep(for: .milliseconds(400))
+                report("a task done on another day: its past circle can't be clicked",
+                       bankFixed && has("boardCircle:\(past):Call the bank"))
                 // A task done that day: its circle takes it back, it is open again on Today, and
-                // Undo at the foot finishes it again (*user*, 2027-01-01).
+                // Undo at the foot finishes it again (*user*, 2027-01-01). So does its circle,
+                // just as it was: its own tick, not one added later.
+                try await press("boardCircle:\(past):Plan the trip")
+                let planOff = pastRow(plan)?.done == false
+                try await press("boardCircle:\(past):Plan the trip")
+                report("clicked again at once, a past task has the tick it had",
+                       try planOff && pastRow(plan)?.done == true && clew.missedDay(itemId: plan, day: past).tickedOnTheDay == 1
+                           && !has("boardUndoTake:Plan the trip"))
                 try await press("boardCircle:\(past):Plan the trip")
                 let openAgain = pastRow(plan)?.done == false && model.today?.rows.contains { $0.item.id == plan && !$0.isDone } == true
-                    && has("boardTask:\(past):Plan the trip") && !has("boardCircle:\(past):Plan the trip")
+                    && has("boardTask:\(past):Plan the trip")
                 try await press("boardUndoTake:Plan the trip")
                 report("a past task's blue circle makes it not finished; Undo at the foot puts it back",
                        openAgain && pastRow(plan)?.done == true && !has("boardUndoTake:Plan the trip")
@@ -467,8 +487,7 @@ extension Snapshot {
                 try await pick("\(past):\(plan)", "Not finished")
                 let planMenu = model.boardMenuOffered, planOpen = pastRow(plan)?.done == false
                 try await press("boardUndoTake:Plan the trip")
-                let bankId = model.board(from: past, through: past)?.first?.rows.first { $0.item.title == "Call the bank" }?.item.id
-                try await pick("\(past):\(bankId?.uuidString ?? "")", "")
+                try await pick("\(past):\(bank)", "")
                 report("a past task's right-click: Not finished, then Delete (\(planMenu))",
                        planMenu == ["Not finished", "— Delete !"] && planOpen && pastRow(plan)?.done == true
                            && !model.boardMenuOffered.isEmpty && !model.boardMenuOffered.contains("Not finished"))
@@ -480,6 +499,25 @@ extension Snapshot {
                 try await press("boardCircle:\(lone):Stretch")
                 report("a past habit ticked on the day is taken back; the day stays active",
                        try pastRow(stretch, on: lone)?.done == false && clew.activeDays().last14 == activeBefore)
+                // Another day's circle is that day's own, not the Undo of this one.
+                if let row = pastRow(stretch) {
+                    model.boardMarkDone(row.item, day: past)
+                    let own = pastRow(stretch)?.done == true && pastRow(stretch, on: lone)?.done == false
+                    model.boardTakeBack(row.item, day: past)
+                    report("right after a take back, another day's circle marks that day", own && pastRow(stretch)?.done == false)
+                } else { report("found Stretch on its second day", false) }
+                // A goal's made-up +4 taken back, then two more today: +4 has no room left, one has.
+                clock.by = -8 * 86_400
+                let book = try clew.addItem(NewItem(title: "Read the book", shape: .goal(target: 5)))
+                clock.by = 0
+                _ = try clew.makeUp(itemId: book.id, day: past, amount: 4)
+                model.boardTakeBack(book, day: past)
+                for _ in 0..<2 { _ = try clew.checkIn(itemId: book.id) }
+                model.boardMarkDone(book, day: past)
+                report("right after a take back, a goal with no room for it gets one",
+                       try clew.missedDay(itemId: book.id, day: past).added.map(\.amount) == [1] && model.boardRefusal == nil)
+                try clew.deleteItem(itemId: book.id)
+                model.refresh()
                 try await press("boardToday")
                 try await capture(window, "board-edit-today")
 
