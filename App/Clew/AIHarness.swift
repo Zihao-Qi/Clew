@@ -299,13 +299,16 @@ extension Snapshot {
         report("the AI starts while the Keychain asks", Date().timeIntervalSince(started) < 5 && ai.isWaiting && !ai.isReady)
         // A task done last week, so the card is due whatever Clew noticed.
         let clock = MovableClock()
-        clock.date = Date().addingTimeInterval(-7 * 86_400)
+        // From noon: a week earlier is the same weekday in last week, whatever the hour and
+        // the clock change between (review).
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        clock.date = noon.addingTimeInterval(-7 * 86_400)
         let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
         let done = AppModel(clew: clew, notify: false)
         let read = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily))).id
         done.refresh()
         if let row = done.row(read) { done.tap(row) }
-        clock.date = Date()
+        clock.date = noon
         let week = AppModel(clew: clew, notify: false)
         week.useAI(ai)
         week.menuOpened(onList: true)
