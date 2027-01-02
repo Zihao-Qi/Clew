@@ -79,6 +79,22 @@ final class MemorySession: SessionStore, @unchecked Sendable {
     }
 }
 
+/// macOS's question, unanswered until `answer()`: a read waits, as the Keychain's does.
+/// Ten seconds at most, so a read on the main thread fails its check and doesn't hang it.
+final class Question: @unchecked Sendable {
+    private let answered = DispatchSemaphore(value: 0)
+    func wait() { _ = answered.wait(timeout: .now() + 10); answered.signal() }
+    func answer() { answered.signal() }
+}
+
+struct AskingSession: SessionStore, MayAskThePerson {
+    let question: Question
+    let inner: MemorySession
+    func load() throws -> ChatGPTSession? { question.wait(); return try inner.load() }
+    func save(_ session: ChatGPTSession) throws { try inner.save(session) }
+    func clear() throws { try inner.clear() }
+}
+
 extension Snapshot {
     static func testAI(_ store: SessionStore, _ transport: RecordedAI, _ name: String) -> AIModel {
         let prefs = UserDefaults(suiteName: "clew-ai-\(name)")!
@@ -248,6 +264,8 @@ extension Snapshot {
                 let had = lost.showsWeekCard
                 losing.useAI = false
                 report("losing ready removes the section and the notes-only card", had && !lost.showsWeekCard)
+                try await keychainChecks(report)
+                try await browserKeychainChecks(report)
                 try await whatNextChecks(report)
                 try await notesToTasksChecks(report)
             } catch {
@@ -256,6 +274,58 @@ extension Snapshot {
             print(failures == 0 ? "ALL PASS" : "\(failures) FAILED"); fflush(stdout)
             exit(failures == 0 ? 0 : 1)
         }
+    }
+
+    /// The sign-in while macOS asks about the Keychain (docs/AGENT.md §3): the AI starts
+    /// anyway, and what was recorded and the week's card are kept for after the answer.
+    @MainActor static func keychainChecks(_ report: (String, Bool) -> Void) async throws {
+        func until(_ done: () -> Bool) async throws {
+            for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        func mayAsk<S>(_ store: S.Type) -> Bool { store is any MayAskThePerson.Type }
+        report("the real sign-in's store may ask", mayAsk(KeychainSession.self))
+        let asked = Question()
+        let prefs = UserDefaults(suiteName: "clew-ai-asked")!
+        prefs.removePersistentDomain(forName: "clew-ai-asked")
+        prefs.set(true, forKey: AIModel.Key.useAI)
+        let book = MemoryBook(url: nil)
+        book.record(ActivityEvent.dismissedNext(at: Date(), calendar: .current))
+        if case .success(let notes) = Memory.apply(ProposedNote(change: NoteChange(
+            action: .add, id: nil, about: "Mornings", says: "Slow start", basedOn: "three late mornings"), sent: [:]),
+            to: book.notes, now: Date()) { book.replace(notes) }
+        let started = Date()
+        let ai = AIModel(prefs: prefs, store: AskingSession(question: asked, inner: .signedIn()),
+                         transport: RecordedAI(), memory: book)
+        report("the AI starts while the Keychain asks", Date().timeIntervalSince(started) < 5 && ai.isWaiting && !ai.isReady)
+        // A task done last week, so the card is due whatever Clew noticed.
+        let clock = MovableClock()
+        // From noon: a week earlier is the same weekday in last week, whatever the hour and
+        // the clock change between (review).
+        let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        clock.date = noon.addingTimeInterval(-7 * 86_400)
+        let clew = Clew(store: try SQLiteStore.inMemory(), clock: clock, zones: SystemTimeZone())
+        let done = AppModel(clew: clew, notify: false)
+        let read = try clew.addItem(NewItem(title: "Read", shape: .habit(.daily))).id
+        done.refresh()
+        if let row = done.row(read) { done.tap(row) }
+        clock.date = noon
+        let week = AppModel(clew: clew, notify: false)
+        week.useAI(ai)
+        week.menuOpened(onList: true)
+        report("no week card while the Keychain asks", !week.showsWeekCard)
+        week.menuClosed()
+        ai.signIn()
+        report("no sign-in begins while it asks", ai.phase == .signedOut)
+        ai.useAI = true   // as any change that checks whether AI is ready
+        try await Task.sleep(for: .milliseconds(100))   // the read has begun by now
+        report("Clew goes on while it asks", Date().timeIntervalSince(started) < 5 && ai.isWaiting)
+        asked.answer()
+        try await until { !ai.isWaiting }
+        report("answered: signed in and ready", ai.phase == .signedIn && ai.isReady && ai.email == "you@example.com")
+        report("the record is kept over the wait", ai.memory.activity.events.count == 1)
+        week.menuOpened(onList: true)
+        report("the week card comes with what Clew noticed",
+               week.weekCard != nil && week.noticedShown.map(\.says) == ["Slow start"])
     }
 
     /// What next? (SPEC "What next?", by rules): when Next shows, what a press chooses,

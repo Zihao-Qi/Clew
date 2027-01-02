@@ -416,6 +416,9 @@ stopped daily use, not adding features.
     time the menu opens), nor when going back to the list inside one opening (Esc
     from a page). An opening that is not on the list shows no card and does not use
     it up; neither does an opening with no card to show (switch off, no tick yet).
+    Nor does one while macOS still asks whether Clew may read its sign-in
+    (docs/AGENT.md §3): the card would leave out "What Clew noticed"; the next
+    opening shows it.
     Within the opening it was shown in, the card is fixed: it does not change if a
     tick is undone meanwhile. "Shown" is stored as that week's Monday, compared for
     equality, so setting the clock back never hides another week's card. Turning

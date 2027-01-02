@@ -30,6 +30,10 @@ brew install --cask clew
 allow it, open **System Settings › Privacy & Security** and click **Open Anyway** next to
 Clew. You'll need to do this again after each update.
 
+**After an update macOS may ask for your password**, saying Clew wants to use information in
+your keychain (your paired browser, your ChatGPT sign-in). Type your Mac login password and
+click **Always Allow**. Clew works while it waits; only the browser and AI don't.
+
 | To | Run |
 |---|---|
 | Update | `brew update && brew upgrade --cask clew` |

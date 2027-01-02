@@ -18,6 +18,9 @@ final class AIModel {
     }
 
     private(set) var phase: Phase = .signedOut
+    /// The Keychain hasn't answered yet (`MayAskThePerson`): signed in or not isn't known,
+    /// so nothing is ready, and no sign-in starts.
+    private(set) var isWaiting = false
     private(set) var email: String?
     private(set) var hasPlanPermission = false
     private(set) var models: [ChatGPTModel] = []
@@ -106,11 +109,18 @@ final class AIModel {
             saved.set(Array(set).sorted(), forKey: Key.noSchema)
         })
         ended = prefs.bool(forKey: Key.ended)
-        readSession()
+        guard store is any MayAskThePerson else { readSession(); return }
+        isWaiting = true
+        Task { [weak self] in
+            let read = await KeychainReads.run { try store.load() }
+            self?.isWaiting = false
+            self?.show(try? read.get())
+        }
     }
 
-    private func readSession() {
-        let session = try? store.load()
+    private func readSession() { show(try? store.load()) }
+
+    private func show(_ session: ChatGPTSession?) {
         phase = session == nil ? (phase == .signingIn ? .signingIn : .signedOut) : .signedIn
         email = session?.email
         hasPlanPermission = session?.hasPlanPermission ?? false
@@ -119,7 +129,8 @@ final class AIModel {
 
     /// Losing ready in any way stops the record and clears it; the notes stay (§7).
     private func readyChanged() {
-        guard !isReady else { return }
+        // Not yet ready is not losing it: the record stays until the Keychain answers.
+        guard !isReady, !isWaiting else { return }
         jobGeneration += 1
         memory.clearActivity()
     }
@@ -129,7 +140,7 @@ final class AIModel {
     /// Continue with ChatGPT: the browser, then back here. `consent` asks again for the
     /// plan permission the person declined.
     func signIn(consent: Bool = false) {
-        guard phase != .signingIn, !signingOut else { return }
+        guard phase != .signingIn, !signingOut, !isWaiting else { return }
         message = nil
         let before = phase
         phase = .signingIn

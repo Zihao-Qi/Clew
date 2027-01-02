@@ -2,6 +2,15 @@ import ClewCore
 import ClewGateway
 import SwiftUI
 
+/// In Settings while the Keychain hasn't answered (`KeychainReads`).
+struct KeychainWaitText: View {
+    var body: some View {
+        Text("Waiting for your keychain. If macOS asks for a password, type your Mac login password and click Always Allow.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+    }
+}
+
 /// Settings › Browser: pair the Chrome extension, see paired browsers and the last
 /// Watch Later import.
 struct BrowserSettings: View {
@@ -9,6 +18,7 @@ struct BrowserSettings: View {
 
     var body: some View {
         Section {
+            if connection.isWaiting { KeychainWaitText() }
             if let problem = connection.problem {
                 Text(problem).font(.callout).foregroundStyle(.secondary)
             }
@@ -36,6 +46,7 @@ struct BrowserSettings: View {
                 Button(connection.clients.isEmpty ? "Pair Chrome…" : "Pair another browser…") {
                     connection.startPairing()
                 }
+                .disabled(!connection.canPair)
             }
         } header: {
             Text("Chrome extension")

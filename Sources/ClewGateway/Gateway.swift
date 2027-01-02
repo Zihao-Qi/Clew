@@ -38,7 +38,8 @@ public final class Gateway: @unchecked Sendable {
     private let changed: @Sendable () -> Void
 
     /// `onChange` runs (on the caller's thread) after a pairing, a revoke or an import.
-    public init(clew: Clew, credentials: any CredentialStore, allowedOrigins: Set<String>,
+    /// No `clew` yet: as `use(nil)`, until `use(_:)` gives it one.
+    public init(clew: Clew?, credentials: any CredentialStore, allowedOrigins: Set<String>,
                 now: @escaping @Sendable () -> Date = { Date() }, onChange: @escaping @Sendable () -> Void = {}) throws {
         self.currentClew = clew
         self.credentials = credentials

@@ -41,7 +41,7 @@ COVERS = {
     "App/Clew/DarumaMomentHarness.swift": {MOMENT},
     "App/Clew/NotesView.swift": ALL, "App/Clew/StepSuggestions.swift": ALL,
     # AI.
-    "App/Clew/AIHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
+    "App/Clew/AIHarness.swift": {AI}, "App/Clew/KeychainHarness.swift": {AI}, "App/Clew/AIMemory.swift": {AI}, "App/Clew/AIModel.swift": {AI},
     "App/Clew/AIPlumbing.swift": {AI}, "App/Clew/AISettings.swift": {AI}, "App/Clew/WeekCardView.swift": {AI},
     "App/Clew/NoteTasks.swift": {AI, NOTES},
     # Notes.
