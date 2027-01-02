@@ -1016,6 +1016,9 @@ extension Snapshot {
                         try await show(.all)
                         try await Task.sleep(for: .milliseconds(3000))
                         // The ink drop: a ticked card turns the menu's blue, all of it; unticked, not.
+                        // Its card stays put here (`cardsGlide` has both).
+                        BoardView.glideAnyway = false
+                        defer { BoardView.glideAnyway = nil }
                         _ = try clew.addItem(NewItem(title: "Ink", shape: .today))
                         model.refresh()
                         try await Task.sleep(for: .milliseconds(600))
@@ -1056,6 +1059,65 @@ extension Snapshot {
                                !before && spreads && fills && noShrink && inkGone)
                     }
                     try await glideAndInk()
+                    // A finished task's card glides up to the done ones, and back down. The
+                    // glide runs though CI's Mac has Reduce Motion on, then doesn't.
+                    @MainActor func cardsGlide() async throws {
+                        _ = try clew.addItem(NewItem(title: "Glide over", shape: .today))
+                        let id = try clew.addItem(NewItem(title: "Glide up", shape: .today)).id
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                        @MainActor func cardY(_ title: String) -> CGFloat { DebugFrames.frames["boardTask:\(today):\(title)"]?.minY ?? -99 }  // waited: watched as it moves, then settled
+                        /// Where the two cards are over most of a glide (3.6 s at 8×; a slow Mac draws
+                        /// few frames a second), then settled.
+                        @MainActor func watch(_ change: () throws -> Void) async throws -> (mid: [CGFloat], midOther: [CGFloat], end: CGFloat, endOther: CGFloat, blueOff: CGFloat) {
+                            BoardView.motionLog = []
+                            try change()
+                            model.refresh()
+                            var mid: [CGFloat] = [], midOther: [CGFloat] = [], blueOff: CGFloat = 0
+                            for _ in 0..<150 {
+                                try await Task.sleep(for: .milliseconds(20))
+                                mid.append(cardY("Glide up")); midOther.append(cardY("Glide over"))
+                                // The blue's middle is the circle's, 13 pt down the card.
+                                let blue: CGFloat = DebugFrames.frames["boardInk:\(today):Glide up:drop"]?.midY ?? -999  // waited: watched as it moves
+                                blueOff = max(blueOff, abs(blue - cardY("Glide up") - 13))
+                            }
+                            try await Task.sleep(for: .milliseconds(3000))
+                            return (mid, midOther, cardY("Glide up"), cardY("Glide over"), blueOff)
+                        }
+                        /// How many places it was seen at on the way, neither end: three show a glide.
+                        @MainActor func places(_ seen: [CGFloat], _ from: CGFloat, _ to: CGFloat) -> Int {
+                            let low = min(from, to) + 1, high = max(from, to) - 1
+                            return Set(seen.filter { $0 > low && $0 < high }).count
+                        }
+                        BoardView.glideAnyway = true
+                        defer { BoardView.glideAnyway = nil }
+                        let low = cardY("Glide up"), otherHigh = cardY("Glide over")
+                        let up = try await watch { _ = try clew.checkIn(itemId: id) }
+                        let upOnce: Bool = BoardView.motionLog == ["cards"]
+                        let rose: Bool = up.end < otherHigh + 1 && up.endOther > otherHigh + 1
+                        let upPlaces = places(up.mid, low, up.end), otherPlaces = places(up.midOther, otherHigh, up.endOther)
+                        let upGlides: Bool = upPlaces >= 3 && otherPlaces >= 3
+                        report("finished, a card glides up past the others, which make room (\(low) → \(up.end) by \(upPlaces) places, the other \(otherHigh) → \(up.endOther) by \(otherPlaces), log \(upOnce))",
+                               upOnce && rose && upGlides)
+                        report("its blue travels with it (at most \(up.blueOff) away)", up.blueOff < 3)
+                        let down = try await watch { _ = try clew.undoToday(itemId: id) }
+                        let back: Bool = abs(down.end - low) < 1 && abs(down.endOther - otherHigh) < 1
+                        let downPlaces = places(down.mid, up.end, low)
+                        report("taken back, it glides down again (\(up.end) → \(down.end) by \(downPlaces) places, the other to \(down.endOther))",
+                               back && downPlaces >= 3)
+                        // A new card, or one that leaves, moves nothing by gliding.
+                        let new = try await watch { _ = try clew.addItem(NewItem(title: "Glide new", shape: .today)) }
+                        report("a new task glides nothing", BoardView.motionLog.isEmpty && abs(new.end - low) < 1)
+                        BoardView.glideAnyway = false
+                        let still = try await watch { _ = try clew.checkIn(itemId: id) }
+                        report("with Reduce Motion it is there at once",
+                               BoardView.motionLog.isEmpty && places(still.mid, low, still.end) < 3 && abs(still.end - up.end) < 1)
+                        _ = try clew.undoToday(itemId: id)
+                        for done in model.today?.rows.map(\.item) ?? [] where done.title.hasPrefix("Glide ") { try clew.deleteItem(itemId: done.id) }
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                    }
+                    try await cardsGlide()
                     let w0 = model.boardWeek ?? today.weekStart
                     let x0 = colX(w0) ?? -99  // waited: settled
                     // ›: the week drifts left and fades, the next comes in from the right.

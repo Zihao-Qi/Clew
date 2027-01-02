@@ -110,6 +110,39 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         #expect(days[2].rows.isEmpty && days[2].diary == "Slept in." && !days[2].isEmpty)
     }
 
+    @Test func aTaskFinishedOrTakenBackTakesAnotherPlace() throws {
+        let a = try add("a", .today)
+        let b = try add("b", .today)
+        let c = try add("c", .today)
+        let start = try board(9, 10)
+        try clew.checkIn(itemId: b)
+        let done = try board(9, 10)
+        #expect(done[0].cards.map(\.id) == [b, a, c])
+        #expect(BoardDay.changedPlace(from: start, to: done) == [day(9): [b]])
+        #expect(BoardDay.changedPlace(from: done, to: start) == [day(9): [b]])
+        // The first is done: it stays where it is.
+        try clew.undoToday(itemId: b)
+        try clew.checkIn(itemId: a)
+        #expect(BoardDay.changedPlace(from: start, to: try board(9, 10)).isEmpty)
+        try clew.undoToday(itemId: a)
+        // Its star takes it up too.
+        try clew.setPriority(itemId: c, true)
+        #expect(BoardDay.changedPlace(from: start, to: try board(9, 10)) == [day(9): [c]])
+    }
+
+    @Test func newCardsAndOtherDaysTakeNoOtherPlace() throws {
+        _ = try add("a", .today)
+        let b = try add("b", .today)
+        let start = try board(9, 10)
+        #expect(BoardDay.changedPlace(from: start, to: start).isEmpty)
+        try clew.checkIn(itemId: b)
+        // The same day in another span: another week was opened.
+        #expect(BoardDay.changedPlace(from: start, to: try board(9, 11)).isEmpty)
+        // One came at the same time: the cards aren't the same ones.
+        _ = try add("c", .today)
+        #expect(BoardDay.changedPlace(from: start, to: try board(9, 10)).isEmpty)
+    }
+
     @Test func cardsAreDoneFirstThenTheRestPrioritiesFirstInEach() throws {
         _ = try add("p1", .today, priority: true)
         let p2 = try add("p2", .today, priority: true)

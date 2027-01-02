@@ -352,6 +352,10 @@ M = [
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
     # The Board (SPEC "Board", 2026-12-15)
+    ("Board a finished card jumps", A + "BoardView.swift", "            .animation(.smooth(duration: 0.45 * BoardView.motionScale), value: glides)\n", "", BOARD),
+    ("Board a gliding card's blue runs ahead", A + "BoardView.swift", "                    .geometryGroup()\n", "", BOARD),
+    ("Board cards glide with Reduce Motion", A + "BoardView.swift", "in still ? [:] : BoardDay.changedPlace", "in BoardDay.changedPlace", BOARD),
+    ("Board another day's cards glide", A + "BoardView.swift", "glides: glides[day.day] ?? 0)", "glides: glides[day.day.adding(days: 1)] ?? 0)", BOARD),
     ("Board opens on no week", A + "BoardView.swift", "if model.boardWeek == nil { model.boardWeek = today?.weekStart }", "", BOARD),
     ("Board weeks lose Sunday", A + "BoardView.swift", "through: start.adding(days: 6)) ?? []", "through: start.adding(days: 5)) ?? []", BOARD),
     ("Board ‹ has no stop", A + "BoardView.swift", "return isMonth ? aim > firstMonth : aim > firstMonth.weekStart", "return isMonth ? aim > firstMonth : true", BOARD),
@@ -1073,6 +1077,8 @@ def before(check: str) -> set[str]:
     failed in one or the other, so none of it counts as a kill later."""
     first = run(check)
     second = run(check) if first else []
+    if second:   # with what each measured, which the labels leave out
+        print("\n".join([*first, *second]), flush=True)
     return {label(f) for f in [*first, *second]} if second else set()
 
 

@@ -1088,6 +1088,11 @@ stopped daily use, not adding features.
       fill: the accent colour at 18%). Ticked, the blue spreads from the circle across the
       card and stays, and the circle fills with its check; unticked, the blue fades. No line
       through a done task, as in the menu. A done card is blue on every day, past ones too.
+    - **A card glides to its new place (*user*, 2027-01-02: "show the process of the task
+      item moving up or down"):** done cards come first, so finishing a task moves its card
+      up and taking it back moves it down. It glides there in about half a second, above
+      the cards it passes, and they make room; the same when its star is set or removed.
+      With Reduce Motion it is there at once. Week only.
   - **Working on it (step 4, Week; *user*, 2026-12-16: "very functional"; Gemini Neon
     design review):** In Month a click shows the week; Month's lines are only moved and right-clicked
     (steps 5 and after, below). In Week, the
