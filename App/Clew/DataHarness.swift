@@ -136,6 +136,7 @@ extension Snapshot {
                        && frame("troubleExplanation") != nil)
                 @MainActor func press(_ key: String, in other: NSWindow? = nil) async throws {
                     let window = other ?? window
+                    try await waitFor { frame(key) != nil }
                     guard let r = frame(key) else { report("found \(key)", false); return }
                     for _ in 0..<10 where !(window.isKeyWindow && NSApp.isActive) {
                         lostFront = true
@@ -197,10 +198,14 @@ extension Snapshot {
                     let rendering = ProcessInfo.processInfo.environment["CLEW_DATA_RENDER"] != nil
                     if rendering { try await renderData(window, "data-missing") }
                     try await press("missingFresh", in: window)
+                    // (After a press, wait for what it shows: a busy Mac can take longer than
+                    // `press` does.)
+                    try await waitFor { frame("missingFreshStart") != nil && frame("missingRestore") == nil }
                     report("Start fresh asks first", frame("missingFreshStart") != nil && frame("missingRestore") == nil
                            && model.dataTrouble?.reason == .missing && !fm.fileExists(atPath: url.path))
                     if rendering { try await renderData(window, "data-start-fresh"); return }
                     try await press("missingFreshCancel", in: window)
+                    try await waitFor { frame("missingRestore") != nil }
                     report("Cancel goes back to the backups", frame("missingRestore") != nil && model.dataTrouble?.reason == .missing)
                     // Opening the menu looks for the file, and only for it: with the backups gone
                     // too for a while, it isn't started empty.
@@ -248,6 +253,7 @@ extension Snapshot {
                     window = menu(returning)
                     try await waitFor { offers("2026-12-10") }
                     try await press("missingRestore", in: window)
+                    try await waitFor { frame("missingFailure") != nil }
                     report("a damaged backup says so", frame("missingFailure") != nil && returning.dataTrouble?.reason == .missing)
                     if let entry = returning.troubleBackups().last { DebugFrames.chooseBackup?(entry.url) }
                     try await waitFor { offers("2026-12-01") && frame("missingFailure") == nil }
@@ -301,6 +307,7 @@ extension Snapshot {
                     end(0)
                 }
                 try await press("troubleRestore:\(backup)")
+                try await waitFor { frame("troubleReplace:\(backup)") != nil }
                 report("Restore asks before replacing anything", frame("troubleReplace:\(backup)") != nil
                        && model.dataTrouble != nil)
                 try await press("troubleReplace:\(backup)")
