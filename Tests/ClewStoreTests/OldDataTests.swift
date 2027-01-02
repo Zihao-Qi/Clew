@@ -12,14 +12,15 @@ import Testing
     /// Each format a release had: its last migration. The files never change; a release with
     /// a new format adds one (README "Release").
     static let formats = ["v9-time-slots", "v12-one-day-reminders", "v13-priority", "v15-step-blocks",
-                          "v16-quick-notes", "v17-day-records", "v18-day-reflections", "v19-day-diaries"]
+                          "v16-quick-notes", "v17-day-records", "v18-day-reflections", "v19-day-diaries",
+                          "v20-from-web"]
     /// Migrations that were the newest one in no release: before 1.2.0, or passed over by the next release.
     static let neverReleased = ["v1", "v2-rounds-titleOrigin", "v3-reminders-settings", "v4-later-reviews",
                                 "v5-five-point-ratings", "v6-watch-progress", "v7-focus-sessions", "v8-time-blocks",
                                 "v10-plan-today-key", "v11-goals-without-schedule", "v14-steps"]
 
     /// The newest migration while no release has it yet, then nil (README "Release").
-    static let unreleased: String? = "v20-from-web"
+    static let unreleased: String? = nil
     /// Columns no release has ever written. Any other column that is empty in a whole file
     /// would let a migration lose it unnoticed: the story needs a case for it.
     static let neverWritten: Set = ["item.note", "item.parentId", "goalRound.voidedAt"]
