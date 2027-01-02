@@ -42,6 +42,8 @@ struct BoardView: View {
     let model: AppModel
 
     @State private var days: [BoardDay] = []
+    /// The cards gliding to another place (finished, taken back): above those they pass.
+    @State private var gliding: Set<UUID> = []
     /// Month: History's line for the month ("5 days all done · 7 priorities").
     @State private var monthLine: String?
     @State private var firstMonth: LocalDay?
@@ -72,11 +74,16 @@ struct BoardView: View {
 
     /// How many times slower the motion runs: checks set it to look mid-flight.
     static var motionScale: Double = 1
+    #if DEBUG
+    /// The cards' glide runs though the Mac has Reduce Motion on (GitHub's has), or doesn't
+    /// though it is off: for its check.
+    static var glideAnyway: Bool?
+    #endif
     /// The swipe turns once the fingers have moved this far; where ‹ stops it gives this much.
     static let swipeTurn: CGFloat = 90
     static let swipeGive: CGFloat = 44
     #if DEBUG
-    /// What moved, in order ("out +", "in", "zoom", "fade", "back"), for the checks.
+    /// What moved, in order ("out +", "in", "zoom", "fade", "back", "cards"), for the checks.
     static var motionLog: [String] = []
     static func note(_ what: String) { motionLog.append(what) }
     #else
@@ -259,7 +266,7 @@ struct BoardView: View {
         HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element.day) { i, day in
                 if i > 0 { Divider() }
-                BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day)
+                BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day, gliding: gliding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(ZoomedDay(day: day.day, space: zoom))
             }
@@ -356,8 +363,26 @@ struct BoardView: View {
             monthLine = model.daysMonth(year: first.year, month: first.month).flatMap(DaysSection.monthLine)
         } else {
             guard let start = model.boardWeek else { return }
-            days = model.board(from: start, through: start.adding(days: 6)) ?? []
+            showWeek(model.board(from: start, through: start.adding(days: 6)) ?? [])
         }
+    }
+
+    /// A finished task's card goes up to the done ones, a taken back one goes down, and the
+    /// cards between make room, all gliding there (SPEC "Board": Motion). Anything else, and
+    /// with Reduce Motion, is there at once.
+    private func showWeek(_ read: [BoardDay]) {
+        let moved = BoardDay.changedPlace(from: days, to: read)
+        var still = reduceMotion
+        #if DEBUG
+        if let anyway = Self.glideAnyway { still = !anyway }
+        #endif
+        guard !moved.isEmpty, !still else {
+            days = read
+            return
+        }
+        gliding = moved
+        Self.note("cards")
+        withAnimation(.smooth(duration: 0.45 * Self.motionScale)) { days = read }
     }
 
     private func go(_ n: Int, from drag: CGFloat = 0) {
@@ -476,6 +501,7 @@ private struct BoardColumn: View {
     let day: BoardDay
     let part: BoardPart
     let today: LocalDay
+    let gliding: Set<UUID>
 
     /// Today's words as typed, until saved and read back.
     @State private var diaryDraft: String?
@@ -586,6 +612,7 @@ private struct BoardColumn: View {
                                       goal: goalCount(row), circle: circle(for: row), trailing: movedOn(row))
                     }
                     .debugFrame("boardTask:\(day.day):\(row.item.title)")
+                    .zIndex(gliding.contains(row.id) ? 1 : 0)
                 }
                 // Where the dragged card will land: at the end (SPEC "Board": the feel).
                 if dragger.landing == day.day, let drag = dragger.drag {

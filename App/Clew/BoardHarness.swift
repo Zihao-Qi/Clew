@@ -1056,6 +1056,58 @@ extension Snapshot {
                                !before && spreads && fills && noShrink && inkGone)
                     }
                     try await glideAndInk()
+                    // A finished task's card glides up to the done ones, and back down. The
+                    // glide runs though CI's Mac has Reduce Motion on, then doesn't.
+                    @MainActor func cardsGlide() async throws {
+                        _ = try clew.addItem(NewItem(title: "Glide over", shape: .today))
+                        let id = try clew.addItem(NewItem(title: "Glide up", shape: .today)).id
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                        @MainActor func cardY(_ title: String) -> CGFloat { DebugFrames.frames["boardTask:\(today):\(title)"]?.minY ?? -99 }  // waited: watched as it moves, then 3.5 s
+                        /// Where the two cards are over a second of a glide (3.6 s at 8×), then settled.
+                        @MainActor func watch(_ change: () throws -> Void) async throws -> (mid: [CGFloat], midOther: [CGFloat], end: CGFloat, endOther: CGFloat) {
+                            BoardView.motionLog = []
+                            try change()
+                            model.refresh()
+                            var mid: [CGFloat] = [], midOther: [CGFloat] = []
+                            for _ in 0..<50 {
+                                try await Task.sleep(for: .milliseconds(20))
+                                mid.append(cardY("Glide up")); midOther.append(cardY("Glide over"))
+                            }
+                            try await Task.sleep(for: .milliseconds(3500))
+                            return (mid, midOther, cardY("Glide up"), cardY("Glide over"))
+                        }
+                        /// On the way: at three places or more that are neither end.
+                        @MainActor func travels(_ seen: [CGFloat], _ from: CGFloat, _ to: CGFloat) -> Bool {
+                            let low = min(from, to) + 1, high = max(from, to) - 1
+                            return Set(seen.filter { $0 > low && $0 < high }).count >= 3
+                        }
+                        BoardView.glideAnyway = true
+                        defer { BoardView.glideAnyway = nil }
+                        let low = cardY("Glide up"), otherHigh = cardY("Glide over")
+                        let up = try await watch { _ = try clew.checkIn(itemId: id) }
+                        let upOnce: Bool = BoardView.motionLog == ["cards"]
+                        let rose: Bool = up.end < otherHigh + 1 && up.endOther > otherHigh + 1
+                        let upGlides: Bool = travels(up.mid, low, up.end) && travels(up.midOther, otherHigh, up.endOther)
+                        report("finished, a card glides up past the others, which make room (\(low) → \(up.mid.first ?? -1) … \(up.mid.last ?? -1) → \(up.end))",
+                               upOnce && rose && upGlides)
+                        let down = try await watch { _ = try clew.undoToday(itemId: id) }
+                        let back: Bool = abs(down.end - low) < 1 && abs(down.endOther - otherHigh) < 1
+                        report("taken back, it glides down again (\(up.end) → \(down.mid.first ?? -1) … \(down.mid.last ?? -1) → \(down.end))",
+                               back && travels(down.mid, up.end, low))
+                        // A new card, or one that leaves, moves nothing by gliding.
+                        let new = try await watch { _ = try clew.addItem(NewItem(title: "Glide new", shape: .today)) }
+                        report("a new task glides nothing", BoardView.motionLog.isEmpty && abs(new.end - low) < 1)
+                        BoardView.glideAnyway = false
+                        let still = try await watch { _ = try clew.checkIn(itemId: id) }
+                        report("with Reduce Motion it is there at once",
+                               BoardView.motionLog.isEmpty && !travels(still.mid, low, still.end) && abs(still.end - up.end) < 1)
+                        _ = try clew.undoToday(itemId: id)
+                        for done in model.today?.rows.map(\.item) ?? [] where done.title.hasPrefix("Glide ") { try clew.deleteItem(itemId: done.id) }
+                        model.refresh()
+                        try await Task.sleep(for: .milliseconds(600))
+                    }
+                    try await cardsGlide()
                     let w0 = model.boardWeek ?? today.weekStart
                     let x0 = colX(w0) ?? -99  // waited: settled
                     // ›: the week drifts left and fades, the next comes in from the right.

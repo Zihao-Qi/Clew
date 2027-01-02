@@ -352,6 +352,9 @@ M = [
     ("Steps empty title sent", A + "StepViews.swift", "if !trimmed.isEmpty, trimmed != step.title",
      "if trimmed != step.title", STEPS),
     # The Board (SPEC "Board", 2026-12-15)
+    ("Board a finished card jumps", A + "BoardView.swift", "withAnimation(.smooth(duration: 0.45 * Self.motionScale)) { days = read }", "days = read", BOARD),
+    ("Board cards glide with Reduce Motion", A + "BoardView.swift", "guard !moved.isEmpty, !still else {", "guard !moved.isEmpty else {", BOARD),
+    ("Board a new card glides", A + "BoardView.swift", "guard !moved.isEmpty, !still else {", "guard !still else {", BOARD),
     ("Board opens on no week", A + "BoardView.swift", "if model.boardWeek == nil { model.boardWeek = today?.weekStart }", "", BOARD),
     ("Board weeks lose Sunday", A + "BoardView.swift", "through: start.adding(days: 6)) ?? []", "through: start.adding(days: 5)) ?? []", BOARD),
     ("Board ‹ has no stop", A + "BoardView.swift", "return isMonth ? aim > firstMonth : aim > firstMonth.weekStart", "return isMonth ? aim > firstMonth : true", BOARD),
