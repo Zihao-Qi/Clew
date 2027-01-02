@@ -155,6 +155,23 @@ extension Snapshot {
                     try await Task.sleep(for: .milliseconds(100))
                 }
                 report("a goal reached while it shows is listed", DebugFrames.frames["goalReached:\(run)"] != nil)
+                // One reached earlier, deleted (on the Board): off the list, though Today is the same.
+                clock.by = -86_400
+                let row = try clew.addItem(NewItem(title: "Row 1 mile", shape: .goal(target: 1))).id
+                _ = try clew.checkIn(itemId: row)
+                clock.by = 0
+                model.refresh()
+                for _ in 0..<20 where DebugFrames.frames["goalReached:\(row)"] == nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let rowListed = DebugFrames.frames["goalReached:\(row)"] != nil, todayBefore = model.today
+                try clew.deleteItem(itemId: row)
+                model.refresh()
+                for _ in 0..<20 where DebugFrames.frames["goalReached:\(row)"] != nil {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                report("a goal reached earlier and deleted while it shows is off the list",
+                       rowListed && model.today == todayBefore && DebugFrames.frames["goalReached:\(row)"] == nil)
 
                 // The real Settings window on History, for the visual review only.
                 if ProcessInfo.processInfo.environment["CLEW_DAYS_RENDER"] != nil {

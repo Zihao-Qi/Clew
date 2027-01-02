@@ -982,8 +982,8 @@ final class AppModel {
     }
 
     /// The Board's Delete, as the menu's Edit (SPEC "Board": Right-click): "Deleted “…” ·
-    /// Undo" at the Board's foot; a refusal there too. One deleted already (a past
-    /// day's card stays) does nothing (review).
+    /// Undo" at the Board's foot; a refusal there too. One deleted already
+    /// (elsewhere, just before) does nothing (review).
     func boardDelete(_ id: UUID) {
         guard let item = (try? clew?.item(id: id)) ?? nil, item.deletedAt == nil else {
             refresh()

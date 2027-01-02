@@ -272,8 +272,9 @@ struct DarumaShelfSection: View {
         }
         .onAppear(perform: read)
         .onChange(of: reads) { _, _ in read() }
-        // Earned or taken back while History stays open, as the month.
-        .onChange(of: model.today) { _, _ in read() }
+        // Earned or taken back while History stays open, as the month; a change that
+        // leaves Today as it was too (a goal reached earlier, deleted on the Board).
+        .onChange(of: model.refreshGeneration) { _, _ in read() }
         // A face picked or cleared counts toward days looked back (GPT 6.3 review).
         .onChange(of: model.feeling) { _, _ in read() }
     }

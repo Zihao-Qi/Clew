@@ -53,8 +53,9 @@ struct GoalsReachedSection: View {
         }
         .onAppear(perform: read)
         .onChange(of: reads) { _, _ in read() }
-        // A goal reached or restarted while History stays open (Gemini review), as the month.
-        .onChange(of: model.today) { _, _ in read() }
+        // A goal reached or restarted while History stays open (Gemini review), as the month;
+        // or deleted on the Board, which leaves Today as it was.
+        .onChange(of: model.refreshGeneration) { _, _ in read() }
     }
 
     private func read() {

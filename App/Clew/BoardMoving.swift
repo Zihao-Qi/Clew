@@ -267,10 +267,7 @@ struct BoardMovable<Content: View>: View {
                 }
             }
         }
-        // Not one deleted already (a past day keeps its card): it is in Trash (review).
-        if row.item.deletedAt == nil {
-            items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })
-        }
+        items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })
         return items
     }
 

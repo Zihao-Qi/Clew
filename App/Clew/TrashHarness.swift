@@ -162,32 +162,17 @@ extension Snapshot {
                 report("Delete for Good takes it off the list for good",
                        frame("restore:\(walk)") == nil && frame("trashEmpty") != nil && model.trash()?.isEmpty == true)
                 report("the AI's record no longer names it", ai.memory.activity.events.map(\.task) == ["Read"])
-                // Its day still counts it, with no name.
-                if let detail = try clew.dayDetail(yesterday), let row = detail.rows.first(where: { $0.item.id == walk }) {
-                    let w = NSWindow(contentRect: NSRect(x: -10_000, y: -5_000, width: 420, height: 300),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-                    w.isReleasedWhenClosed = false
-                    w.contentView = NSHostingView(rootView: DayDetailView(detail: detail, today: clew.currentDay()).frame(width: 420, height: 300))
-                    w.orderFront(nil)
-                    try await waitFor { frame("daysRow:Deleted habit") != nil }
-                    report("History keeps the tick and says Deleted habit",
-                           row.done && detail.counts.done == 1 && frame("daysRow:Deleted habit") != nil && DayDetailView.spokenRow(row).hasPrefix("Deleted habit"))
-                    w.close()
-                } else {
-                    report("History keeps the tick and says Deleted habit", false)
-                }
-                report("each kind has words for one with no name",
-                       try [ItemKind.once, .goal, .link].map { kind -> String in
-                           var item = try clew.addItem(NewItem(title: "x", shape: .today))
-                           item.kind = kind; item.title = ""; item.deletedAt = Date()
-                           return item.shownTitle
-                       } == ["Deleted task", "Deleted goal", "Deleted link"])
+                // It left its day, as from Trash; its tick stays, for Done so far.
+                report("its past day no longer lists it, and its tick stays",
+                       try clew.dayDetail(yesterday)?.rows.contains { $0.item.id == walk } != true
+                       && clew.doneSoFar().perDay[yesterday] == 1)
                 func made(_ days: Int, _ title: String = "x") -> TrashEntry {
                     TrashEntry(id: UUID(), kind: .item(.once), title: title, deletedAt: Date(), daysDone: days)
                 }
                 func says(_ days: Int) -> String { TrashQuestion.one(made(days)).warning }
                 report("the question counts the days it was done",
-                       !says(0).contains("history") && says(35).contains("The 35 days you did it still count in your history."))
+                       !says(0).contains("Done so far") && says(1).contains("The day you did it still counts in Done so far.")
+                       && says(35).contains("The 35 days you did it still count in Done so far."))
 
                 // Empty Trash: "Old receipt" left the list long ago and is still there. Alone,
                 // it is asked about by name, as nothing else on screen says which one it is.
@@ -327,7 +312,7 @@ extension Snapshot {
                                 "A step deleted from a task you keep", "Steps deleted from tasks you keep", "4 listed above and 1 step",
                                 "1 older one and 5 steps", "4 listed above, 38 older ones and 5 steps"])
                 let from = "removed from Clew and its backups on this Mac", never = "You can't undo this."
-                let stays = "What you did still counts in your history, without the names."
+                let stays = "What you did still counts in Done so far."
                 let asks = [trash(4, 0), trash(4, 0, done: 1), trash(0, 3, days: 2), trash(4, 38, 5), trash(1, 0, 1, done: 1), trash(0, 1, 2), trash(0, 0, 5)]
                     .map { TrashQuestion.empty($0).warning }
                 report("the question says how many of each, and what stays when any was done (\(asks))",
