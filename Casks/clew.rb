@@ -5,8 +5,8 @@
 # After a release is published, `scripts/release-cask.sh <version>` writes its version and
 # SHA-256 here, for a pull request of its own (README "Release").
 cask "clew" do
-  version "1.20.1"
-  sha256 "efc135085af1e01795da3b90e1db4a57e47b32431b1755e017644a4ebd3d9dc0"
+  version "1.20.2"
+  sha256 "8453a1f7c29e9bffdc5b6d80f0905b54bf24fa7bd5252b695656e67ac7b5b42f"
 
   url "https://github.com/Zihao-Qi/Clew/releases/download/v#{version}/Clew-#{version}.zip"
   name "Clew"
