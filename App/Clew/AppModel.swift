@@ -1049,17 +1049,15 @@ final class AppModel {
         }
     }
 
-    /// A past day's empty circle: done on that day, a habit as Make up (*user*, 2026-12-16
-    /// habits, 2027-01-02 every kind). Just taken back there, it is that Undo: the time and
-    /// the rating it had come back too.
+    /// A past day's empty circle: done on that day (*user*, 2026-12-16 habits, 2027-01-02
+    /// every kind). Just taken back there, it is that Undo: the time and the rating it had
+    /// come back too; if the task changed since, a new one (both reviews).
     func boardMarkDone(_ item: Item, day: LocalDay) {
         if let taken = lastTakenBack?.taken, taken.itemId == item.id, taken.ticks.first?.localDay == day {
-            boardUndoTakeBack()
-        } else if item.kind == .habit {
-            if let refusal = makeUp(item.id, day: day, amount: 1) { boardSay(refusal) }
-        } else {
-            boardRun(said: { Self.makeUpRefusal($0, day: day) }) { try $0.markDone(itemId: item.id, on: day) }
+            lastTakenBack = nil
+            if (try? clew?.putBack(taken)) != nil { return refresh() }
         }
+        boardRun(said: { Self.makeUpRefusal($0, day: day) }) { try $0.markDone(itemId: item.id, on: day) }
     }
 
     /// What was done on a past day taken back, the task kept (*user*, 2026-12-16 habits,

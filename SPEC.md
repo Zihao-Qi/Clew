@@ -1149,12 +1149,14 @@ stopped daily use, not adding features.
         waiting for a later day. Its blocks on today's timeline go with it; taken back,
         they return, but for one whose time has passed.
       - **A habit:** made up, as Make up, on its make-up days (from its creation day to
-        yesterday; its refusals as Make up's).
+        yesterday; its refusals as Make up's); one done often enough that week leaves
+        Today as a task does.
       - **A goal with a total:** one more, from its creation day, while its round is not
         reached; larger amounts are in Edit. Its circle is then blue: the next click takes
         one back.
       - **Right after Not finished,** while its Undo still shows, the click is that Undo:
-        the time, the rating and the block it had come back too.
+        the time, the rating and the block it had come back too. If the task changed since
+        (a goal with no room for what was taken), it is marked anew instead.
       - **Cannot be clicked:** a task or link done on another day (it counts once), one
         paused, archived or a collection's, and a later day's rows.
     - **What follows a take back:** the unsent memory of those ticks is dropped, as the

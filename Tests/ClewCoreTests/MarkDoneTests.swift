@@ -149,4 +149,73 @@ private func day(_ d: Int) -> LocalDay { LocalDay(year: 2026, month: 11, day: d)
         try clew.settleBlocks()
         #expect(try removed(b) && live(call).isEmpty && isOnToday(call))
     }
+
+    /// A goal reached that way goes back to the list. Taken back, its block is placed again,
+    /// but not one that ended, skipped, meanwhile: the goal would leave the list for it. One
+    /// that had ended before the click stays as it was.
+    @Test func aGoalsBlockComesBackOnlyBeforeItEnds() throws {
+        let read = try add("read", .goal(target: 2))
+        _ = try clew.moveToToday(itemId: read)
+        try record()
+        clock.set(at(12, 9))
+        _ = try clew.moveToToday(itemId: read)
+        let early = try clew.placeOnTimeline(itemId: read, start: at(12, 9)).id
+        clock.set(at(12, 9, 45)); try clew.settleBlocks()                  // it ticks: 1 of 2
+        let b = try clew.addBlock(after: early).id
+        try clew.moveBlock(id: b, start: at(12, 11))
+        func released(_ id: UUID) -> Bool { store.state.timeBlocks[id]?.releasedAt != nil }
+        _ = try clew.markDone(itemId: read, on: day(9))
+        #expect(released(b) && released(early))
+        clock.set(at(12, 10)); _ = try clew.takeBack(itemId: read, day: day(9))
+        #expect(!released(b) && !released(early))
+        _ = try clew.markDone(itemId: read, on: day(9))
+        clock.set(at(12, 12)); try clew.settleBlocks()
+        _ = try clew.takeBack(itemId: read, day: day(9))
+        #expect(released(b) && !released(early) && live(read).count == 1)
+    }
+
+    /// The same with nothing in between to decide the block (the Mac asleep): taken back
+    /// after its end, it doesn't tick the goal by itself.
+    @Test func aGoalsBlockThatEndedDoesNotTickAfterATakeBack() throws {
+        let read = try add("read", .goal(target: 2))
+        _ = try clew.moveToToday(itemId: read)
+        try record()
+        clock.set(at(10, 9)); _ = try clew.checkIn(itemId: read)
+        clock.set(at(12, 9)); _ = try clew.moveToToday(itemId: read)
+        _ = try clew.placeOnTimeline(itemId: read, start: at(12, 10))
+        _ = try clew.markDone(itemId: read, on: day(9))
+        clock.set(at(12, 12))
+        _ = try clew.takeBack(itemId: read, day: day(9))
+        try clew.settleBlocks()
+        #expect(live(read).map(\.localDay) == [day(10)])
+    }
+
+    /// Undo of the take back touches that task's blocks only, and dates the change now.
+    @Test func undoLeavesOtherTasksBlocksAlone() throws {
+        let call = try add("call", .today), rent = try add("rent", .today)
+        try record()
+        clock.set(at(12, 9))
+        let b = try clew.placeOnTimeline(itemId: call, start: at(12, 14)).id
+        let other = try clew.placeOnTimeline(itemId: rent, start: at(12, 15)).id
+        _ = try clew.markDone(itemId: call, on: day(9))
+        clock.set(at(12, 9, 1)); let taken = try clew.takeBack(itemId: call, day: day(9))
+        clock.set(at(12, 9, 2)); try clew.deleteItem(itemId: rent)
+        clock.set(at(12, 9, 3)); try clew.putBack(taken)
+        #expect(store.state.timeBlocks[b]?.removedAt == at(12, 9) && store.state.timeBlocks[b]?.updatedAt == at(12, 9, 3))
+        clock.set(at(12, 9, 4)); try clew.undeleteItem(itemId: rent)
+        #expect(store.state.timeBlocks[other]?.removedAt == nil)
+    }
+
+    /// A twice-a-week habit done enough by it leaves Today, and its block comes back with it.
+    @Test func aWeeklyHabitsBlockGoesAndComesBack() throws {
+        let gym = try add("gym", .habit(.timesPerWeek(2)))
+        try record()
+        clock.set(at(10, 9)); _ = try clew.checkIn(itemId: gym)
+        clock.set(at(11, 9))
+        let b = try clew.placeOnTimeline(itemId: gym, start: at(11, 14)).id
+        _ = try clew.markDone(itemId: gym, on: day(9))
+        #expect(try store.state.timeBlocks[b]?.removedAt != nil && !isOnToday(gym))
+        clock.set(at(11, 9, 1)); _ = try clew.takeBack(itemId: gym, day: day(9))
+        #expect(try store.state.timeBlocks[b]?.removedAt == nil && isOnToday(gym))
+    }
 }

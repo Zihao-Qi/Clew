@@ -467,6 +467,7 @@ M = [
     ("Board a past day's empty circle does nothing", A + "BoardView.swift", "{ model.boardMarkDone(row.item, day: day.day) }", "{ }", BOARD),
     ("Board only a past habit can be marked", A + "BoardView.swift", "guard row.canMarkDone else", "guard row.canMarkDone, row.item.kind == .habit else", BOARD),
     ("Board a circle clicked back is a new tick", A + "AppModel.swift", "if let taken = lastTakenBack?.taken, taken.itemId", "if false, let taken = lastTakenBack?.taken, taken.itemId", BOARD),
+    ("Board no room for the Undo, nothing added", A + "AppModel.swift", "if (try? clew?.putBack(taken)) != nil { return refresh() }", "if (try? clew?.putBack(taken)) != nil || true { return refresh() }", BOARD),
     ("Board another task's circle is the Undo", A + "AppModel.swift", "taken.itemId == item.id, taken.ticks.first?.localDay == day", "taken.ticks.first?.localDay == day", BOARD),
     ("Board another day's circle is the Undo", A + "AppModel.swift", "taken.itemId == item.id, taken.ticks.first?.localDay == day", "taken.itemId == item.id", BOARD),
     ("Board take back does nothing", A + "BoardView.swift", "return .init(label: label) { model.boardTakeBack(row.item, day: day.day) }", "return .init(label: label) {}", BOARD),

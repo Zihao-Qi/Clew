@@ -188,10 +188,18 @@ extension Clew {
 
     /// Today's blocks of `itemId` the recording at `at` took (removed or released in the
     /// same write, so at that very instant), and only those, back where they were. Not
-    /// one that ended meanwhile, unless `ended`: back, it would tick at once.
+    /// one that ended since, unless `ended`: back, a task's would tick at once, and a
+    /// goal's, skipped by now, would hide its row (Opus review).
     func restoreReleased(at: Date, itemId: UUID, today: LocalDay, now: Date, ended: Bool = true, _ w: any StoreWriter) throws {
         for var b in try w.timeBlocks(from: today) where b.itemId == itemId && b.localDay == today {
-            if !ended, b.decidedAt == nil, b.end <= now { continue }
+            if !ended, b.end <= now, b.decidedAt.map({ $0 > at }) ?? true {
+                // A goal's is only released: not decided yet, it would tick now (Gemini review).
+                if b.removedAt == nil, b.releasedAt == at, b.decidedAt == nil {
+                    (b.decidedAt, b.updatedAt) = (now, now)
+                    try w.save(b)
+                }
+                continue
+            }
             if b.removedAt == at {
                 if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil { continue }
                 b.removedAt = nil

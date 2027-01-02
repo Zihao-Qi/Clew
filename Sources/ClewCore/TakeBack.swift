@@ -104,7 +104,7 @@ extension Clew {
                 if seen.contains(old.id) { try Self.saveLateTicksSeen(seen + [tick.id], at: now, w) }
                 // Off Today again, its blocks as when the tick was added (taken back again,
                 // they come back again).
-                if old.source == .addedLater { try releaseBlocksLeftToday(today: currentDay(), now: old.at, w) }
+                if old.source == .addedLater { try releaseBlocksLeftToday(of: item.id, at: old.at, today: currentDay(), now: now, w) }
             }
         }
     }

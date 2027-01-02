@@ -231,17 +231,18 @@ extension Clew {
 
     /// "Leaving Today" (SPEC 2026-11-10): today's blocks of a task no longer on Today are
     /// removed (ended ones keep their ticks); a reached goal's go back to the list.
+    /// `itemId`: only its blocks, dated `at`, when its tick was added (`putBack`).
     @discardableResult
-    func releaseBlocksLeftToday(today: LocalDay, now: Date, _ w: any StoreWriter) throws -> Bool {
+    func releaseBlocksLeftToday(of itemId: UUID? = nil, at: Date? = nil, today: LocalDay, now: Date, _ w: any StoreWriter) throws -> Bool {
         var changed = false
         let rows = Dictionary(uniqueKeysWithValues: try todayList(w, on: today).rows.map { ($0.id, $0) })
-        for var b in try w.timeBlocks(from: today) where b.localDay == today && b.removedAt == nil {
+        for var b in try w.timeBlocks(from: today) where b.localDay == today && b.removedAt == nil && itemId.map({ $0 == b.itemId }) ?? true {
             if rows[b.itemId] == nil {
-                b.removedAt = now
+                b.removedAt = at ?? now
             } else if let stepId = b.stepId, try w.step(id: stepId)?.deletedAt != nil {
                 b.removedAt = now           // its step was deleted
             } else if b.releasedAt == nil, rows[b.itemId]?.isGoalReached == true {
-                b.releasedAt = now          // a reached goal goes back to the list
+                b.releasedAt = at ?? now    // a reached goal goes back to the list
             } else {
                 continue
             }

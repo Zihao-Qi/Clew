@@ -506,6 +506,18 @@ extension Snapshot {
                     model.boardTakeBack(row.item, day: past)
                     report("right after a take back, another day's circle marks that day", own && pastRow(stretch)?.done == false)
                 } else { report("found Stretch on its second day", false) }
+                // A goal's made-up +4 taken back, then two more today: +4 has no room left, one has.
+                clock.by = -8 * 86_400
+                let book = try clew.addItem(NewItem(title: "Read the book", shape: .goal(target: 5)))
+                clock.by = 0
+                _ = try clew.makeUp(itemId: book.id, day: past, amount: 4)
+                model.boardTakeBack(book, day: past)
+                for _ in 0..<2 { _ = try clew.checkIn(itemId: book.id) }
+                model.boardMarkDone(book, day: past)
+                report("right after a take back, a goal with no room for it gets one",
+                       try clew.missedDay(itemId: book.id, day: past).added.map(\.amount) == [1] && model.boardRefusal == nil)
+                try clew.deleteItem(itemId: book.id)
+                model.refresh()
                 try await press("boardToday")
                 try await capture(window, "board-edit-today")
 
