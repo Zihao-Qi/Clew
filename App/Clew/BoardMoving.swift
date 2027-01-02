@@ -254,7 +254,8 @@ struct BoardMovable<Content: View>: View {
             .boardMenu(menu, key: "\(day.day):\(row.item.id)", actions: actions, model: model)
     }
 
-    /// Move to … where it can go, then Delete for every task (SPEC "Board": Moving).
+    /// Move to … where it can go, Not finished for one done that day, then Delete for every
+    /// task (SPEC "Board": Moving, Not finished).
     private var menu: [BoardMenuItem] {
         var items: [BoardMenuItem] = []
         if let from, let seen {
@@ -266,6 +267,11 @@ struct BoardMovable<Content: View>: View {
                 case .later: items.append(BoardMenuItem(id: "Move to Later", title: "Move to Later") { move(from, .later, seen) })
                 }
             }
+        }
+        if day.when == .past, row.canTakeBack {
+            items.append(BoardMenuItem(id: "Not finished", title: "Not finished") { model.boardTakeBack(row.item, day: day.day) })
+        } else if day.when == .today, let live = model.row(row.item.id), live.lastTickToday != nil, live.progressAmount > 0 {
+            items.append(BoardMenuItem(id: "Not finished", title: "Not finished") { model.boardNotFinished(row.item.id) })
         }
         items.append(BoardMenuItem(id: "Delete", title: "Delete", destructive: true, divided: !items.isEmpty) { model.boardDelete(row.item.id) })
         return items

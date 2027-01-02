@@ -1096,8 +1096,8 @@ stopped daily use, not adding features.
       does in the menu. A task, link, video or habit: done, and a done one undone (the
       latest of today's ticks voided, as the menu's undo). A goal: +1 each click, its
       card showing its count after the title ("3/30"); a reached goal's circle shows ✓
-      and does nothing (its choices are in the menu); the Board has no "−" (the menu's
-      undoes). No rating is asked on the Board (the menu is closed; the row's rating
+      and does nothing (its choices are in the menu); the Board has no "−" (right-click ›
+      Not finished takes the last one back). No rating is asked on the Board (the menu is closed; the row's rating
       stays there, on hover, as usual). The rest of the card drags it (Moving, below).
     - **Today's face and words** (Diary and All, only today, as Reflect): the five faces
       in a row under the head (a click picks one, a click on the picked one clears it);
@@ -1120,26 +1120,40 @@ stopped daily use, not adding features.
       away closes it and drops what was typed. Today's adds to Today; a later day's adds
       a task waiting for that day (as Add with "On a day"). The box closes at the
       rollover. Add's refusals as Add's (too long, and so on). Past days have none.
-    - **A past day's habit** (Tasks and All): its circle can be clicked only for a habit
-      that can be made up (not paused, archived or a collection's) and only on
-      its make-up days (from its creation day to yesterday); other past rows (once
-      tasks, links, goals, those habits) and a later day's rows cannot be clicked.
-      - **Not done:** made up for that day, as Make up (its refusals as Make up's).
-      - **Done:** **taken back** (*user*, 2026-12-16: the circle toggles both ways):
-        every live tick of it that day is voided, never deleted, those added later and
-        those made on the day itself; a block recorded with an added-later one goes, as
-        Remove. A tick recorded by a block on that day's timeline is not taken back
-        (past timelines stay read only): "Ticked on that day's timeline", and nothing
-        changes. Unsent memory of those ticks is dropped, as the menu's undo; what the AI
-        was already sent stays.
-      - **What follows:** everything counted from ticks follows (History's ring and
-        counts, the heatmap, days done, Done so far, the Daruma shelf, Progress). A badge
-        lost and earned again shows no moment again (moments are once ever). Last week's
-        card, once shown, is not shown again. A habit taken back on a day of this week
-        may be due on Today again (as if not ticked that day). Days' records stay as
-        they were (the rows a day had do not change). **Active days do not drop:** a
-        tick made on its day counts there even when undone or taken back later (see
-        Progress, *user*, 2026-12-16).
+    - **Not finished (*user*, 2027-01-01; before, only a habit could be taken back):** what
+      was done on a past day can be taken back, the task itself kept: by clicking its
+      blue circle, or right-click › **Not finished** (above Delete, in Month too).
+      - **A habit, a task or a link:** not done that day any more, every live tick of it
+        that day voided, never deleted. The card stays, faint, an open circle. A task or
+        link is open again, back on Today or in Goals & Later, where it was; the step
+        whose tick finished it is open again too.
+      - **A goal:** one click takes back the latest of that day's counts (a made-up "+4"
+        is one), so its circle stays blue while any is left. Not for a round that Next
+        round has closed: that one stays as it was, and its circle can't be clicked.
+      - **A time block:** one that ticked it stays on that day's timeline, not finished,
+        and doesn't tick again; one recorded there later goes, as Remove.
+      - **Undo:** "Not finished: “Call the bank” · Undo" shows at the window's foot for a
+        few seconds. Undo puts back just what was there: the day, the time, the rating,
+        the block, the step. If the task changed since (done again, deleted, a next round
+        begun): "This task has changed."
+      - **Today:** a done card has Not finished in its right-click as well: the latest of
+        today's ticks, as the menu's undo. So a goal's last +1 can be taken back here,
+        though its circle still adds one.
+    - **A past day's habit not done:** its circle can be clicked only for a habit that can
+      be made up (not paused, archived or a collection's) and only on its make-up days
+      (from its creation day to yesterday): made up for that day, as Make up (its
+      refusals as Make up's). Other past rows not done and a later day's rows cannot be
+      clicked.
+    - **What follows a take back:** the unsent memory of those ticks is dropped, as the
+      menu's undo (Undo doesn't bring it back); what the AI was already sent stays.
+      Everything counted from ticks follows (History's ring and counts, the heatmap, days
+      done, Done so far, the Daruma shelf, Progress). A badge
+      lost and earned again shows no moment again (moments are once ever). Last week's
+      card, once shown, is not shown again. A habit taken back on a day of this week
+      may be due on Today again (as if not ticked that day). Days' records stay as
+      they were (the rows a day had do not change). **Active days do not drop:** a
+      tick made on its day counts there even when undone or taken back later (see
+      Progress, *user*, 2026-12-16).
     - **A note's right-click** (a Week note card or a Month note line, any day; *user*, 2026-12-17: the → Task
       button took too much room, and the Board offers what the menu bar does): as the
       Notes page, **Add to Today** and **Add to Later** on an open note, then, below a
@@ -1153,9 +1167,9 @@ stopped daily use, not adding features.
     - **Settings › History** reads again after every refresh too (as the Board), so a
       day taken back on the Board shows there at once when both are open.
     - **VoiceOver:** today's circle: "Mark Walk done" / "Mark Walk not done"; a goal's
-      "Add one to Read, 3 of 30", reached "Read, reached"; a past habit's "Make up Walk
-      for Tue, Dec 8" / "Take back Walk on Tue, Dec 8"; a circle that cannot be clicked
-      is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
+      "Add one to Read, 3 of 30", reached "Read, reached"; on a past day "Make up Walk
+      for Tue, Dec 8" / "Take back Walk on Tue, Dec 8", a goal's "Take back the last of Read on
+      Tue, Dec 8"; a circle that cannot be clicked is not a button. **+ Add task**: "Add a task for today" / "Add a task for Thu,
       Dec 17", its box the same. The faces as
       Reflect's. Each card stays one element with its circle a separate button.
   - **Moving (step 5, *user* 2026-12-16; Gemini Neon design review):** a task moves to
@@ -1207,7 +1221,7 @@ stopped daily use, not adding features.
       **Move to Today** (not when on Today), **Move to Tomorrow** (not when waiting
       for tomorrow), **Move to a Day…**, and **Move to Later** (not when in Later; it
       then leaves the Board's days, as in the menu). The same four are the card's
-      VoiceOver actions. Move to Later, and moves to a day the view does not show
+      VoiceOver actions. A card done that day has **Not finished** instead (above). Move to Later, and moves to a day the view does not show
       (another month, or tomorrow on a month's last day), are right-click and
       VoiceOver only: the Board has no Later to drop on, and does not turn weeks while
       dragging (*user*). (The menu bar list keeps its own right-click menu without

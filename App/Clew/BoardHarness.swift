@@ -415,7 +415,7 @@ extension Snapshot {
                 // Every task card has Delete, as the menu's Edit, a done habit's too (no place):
                 // "Deleted “Walk” · Undo" at the foot, and Undo brings it back.
                 try await pick("\(today):\(walk)", "Delete")
-                let walkGone = model.boardMenuOffered == ["Delete !"] && !has("boardTask:\(today):Walk") && has("boardUndo:Walk")
+                let walkGone = model.boardMenuOffered == ["Not finished", "— Delete !"] && !has("boardTask:\(today):Walk") && has("boardUndo:Walk")
                 try await press("boardUndo:Walk")
                 let walkBack = try clew.item(id: walk)
                 report("a done habit's card offers Delete; deleted, then Undo at the foot brings it back",
@@ -440,14 +440,38 @@ extension Snapshot {
                        model.boardRefusal == String(localized: "This note has changed.") && model.refreshes == readsBefore + 1)
                 try await Task.sleep(for: .milliseconds(3_300))
 
+                // Today's goal: its circle adds one, so its right-click takes the last one back.
+                try await pick("\(today):\(pages)", "Not finished")
+                let goalMenu = model.boardMenuOffered
+                report("today's goal: Not finished takes its last +1 back (\(goalMenu), \(model.row(pages)?.progressAmount ?? -1))",
+                       goalMenu == ["Not finished", "— Delete !"] && model.row(pages)?.progressAmount == 1)
+
                 // A past day's habit: made up, taken back; ticked on the day: taken back too.
                 try await press("boardPrev")
-                let fixed = !has("boardCircle:\(past):Plan the trip") && !has("boardCircle:\(past):Call the bank")
+                let fixed = has("boardCircle:\(past):Plan the trip") && !has("boardCircle:\(past):Call the bank")
                 try await press("boardCircle:\(past):Read")
                 let madeUp = pastRow(reading)?.done == true
                 try await press("boardCircle:\(past):Read")
                 report("a past habit is made up, and taken back", madeUp && pastRow(reading)?.done == false)
-                report("a past day's other rows have no circle to click", fixed)
+                report("a past task's circle can be clicked only when it is done", fixed)
+                // A task done that day: its circle takes it back, it is open again on Today, and
+                // Undo at the foot finishes it again (*user*, 2027-01-01).
+                try await press("boardCircle:\(past):Plan the trip")
+                let openAgain = pastRow(plan)?.done == false && model.today?.rows.contains { $0.item.id == plan && !$0.isDone } == true
+                    && has("boardTask:\(past):Plan the trip") && !has("boardCircle:\(past):Plan the trip")
+                try await press("boardUndoTake:Plan the trip")
+                report("a past task's blue circle makes it not finished; Undo at the foot puts it back",
+                       openAgain && pastRow(plan)?.done == true && !has("boardUndoTake:Plan the trip")
+                           && model.today?.rows.contains { $0.item.id == plan } != true)
+                // The same by right-click, above Delete; one not done that day has no such item.
+                try await pick("\(past):\(plan)", "Not finished")
+                let planMenu = model.boardMenuOffered, planOpen = pastRow(plan)?.done == false
+                try await press("boardUndoTake:Plan the trip")
+                let bankId = model.board(from: past, through: past)?.first?.rows.first { $0.item.title == "Call the bank" }?.item.id
+                try await pick("\(past):\(bankId?.uuidString ?? "")", "")
+                report("a past task's right-click: Not finished, then Delete (\(planMenu))",
+                       planMenu == ["Not finished", "— Delete !"] && planOpen && pastRow(plan)?.done == true
+                           && !model.boardMenuOffered.isEmpty && !model.boardMenuOffered.contains("Not finished"))
                 try await capture(window, "board-edit-past")
                 // Stretch, ticked alone on its day: taken back, and that day stays active.
                 let lone = past.adding(days: -1)

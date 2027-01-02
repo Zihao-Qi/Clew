@@ -653,9 +653,13 @@ extension Clew {
             // Only ids still late today are kept, so the setting never grows.
             let seen = Set(try Self.lateTicksSeen(w)).intersection(still)
                 .union(late.filter { $0.block.itemId == itemId }.map(\.tick.id))
-            let json = String(decoding: try JSONEncoder().encode(seen.map(\.uuidString).sorted()), as: UTF8.self)
-            try w.saveSetting(Self.lateTicksSeenKey, json: json, updatedAt: now)
+            try Self.saveLateTicksSeen(Array(seen), at: now, w)
         }
+    }
+
+    static func saveLateTicksSeen(_ ids: [UUID], at now: Date, _ w: any StoreWriter) throws {
+        let json = String(decoding: try JSONEncoder().encode(ids.map(\.uuidString).sorted()), as: UTF8.self)
+        try w.saveSetting(lateTicksSeenKey, json: json, updatedAt: now)
     }
 
     // MARK: - Settings
@@ -826,7 +830,7 @@ extension Clew {
         }
     }
 
-    private static func lateTicksSeen(_ r: any StoreReader) throws -> [UUID] {
+    static func lateTicksSeen(_ r: any StoreReader) throws -> [UUID] {
         guard let json = try r.setting(lateTicksSeenKey),
               let ids = try? JSONDecoder().decode([String].self, from: Data(json.utf8)) else { return [] }
         return ids.compactMap(UUID.init(uuidString:))
