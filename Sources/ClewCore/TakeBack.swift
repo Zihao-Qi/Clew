@@ -27,7 +27,8 @@ extension Clew {
     @discardableResult
     public func takeBack(itemId: UUID, day: LocalDay) throws -> TakenBack {
         let now = clockForQueries.now()
-        guard day < currentDay() else { throw ClewError.notAllowed }          // today: undoToday
+        let today = currentDay()
+        guard day < today else { throw ClewError.notAllowed }          // today: undoToday
         return try storeForQueries.write { w in
             guard let item = try w.item(id: itemId), item.deletedAt == nil else { throw ClewError.itemNotFound }
             guard !Self.isCollectionItem(item) else { throw ClewError.notAllowed }
@@ -48,6 +49,8 @@ extension Clew {
                 guard tick.source == .addedLater else { continue }
                 removed += try w.timeBlocks(from: day).filter { $0.tickId == tick.id && $0.removedAt == nil }.map(\.id)
                 try removeBlocks(holding: tick, now: now, w)
+                // Added today, it took the task off Today: its blocks still to come are back.
+                try restoreReleased(at: tick.at, itemId: itemId, today: today, now: now, ended: false, w)
             }
             return TakenBack(itemId: itemId, ticks: ticks, removedBlocks: removed, progress: progress, left: left)
         }
@@ -99,6 +102,9 @@ extension Clew {
                 }
                 let seen = try Self.lateTicksSeen(w)
                 if seen.contains(old.id) { try Self.saveLateTicksSeen(seen + [tick.id], at: now, w) }
+                // Off Today again, its blocks as when the tick was added (taken back again,
+                // they come back again).
+                if old.source == .addedLater { try releaseBlocksLeftToday(today: currentDay(), now: old.at, w) }
             }
         }
     }

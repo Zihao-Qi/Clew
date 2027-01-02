@@ -804,8 +804,8 @@ private struct BoardColumn: View {
     }
 
     /// What a card's circle does, if anything (SPEC "Board", step 4): today's as the
-    /// menu's; on a past day, anything done is taken back (*user*, 2027-01-01), and a habit
-    /// not done is made up, on its make-up days only.
+    /// menu's; on a past day, anything done is taken back (*user*, 2027-01-01), and what was
+    /// not done is marked done for that day (2027-01-02).
     private func circle(for row: DayDetail.Row) -> BoardTaskCard.Circle? {
         circleAction(for: row).map { c in
             BoardTaskCard.Circle(label: c.label, key: "boardCircle:\(day.day):\(row.item.title)", action: c.action)
@@ -832,8 +832,13 @@ private struct BoardColumn: View {
                     : String(localized: "Take back \(title) on \(date)")
                 return .init(label: label) { model.boardTakeBack(row.item, day: day.day) }
             }
-            guard row.item.kind == .habit, model.makeUpDays(row.item)?.contains(day.day) == true else { return nil }
-            return .init(label: String(localized: "Make up \(title) for \(date)")) { model.boardMakeUp(id, day: day.day) }
+            guard row.canMarkDone else { return nil }
+            let label = switch row.item.kind {
+            case .habit: String(localized: "Make up \(title) for \(date)")
+            case .goal: String(localized: "Add one to \(title) on \(date)")
+            case .once, .link: String(localized: "Mark \(title) done on \(date)")
+            }
+            return .init(label: label) { model.boardMarkDone(row.item, day: day.day) }
         case .later:
             return nil
         }

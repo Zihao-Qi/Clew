@@ -919,14 +919,17 @@ final class AppModel {
             refresh()
             return nil
         } catch let error as ClewError {
-            switch error {
-            case .alreadyDone: return String(localized: "Already done on \(day.shortLabel)")
-            case .goalReached: return String(localized: "This round is reached. Start the next round first.")
-            case .onlyLeft(let left): return String(localized: "Only \(left) left in this round")
-            default: return Self.message(for: error)
-            }
+            return Self.makeUpRefusal(error, day: day) ?? Self.message(for: error)
         } catch {
             return String(localized: "That didn't save. Try again.")
+        }
+    }
+    private static func makeUpRefusal(_ error: ClewError, day: LocalDay) -> String? {
+        switch error {
+        case .alreadyDone: String(localized: "Already done on \(day.shortLabel)")
+        case .goalReached: String(localized: "This round is reached. Start the next round first.")
+        case .onlyLeft(let left): String(localized: "Only \(left) left in this round")
+        default: nil
         }
     }
 
@@ -1046,9 +1049,17 @@ final class AppModel {
         }
     }
 
-    /// A past day's habit: made up for that day, as Make up.
-    func boardMakeUp(_ itemId: UUID, day: LocalDay) {
-        if let refusal = makeUp(itemId, day: day, amount: 1) { boardSay(refusal) }
+    /// A past day's empty circle: done on that day, a habit as Make up (*user*, 2026-12-16
+    /// habits, 2027-01-02 every kind). Just taken back there, it is that Undo: the time and
+    /// the rating it had come back too.
+    func boardMarkDone(_ item: Item, day: LocalDay) {
+        if let taken = lastTakenBack?.taken, taken.itemId == item.id, taken.ticks.first?.localDay == day {
+            boardUndoTakeBack()
+        } else if item.kind == .habit {
+            if let refusal = makeUp(item.id, day: day, amount: 1) { boardSay(refusal) }
+        } else {
+            boardRun(said: { Self.makeUpRefusal($0, day: day) }) { try $0.markDone(itemId: item.id, on: day) }
+        }
     }
 
     /// What was done on a past day taken back, the task kept (*user*, 2026-12-16 habits,
