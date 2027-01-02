@@ -368,8 +368,9 @@ struct BoardView: View {
     }
 
     /// A finished task's card goes up to the done ones, a taken back one goes down, and the
-    /// cards between make room, all gliding there (SPEC "Board": Motion). Anything else, and
-    /// with Reduce Motion, is there at once.
+    /// cards between make room, all gliding there (SPEC "Board": Motion). What the same change
+    /// does to another day (a task taken back returns to Today) goes with it. Any other
+    /// change, and with Reduce Motion, is there at once.
     private func showWeek(_ read: [BoardDay]) {
         let moved = BoardDay.changedPlace(from: days, to: read)
         var still = reduceMotion
@@ -566,6 +567,7 @@ private struct BoardColumn: View {
                     Text(verbatim: "\(day.counts.done)/\(day.counts.total)")
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
+                        .animation(nil, value: day.counts)   // no part of a card's glide
                         .debugFrame("boardCount:\(day.day)")
                 }
                 BoardMark(day: day, part: part, tag: "board")
@@ -1284,6 +1286,9 @@ struct BoardTaskCard: View {
             BoardInk(done: row.done, key: circle.map { $0.key.replacingOccurrences(of: "boardCircle:", with: "boardInk:") } ?? "")
         }
         .accessibilityElement(children: .contain)
+        // The card moves as one: without it the circle and the blue, with animations of their
+        // own for a tick, would reach its new place before it (review).
+        .geometryGroup()
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
