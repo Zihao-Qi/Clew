@@ -98,6 +98,7 @@ struct AISettings: View {
                     Text("Clew couldn't confirm the sign-out with OpenAI. To be sure, disconnect Clew in ChatGPT's settings.")
                         .foregroundStyle(.secondary)
                 }
+                if ai.isWaiting { KeychainWaitText() }
                 HStack {
                     if ai.phase == .signingIn {
                         ProgressView().controlSize(.small)
@@ -107,6 +108,7 @@ struct AISettings: View {
                             .accessibilityLabel(Text("Cancel signing in"))
                     } else {
                         Button(ai.ended ? "Sign in again" : "Continue with ChatGPT") { ai.signIn() }
+                            .disabled(ai.isWaiting)
                         Spacer()
                     }
                 }

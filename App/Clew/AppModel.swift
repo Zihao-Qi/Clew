@@ -824,7 +824,9 @@ final class AppModel {
         if tellsOfABackup, let clew {
             Self.foldDefaults.set(clew.currentDay().description, forKey: key(Self.backupNoticeKey))
         }
-        guard onList, let clew else { return }
+        // Not while the Keychain is asked: the card shows once, and would leave out what
+        // Clew noticed. The next opening shows it.
+        guard onList, let clew, ai?.isWaiting != true else { return }
         guard let due = try? clew.weekCardDue() else { return }
         let notes = ai.map { $0.isReady ? Memory.noticed($0.memory.notes) : [] } ?? []
         guard due.recap != nil || !notes.isEmpty else { return }

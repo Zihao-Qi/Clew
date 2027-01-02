@@ -101,6 +101,10 @@ streamed answer in 3.0 s. No helper process, no JavaScript.
   errors `invalid_grant`, `invalid_refresh_token`, `token_expired`,
   `refresh_token_expired`, `refresh_token_invalidated`, `refresh_token_reused` end
   the sign-in ("Sign in again"); `invalid_client` is a bug to fix, not a sign-in.
+  At launch macOS may ask the person before it lets Clew read them (ARCHITECTURE §6):
+  until the answer nothing is ready, no sign-in begins, Settings › AI says it waits, the
+  record (§7) is kept, and last week's card waits for the next opening of the menu, as it
+  shows once and would leave out what Clew noticed.
 - **Sign out** revokes the refresh token (`token`, `token_type_hint=refresh_token`,
   `client_id`; an empty 200 is success), retrying a few times on network errors or
   5xx; then all tokens are cleared either way, and if revocation was never confirmed

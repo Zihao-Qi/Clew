@@ -543,7 +543,12 @@ replacing one is idempotent.
   token and a per-client secret. The extension gets the `import` scope only (`read`
   and `agent-output` arrive with their endpoints). Clew keeps the clients **in the
   login Keychain** (one item; tokens only as SHA-256 hashes), never in the database,
-  so exports and backups never carry them. Settings lists paired browsers with Remove;
+  so exports and backups never carry them. Settings lists paired browsers with Remove.
+  **macOS may ask before it lets Clew read the Keychain** (after every update: Clew's
+  certificate is its own, so each version is new to it), and the read waits for the
+  answer. So at launch it is read away from the main thread (`KeychainReads`, the AI's
+  sign-in too), and Clew works meanwhile: no browser is listened to, none can be paired,
+  and Settings › Browser says it waits;
 - **the server proves itself before the client sends a token:** `hello` takes a
   client nonce (and the client id) and returns `HMAC-SHA256(secret, nonce)`. A
   client that cannot verify it sends nothing; an answer without a proof means "Clew

@@ -162,6 +162,18 @@ M = [
     # Memory (SPEC "Memory")
     ("AI record while not ready", A + "AIModel.swift",
      "                tick: UUID? = nil, item: UUID? = nil) {\n        guard isReady else { return }\n", "                tick: UUID? = nil, item: UUID? = nil) {\n", AI),
+    # macOS asks about the Keychain at launch (ARCHITECTURE §6).
+    ("AI sign-in read on the main thread", A + "AIModel.swift", "guard store is any MayAskThePerson else { readSession(); return }", "guard false else { readSession(); return }", AI),
+    ("AI real sign-in not read as asking", A + "AIPlumbing.swift", "struct KeychainSession: SessionStore, MayAskThePerson {", "struct KeychainSession: SessionStore {", AI),
+    ("AI the wait clears the record", A + "AIModel.swift", "guard !isReady, !isWaiting else { return }", "guard !isReady else { return }", AI),
+    ("AI sign-in begins while the Keychain asks", A + "AIModel.swift", "guard phase != .signingIn, !signingOut, !isWaiting else { return }", "guard phase != .signingIn, !signingOut else { return }", AI),
+    ("AI the answer isn't shown", A + "AIModel.swift", "            self?.show(try? read.get())\n", "", AI),
+    ("AI the week card doesn't wait", A + "AppModel.swift", "let clew, ai?.isWaiting != true else { return }", "let clew else { return }", AI),
+    ("Browser pairing read on the main thread", A + "BrowserConnection.swift", "        self.clew = clew\n        let changed", "        self.clew = clew; _ = try? credentials.load()\n        let changed", AI),
+    ("AI Keychain reads on the main thread", A + "BrowserConnection.swift", "            queue.async { done.resume", "            DispatchQueue.main.async { done.resume", AI),
+    ("Browser data of before the wait", A + "BrowserConnection.swift", "        self.clew = clew\n        gateway?.use(clew)\n", "        gateway?.use(clew)\n", AI),
+    ("Browser pairing offered before it is read", A + "BrowserConnection.swift", "    private(set) var canPair = false\n", "    private(set) var canPair = true\n", AI),
+    ("Browser waits for ever", A + "BrowserConnection.swift", "        isWaiting = false\n        switch read {", "        switch read {", AI),
     ("AI fetched title recorded", A + "AppModel.swift", "typed: task.fromWeb == .no,", "typed: true,", AI),
     ("AI renamed page recorded", A + "AppModel.swift", "typed: task.fromWeb == .no,", "typed: task.titleOrigin == .typed,", AI),
     ("AI renamed page sent as typed", A + "StepSuggestions.swift", "untrusted: row.item.fromWeb != .no,", "untrusted: row.item.titleOrigin == .fetched,", AI),

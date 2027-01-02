@@ -5,6 +5,19 @@ import Foundation
 import Observation
 import Security
 
+/// Reads from the Keychain away from the main thread, one at a time. Clew's certificate
+/// is its own, so macOS asks about every new version ("Clew wants to use…"), and the read
+/// waits until the person answers: Clew 1.20.1 hung at launch behind that question.
+enum KeychainReads {
+    private static let queue = DispatchQueue(label: "io.github.zihao-qi.clew.keychain")
+
+    static func run<T: Sendable>(_ read: @escaping @Sendable () throws -> T) async -> Result<T, any Error> {
+        await withCheckedContinuation { done in
+            queue.async { done.resume(returning: Result { try read() }) }
+        }
+    }
+}
+
 /// Paired clients in the login Keychain (ARCHITECTURE §6), one item holding them all,
 /// so they never reach the database, its backups or an export.
 struct KeychainCredentials: CredentialStore {
@@ -63,24 +76,46 @@ final class BrowserConnection {
     private(set) var port: UInt16?
     /// Set when Clew could not listen (all ports taken) or read the Keychain.
     private(set) var problem: String?
+    /// The Keychain hasn't answered yet: macOS may be asking the person.
+    private(set) var isWaiting = true
+    /// The pairing is read: a browser can be paired.
+    private(set) var canPair = false
 
+    /// The data as it is now: a restore may change it while the Keychain waits.
+    @ObservationIgnored private var clew: Clew?
     @ObservationIgnored private var gateway: Gateway?
     @ObservationIgnored private var listener: GatewayListener?
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
 
-    init(clew: Clew) {
-        do {
-            gateway = try Gateway(clew: clew, credentials: KeychainCredentials(),
-                                  allowedOrigins: [Self.extensionOrigin],
-                                  onChange: { [weak self] in Task { @MainActor in self?.sync() } })
-        } catch {
+    init(clew: Clew, credentials: any CredentialStore = KeychainCredentials()) {
+        self.clew = clew
+        let changed: @Sendable () -> Void = { [weak self] in Task { @MainActor in self?.sync() } }
+        Task { [weak self] in
+            let read = await KeychainReads.run {
+                try Gateway(clew: nil, credentials: credentials, allowedOrigins: [Self.extensionOrigin], onChange: changed)
+            }
+            self?.start(read)
+        }
+    }
+
+    private func start(_ read: Result<Gateway, any Error>) {
+        isWaiting = false
+        switch read {
+        case .success(let gateway):
+            gateway.use(clew)
+            self.gateway = gateway
+            canPair = true
+            sync()
+        case .failure:
             problem = String(localized: "Clew couldn't read its browser pairing from the Keychain.")
         }
-        sync()
     }
 
     /// Around a restore: the Gateway answers "busy" while the database is closed.
-    func use(_ clew: Clew?) { gateway?.use(clew) }
+    func use(_ clew: Clew?) {
+        self.clew = clew
+        gateway?.use(clew)
+    }
 
     func startPairing() {
         guard let gateway else { return }

@@ -65,9 +65,13 @@ struct URLSessionTransport: HTTPTransport {
     }
 }
 
+/// A store whose first read may wait for the person to answer macOS (`KeychainReads`): the
+/// AI then starts signed out and waiting, and reads it away from the main thread.
+protocol MayAskThePerson {}
+
 /// The sign-in's tokens in the login Keychain, this Mac only, never synced
 /// (docs/AGENT.md §3): never in Clew's data, its backups or an export.
-struct KeychainSession: SessionStore {
+struct KeychainSession: SessionStore, MayAskThePerson {
     static let service = "io.github.zihao-qi.clew.chatgpt"
     var account = "session"
 
