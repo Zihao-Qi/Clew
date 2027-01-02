@@ -118,8 +118,8 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         try clew.checkIn(itemId: b)
         let done = try board(9, 10)
         #expect(done[0].cards.map(\.id) == [b, a, c])
-        #expect(BoardDay.changedPlace(from: start, to: done) == [b])
-        #expect(BoardDay.changedPlace(from: done, to: start) == [b])
+        #expect(BoardDay.changedPlace(from: start, to: done) == [day(9): [b]])
+        #expect(BoardDay.changedPlace(from: done, to: start) == [day(9): [b]])
         // The first is done: it stays where it is.
         try clew.undoToday(itemId: b)
         try clew.checkIn(itemId: a)
@@ -127,7 +127,7 @@ private func day(_ d: Int, month: Int = 11) -> LocalDay { LocalDay(year: 2026, m
         try clew.undoToday(itemId: a)
         // Its star takes it up too.
         try clew.setPriority(itemId: c, true)
-        #expect(BoardDay.changedPlace(from: start, to: try board(9, 10)) == [c])
+        #expect(BoardDay.changedPlace(from: start, to: try board(9, 10)) == [day(9): [c]])
     }
 
     @Test func newCardsAndOtherDaysTakeNoOtherPlace() throws {

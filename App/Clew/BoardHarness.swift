@@ -1016,6 +1016,9 @@ extension Snapshot {
                         try await show(.all)
                         try await Task.sleep(for: .milliseconds(3000))
                         // The ink drop: a ticked card turns the menu's blue, all of it; unticked, not.
+                        // Its card stays put here (`cardsGlide` has both).
+                        BoardView.glideAnyway = false
+                        defer { BoardView.glideAnyway = nil }
                         _ = try clew.addItem(NewItem(title: "Ink", shape: .today))
                         model.refresh()
                         try await Task.sleep(for: .milliseconds(600))

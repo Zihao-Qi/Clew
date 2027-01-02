@@ -42,8 +42,10 @@ struct BoardView: View {
     let model: AppModel
 
     @State private var days: [BoardDay] = []
-    /// The cards gliding to another place (finished, taken back): above those they pass.
-    @State private var gliding: Set<UUID> = []
+    /// The cards that last took another place in a day (finished, taken back), which glide
+    /// above those they pass, and how many times that day's cards did.
+    @State private var gliding: [LocalDay: Set<UUID>] = [:]
+    @State private var glides: [LocalDay: Int] = [:]
     /// Month: History's line for the month ("5 days all done · 7 priorities").
     @State private var monthLine: String?
     @State private var firstMonth: LocalDay?
@@ -266,7 +268,8 @@ struct BoardView: View {
         HStack(spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element.day) { i, day in
                 if i > 0 { Divider() }
-                BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day, gliding: gliding)
+                BoardColumn(model: model, dragger: dragger, day: day, part: model.boardPart, today: today ?? day.day,
+                            gliding: gliding[day.day] ?? [], glides: glides[day.day] ?? 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .modifier(ZoomedDay(day: day.day, space: zoom))
             }
@@ -368,22 +371,19 @@ struct BoardView: View {
     }
 
     /// A finished task's card goes up to the done ones, a taken back one goes down, and the
-    /// cards between make room, all gliding there (SPEC "Board": Motion). What the same change
-    /// does to another day (a task taken back returns to Today) goes with it. Any other
-    /// change, and with Reduce Motion, is there at once.
+    /// cards between make room, all gliding there (SPEC "Board": Motion). Only that day's
+    /// cards: anything else, and with Reduce Motion, is there at once.
     private func showWeek(_ read: [BoardDay]) {
-        let moved = BoardDay.changedPlace(from: days, to: read)
         var still = reduceMotion
         #if DEBUG
         if let anyway = Self.glideAnyway { still = !anyway }
         #endif
-        guard !moved.isEmpty, !still else {
-            days = read
-            return
+        for (day, moved) in still ? [:] : BoardDay.changedPlace(from: days, to: read) {
+            gliding[day] = moved
+            glides[day, default: 0] += 1
+            Self.note("cards")
         }
-        gliding = moved
-        Self.note("cards")
-        withAnimation(.smooth(duration: 0.45 * Self.motionScale)) { days = read }
+        days = read
     }
 
     private func go(_ n: Int, from drag: CGFloat = 0) {
@@ -503,6 +503,7 @@ private struct BoardColumn: View {
     let part: BoardPart
     let today: LocalDay
     let gliding: Set<UUID>
+    let glides: Int
 
     /// Today's words as typed, until saved and read back.
     @State private var diaryDraft: String?
@@ -567,7 +568,6 @@ private struct BoardColumn: View {
                     Text(verbatim: "\(day.counts.done)/\(day.counts.total)")
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .animation(nil, value: day.counts)   // no part of a card's glide
                         .debugFrame("boardCount:\(day.day)")
                 }
                 BoardMark(day: day, part: part, tag: "board")
@@ -629,6 +629,7 @@ private struct BoardColumn: View {
                 }
                 if day.when != .past { adding }
             }
+            .animation(.smooth(duration: 0.45 * BoardView.motionScale), value: glides)
             .transition(partFade)
         }
         if part.showsNotes {

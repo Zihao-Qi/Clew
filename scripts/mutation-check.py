@@ -1682,7 +1682,7 @@ M = [
     ("BD4 today is a past day", C+"Board.swift", "when: day == today ? .today : .past", "when: .past", "BoardTests"),
     ("BD5 cards in the rows' order", C+"Board.swift", "rows.filter(\\.done) + rows.filter { !$0.done }", "rows", "BoardTests"),
     ("BD20 a new card takes another place", C+"Board.swift", "before.map(\\.id) != after.map(\\.id), Set(before.map(\\.id)) == Set(after.map(\\.id)) else", "before.map(\\.id) != after.map(\\.id) else", "BoardTests"),
-    ("BD21 another week's cards take another place", C+"Board.swift", "guard old.map(\\.day) == new.map(\\.day) else { return [] }", "", "BoardTests"),
+    ("BD21 another week's cards take another place", C+"Board.swift", "guard old.map(\\.day) == new.map(\\.day) else { return [:] }", "", "BoardTests"),
     ("BD22 a card that stays takes another place", C+"Board.swift", "guard before.map(\\.id) != after.map(\\.id), Set(", "guard Set(", "BoardTests"),
     ("BD23 the star isn't seen", C+"Board.swift", " || rows[row.id]?.priority != row.priority {", " {", "BoardTests"),
     ("BD24 finished isn't seen", C+"Board.swift", "where rows[row.id]?.done != row.done || rows[row.id]?.priority != row.priority {", "where rows[row.id]?.priority != row.priority {", "BoardTests"),

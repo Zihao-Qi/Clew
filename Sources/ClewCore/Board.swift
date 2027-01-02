@@ -48,18 +48,18 @@ public struct BoardDay: Hashable, Sendable, Identifiable {
     /// rows' own order otherwise).
     public var cards: [DayDetail.Row] { rows.filter(\.done) + rows.filter { !$0.done } }
 
-    /// The tasks that took another place in a day's cards because they were finished, taken
-    /// back or made a priority (or not) since `old`: none when no day has the same cards in
-    /// another order, or when `new` shows other days.
-    public static func changedPlace(from old: [BoardDay], to new: [BoardDay]) -> Set<UUID> {
-        guard old.map(\.day) == new.map(\.day) else { return [] }
-        var changed: Set<UUID> = []
+    /// The days with the same cards as in `old` in another order, each with the tasks that
+    /// moved: finished, taken back or made a priority (or not). None when `new` shows other
+    /// days.
+    public static func changedPlace(from old: [BoardDay], to new: [BoardDay]) -> [LocalDay: Set<UUID>] {
+        guard old.map(\.day) == new.map(\.day) else { return [:] }
+        var changed: [LocalDay: Set<UUID>] = [:]
         for (was, now) in zip(old, new) {
             let before = was.cards, after = now.cards
             guard before.map(\.id) != after.map(\.id), Set(before.map(\.id)) == Set(after.map(\.id)) else { continue }
             let rows = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for row in after where rows[row.id]?.done != row.done || rows[row.id]?.priority != row.priority {
-                changed.insert(row.id)
+                changed[now.day, default: []].insert(row.id)
             }
         }
         return changed
