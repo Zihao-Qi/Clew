@@ -1077,6 +1077,8 @@ def before(check: str) -> set[str]:
     failed in one or the other, so none of it counts as a kill later."""
     first = run(check)
     second = run(check) if first else []
+    if second:   # with what each measured, which the labels leave out
+        print("\n".join([*first, *second]), flush=True)
     return {label(f) for f in [*first, *second]} if second else set()
 
 
