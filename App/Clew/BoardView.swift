@@ -614,6 +614,9 @@ private struct BoardColumn: View {
                                       goal: goalCount(row), circle: circle(for: row), trailing: movedOn(row))
                     }
                     .debugFrame("boardTask:\(day.day):\(row.item.title)")
+                    // The card glides as one: without it the circle and the blue, with animations
+                    // of their own for a tick, would reach its new place before it (review).
+                    .geometryGroup()
                     .zIndex(gliding.contains(row.id) ? 1 : 0)
                 }
                 // Where the dragged card will land: at the end (SPEC "Board": the feel).
@@ -1287,9 +1290,6 @@ struct BoardTaskCard: View {
             BoardInk(done: row.done, key: circle.map { $0.key.replacingOccurrences(of: "boardCircle:", with: "boardInk:") } ?? "")
         }
         .accessibilityElement(children: .contain)
-        // The card moves as one: without it the circle and the blue, with animations of their
-        // own for a tick, would reach its new place before it (review).
-        .geometryGroup()
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

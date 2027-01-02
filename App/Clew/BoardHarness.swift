@@ -1097,7 +1097,7 @@ extension Snapshot {
                         let upGlides: Bool = travels(up.mid, low, up.end) && travels(up.midOther, otherHigh, up.endOther)
                         report("finished, a card glides up past the others, which make room (\(low) → \(up.mid.first ?? -1) … \(up.mid.last ?? -1) → \(up.end))",
                                upOnce && rose && upGlides)
-                        report("its circle and its blue travel with it (at most \(up.blueOff) away)", up.blueOff < 3)
+                        report("its blue travels with it (at most \(up.blueOff) away)", up.blueOff < 3)
                         let down = try await watch { _ = try clew.undoToday(itemId: id) }
                         let back: Bool = abs(down.end - low) < 1 && abs(down.endOther - otherHigh) < 1
                         report("taken back, it glides down again (\(up.end) → \(down.mid.first ?? -1) … \(down.mid.last ?? -1) → \(down.end))",
